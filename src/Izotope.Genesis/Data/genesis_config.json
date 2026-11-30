@@ -9,7 +9,7 @@
   "perlinNoise": {
     "scale": 120000,
     "octaves": 3,
-    "persistence": 0.5,
+    "persistence": 50,
     "clusterThreshold": 70,
     "voidThreshold": 35
   },

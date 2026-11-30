@@ -6,18 +6,20 @@ namespace Izotope.Genesis;
 /// <summary>
 /// Генератор мира: создаёт звёзды, планеты и стартовый корабль
 /// на основе целочисленного шума Перлина и конфигурации.
-/// Результат сохраняет в PostgreSQL через WorldRepository.
+/// Результат опционально сохраняет в PostgreSQL через WorldRepository.
 /// </summary>
 public sealed class WorldGenerator
 {
     private readonly GenesisConfig _config;
-    private readonly WorldRepository _repository;
+    private readonly WorldRepository? _repository;
     private readonly NameGenerator _nameGen;
     private readonly IntegerPerlinNoise _noise;
 
     private long _nextEntityId = 1;
 
-    public WorldGenerator(GenesisConfig config, WorldRepository repository)
+    /// <param name="config">Конфигурация генерации.</param>
+    /// <param name="repository">Репозиторий для сохранения. Может быть null (тогда генерация только в памяти).</param>
+    public WorldGenerator(GenesisConfig config, WorldRepository? repository = null)
     {
         _config = config;
         _repository = repository;
@@ -39,8 +41,11 @@ public sealed class WorldGenerator
         allEntities.AddRange(planets);
         allEntities.Add(ship);
 
-        await _repository.ClearAllAsync();
-        await _repository.BulkInsertAsync(allEntities);
+        if (_repository != null)
+        {
+            await _repository.ClearAllAsync();
+            await _repository.BulkInsertAsync(allEntities);
+        }
 
         return new WorldGenerationResult
         {
@@ -293,4 +298,3 @@ public sealed class WorldGenerator
         return slots.ToString();
     }
 }
-

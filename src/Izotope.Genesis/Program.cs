@@ -33,7 +33,7 @@ await initializer.InitializeAsync();
 // Генерация мира
 Console.WriteLine("\nGenerating world...");
 var repository = new Izotope.Infrastructure.Postgres.WorldRepository(connectionString);
-var generator = new WorldGenerator(config, repository);
+var generator = new WorldGenerator(config, repository: repository);
 var result = await generator.GenerateAsync();
 
 // Вывод статистики

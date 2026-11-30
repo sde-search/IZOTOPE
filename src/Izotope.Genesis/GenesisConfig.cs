@@ -34,7 +34,13 @@ public sealed class GenesisConfig
     public static GenesisConfig Load(string path)
     {
         var json = File.ReadAllText(path);
-        return JsonSerializer.Deserialize<GenesisConfig>(json) ??
+
+        var options = new JsonSerializerOptions
+        {
+            PropertyNameCaseInsensitive = true,
+        };
+
+        return JsonSerializer.Deserialize<GenesisConfig>(json, options) ??
                throw new InvalidOperationException("Failed to parse genesis config");
     }
 

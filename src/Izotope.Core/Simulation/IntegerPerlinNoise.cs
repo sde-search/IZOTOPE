@@ -45,23 +45,20 @@ public sealed class IntegerPerlinNoise
     /// </summary>
     public int GetValue(long x, long y)
     {
-        // Приводим к fixed-point с дробной точностью
-        var fx = x << FpShift;
-        var fy = y << FpShift;
+        // Целочисленные координаты ячейки (приводим к int через маску 255)
+        // Используем (x & 255) с корректной обработкой отрицательных чисел
+        var ix = (int)((x & 255) + 256) & 255;
+        var iy = (int)((y & 255) + 256) & 255;
 
-        // Определяем ячейку
-        var ix = (int)(x & 0x7FFFFFFF);
-        var iy = (int)(y & 0x7FFFFFFF);
-
-        // Дробная часть внутри ячейки (0..FpOne)
-        var dx = (int)((fx & (FpOne - 1))); // fx - ix * FpOne
-        var dy = (int)((fy & (FpOne - 1)));
+        // Дробная часть внутри ячейки (0..FpOne) через маску
+        var dx = (int)((x & (FpOne - 1L))) & (FpOne - 1);
+        var dy = (int)((y & (FpOne - 1L))) & (FpOne - 1);
 
         // Плавная кривая: 6t^5 - 15t^4 + 10t^3
         var u = Fade(dx);
         var v = Fade(dy);
 
-        // Хэши углов ячейки
+        // Хэши углов ячейки — _perm имеет размер 512
         var aa = _perm[_perm[ix] + iy];
         var ab = _perm[_perm[ix] + iy + 1];
         var ba = _perm[_perm[ix + 1] + iy];
@@ -73,7 +70,6 @@ public sealed class IntegerPerlinNoise
         var value = Lerp(x1, x2, v);
 
         // Нормализуем: value в диапазоне [-FpOne, FpOne] -> [0, 100]
-        // clamp к [0, 100]
         var normalized = (value + FpOne) * 100L / (2L * FpOne);
 
         if (normalized < 0) return 0;
@@ -115,17 +111,14 @@ public sealed class IntegerPerlinNoise
     {
         // 6t^5 - 15t^4 + 10t^3 в fixed-point
         // t in [0, FpOne)
-        // Используем long для промежуточных значений, чтобы избежать переполнения
         var t2 = (long)t * t >> FpShift;          // t^2
         var t3 = t2 * t >> FpShift;               // t^3
-        var t4 = t3 * t >> FpShift;               // t^4 (может быть неточным из-за потери)
+        var t4 = t3 * t >> FpShift;               // t^4
         var t5 = t4 * t >> FpShift;               // t^5
 
-        // 6t^5: 6 = 6 * FpOne в FP
+        // 6t^5, 15t^4, 10t^3 в FP
         var term1 = 6L * t5;
-        // 15t^4
         var term2 = 15L * t4;
-        // 10t^3
         var term3 = 10L * t3;
 
         var result = term1 - term2 + term3;
