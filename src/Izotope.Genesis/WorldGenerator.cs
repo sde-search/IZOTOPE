@@ -6,29 +6,30 @@ using Izotope.Infrastructure.TigerBeetle;
 namespace Izotope.Genesis;
 
 /// <summary>
-/// Генератор мира: создаёт звёзды, планеты и стартовый корабль
-/// на основе целочисленного шума Перлина и конфигурации.
-/// При наличии TigerBeetleLedgerService — выполняет реальный учёт материи.
-/// Результат опционально сохраняет в PostgreSQL через WorldRepository.
+/// Генератор мира: создаёт звёзды, планеты, стартовый корабль и игрока.
 /// </summary>
 public sealed class WorldGenerator
 {
     private readonly GenesisConfig _config;
     private readonly WorldRepository? _repository;
+    private readonly PlayerRepository? _playerRepo;
     private readonly TigerBeetleLedgerService? _ledger;
     private readonly NameGenerator _nameGen;
     private readonly IntegerPerlinNoise _noise;
 
     private long _nextEntityId = (long)SystemEntityIds.FirstEntityId;
+    private long _nextPlayerId = 1001;
     private LedgerId _substanceLedger;
 
     public WorldGenerator(
         GenesisConfig config,
         WorldRepository? repository = null,
+        PlayerRepository? playerRepo = null,
         TigerBeetleLedgerService? ledger = null)
     {
         _config = config;
         _repository = repository;
+        _playerRepo = playerRepo;
         _ledger = ledger;
         _nameGen = new NameGenerator(config.Seed);
         _noise = new IntegerPerlinNoise(config.Seed);
@@ -62,6 +63,22 @@ public sealed class WorldGenerator
             await _repository.BulkInsertAsync(allEntities);
         }
 
+        // Создаём стартового игрока
+        string? playerApiKey = null;
+        if (_playerRepo != null)
+        {
+            Console.WriteLine("  Phase 3: creating starter player...");
+            var (rawKey, hash, prefix) = ApiKeyHasher.Generate();
+            await _playerRepo.ClearAllAsync();
+            await _playerRepo.CreateAsync(
+                id: _nextPlayerId,
+                displayName: "Starter",
+                shipEntityId: ship.Id,
+                keyHash: hash,
+                keyPrefix: prefix);
+            playerApiKey = rawKey;
+        }
+
         return new WorldGenerationResult
         {
             TotalStars = stars.Count,
@@ -70,6 +87,7 @@ public sealed class WorldGenerator
             PlayerShipId = ship.Id,
             PlayerShipX = ship.X,
             PlayerShipY = ship.Y,
+            PlayerApiKey = playerApiKey,
         };
     }
 

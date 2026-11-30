@@ -39,6 +39,7 @@ Console.WriteLine("\nInitializing PostgreSQL schema...");
 var initializer = new Izotope.Infrastructure.Postgres.SchemaInitializer(pgConnectionString);
 await initializer.InitializeAsync();
 var repository = new Izotope.Infrastructure.Postgres.WorldRepository(pgConnectionString);
+var playerRepo = new Izotope.Infrastructure.Postgres.PlayerRepository(pgConnectionString);
 
 // Подключение к TigerBeetle
 Console.WriteLine("Connecting to TigerBeetle...");
@@ -56,7 +57,7 @@ catch (Exception ex)
 
 // Генерация мира
 Console.WriteLine("\n=== World Generation ===");
-var generator = new WorldGenerator(config, repository: repository, ledger: ledger);
+var generator = new WorldGenerator(config, repository: repository, playerRepo: playerRepo, ledger: ledger);
 var result = await generator.GenerateAsync();
 
 // Вывод статистики
@@ -66,6 +67,14 @@ Console.WriteLine($"Planets:   {result.TotalPlanets}");
 Console.WriteLine($"Total:     {result.TotalStars + result.TotalPlanets + 1}");
 Console.WriteLine($"Ship ID:   {result.PlayerShipId}");
 Console.WriteLine($"Ship pos:  ({result.PlayerShipX}, {result.PlayerShipY})");
+
+if (result.PlayerApiKey != null)
+{
+    Console.WriteLine($"\n=== PLAYER API KEY ===");
+    Console.WriteLine($"Key:       {result.PlayerApiKey}");
+    Console.WriteLine($"Store this key! It will NOT be shown again.");
+    Console.WriteLine($"======================");
+}
 
 // Проверка общего количества
 var totalInDb = await repository.GetTotalEntityCountAsync();

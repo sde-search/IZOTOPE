@@ -11,4 +11,7 @@ public sealed class WorldGenerationResult
     public long PlayerShipId { get; init; }
     public long PlayerShipX { get; init; }
     public long PlayerShipY { get; init; }
+
+    /// <summary>Сырой API-ключ стартового игрока (выводится один раз).</summary>
+    public string? PlayerApiKey { get; init; }
 }
