@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("Izotope.Core")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+d206d3b861cadfb16aba363726989edf0eda5357")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+d1a50a84b523fc0d81586c1397cf530dd94730cd")]
 [assembly: System.Reflection.AssemblyProductAttribute("Izotope.Core")]
 [assembly: System.Reflection.AssemblyTitleAttribute("Izotope.Core")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]
