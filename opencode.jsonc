@@ -3,7 +3,9 @@
   "instructions": [
     "Documents/description.md",
     "Documents/gameplay.md",
-    "Documents/tech_doc.md"
+    "Documents/tech_doc.md",
+    "Documents/world_ontology.md",
+    "Documents/world_and_alpha.md"
   ],
   "permission": {
     "bash": {
