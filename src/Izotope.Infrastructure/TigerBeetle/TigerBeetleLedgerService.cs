@@ -68,20 +68,30 @@ public sealed class TigerBeetleLedgerService : IAsyncDisposable
     }
 
     /// <summary>
+    /// Извлекает LedgerId из младших 32 бит AccountId.
+    /// </summary>
+    private static uint ExtractLedger(UInt128 accountId)
+    {
+        return (uint)(accountId & uint.MaxValue);
+    }
+
+    /// <summary>
     /// Выполняет единичный перевод.
+    /// Ledger определяется автоматически из AccountId счётчика.
     /// </summary>
     public async Task TransferAsync(
         AccountId debitAccount,
         AccountId creditAccount,
         QuantumMass amount)
     {
+        var ledger = ExtractLedger(debitAccount.Value);
         var transfer = new TB.Transfer
         {
             Id = TB.ID.Create(),
             DebitAccountId = debitAccount.Value,
             CreditAccountId = creditAccount.Value,
             Amount = amount.Value,
-            Ledger = 1,
+            Ledger = ledger,
             Code = 1,
             Flags = TB.TransferFlags.None,
         };
@@ -99,12 +109,15 @@ public sealed class TigerBeetleLedgerService : IAsyncDisposable
 
     /// <summary>
     /// Выполняет атомарную цепочку переводов (Linked transfers).
+    /// Ledger определяется автоматически из первого debit-счёта (все счета одной цепочки
+    /// должны принадлежать одному Ledger).
     /// </summary>
     public async Task TransferBatchLinkedAsync(
         IReadOnlyList<(AccountId Debit, AccountId Credit, QuantumMass Amount)> transfers)
     {
         if (transfers.Count == 0) return;
 
+        var ledger = ExtractLedger(transfers[0].Debit.Value);
         var tbTransfers = new TB.Transfer[transfers.Count];
         for (var i = 0; i < transfers.Count; i++)
         {
@@ -120,7 +133,7 @@ public sealed class TigerBeetleLedgerService : IAsyncDisposable
                 DebitAccountId = debit.Value,
                 CreditAccountId = credit.Value,
                 Amount = amount.Value,
-                Ledger = 1,
+                Ledger = ledger,
                 Code = 1,
                 Flags = flags,
             };
