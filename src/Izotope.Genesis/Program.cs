@@ -40,6 +40,8 @@ var initializer = new Izotope.Infrastructure.Postgres.SchemaInitializer(pgConnec
 await initializer.InitializeAsync();
 var repository = new Izotope.Infrastructure.Postgres.WorldRepository(pgConnectionString);
 var playerRepo = new Izotope.Infrastructure.Postgres.PlayerRepository(pgConnectionString);
+var turnRepo = new Izotope.Infrastructure.Postgres.TurnStateRepository(pgConnectionString);
+var navRepo = new Izotope.Infrastructure.Postgres.NavigationRepository(pgConnectionString);
 
 // Подключение к TigerBeetle
 Console.WriteLine("Connecting to TigerBeetle...");
@@ -57,6 +59,10 @@ catch (Exception ex)
 
 // Генерация мира
 Console.WriteLine("\n=== World Generation ===");
+// Сброс состояния хода и навигации
+await turnRepo.ResetTurnAsync();
+await navRepo.ClearAllAsync();
+
 var generator = new WorldGenerator(config, repository: repository, playerRepo: playerRepo, ledger: ledger);
 var result = await generator.GenerateAsync();
 

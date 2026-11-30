@@ -1,0 +1,156 @@
+using Npgsql;
+
+namespace Izotope.Infrastructure.Postgres;
+
+/// <summary>
+/// Репозиторий для навигации кораблей (ship_navigation + чтение координат).
+/// </summary>
+public sealed class NavigationRepository
+{
+    private readonly string _connectionString;
+
+    public NavigationRepository(string connectionString)
+    {
+        ArgumentNullException.ThrowIfNull(connectionString);
+        _connectionString = connectionString;
+    }
+
+    /// <summary>
+    /// Задаёт курс кораблю. Если курс уже есть — выбрасывает InvalidOperationException.
+    /// </summary>
+    public async Task SetCourseAsync(
+        long shipEntityId, long targetX, long targetY, long speed, CancellationToken ct = default)
+    {
+        await using var conn = new NpgsqlConnection(_connectionString);
+        await conn.OpenAsync(ct);
+
+        const string sql = """
+            INSERT INTO ship_navigation (ship_entity_id, target_x, target_y, speed)
+            VALUES (@id, @tx, @ty, @sp)
+            ON CONFLICT (ship_entity_id) DO NOTHING
+            """;
+
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("id", shipEntityId);
+        cmd.Parameters.AddWithValue("tx", targetX);
+        cmd.Parameters.AddWithValue("ty", targetY);
+        cmd.Parameters.AddWithValue("sp", speed);
+
+        var rows = await cmd.ExecuteNonQueryAsync(ct);
+        if (rows == 0)
+            throw new InvalidOperationException("Ship already has an active course");
+    }
+
+    /// <summary>
+    /// Возвращает координаты корабля и активный курс (если есть).
+    /// </summary>
+    public async Task<(long X, long Y, long? TargetX, long? TargetY, long? Speed)?> GetStatusAsync(
+        long shipEntityId, CancellationToken ct = default)
+    {
+        await using var conn = new NpgsqlConnection(_connectionString);
+        await conn.OpenAsync(ct);
+
+        const string sql = """
+            SELECT e.x, e.y, n.target_x, n.target_y, n.speed
+            FROM world_entities e
+            LEFT JOIN ship_navigation n ON n.ship_entity_id = e.id
+            WHERE e.id = @id
+            """;
+
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("id", shipEntityId);
+
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        if (!await reader.ReadAsync(ct))
+            return null;
+
+        var x = reader.GetInt64(0);
+        var y = reader.GetInt64(1);
+        var targetX = reader.IsDBNull(2) ? (long?)null : reader.GetInt64(2);
+        var targetY = reader.IsDBNull(3) ? (long?)null : reader.GetInt64(3);
+        var speed = reader.IsDBNull(4) ? (long?)null : reader.GetInt64(4);
+
+        return (x, y, targetX, targetY, speed);
+    }
+
+    /// <summary>
+    /// Все корабли в пути с их координатами.
+    /// </summary>
+    public async Task<IReadOnlyList<(long ShipId, long X, long Y, long TargetX, long TargetY, long Speed)>>
+        GetActiveCoursesAsync(CancellationToken ct = default)
+    {
+        await using var conn = new NpgsqlConnection(_connectionString);
+        await conn.OpenAsync(ct);
+
+        const string sql = """
+            SELECT e.id, e.x, e.y, n.target_x, n.target_y, n.speed
+            FROM ship_navigation n
+            JOIN world_entities e ON e.id = n.ship_entity_id
+            """;
+
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+
+        var results = new List<(long, long, long, long, long, long)>();
+        while (await reader.ReadAsync(ct))
+        {
+            results.Add((
+                reader.GetInt64(0),
+                reader.GetInt64(1),
+                reader.GetInt64(2),
+                reader.GetInt64(3),
+                reader.GetInt64(4),
+                reader.GetInt64(5)
+            ));
+        }
+
+        return results;
+    }
+
+    /// <summary>
+    /// Обновляет координаты корабля и (если arrived == true) удаляет активный курс.
+    /// </summary>
+    public async Task UpdateShipPositionAsync(
+        long shipEntityId, long newX, long newY, bool arrived, CancellationToken ct = default)
+    {
+        await using var conn = new NpgsqlConnection(_connectionString);
+        await conn.OpenAsync(ct);
+
+        await using var tx = await conn.BeginTransactionAsync(ct);
+
+        // Обновляем координаты
+        await using (var cmd = new NpgsqlCommand(
+            "UPDATE world_entities SET x = @x, y = @y WHERE id = @id", conn))
+        {
+            cmd.Parameters.AddWithValue("x", newX);
+            cmd.Parameters.AddWithValue("y", newY);
+            cmd.Parameters.AddWithValue("id", shipEntityId);
+            await cmd.ExecuteNonQueryAsync(ct);
+        }
+
+        // Если прибыли — удаляем курс
+        if (arrived)
+        {
+            await using (var cmd = new NpgsqlCommand(
+                "DELETE FROM ship_navigation WHERE ship_entity_id = @id", conn))
+            {
+                cmd.Parameters.AddWithValue("id", shipEntityId);
+                await cmd.ExecuteNonQueryAsync(ct);
+            }
+        }
+
+        await tx.CommitAsync(ct);
+    }
+
+    /// <summary>
+    /// Очищает таблицу ship_navigation (при перегенерации мира).
+    /// </summary>
+    public async Task ClearAllAsync(CancellationToken ct = default)
+    {
+        await using var conn = new NpgsqlConnection(_connectionString);
+        await conn.OpenAsync(ct);
+
+        await using var cmd = new NpgsqlCommand("DELETE FROM ship_navigation", conn);
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+}

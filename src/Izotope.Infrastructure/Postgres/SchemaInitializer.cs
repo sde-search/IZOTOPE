@@ -16,7 +16,7 @@ public sealed class SchemaInitializer
     }
 
     /// <summary>
-    /// Создаёт таблицы world_entities и players, если их нет.
+    /// Создаёт таблицы, если их нет.
     /// </summary>
     public async Task InitializeAsync(CancellationToken ct = default)
     {
@@ -51,6 +51,22 @@ public sealed class SchemaInitializer
 
             CREATE INDEX IF NOT EXISTS idx_players_key_hash
                 ON players (key_hash);
+
+            CREATE TABLE IF NOT EXISTS world_state (
+                id              INT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+                current_turn    BIGINT NOT NULL DEFAULT 0
+            );
+
+            INSERT INTO world_state (id, current_turn)
+            VALUES (1, 0)
+            ON CONFLICT (id) DO NOTHING;
+
+            CREATE TABLE IF NOT EXISTS ship_navigation (
+                ship_entity_id  BIGINT PRIMARY KEY,
+                target_x        BIGINT NOT NULL,
+                target_y        BIGINT NOT NULL,
+                speed           BIGINT NOT NULL DEFAULT 42
+            );
             """;
 
         await using var cmd = new NpgsqlCommand(sql, conn);
