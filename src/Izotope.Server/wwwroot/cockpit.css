@@ -1,0 +1,111 @@
+.cockpit-layout { display: flex; flex-direction: column; gap: 1rem; }
+
+.cockpit-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+}
+
+.panel {
+  background: #161b22;
+  border: 1px solid #30363d;
+  border-radius: 8px;
+  padding: 1rem;
+}
+
+.panel h3 {
+  font-size: 0.85rem;
+  color: #58a6ff;
+  margin-bottom: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  border-bottom: 1px solid #21262d;
+  padding-bottom: 0.4rem;
+}
+
+.panel-row {
+  display: flex;
+  justify-content: space-between;
+  padding: 0.25rem 0;
+  font-size: 0.85rem;
+}
+
+.panel-row label { color: #8b949e; }
+
+.panel-row span { font-family: monospace; color: #c9d1d9; }
+
+.panel-row span.highlight { color: #d2a8ff; }
+
+.panel-actions {
+  display: flex;
+  gap: 0.4rem;
+  margin-top: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.panel-input {
+  background: #0d1117;
+  border: 1px solid #30363d;
+  color: #c9d1d9;
+  padding: 0.3rem 0.5rem;
+  border-radius: 4px;
+  font-family: monospace;
+  font-size: 0.85rem;
+  width: 90px;
+}
+
+.panel-input::placeholder { color: #484f58; }
+
+.scanner-list {
+  margin-top: 0.5rem;
+  min-height: 40px;
+}
+
+.scanner-list .empty-state { font-size: 0.8rem; color: #484f58; }
+
+/* Бортовой журнал */
+.log-panel {
+  background: #0d1117;
+  border: 1px solid #30363d;
+  border-radius: 8px;
+  padding: 0.8rem;
+  max-height: 180px;
+  overflow-y: auto;
+  font-family: monospace;
+  font-size: 0.8rem;
+}
+
+.log-panel .log-entry {
+  color: #8b949e;
+  padding: 0.15rem 0;
+  border-bottom: 1px solid #1a1e24;
+}
+
+.log-panel .log-entry .log-time { color: #484f58; margin-right: 0.5rem; }
+
+.log-panel .log-entry .log-ok { color: #3fb950; }
+
+.log-panel .log-entry .log-info { color: #58a6ff; }
+
+.log-panel .log-entry .log-warn { color: #d29922; }
+
+.log-panel .log-entry .log-err { color: #f85149; }
+
+/* Слоты */
+.slots-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-top: 0.4rem;
+}
+
+.slot-badge {
+  background: #21262d;
+  border: 1px solid #30363d;
+  border-radius: 4px;
+  padding: 0.2rem 0.5rem;
+  font-size: 0.75rem;
+  color: #8b949e;
+}
+
+.slot-badge .slot-name { color: #c9d1d9; }

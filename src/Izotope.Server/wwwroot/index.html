@@ -3,23 +3,51 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>IZOTOPE — обзор мира (v0.1)</title>
+  <title>IZOTOPE — Мостик корабля</title>
   <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/cockpit.css">
 </head>
 <body>
   <header>
-    <h1>IZOTOPE — Обзор мира</h1>
-    <button id="refreshBtn" onclick="loadOverview()">Обновить</button>
+    <div class="header-left">
+      <h1>IZOTOPE</h1>
+      <nav class="tabs">
+        <button class="tab active" data-tab="cockpit" onclick="switchTab('cockpit')">
+          Мостик корабля
+        </button>
+        <button class="tab" data-tab="overview" onclick="switchTab('overview')">
+          Обзор мира
+        </button>
+      </nav>
+    </div>
+    <div class="header-right">
+      <div id="authPanel" class="auth-panel">
+        <input type="text" id="apiKeyInput" placeholder="izo_..." class="auth-input" />
+        <button id="loginBtn" onclick="login()">Войти</button>
+        <span id="authStatus" class="auth-status" style="display:none;"></span>
+        <button id="logoutBtn" onclick="logout()" style="display:none;">Выйти</button>
+      </div>
+    </div>
   </header>
 
-  <main id="content">
-    <p class="loading">Загрузка...</p>
+  <main id="cockpitTab" class="tab-content active">
+    <div id="cockpitContent" class="cockpit-layout">
+      <p class="loading">Загрузка...</p>
+    </div>
+  </main>
+
+  <main id="overviewTab" class="tab-content">
+    <div id="overviewContent">
+      <p class="loading">Загрузка...</p>
+    </div>
   </main>
 
   <footer>
-    <p>IZOTOPE Alpha v0.1 — Диагностический интерфейс</p>
+    <p>IZOTOPE Alpha v0.1 — Игровой интерфейс</p>
   </footer>
 
   <script src="/app.js"></script>
+  <script src="/overview.js"></script>
+  <script src="/cockpit.js"></script>
 </body>
 </html>
