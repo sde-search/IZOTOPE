@@ -1,4 +1,5 @@
 using Izotope.Infrastructure.Postgres;
+using Izotope.Infrastructure.TigerBeetle;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -8,23 +9,39 @@ namespace Izotope.Server.Features.WorldOverview;
 
 /// <summary>
 /// Регистрирует эндпоинт GET /api/world/overview и его зависимости в DI.
-/// При наличии строки подключения к PostgreSQL использует PgWorldOverviewProvider,
-/// иначе — временную заглушку EmptyWorldOverviewProvider.
+/// При наличии connectionString к PostgreSQL и TigerBeetle — использует
+/// PgWorldOverviewProvider с полной сверкой баланса; без них — заглушку.
 /// </summary>
 public static class WorldOverviewEndpoint
 {
     /// <summary>
     /// Добавляет провайдер WorldOverview в DI.
-    /// Если connectionString передан и непустой — регистрирует PgWorldOverviewProvider,
-    /// иначе — временную заглушку.
     /// </summary>
-    public static IServiceCollection AddWorldOverview(this IServiceCollection services, string? connectionString = null)
+    public static IServiceCollection AddWorldOverview(
+        this IServiceCollection services,
+        string? pgConnectionString = null,
+        string? tbAddress = null,
+        uint substanceLedgerId = 1,
+        string totalUniverseMass = "100000000000000000000000000000000")
     {
-        if (!string.IsNullOrWhiteSpace(connectionString))
+        if (!string.IsNullOrWhiteSpace(pgConnectionString))
         {
-            services.AddSingleton(new SchemaInitializer(connectionString));
-            services.AddSingleton(new WorldRepository(connectionString));
-            services.AddSingleton<IWorldOverviewProvider, PgWorldOverviewProvider>();
+            services.AddSingleton(new SchemaInitializer(pgConnectionString));
+            services.AddSingleton(new WorldRepository(pgConnectionString));
+
+            TigerBeetleLedgerService? ledger = null;
+            if (!string.IsNullOrWhiteSpace(tbAddress))
+            {
+                ledger = new TigerBeetleLedgerService(tbAddress);
+                services.AddSingleton(ledger);
+            }
+
+            services.AddSingleton<IWorldOverviewProvider>(sp =>
+                new PgWorldOverviewProvider(
+                    sp.GetRequiredService<WorldRepository>(),
+                    ledger,
+                    substanceLedgerId,
+                    totalUniverseMass));
         }
         else
         {

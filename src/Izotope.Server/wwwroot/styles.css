@@ -140,6 +140,38 @@ tr:last-child td {
   text-align: center;
 }
 
+.conservation {
+  margin-bottom: 1.5rem;
+  padding: 0.75rem 1rem;
+  border-radius: 6px;
+  background: #161b22;
+  border: 1px solid #30363d;
+}
+
+.conservation-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.5rem;
+  margin-top: 0.5rem;
+}
+
+.conservation-item {
+  min-width: 160px;
+}
+
+.conservation-item label {
+  color: #8b949e;
+  font-size: 0.85rem;
+  display: block;
+  margin-bottom: 0.25rem;
+}
+
+.conservation-item .value {
+  font-family: monospace;
+  color: #58a6ff;
+  font-size: 0.95rem;
+}
+
 footer {
   padding: 0.75rem 1.5rem;
   border-top: 1px solid #30363d;

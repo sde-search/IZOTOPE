@@ -34,6 +34,50 @@ function render(data) {
     );
   }
 
+  // Закон сохранения материи
+  if (data.conservationSummary) {
+    const cs = data.conservationSummary;
+    const balanceStatus = cs.isBalanced
+      ? '<span style="color:#3fb950;font-weight:600;">Баланс сходится ✓</span>'
+      : '<span style="color:#f85149;font-weight:600;">ДИСБАЛАНС ✗</span>';
+
+    parts.push(
+      `<div class="conservation">` +
+      `<h2>Закон сохранения материи</h2>` +
+      `<div class="conservation-grid">` +
+      `<div class="conservation-item">` +
+        `<label>Всего эмитировано (BIG_BANG)</label>` +
+        `<span class="value">${formatInt(cs.totalEmitted)}</span>` +
+      `</div>` +
+      `<div class="conservation-item">` +
+        `<label>Выделено сущностям</label>` +
+        `<span class="value">${formatInt(cs.allocatedToEntities)}</span>` +
+      `</div>` +
+      `<div class="conservation-item">` +
+        `<label>Остаток (FREE_SPACE)</label>` +
+        `<span class="value">${formatInt(cs.remainingFreeSpace)}</span>` +
+      `</div>` +
+      `<div class="conservation-item">` +
+        `<label>Статус</label>` +
+        `<span>${balanceStatus}</span>` +
+      `</div>` +
+      `</div>`
+    );
+
+    // Таблица распределения по шаблонам
+    if (cs.allocatedByTemplate && cs.allocatedByTemplate.length > 0) {
+      parts.push(renderTable(
+        ['Шаблон', 'Количество', 'Выделено материи'],
+        cs.allocatedByTemplate.map(a => [
+          escapeHtml(a.templateName),
+          formatInt(a.entityCount),
+          formatInt(a.allocatedMass)
+        ])
+      ));
+    }
+    parts.push('</div>');
+  }
+
   // Координаты корабля
   if (data.playerShip) {
     parts.push(

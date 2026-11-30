@@ -9,12 +9,20 @@ builder.Services.AddTurnPhasesFromAssemblies(
     typeof(Program).Assembly
 );
 
-// Строка подключения к PostgreSQL (из конфигурации или переменной окружения)
-var connectionString = builder.Configuration.GetConnectionString("Izotope")
+// Строка подключения к PostgreSQL
+var pgConnectionString = builder.Configuration.GetConnectionString("Izotope")
     ?? Environment.GetEnvironmentVariable("IZOTOPE_CONNECTION_STRING");
 
+// Адрес TigerBeetle
+var tbAddress = Environment.GetEnvironmentVariable("IZOTOPE_TB_ADDRESS")
+    ?? builder.Configuration.GetValue<string>("TigerBeetle:Address");
+
+// Параметры вещества из конфигурации (пока захардкожены, позже — из genesis_config)
+const uint substanceLedgerId = 1;
+const string totalUniverseMass = "100000000000000000000000000000000";
+
 // WorldOverview провайдер и эндпоинт
-builder.Services.AddWorldOverview(connectionString);
+builder.Services.AddWorldOverview(pgConnectionString, tbAddress, substanceLedgerId, totalUniverseMass);
 
 var app = builder.Build();
 

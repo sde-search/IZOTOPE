@@ -171,4 +171,76 @@ public sealed class WorldOverviewSerializationTests
         Assert.Equal(original.EntityTemplateCounts.Count, deserialized.EntityTemplateCounts.Count);
         Assert.Equal(original.SubstanceLocations.Count, deserialized.SubstanceLocations.Count);
     }
+
+    [Fact]
+    public void ConservationSummary_serializes_correctly()
+    {
+        var summary = new ConservationSummaryDto
+        {
+            TotalEmitted = new QuantumMass(UInt128.Parse("100000000000000000000000000000000")),
+            AllocatedToEntities = new QuantumMass(UInt128.Parse("5000000000000000000")),
+            RemainingFreeSpace = new QuantumMass(UInt128.Parse("99995000000000000000000000000000")),
+            AllocatedByTemplate =
+            [
+                new AccountAllocationDto
+                {
+                    TemplateName = "Star",
+                    EntityCount = 42,
+                    AllocatedMass = new QuantumMass(4_000_000_000_000_000_000),
+                },
+                new AccountAllocationDto
+                {
+                    TemplateName = "RockyPlanet",
+                    EntityCount = 100,
+                    AllocatedMass = new QuantumMass(1_000_000_000_000_000_000),
+                },
+            ],
+            IsBalanced = true,
+        };
+
+        var json = JsonSerializer.Serialize(summary, JsonOptions);
+        var deserialized = JsonSerializer.Deserialize<ConservationSummaryDto>(json, JsonOptions);
+
+        Assert.NotNull(deserialized);
+        Assert.Equal(summary.TotalEmitted, deserialized.TotalEmitted);
+        Assert.Equal(summary.AllocatedToEntities, deserialized.AllocatedToEntities);
+        Assert.Equal(summary.RemainingFreeSpace, deserialized.RemainingFreeSpace);
+        Assert.Equal(summary.IsBalanced, deserialized.IsBalanced);
+        Assert.Equal(summary.AllocatedByTemplate.Count, deserialized.AllocatedByTemplate.Count);
+        Assert.Contains("\"totalEmitted\"", json);
+        Assert.Contains("\"isBalanced\":true", json);
+    }
+
+    [Fact]
+    public void Full_response_with_conservation_serializes()
+    {
+        var response = new WorldOverviewResponse
+        {
+            IsWorldGenerated = true,
+            ConservationSummary = new ConservationSummaryDto
+            {
+                TotalEmitted = new QuantumMass(1_000_000),
+                AllocatedToEntities = new QuantumMass(600_000),
+                RemainingFreeSpace = new QuantumMass(400_000),
+                AllocatedByTemplate =
+                [
+                    new AccountAllocationDto
+                    {
+                        TemplateName = "Star",
+                        EntityCount = 1,
+                        AllocatedMass = new QuantumMass(600_000),
+                    },
+                ],
+                IsBalanced = true,
+            },
+        };
+
+        var json = JsonSerializer.Serialize(response, JsonOptions);
+        var deserialized = JsonSerializer.Deserialize<WorldOverviewResponse>(json, JsonOptions);
+
+        Assert.NotNull(deserialized);
+        Assert.NotNull(deserialized.ConservationSummary);
+        Assert.Equal(response.ConservationSummary.IsBalanced, deserialized.ConservationSummary.IsBalanced);
+        Assert.Contains("\"conservationSummary\"", json);
+    }
 }
