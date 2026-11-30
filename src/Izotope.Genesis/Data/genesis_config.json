@@ -1,7 +1,9 @@
 {
   "seed": 42,
-  "totalUniverseMass": "100000000000000000000000000000000",
+  "totalUniverseMass": "450000000000000000000",
   "substanceLedgerId": 1,
+  "totalProtiumMass": "1000000000000",
+  "starterShipProtium": "10000",
   "world": {
     "minX": -500000,
     "maxX": 500000,
@@ -38,7 +40,7 @@
       "name": "Star",
       "namePrefix": "SYS",
       "slots": [
-        { "slotName": "core", "substanceName": "PrimordialMatter", "amount": "1000000000000000000" },
+        { "slotName": "core", "substanceName": "PrimordialMatter", "amount": "1500000000000000000" },
         { "slotName": "atmosphere", "substanceName": "PrimordialMatter", "amount": "500000000000000000" }
       ]
     },

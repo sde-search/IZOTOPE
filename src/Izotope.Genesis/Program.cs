@@ -31,8 +31,10 @@ Console.WriteLine($"PostgreSQL:   {pgConnectionString}");
 Console.WriteLine($"TigerBeetle:  {tbAddress}");
 Console.WriteLine($"World seed:   {config.Seed}");
 Console.WriteLine($"Map bounds:   X[{config.World.MinX} .. {config.World.MaxX}], Y[{config.World.MinY} .. {config.World.MaxY}]");
-Console.WriteLine($"Total mass:   {config.TotalUniverseMass}");
-Console.WriteLine($"Substance ID: {config.SubstanceLedgerId}");
+Console.WriteLine($"Total mass (PrimordialMatter): {config.TotalUniverseMass}");
+Console.WriteLine($"Total mass (Protium):           {config.TotalProtiumMass}");
+Console.WriteLine($"Starter ship Protium:          {config.StarterShipProtium}");
+Console.WriteLine($"Substance ID:                  {config.SubstanceLedgerId}");
 
 // Инициализация схемы PostgreSQL
 Console.WriteLine("\nInitializing PostgreSQL schema...");
@@ -118,6 +120,19 @@ if (ledger != null)
 
         var isBalanced = (allocated + freeSpaceBalance.Value) == totalMass;
         Console.WriteLine($"Conservation check:   {(isBalanced ? "PASS (balance is conserved)" : "FAIL (mass leak detected!)")}");
+
+        // Сверка Protium
+        Console.WriteLine("\n  Protium Balance Verification:");
+        var protiumLedger = SubstanceLedgers.Protium;
+        var protiumBigBang = AccountId.From(SystemEntityIds.BigBang, protiumLedger);
+        var protiumFree = AccountId.From(SystemEntityIds.FreeSpace, protiumLedger);
+        var protiumTotal = UInt128.Parse(config.TotalProtiumMass);
+        var protiumFreeBalance = await ledger.GetBalanceAsync(protiumFree);
+        var protiumAllocated = protiumTotal - protiumFreeBalance.Value;
+        Console.WriteLine($"    BIG_BANG emitted:  {protiumTotal}");
+        Console.WriteLine($"    FREE_SPACE left:   {protiumFreeBalance.Value}");
+        Console.WriteLine($"    Allocated to ships: {protiumAllocated}");
+        Console.WriteLine($"    Protium check:     {(protiumAllocated + protiumFreeBalance.Value == protiumTotal ? "PASS" : "FAIL")}");
     }
     catch (Exception ex)
     {

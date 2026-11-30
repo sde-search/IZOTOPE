@@ -16,6 +16,12 @@ public sealed class GenesisConfig
     /// <summary>LedgerId базового вещества (PrimordialMatter).</summary>
     public uint SubstanceLedgerId { get; init; } = 1;
 
+    /// <summary>Общий бюджет Протия во Вселенной (строка для UInt128).</summary>
+    public string TotalProtiumMass { get; init; } = "1000000000000";
+
+    /// <summary>Стартовый запас Протия в баке корабля (строка для UInt128).</summary>
+    public string StarterShipProtium { get; init; } = "10000";
+
     /// <summary>Параметры мира (границы карты).</summary>
     public WorldConfig World { get; init; } = new();
 

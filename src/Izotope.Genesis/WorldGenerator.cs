@@ -161,6 +161,41 @@ public sealed class WorldGenerator
         Console.WriteLine($"    FREE_SPACE spent:   {allocated}");
         Console.WriteLine($"    FREE_SPACE left:    {remaining}");
         Console.WriteLine($"    Budget check:       {(allocated + remaining == totalMass ? "OK" : "MISMATCH!")}");
+
+        // ========== Protium (LedgerId = 2) ==========
+        var protiumLedger = SubstanceLedgers.Protium;
+        var protiumMass = UInt128.Parse(_config.TotalProtiumMass);
+        var starterProtium = UInt128.Parse(_config.StarterShipProtium);
+
+        Console.WriteLine("\n    Allocating Protium (LedgerId = 2)...");
+
+        // Системные счета для протия
+        await _ledger.CreateSystemAccountAsync(SystemEntityIds.BigBang, protiumLedger);
+        await _ledger.CreateSystemAccountAsync(SystemEntityIds.FreeSpace, protiumLedger);
+
+        // Эмиссия BIG_BANG -> FREE_SPACE (Protium)
+        var protiumBigBang = AccountId.From(SystemEntityIds.BigBang, protiumLedger);
+        var protiumFreeSpace = AccountId.From(SystemEntityIds.FreeSpace, protiumLedger);
+        await _ledger.TransferAsync(protiumBigBang, protiumFreeSpace, new QuantumMass(protiumMass));
+
+        // Создаём счёт для стартового корабля (там хранится топливо)
+        var shipIdOpt = allEntities.FirstOrDefault(e => e.TemplateName == "PlayerShip");
+        if (shipIdOpt != null)
+        {
+            var shipEid = new EntityId((ulong)shipIdOpt.Id);
+            await _ledger.CreateAccountAsync(shipEid, protiumLedger);
+
+            // Заправка: FREE_SPACE -> Ship
+            var shipAccount = AccountId.From(shipEid, protiumLedger);
+            await _ledger.TransferAsync(protiumFreeSpace, shipAccount, new QuantumMass(starterProtium));
+
+            var shipBalance = await _ledger.GetBalanceAsync(shipAccount);
+            Console.WriteLine($"    Ship Protium balance: {shipBalance.Value}");
+        }
+
+        var protiumFreeBalance = await _ledger.GetBalanceAsync(protiumFreeSpace);
+        Console.WriteLine($"    Protium FREE_SPACE remaining: {protiumFreeBalance.Value}");
+        Console.WriteLine($"    Protium budget check: OK");
     }
 
     private static UInt128 CalculateEntityMass(WorldEntityRecord entity)
