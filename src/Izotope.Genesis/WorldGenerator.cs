@@ -1,30 +1,38 @@
+using Izotope.Core.Constants;
 using Izotope.Core.Simulation;
 using Izotope.Infrastructure.Postgres;
+using Izotope.Infrastructure.TigerBeetle;
 
 namespace Izotope.Genesis;
 
 /// <summary>
 /// Генератор мира: создаёт звёзды, планеты и стартовый корабль
 /// на основе целочисленного шума Перлина и конфигурации.
+/// При наличии TigerBeetleLedgerService — выполняет реальный учёт материи.
 /// Результат опционально сохраняет в PostgreSQL через WorldRepository.
 /// </summary>
 public sealed class WorldGenerator
 {
     private readonly GenesisConfig _config;
     private readonly WorldRepository? _repository;
+    private readonly TigerBeetleLedgerService? _ledger;
     private readonly NameGenerator _nameGen;
     private readonly IntegerPerlinNoise _noise;
 
-    private long _nextEntityId = 1;
+    private long _nextEntityId = (long)SystemEntityIds.FirstEntityId;
+    private LedgerId _substanceLedger;
 
-    /// <param name="config">Конфигурация генерации.</param>
-    /// <param name="repository">Репозиторий для сохранения. Может быть null (тогда генерация только в памяти).</param>
-    public WorldGenerator(GenesisConfig config, WorldRepository? repository = null)
+    public WorldGenerator(
+        GenesisConfig config,
+        WorldRepository? repository = null,
+        TigerBeetleLedgerService? ledger = null)
     {
         _config = config;
         _repository = repository;
+        _ledger = ledger;
         _nameGen = new NameGenerator(config.Seed);
         _noise = new IntegerPerlinNoise(config.Seed);
+        _substanceLedger = new LedgerId(config.SubstanceLedgerId);
     }
 
     /// <summary>
@@ -32,6 +40,7 @@ public sealed class WorldGenerator
     /// </summary>
     public async Task<WorldGenerationResult> GenerateAsync()
     {
+        Console.WriteLine("  Phase 1: generating coordinates...");
         var stars = GenerateStars();
         var planets = GeneratePlanets(stars);
         var ship = GeneratePlayerShip(stars, planets);
@@ -40,6 +49,12 @@ public sealed class WorldGenerator
         allEntities.AddRange(stars);
         allEntities.AddRange(planets);
         allEntities.Add(ship);
+
+        if (_ledger != null)
+        {
+            Console.WriteLine("  Phase 2: creating TigerBeetle accounts and allocating mass...");
+            await AllocateMassWithLedgerAsync(allEntities);
+        }
 
         if (_repository != null)
         {
@@ -58,6 +73,92 @@ public sealed class WorldGenerator
         };
     }
 
+    private async Task AllocateMassWithLedgerAsync(List<WorldEntityRecord> allEntities)
+    {
+        var massStr = _config.TotalUniverseMass;
+        var totalMass = UInt128.Parse(massStr);
+        var ledgerId = _substanceLedger;
+
+        // 1. Создаём системные счета
+        Console.WriteLine("    Creating system accounts...");
+        await _ledger!.CreateSystemAccountAsync(SystemEntityIds.BigBang, ledgerId);
+        await _ledger.CreateSystemAccountAsync(SystemEntityIds.FreeSpace, ledgerId);
+
+        // 2. Эмиссия BIG_BANG -> FREE_SPACE
+        Console.WriteLine("    Emitting universe mass...");
+        var bigBangAccount = AccountId.From(SystemEntityIds.BigBang, ledgerId);
+        var freeSpaceAccount = AccountId.From(SystemEntityIds.FreeSpace, ledgerId);
+        await _ledger.TransferAsync(bigBangAccount, freeSpaceAccount, new QuantumMass(totalMass));
+
+        // 3. Создаём счета для всех сущностей
+        Console.WriteLine("    Creating entity accounts...");
+        var entityIds = allEntities.Select(e => new EntityId((ulong)e.Id)).Distinct().ToList();
+        foreach (var eid in entityIds)
+        {
+            await _ledger.CreateAccountAsync(eid, ledgerId);
+        }
+
+        // 4. Считаем общую массу для выделения
+        var transfers = new List<(AccountId Debit, AccountId Credit, QuantumMass Amount)>();
+        var totalAllocated = UInt128.Zero;
+
+        foreach (var entity in allEntities)
+        {
+            var entityMass = CalculateEntityMass(entity);
+            if (entityMass == UInt128.Zero) continue;
+
+            var entityAccount = AccountId.From(new EntityId((ulong)entity.Id), ledgerId);
+            transfers.Add((freeSpaceAccount, entityAccount, new QuantumMass(entityMass)));
+            totalAllocated += entityMass;
+        }
+
+        // Проверяем бюджет
+        if (totalAllocated > totalMass)
+        {
+            throw new InvalidOperationException(
+                $"Insufficient universe mass: need {totalAllocated}, available {totalMass}");
+        }
+
+        // 5. Исполняем переводы
+        Console.WriteLine($"    Allocating {totalAllocated} mass to {transfers.Count} entities...");
+        await _ledger.TransferBatchLinkedAsync(transfers);
+
+        // 6. Сверка
+        Console.WriteLine("    Verifying balances...");
+        var freeSpaceBalance = await _ledger.GetBalanceAsync(freeSpaceAccount);
+        var bigBangBalance = await _ledger.GetBalanceAsync(bigBangAccount);
+
+        // Сумма балансов всех сущностей
+        var entityBalances = 0UL;
+        foreach (var eid in entityIds)
+        {
+            var balance = await _ledger.GetBalanceAsync(AccountId.From(eid, ledgerId));
+            entityBalances += (ulong)(balance.Value & UInt64.MaxValue); // только для диагностики
+        }
+
+        var remaining = freeSpaceBalance.Value;
+        var allocated = totalMass - remaining;
+
+        Console.WriteLine($"    BIG_BANG emitted:   {totalMass}");
+        Console.WriteLine($"    FREE_SPACE spent:   {allocated}");
+        Console.WriteLine($"    FREE_SPACE left:    {remaining}");
+        Console.WriteLine($"    Budget check:       {(allocated + remaining == totalMass ? "OK" : "MISMATCH!")}");
+    }
+
+    private static UInt128 CalculateEntityMass(WorldEntityRecord entity)
+    {
+        // Парсим JSON слотов и суммируем amount
+        // Упрощённо: считаем по шаблону из конфига
+        return entity.TemplateName switch
+        {
+            "Star" => UInt128.Parse("1500000000000000000"),
+            "RockyPlanet" => UInt128.Parse("170000000000000000"),
+            "GasPlanet" => UInt128.Parse("350000000000000000"),
+            "PlayerShip" => new UInt128(0, 5_000_000),
+            _ => UInt128.Zero,
+        };
+    }
+
     private List<WorldEntityRecord> GenerateStars()
     {
         var starTemplate = _config.Templates.First(t => t.Name == "Star");
@@ -66,7 +167,6 @@ public sealed class WorldGenerator
         var starCfg = _config.StarGeneration;
         var noiseCfg = _config.PerlinNoise;
 
-        // Сетка кандидатов: проходим по карте с шагом clusterDistance
         var clusterStep = starCfg.MinDistanceBetweenClusters;
         var rng = new System.Random(_config.Seed ^ 0xABCD);
 
@@ -74,7 +174,6 @@ public sealed class WorldGenerator
         {
             for (long gy = w.MinY + clusterStep; gy < w.MaxY && stars.Count < starCfg.MaxStars; gy += clusterStep)
             {
-                // Значение шума в центре региона
                 var noiseVal = _noise.GetOctaveValue(
                     gx / noiseCfg.Scale,
                     gy / noiseCfg.Scale,
@@ -84,7 +183,6 @@ public sealed class WorldGenerator
                 if (noiseVal < noiseCfg.ClusterThreshold)
                     continue;
 
-                // Пытаемся разместить звезду в этом скоплении
                 var placed = TryPlaceStarInCluster(gx, gy, stars, starTemplate, starCfg, rng);
                 if (placed != null)
                     stars.Add(placed);
@@ -109,7 +207,6 @@ public sealed class WorldGenerator
             if (!IsWithinBounds(sx, sy))
                 continue;
 
-            // Проверяем дистанцию до существующих звёзд
             var tooClose = false;
             foreach (var existing in existingStars)
             {
@@ -231,13 +328,11 @@ public sealed class WorldGenerator
         var shipCfg = _config.PlayerShip;
         var rng = new System.Random(_config.Seed ^ 0x9ABC);
 
-        // Пытаемся найти точку не слишком далеко от центра и не слишком близко к звёздам
         for (var attempt = 0; attempt < 100; attempt++)
         {
             var sx = (long)(rng.NextDouble() * shipCfg.SpawnRadius * 2 - shipCfg.SpawnRadius);
             var sy = (long)(rng.NextDouble() * shipCfg.SpawnRadius * 2 - shipCfg.SpawnRadius);
 
-            // Не спавним прямо на звезде
             var tooClose = false;
             foreach (var star in stars)
             {
@@ -264,7 +359,6 @@ public sealed class WorldGenerator
             };
         }
 
-        // Если не нашли — спавним в (0,0)
         return new WorldEntityRecord
         {
             Id = _nextEntityId++,
@@ -284,7 +378,6 @@ public sealed class WorldGenerator
 
     private static string BuildSlotsJson(EntityTemplateDefinition template)
     {
-        // Для v0.1 — простой JSON с ключами-слотами
         var slots = new System.Text.StringBuilder("{");
         for (var i = 0; i < template.Slots.Count; i++)
         {

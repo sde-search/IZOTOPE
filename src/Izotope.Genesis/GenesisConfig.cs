@@ -10,6 +10,12 @@ public sealed class GenesisConfig
     /// <summary>Зерно детерминированной генерации.</summary>
     public int Seed { get; init; } = 42;
 
+    /// <summary>Общий бюджет материи во Вселенной (строка для UInt128).</summary>
+    public string TotalUniverseMass { get; init; } = "100000000000000000000000000000000";
+
+    /// <summary>LedgerId базового вещества (PrimordialMatter).</summary>
+    public uint SubstanceLedgerId { get; init; } = 1;
+
     /// <summary>Параметры мира (границы карты).</summary>
     public WorldConfig World { get; init; } = new();
 

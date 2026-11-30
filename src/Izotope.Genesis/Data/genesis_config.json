@@ -1,5 +1,7 @@
 {
   "seed": 42,
+  "totalUniverseMass": "100000000000000000000000000000000",
+  "substanceLedgerId": 1,
   "world": {
     "minX": -500000,
     "maxX": 500000,

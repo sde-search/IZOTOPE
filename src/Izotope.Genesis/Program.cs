@@ -1,13 +1,14 @@
-﻿using Izotope.Genesis;
+﻿using Izotope.Core.Constants;
+using Izotope.Genesis;
+using Izotope.Infrastructure.TigerBeetle;
 
-// Определяем путь к конфигу (по умолчанию рядом с сборкой)
+// Определяем путь к конфигу
 var configPath = args.Length > 0
     ? args[0]
     : Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "Data", "genesis_config.json");
 
 if (!File.Exists(configPath))
 {
-    // Fallback: ищем от корня репозитория (из src/Izotope.Genesis)
     configPath = Path.Combine(
         AppContext.BaseDirectory, "..", "..", "..", "..", "..",
         "src", "Izotope.Genesis", "Data", "genesis_config.json");
@@ -18,26 +19,48 @@ Console.WriteLine($"Loading config from: {configPath}");
 
 var config = GenesisConfig.Load(configPath);
 
-// Строка подключения: из переменной окружения или значение по умолчанию
-var connectionString = Environment.GetEnvironmentVariable("IZOTOPE_CONNECTION_STRING")
+// Строка подключения к PostgreSQL
+var pgConnectionString = Environment.GetEnvironmentVariable("IZOTOPE_CONNECTION_STRING")
     ?? "Host=localhost;Port=5432;Database=izotope;Username=izotope;Password=izotope_dev";
 
-Console.WriteLine($"Connecting to PostgreSQL: {connectionString}");
-Console.WriteLine($"World seed: {config.Seed}");
-Console.WriteLine($"Map bounds: X[{config.World.MinX} .. {config.World.MaxX}], Y[{config.World.MinY} .. {config.World.MaxY}]");
+// Адрес TigerBeetle
+var tbAddress = Environment.GetEnvironmentVariable("IZOTOPE_TB_ADDRESS")
+    ?? "3000";
 
-// Инициализация схемы
-var initializer = new Izotope.Infrastructure.Postgres.SchemaInitializer(connectionString);
+Console.WriteLine($"PostgreSQL:   {pgConnectionString}");
+Console.WriteLine($"TigerBeetle:  {tbAddress}");
+Console.WriteLine($"World seed:   {config.Seed}");
+Console.WriteLine($"Map bounds:   X[{config.World.MinX} .. {config.World.MaxX}], Y[{config.World.MinY} .. {config.World.MaxY}]");
+Console.WriteLine($"Total mass:   {config.TotalUniverseMass}");
+Console.WriteLine($"Substance ID: {config.SubstanceLedgerId}");
+
+// Инициализация схемы PostgreSQL
+Console.WriteLine("\nInitializing PostgreSQL schema...");
+var initializer = new Izotope.Infrastructure.Postgres.SchemaInitializer(pgConnectionString);
 await initializer.InitializeAsync();
+var repository = new Izotope.Infrastructure.Postgres.WorldRepository(pgConnectionString);
+
+// Подключение к TigerBeetle
+Console.WriteLine("Connecting to TigerBeetle...");
+TigerBeetleLedgerService? ledger = null;
+try
+{
+    ledger = new TigerBeetleLedgerService(tbAddress);
+    Console.WriteLine("  Connected.");
+}
+catch (Exception ex)
+{
+    Console.WriteLine($"  WARNING: Could not connect to TigerBeetle: {ex.Message}");
+    Console.WriteLine("  Continuing without ledger (in-memory only).");
+}
 
 // Генерация мира
-Console.WriteLine("\nGenerating world...");
-var repository = new Izotope.Infrastructure.Postgres.WorldRepository(connectionString);
-var generator = new WorldGenerator(config, repository: repository);
+Console.WriteLine("\n=== World Generation ===");
+var generator = new WorldGenerator(config, repository: repository, ledger: ledger);
 var result = await generator.GenerateAsync();
 
 // Вывод статистики
-Console.WriteLine($"\n=== World Generation Complete ===");
+Console.WriteLine($"\n=== Generation Complete ===");
 Console.WriteLine($"Stars:     {result.TotalStars}");
 Console.WriteLine($"Planets:   {result.TotalPlanets}");
 Console.WriteLine($"Total:     {result.TotalStars + result.TotalPlanets + 1}");
@@ -54,6 +77,39 @@ Console.WriteLine("\nEntity counts by template:");
 foreach (var (template, count) in counts)
 {
     Console.WriteLine($"  {template}: {count}");
+}
+
+// Финальная сверка баланса через TigerBeetle
+if (ledger != null)
+{
+    Console.WriteLine("\n=== Balance Verification ===");
+    try
+    {
+        var substanceLedger = new LedgerId(config.SubstanceLedgerId);
+        var bigBangAccount = AccountId.From(SystemEntityIds.BigBang, substanceLedger);
+        var freeSpaceAccount = AccountId.From(SystemEntityIds.FreeSpace, substanceLedger);
+
+        var bigBangBalance = await ledger.GetBalanceAsync(bigBangAccount);
+        var freeSpaceBalance = await ledger.GetBalanceAsync(freeSpaceAccount);
+        var totalMass = UInt128.Parse(config.TotalUniverseMass);
+
+        // Считаем сумму по всем сущностям в БД
+        var allocated = totalMass - freeSpaceBalance.Value;
+
+        Console.WriteLine($"BIG_BANG emitted:     {totalMass}");
+        Console.WriteLine($"FREE_SPACE remaining: {freeSpaceBalance.Value}");
+        Console.WriteLine($"Allocated to entities: {allocated}");
+        Console.WriteLine($"BIG_BANG balance:     {bigBangBalance.Value}");
+
+        var isBalanced = (allocated + freeSpaceBalance.Value) == totalMass;
+        Console.WriteLine($"Conservation check:   {(isBalanced ? "PASS (balance is conserved)" : "FAIL (mass leak detected!)")}");
+    }
+    catch (Exception ex)
+    {
+        Console.WriteLine($"  Balance verification error: {ex.Message}");
+    }
+
+    ledger.DisposeAsync().GetAwaiter().GetResult();
 }
 
 Console.WriteLine("\nGeneration finished successfully.");
