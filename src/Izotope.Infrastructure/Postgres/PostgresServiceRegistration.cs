@@ -8,8 +8,8 @@ namespace Izotope.Infrastructure.Postgres;
 public static class PostgresServiceRegistration
 {
     /// <summary>
-    /// Добавляет <see cref="SchemaInitializer"/> и <see cref="WorldRepository"/>
-    /// в DI как singleton'ы.
+    /// Добавляет <see cref="SchemaInitializer"/>, <see cref="WorldRepository"/>
+    /// и <see cref="PlayerRepository"/> в DI как singleton'ы.
     /// </summary>
     public static IServiceCollection AddPostgresInfrastructure(
         this IServiceCollection services,
@@ -20,6 +20,7 @@ public static class PostgresServiceRegistration
 
         services.AddSingleton(new SchemaInitializer(connectionString));
         services.AddSingleton(new WorldRepository(connectionString));
+        services.AddSingleton(new PlayerRepository(connectionString));
 
         return services;
     }

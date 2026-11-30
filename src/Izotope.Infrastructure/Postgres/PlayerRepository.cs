@@ -1,0 +1,102 @@
+using Npgsql;
+
+namespace Izotope.Infrastructure.Postgres;
+
+/// <summary>
+/// Репозиторий для работы с таблицей players.
+/// </summary>
+public sealed class PlayerRepository
+{
+    private readonly string _connectionString;
+
+    public PlayerRepository(string connectionString)
+    {
+        ArgumentNullException.ThrowIfNull(connectionString);
+        _connectionString = connectionString;
+    }
+
+    /// <summary>
+    /// Создаёт нового игрока. Возвращает созданную запись.
+    /// </summary>
+    public async Task<PlayerRecord> CreateAsync(
+        long id,
+        string displayName,
+        long shipEntityId,
+        string keyHash,
+        string keyPrefix,
+        CancellationToken ct = default)
+    {
+        await using var conn = new NpgsqlConnection(_connectionString);
+        await conn.OpenAsync(ct);
+
+        const string sql = """
+            INSERT INTO players (id, display_name, ship_entity_id, key_hash, key_prefix)
+            VALUES (@id, @displayName, @shipEntityId, @keyHash, @keyPrefix)
+            RETURNING id, display_name, ship_entity_id, key_hash, key_prefix, is_active, created_at
+            """;
+
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("id", id);
+        cmd.Parameters.AddWithValue("displayName", displayName);
+        cmd.Parameters.AddWithValue("shipEntityId", shipEntityId);
+        cmd.Parameters.AddWithValue("keyHash", keyHash);
+        cmd.Parameters.AddWithValue("keyPrefix", keyPrefix);
+
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        if (!await reader.ReadAsync(ct))
+            throw new InvalidOperationException("Failed to create player");
+
+        return ReadPlayer(reader);
+    }
+
+    /// <summary>
+    /// Ищет активного игрока по SHA-256 хешу ключа.
+    /// </summary>
+    public async Task<PlayerRecord?> FindActiveByKeyHashAsync(
+        string keyHash, CancellationToken ct = default)
+    {
+        await using var conn = new NpgsqlConnection(_connectionString);
+        await conn.OpenAsync(ct);
+
+        const string sql = """
+            SELECT id, display_name, ship_entity_id, key_hash, key_prefix, is_active, created_at
+            FROM players
+            WHERE key_hash = @keyHash AND is_active = TRUE
+            """;
+
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("keyHash", keyHash);
+
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        if (!await reader.ReadAsync(ct))
+            return null;
+
+        return ReadPlayer(reader);
+    }
+
+    /// <summary>
+    /// Очищает таблицу players (для перегенерации мира).
+    /// </summary>
+    public async Task ClearAllAsync(CancellationToken ct = default)
+    {
+        await using var conn = new NpgsqlConnection(_connectionString);
+        await conn.OpenAsync(ct);
+
+        await using var cmd = new NpgsqlCommand("DELETE FROM players", conn);
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    private static PlayerRecord ReadPlayer(NpgsqlDataReader reader)
+    {
+        return new PlayerRecord
+        {
+            Id = reader.GetInt64(0),
+            DisplayName = reader.GetString(1),
+            ShipEntityId = reader.GetInt64(2),
+            KeyHash = reader.GetString(3),
+            KeyPrefix = reader.GetString(4),
+            IsActive = reader.GetBoolean(5),
+            CreatedAt = reader.GetDateTime(6),
+        };
+    }
+}
