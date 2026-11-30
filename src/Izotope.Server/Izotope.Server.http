@@ -1,0 +1,6 @@
+@Izotope.Server_HostAddress = http://localhost:5174
+
+GET {{Izotope.Server_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

@@ -20,7 +20,7 @@
     "reviewer": {
       "description": "Ревьюер IZOTOPE: проверяет закон сохранения, UInt128 и архитектуру",
       "mode": "subagent",
-      "prompt": "Проверь изменения как строгий техлид проекта IZOTOPE. Ищи: использование float/double/decimal для ресурсов, потерю остатков от деления, отсутствие TransferFlags.Linked в TigerBeetle, утечки зависимостей БД в Izotope.Core и передачу UInt128 не строкой в JSON. Файлы не редактируй."
+      "prompt": "Проверь изменения как строгий техлид проекта IZOTOPE. Ищи: использование float/double/decimal для ресурсов, сырые ulong/UInt128 вместо строгих record struct в игровой логике, файлы длиннее 200 строк, прямые ссылки между папками в Features/, отсутствие TransferFlags.Linked в TigerBeetle и утечки зависимостей БД в Izotope.Core. Файлы не редактируй."
     }
   }
 }
