@@ -1,0 +1,26 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "instructions": [
+    "Documents/description.md",
+    "Documents/gameplay.md",
+    "Documents/tech_doc.md"
+  ],
+  "permission": {
+    "bash": {
+      "dotnet build*": "allow",
+      "dotnet test*": "allow",
+      "git status*": "allow",
+      "git diff*": "allow",
+      "git add*": "allow",
+      "git commit*": "allow",
+      "*": "ask"
+    }
+  },
+  "agent": {
+    "reviewer": {
+      "description": "Ревьюер IZOTOPE: проверяет закон сохранения, UInt128 и архитектуру",
+      "mode": "subagent",
+      "prompt": "Проверь изменения как строгий техлид проекта IZOTOPE. Ищи: использование float/double/decimal для ресурсов, потерю остатков от деления, отсутствие TransferFlags.Linked в TigerBeetle, утечки зависимостей БД в Izotope.Core и передачу UInt128 не строкой в JSON. Файлы не редактируй."
+    }
+  }
+}
