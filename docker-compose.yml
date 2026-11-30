@@ -1,0 +1,22 @@
+services:
+  postgres:
+    image: postgres:17
+    container_name: izotope-postgres
+    restart: unless-stopped
+    shm_size: 256mb
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-izotope}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-izotope_dev}
+      POSTGRES_DB: ${POSTGRES_DB:-izotope}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U izotope"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  pgdata:
