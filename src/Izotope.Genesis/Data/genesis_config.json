@@ -1,0 +1,72 @@
+{
+  "seed": 42,
+  "world": {
+    "minX": -500000,
+    "maxX": 500000,
+    "minY": -500000,
+    "maxY": 500000
+  },
+  "perlinNoise": {
+    "scale": 120000,
+    "octaves": 3,
+    "persistence": 0.5,
+    "clusterThreshold": 70,
+    "voidThreshold": 35
+  },
+  "starGeneration": {
+    "maxStars": 3000,
+    "minDistanceBetweenStars": 5000,
+    "maxDistanceBetweenStars": 15000,
+    "minDistanceBetweenClusters": 30000,
+    "maxDistanceBetweenClusters": 50000,
+    "attemptsPerCandidate": 10
+  },
+  "planetGeneration": {
+    "minPlanetsPerStar": 0,
+    "maxPlanetsPerStar": 11,
+    "minOrbitRadius": 1000,
+    "maxOrbitRadius": 10000,
+    "minDistanceBetweenPlanets": 500
+  },
+  "playerShip": {
+    "spawnRadius": 50000
+  },
+  "templates": [
+    {
+      "name": "Star",
+      "namePrefix": "SYS",
+      "slots": [
+        { "slotName": "core", "substanceName": "PrimordialMatter", "amount": "1000000000000000000" },
+        { "slotName": "atmosphere", "substanceName": "PrimordialMatter", "amount": "500000000000000000" }
+      ]
+    },
+    {
+      "name": "RockyPlanet",
+      "namePrefix": "RPL",
+      "slots": [
+        { "slotName": "crust", "substanceName": "PrimordialMatter", "amount": "100000000000000000" },
+        { "slotName": "mantle", "substanceName": "PrimordialMatter", "amount": "50000000000000000" },
+        { "slotName": "core", "substanceName": "PrimordialMatter", "amount": "20000000000000000" }
+      ]
+    },
+    {
+      "name": "GasPlanet",
+      "namePrefix": "GPL",
+      "slots": [
+        { "slotName": "atmosphere", "substanceName": "PrimordialMatter", "amount": "300000000000000000" },
+        { "slotName": "core", "substanceName": "PrimordialMatter", "amount": "50000000000000000" }
+      ]
+    },
+    {
+      "name": "PlayerShip",
+      "namePrefix": "SHP",
+      "slots": [
+        { "slotName": "engine", "substanceName": "PrimordialMatter", "amount": "1000000" },
+        { "slotName": "scanner", "substanceName": "PrimordialMatter", "amount": "1000000" },
+        { "slotName": "reactor", "substanceName": "PrimordialMatter", "amount": "1000000" },
+        { "slotName": "cargo", "substanceName": "PrimordialMatter", "amount": "1000000" },
+        { "slotName": "fuel_tank", "substanceName": "PrimordialMatter", "amount": "1000000" }
+      ]
+    }
+  ]
+}
