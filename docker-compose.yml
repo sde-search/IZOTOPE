@@ -18,5 +18,28 @@ services:
       timeout: 5s
       retries: 5
 
+  tigerbeetle:
+    image: ghcr.io/tigerbeetle/tigerbeetle:latest
+    container_name: izotope-tigerbeetle
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    volumes:
+      - tbdata:/data
+    entrypoint: >
+      sh -c "
+        if [ ! -f /data/izotope.tigerbeetle ]; then
+          /tigerbeetle format --cluster=0 --replica=0 --replica-count=1 /data/izotope.tigerbeetle
+        fi &&
+        /tigerbeetle start --addresses=0.0.0.0:3000 /data/izotope.tigerbeetle
+      "
+    healthcheck:
+      test: ["CMD-SHELL", "timeout 2 bash -c 'exec 3<>/dev/tcp/127.0.0.1/3000' 2>/dev/null && echo ok || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
 volumes:
   pgdata:
+  tbdata:

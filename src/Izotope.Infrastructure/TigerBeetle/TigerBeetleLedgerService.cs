@@ -1,0 +1,212 @@
+using Izotope.Core.Constants;
+using TB = TigerBeetle;
+
+namespace Izotope.Infrastructure.TigerBeetle;
+
+/// <summary>
+/// Сервис для работы с TigerBeetle-леджером.
+/// Создаёт счета, выполняет переводы и читает балансы,
+/// используя доменные типы (EntityId, LedgerId, AccountId, QuantumMass).
+/// </summary>
+public sealed class TigerBeetleLedgerService : IAsyncDisposable
+{
+    private readonly TB.Client _client;
+
+    public TigerBeetleLedgerService(string address, uint clusterId = 0)
+    {
+        _client = new TB.Client(new UInt128(0, clusterId), [address]);
+    }
+
+    /// <summary>
+    /// Создаёт счёт для указанной сущности и леджера вещества.
+    /// </summary>
+    public async Task CreateAccountAsync(EntityId entityId, LedgerId ledgerId)
+    {
+        var accountId = AccountId.From(entityId, ledgerId);
+        var tbAccount = new TB.Account
+        {
+            Id = accountId.Value,
+            Ledger = ledgerId.Value,
+            Code = 1,
+            Flags = TB.AccountFlags.DebitsMustNotExceedCredits,
+        };
+
+        var results = await _client.CreateAccountsAsync(new[] { tbAccount });
+        foreach (var result in results)
+        {
+            if (result.Status != TB.CreateAccountStatus.Created)
+            {
+                throw new InvalidOperationException(
+                    $"Failed to create account for entity {entityId}, ledger {ledgerId}: {result.Status}");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Создаёт счёт без лимитов (для системных счетов эмиссии).
+    /// </summary>
+    public async Task CreateSystemAccountAsync(EntityId entityId, LedgerId ledgerId)
+    {
+        var accountId = AccountId.From(entityId, ledgerId);
+        var tbAccount = new TB.Account
+        {
+            Id = accountId.Value,
+            Ledger = ledgerId.Value,
+            Code = 1,
+            Flags = TB.AccountFlags.None,
+        };
+
+        var results = await _client.CreateAccountsAsync(new[] { tbAccount });
+        foreach (var result in results)
+        {
+            if (result.Status != TB.CreateAccountStatus.Created && result.Status != TB.CreateAccountStatus.Exists)
+            {
+                throw new InvalidOperationException(
+                    $"Failed to create system account for entity {entityId}, ledger {ledgerId}: {result.Status}");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Выполняет единичный перевод.
+    /// </summary>
+    public async Task TransferAsync(
+        AccountId debitAccount,
+        AccountId creditAccount,
+        QuantumMass amount)
+    {
+        var transfer = new TB.Transfer
+        {
+            Id = TB.ID.Create(),
+            DebitAccountId = debitAccount.Value,
+            CreditAccountId = creditAccount.Value,
+            Amount = amount.Value,
+            Ledger = 1,
+            Code = 1,
+            Flags = TB.TransferFlags.None,
+        };
+
+        var results = await _client.CreateTransfersAsync(new[] { transfer });
+        foreach (var result in results)
+        {
+            if (result.Status != TB.CreateTransferStatus.Created)
+            {
+                throw new InvalidOperationException(
+                    $"Transfer failed from {debitAccount} to {creditAccount}, amount {amount}: {result.Status}");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Выполняет атомарную цепочку переводов (Linked transfers).
+    /// </summary>
+    public async Task TransferBatchLinkedAsync(
+        IReadOnlyList<(AccountId Debit, AccountId Credit, QuantumMass Amount)> transfers)
+    {
+        if (transfers.Count == 0) return;
+
+        var tbTransfers = new TB.Transfer[transfers.Count];
+        for (var i = 0; i < transfers.Count; i++)
+        {
+            var (debit, credit, amount) = transfers[i];
+            var flags = TB.TransferFlags.None;
+
+            if (i < transfers.Count - 1)
+                flags |= TB.TransferFlags.Linked;
+
+            tbTransfers[i] = new TB.Transfer
+            {
+                Id = TB.ID.Create(),
+                DebitAccountId = debit.Value,
+                CreditAccountId = credit.Value,
+                Amount = amount.Value,
+                Ledger = 1,
+                Code = 1,
+                Flags = flags,
+            };
+        }
+
+        var results = await _client.CreateTransfersAsync(tbTransfers);
+        foreach (var result in results)
+        {
+            if (result.Status != TB.CreateTransferStatus.Created)
+            {
+                throw new InvalidOperationException(
+                    $"Linked transfer batch failed: {result.Status}");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Возвращает баланс счёта.
+    /// </summary>
+    public async Task<QuantumMass> GetBalanceAsync(AccountId accountId)
+    {
+        var results = await _client.LookupAccountsAsync(new[] { accountId.Value });
+
+        if (results.Length == 0)
+            return QuantumMass.Zero;
+
+        var account = results[0];
+        return new QuantumMass(account.CreditsPosted - account.DebitsPosted);
+    }
+
+    /// <summary>
+    /// Возвращает балансы нескольких счетов одной пачкой.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<AccountId, QuantumMass>> GetBalancesAsync(
+        IReadOnlyList<AccountId> accountIds)
+    {
+        var ids = accountIds.Select(a => a.Value).ToArray();
+        var results = await _client.LookupAccountsAsync(ids);
+
+        var dict = new Dictionary<AccountId, QuantumMass>();
+        for (var i = 0; i < results.Length && i < accountIds.Count; i++)
+        {
+            var account = results[i];
+            dict[accountIds[i]] = new QuantumMass(account.CreditsPosted - account.DebitsPosted);
+        }
+
+        return dict;
+    }
+
+    /// <summary>
+    /// Создаёт несколько счетов одной пачкой.
+    /// </summary>
+    public async Task CreateAccountsBatchAsync(
+        IReadOnlyList<(EntityId EntityId, LedgerId LedgerId, bool IsSystem)> accounts)
+    {
+        if (accounts.Count == 0) return;
+
+        var tbAccounts = new TB.Account[accounts.Count];
+        for (var i = 0; i < accounts.Count; i++)
+        {
+            var (entityId, ledgerId, isSystem) = accounts[i];
+            tbAccounts[i] = new TB.Account
+            {
+                Id = AccountId.From(entityId, ledgerId).Value,
+                Ledger = ledgerId.Value,
+                Code = 1,
+                Flags = isSystem
+                    ? TB.AccountFlags.None
+                    : TB.AccountFlags.DebitsMustNotExceedCredits,
+            };
+        }
+
+        var results = await _client.CreateAccountsAsync(tbAccounts);
+        foreach (var result in results)
+        {
+            if (result.Status != TB.CreateAccountStatus.Created && result.Status != TB.CreateAccountStatus.Exists)
+            {
+                throw new InvalidOperationException(
+                    $"Batch account creation failed: {result.Status}");
+            }
+        }
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        _client.Dispose();
+        return ValueTask.CompletedTask;
+    }
+}
