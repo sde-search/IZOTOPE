@@ -403,6 +403,36 @@
         "runtime": {
           "bin/placeholder/Izotope.Core.dll": {}
         }
+      },
+      "Izotope.Infrastructure/1.0.0": {
+        "type": "project",
+        "framework": ".NETCoreApp,Version=v10.0",
+        "dependencies": {
+          "Izotope.Core": "1.0.0"
+        },
+        "compile": {
+          "bin/placeholder/Izotope.Infrastructure.dll": {}
+        },
+        "runtime": {
+          "bin/placeholder/Izotope.Infrastructure.dll": {}
+        }
+      },
+      "Izotope.Server/1.0.0": {
+        "type": "project",
+        "framework": ".NETCoreApp,Version=v10.0",
+        "dependencies": {
+          "Izotope.Core": "1.0.0",
+          "Izotope.Infrastructure": "1.0.0"
+        },
+        "compile": {
+          "bin/placeholder/Izotope.Server.dll": {}
+        },
+        "runtime": {
+          "bin/placeholder/Izotope.Server.dll": {}
+        },
+        "frameworkReferences": [
+          "Microsoft.AspNetCore.App"
+        ]
       }
     }
   },
@@ -918,11 +948,22 @@
       "type": "project",
       "path": "../../src/Izotope.Core/Izotope.Core.csproj",
       "msbuildProject": "../../src/Izotope.Core/Izotope.Core.csproj"
+    },
+    "Izotope.Infrastructure/1.0.0": {
+      "type": "project",
+      "path": "../../src/Izotope.Infrastructure/Izotope.Infrastructure.csproj",
+      "msbuildProject": "../../src/Izotope.Infrastructure/Izotope.Infrastructure.csproj"
+    },
+    "Izotope.Server/1.0.0": {
+      "type": "project",
+      "path": "../../src/Izotope.Server/Izotope.Server.csproj",
+      "msbuildProject": "../../src/Izotope.Server/Izotope.Server.csproj"
     }
   },
   "projectFileDependencyGroups": {
     "net10.0": [
       "Izotope.Core >= 1.0.0",
+      "Izotope.Server >= 1.0.0",
       "Microsoft.NET.Test.Sdk >= 17.14.1",
       "coverlet.collector >= 6.0.4",
       "xunit >= 2.9.3",
@@ -957,6 +998,9 @@
           "projectReferences": {
             "/home/pppo/SYNC/SYNC/IZOTOPE/src/Izotope.Core/Izotope.Core.csproj": {
               "projectPath": "/home/pppo/SYNC/SYNC/IZOTOPE/src/Izotope.Core/Izotope.Core.csproj"
+            },
+            "/home/pppo/SYNC/SYNC/IZOTOPE/src/Izotope.Server/Izotope.Server.csproj": {
+              "projectPath": "/home/pppo/SYNC/SYNC/IZOTOPE/src/Izotope.Server/Izotope.Server.csproj"
             }
           }
         }
