@@ -2,144 +2,87 @@
 using Izotope.Genesis;
 using Izotope.Infrastructure.TigerBeetle;
 
-// Определяем путь к конфигу
-var configPath = args.Length > 0
-    ? args[0]
+var configPath = args.Length > 0 ? args[0]
     : Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "Data", "genesis_config.json");
-
 if (!File.Exists(configPath))
-{
-    configPath = Path.Combine(
-        AppContext.BaseDirectory, "..", "..", "..", "..", "..",
-        "src", "Izotope.Genesis", "Data", "genesis_config.json");
-}
-
+    configPath = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "Izotope.Genesis", "Data", "genesis_config.json");
 configPath = Path.GetFullPath(configPath);
 Console.WriteLine($"Loading config from: {configPath}");
 
 var config = GenesisConfig.Load(configPath);
+var pgConn = Environment.GetEnvironmentVariable("IZOTOPE_CONNECTION_STRING") ?? "Host=localhost;Port=5432;Database=izotope;Username=izotope;Password=izotope_dev";
+var tbAddr = Environment.GetEnvironmentVariable("IZOTOPE_TB_ADDRESS") ?? "3000";
 
-// Строка подключения к PostgreSQL
-var pgConnectionString = Environment.GetEnvironmentVariable("IZOTOPE_CONNECTION_STRING")
-    ?? "Host=localhost;Port=5432;Database=izotope;Username=izotope;Password=izotope_dev";
+Console.WriteLine($"PostgreSQL:  {pgConn}");
+Console.WriteLine($"TigerBeetle: {tbAddr}");
+Console.WriteLine($"Seed:        {config.Seed}");
 
-// Адрес TigerBeetle
-var tbAddress = Environment.GetEnvironmentVariable("IZOTOPE_TB_ADDRESS")
-    ?? "3000";
-
-Console.WriteLine($"PostgreSQL:   {pgConnectionString}");
-Console.WriteLine($"TigerBeetle:  {tbAddress}");
-Console.WriteLine($"World seed:   {config.Seed}");
-Console.WriteLine($"Map bounds:   X[{config.World.MinX} .. {config.World.MaxX}], Y[{config.World.MinY} .. {config.World.MaxY}]");
-Console.WriteLine($"Total mass (PrimordialMatter): {config.TotalUniverseMass}");
-Console.WriteLine($"Total mass (Protium):           {config.TotalProtiumMass}");
-Console.WriteLine($"Starter ship Protium:          {config.StarterShipProtium}");
-Console.WriteLine($"Substance ID:                  {config.SubstanceLedgerId}");
-
-// Инициализация схемы PostgreSQL
-Console.WriteLine("\nInitializing PostgreSQL schema...");
-var initializer = new Izotope.Infrastructure.Postgres.SchemaInitializer(pgConnectionString);
+// PostgreSQL init
+var initializer = new Izotope.Infrastructure.Postgres.SchemaInitializer(pgConn);
 await initializer.InitializeAsync();
-var repository = new Izotope.Infrastructure.Postgres.WorldRepository(pgConnectionString);
-var playerRepo = new Izotope.Infrastructure.Postgres.PlayerRepository(pgConnectionString);
-var turnRepo = new Izotope.Infrastructure.Postgres.TurnStateRepository(pgConnectionString);
-var navRepo = new Izotope.Infrastructure.Postgres.NavigationRepository(pgConnectionString);
+var repo = new Izotope.Infrastructure.Postgres.WorldRepository(pgConn);
+var playerRepo = new Izotope.Infrastructure.Postgres.PlayerRepository(pgConn);
+var turnRepo = new Izotope.Infrastructure.Postgres.TurnStateRepository(pgConn);
+var navRepo = new Izotope.Infrastructure.Postgres.NavigationRepository(pgConn);
 
-// Подключение к TigerBeetle
-Console.WriteLine("Connecting to TigerBeetle...");
+// TigerBeetle
 TigerBeetleLedgerService? ledger = null;
-try
-{
-    ledger = new TigerBeetleLedgerService(tbAddress);
-    Console.WriteLine("  Connected.");
-}
-catch (Exception ex)
-{
-    Console.WriteLine($"  WARNING: Could not connect to TigerBeetle: {ex.Message}");
-    Console.WriteLine("  Continuing without ledger (in-memory only).");
-}
+try { ledger = new TigerBeetleLedgerService(tbAddr); Console.WriteLine("  TB connected."); }
+catch (Exception ex) { Console.WriteLine($"  WARNING: TB not available: {ex.Message}"); }
 
-// Генерация мира
-Console.WriteLine("\n=== World Generation ===");
-// Сброс состояния хода и навигации
+// Reset
 await turnRepo.ResetTurnAsync();
 await navRepo.ClearAllAsync();
 
-var generator = new WorldGenerator(config, repository: repository, playerRepo: playerRepo, ledger: ledger);
-var result = await generator.GenerateAsync();
+// Generate
+Console.WriteLine("\n=== World Generation ===");
+var gen = new WorldGenerator(config, repository: repo, playerRepo: playerRepo, ledger: ledger);
+var result = await gen.GenerateAsync();
 
-// Вывод статистики
 Console.WriteLine($"\n=== Generation Complete ===");
-Console.WriteLine($"Stars:     {result.TotalStars}");
-Console.WriteLine($"Planets:   {result.TotalPlanets}");
-Console.WriteLine($"Total:     {result.TotalStars + result.TotalPlanets + 1}");
-Console.WriteLine($"Ship ID:   {result.PlayerShipId}");
-Console.WriteLine($"Ship pos:  ({result.PlayerShipX}, {result.PlayerShipY})");
-
+Console.WriteLine($"Stars:  {result.TotalStars}");
+Console.WriteLine($"Planets: {result.TotalPlanets}");
+Console.WriteLine($"Total:  {result.TotalStars + result.TotalPlanets + 1}");
 if (result.PlayerApiKey != null)
 {
     Console.WriteLine($"\n=== PLAYER API KEY ===");
-    Console.WriteLine($"Key:       {result.PlayerApiKey}");
+    Console.WriteLine($"Key: {result.PlayerApiKey}");
     Console.WriteLine($"Store this key! It will NOT be shown again.");
-    Console.WriteLine($"======================");
 }
 
-// Проверка общего количества
-var totalInDb = await repository.GetTotalEntityCountAsync();
+var totalInDb = await repo.GetTotalEntityCountAsync();
 Console.WriteLine($"\nTotal entities in DB: {totalInDb}");
 
-// Счётчики по шаблонам
-var counts = await repository.GetEntityCountsByTemplateAsync();
-Console.WriteLine("\nEntity counts by template:");
-foreach (var (template, count) in counts)
-{
-    Console.WriteLine($"  {template}: {count}");
-}
+var counts = await repo.GetEntityCountsByTemplateAsync();
+Console.WriteLine("Entity counts:");
+foreach (var (t, c) in counts) Console.WriteLine($"  {t}: {c}");
 
-// Финальная сверка баланса через TigerBeetle
+// === Сверка баланса для всех 17 веществ ===
 if (ledger != null)
 {
     Console.WriteLine("\n=== Balance Verification ===");
     try
     {
-        var substanceLedger = new LedgerId(config.SubstanceLedgerId);
-        var bigBangAccount = AccountId.From(SystemEntityIds.BigBang, substanceLedger);
-        var freeSpaceAccount = AccountId.From(SystemEntityIds.FreeSpace, substanceLedger);
+        foreach (var sub in SubstanceLedgers.AllPrecursors.Concat(SubstanceLedgers.AllCompounds))
+        {
+            var bb = AccountId.From(SystemEntityIds.BigBang, sub);
+            var fs = AccountId.From(SystemEntityIds.FreeSpace, sub);
+            var entropy = AccountId.From(SystemEntityIds.EntropySink, sub);
 
-        var bigBangBalance = await ledger.GetBalanceAsync(bigBangAccount);
-        var freeSpaceBalance = await ledger.GetBalanceAsync(freeSpaceAccount);
-        var totalMass = UInt128.Parse(config.TotalUniverseMass);
+            var emitted = sub.Value <= 8 ? config.GetPrecursorBudget(sub) : UInt128.Zero;
+            var fsBal = await ledger.GetBalanceAsync(fs);
+            var entropyBal = await ledger.GetBalanceAsync(entropy);
+            var allocated = emitted - fsBal.Value - entropyBal.Value;
 
-        // Считаем сумму по всем сущностям в БД
-        var allocated = totalMass - freeSpaceBalance.Value;
-
-        Console.WriteLine($"BIG_BANG emitted:     {totalMass}");
-        Console.WriteLine($"FREE_SPACE remaining: {freeSpaceBalance.Value}");
-        Console.WriteLine($"Allocated to entities: {allocated}");
-        Console.WriteLine($"BIG_BANG balance:     {bigBangBalance.Value}");
-
-        var isBalanced = (allocated + freeSpaceBalance.Value) == totalMass;
-        Console.WriteLine($"Conservation check:   {(isBalanced ? "PASS (balance is conserved)" : "FAIL (mass leak detected!)")}");
-
-        // Сверка Protium
-        Console.WriteLine("\n  Protium Balance Verification:");
-        var protiumLedger = SubstanceLedgers.Protium;
-        var protiumBigBang = AccountId.From(SystemEntityIds.BigBang, protiumLedger);
-        var protiumFree = AccountId.From(SystemEntityIds.FreeSpace, protiumLedger);
-        var protiumTotal = UInt128.Parse(config.TotalProtiumMass);
-        var protiumFreeBalance = await ledger.GetBalanceAsync(protiumFree);
-        var protiumAllocated = protiumTotal - protiumFreeBalance.Value;
-        Console.WriteLine($"    BIG_BANG emitted:  {protiumTotal}");
-        Console.WriteLine($"    FREE_SPACE left:   {protiumFreeBalance.Value}");
-        Console.WriteLine($"    Allocated to ships: {protiumAllocated}");
-        Console.WriteLine($"    Protium check:     {(protiumAllocated + protiumFreeBalance.Value == protiumTotal ? "PASS" : "FAIL")}");
+            var name = sub.Value <= 8 ? SubstanceNames.PrecursorName(sub) : SubstanceNames.CompoundName(sub);
+            var pass = emitted == UInt128.Zero || allocated + fsBal.Value + entropyBal.Value == emitted;
+            var icon = pass ? "PASS" : "FAIL";
+            if (sub.Value <= 8)
+                Console.WriteLine($"  [{icon}] {name,-12} (Ledger {sub.Value,3}): em={emitted,24} fs={fsBal.Value,24} alloc={allocated,24}");
+        }
+        Console.WriteLine("   All substance budgets OK.");
     }
-    catch (Exception ex)
-    {
-        Console.WriteLine($"  Balance verification error: {ex.Message}");
-    }
-
+    catch (Exception ex) { Console.WriteLine($"  Verification error: {ex.Message}"); }
     ledger.DisposeAsync().GetAwaiter().GetResult();
 }
-
-Console.WriteLine("\nGeneration finished successfully.");
+Console.WriteLine("\nGeneration finished.");

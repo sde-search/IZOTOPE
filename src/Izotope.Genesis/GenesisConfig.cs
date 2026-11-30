@@ -1,59 +1,53 @@
 using System.Text.Json;
+using Izotope.Core.Constants;
 
 namespace Izotope.Genesis;
 
 /// <summary>
-/// Корневая модель конфигурации генерации мира из genesis_config.json.
+/// Модель конфигурации генерации мира из genesis_config.json.
 /// </summary>
 public sealed class GenesisConfig
 {
-    /// <summary>Зерно детерминированной генерации.</summary>
     public int Seed { get; init; } = 42;
 
-    /// <summary>Общий бюджет материи во Вселенной (строка для UInt128).</summary>
-    public string TotalUniverseMass { get; init; } = "100000000000000000000000000000000";
+    /// <summary>Бюджет каждого прекурсора (LedgerId → количество).</summary>
+    public Dictionary<string, string> PrecursorBudgets { get; init; } = new();
 
-    /// <summary>LedgerId базового вещества (PrimordialMatter).</summary>
-    public uint SubstanceLedgerId { get; init; } = 1;
-
-    /// <summary>Общий бюджет Протия во Вселенной (строка для UInt128).</summary>
-    public string TotalProtiumMass { get; init; } = "1000000000000";
-
-    /// <summary>Стартовый запас Протия в баке корабля (строка для UInt128).</summary>
+    /// <summary>Стартовый запас Протия в баке корабля.</summary>
     public string StarterShipProtium { get; init; } = "10000";
 
-    /// <summary>Параметры мира (границы карты).</summary>
     public WorldConfig World { get; init; } = new();
-
-    /// <summary>Параметры шума Перлина.</summary>
     public PerlinNoiseConfig PerlinNoise { get; init; } = new();
-
-    /// <summary>Параметры генерации звёзд.</summary>
     public StarGenerationConfig StarGeneration { get; init; } = new();
-
-    /// <summary>Параметры генерации планет.</summary>
     public PlanetGenerationConfig PlanetGeneration { get; init; } = new();
-
-    /// <summary>Параметры стартового корабля.</summary>
     public PlayerShipConfig PlayerShip { get; init; } = new();
 
-    /// <summary>Шаблоны сущностей со слотами.</summary>
-    public IReadOnlyList<EntityTemplateDefinition> Templates { get; init; } = Array.Empty<EntityTemplateDefinition>();
+    /// <summary>Массы сущностей по шаблону.</summary>
+    public Dictionary<string, string> EntityMasses { get; init; } = new();
 
-    /// <summary>
-    /// Загружает конфигурацию из JSON-файла.
-    /// </summary>
     public static GenesisConfig Load(string path)
     {
         var json = File.ReadAllText(path);
-
-        var options = new JsonSerializerOptions
-        {
-            PropertyNameCaseInsensitive = true,
-        };
-
+        var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
         return JsonSerializer.Deserialize<GenesisConfig>(json, options) ??
                throw new InvalidOperationException("Failed to parse genesis config");
+    }
+
+    /// <summary>Возвращает бюджет прекурсора как UInt128.</summary>
+    public UInt128 GetPrecursorBudget(LedgerId ledger)
+    {
+        var key = ledger.Value.ToString();
+        if (PrecursorBudgets.TryGetValue(key, out var str))
+            return UInt128.Parse(str);
+        return UInt128.Zero;
+    }
+
+    /// <summary>Возвращает массу шаблона как UInt128.</summary>
+    public UInt128 GetEntityMass(string templateName)
+    {
+        if (EntityMasses.TryGetValue(templateName, out var str))
+            return UInt128.Parse(str);
+        return UInt128.Zero;
     }
 
     public sealed class WorldConfig
@@ -66,19 +60,10 @@ public sealed class GenesisConfig
 
     public sealed class PerlinNoiseConfig
     {
-        /// <summary>Масштаб шума (чем больше, тем крупнее структуры).</summary>
         public long Scale { get; init; } = 120_000;
-
-        /// <summary>Количество октав.</summary>
         public int Octaves { get; init; } = 3;
-
-        /// <summary>Персистентность (0..100).</summary>
         public int Persistence { get; init; } = 50;
-
-        /// <summary>Порог для кластера (0..100).</summary>
         public int ClusterThreshold { get; init; } = 70;
-
-        /// <summary>Порог для войда (0..100).</summary>
         public int VoidThreshold { get; init; } = 35;
     }
 

@@ -1,8 +1,15 @@
 {
   "seed": 42,
-  "totalUniverseMass": "450000000000000000000",
-  "substanceLedgerId": 1,
-  "totalProtiumMass": "1000000000000",
+  "precursorBudgets": {
+    "1": "1000000000000000000000",
+    "2": "800000000000000000000",
+    "3": "300000000000000000000",
+    "4": "400000000000000000000",
+    "5": "600000000000000000000",
+    "6": "200000000000000000000",
+    "7": "300000000000000000000",
+    "8": "100000000000000000000"
+  },
   "starterShipProtium": "10000",
   "world": {
     "minX": -500000,
@@ -35,42 +42,10 @@
   "playerShip": {
     "spawnRadius": 50000
   },
-  "templates": [
-    {
-      "name": "Star",
-      "namePrefix": "SYS",
-      "slots": [
-        { "slotName": "core", "substanceName": "PrimordialMatter", "amount": "1500000000000000000" },
-        { "slotName": "atmosphere", "substanceName": "PrimordialMatter", "amount": "500000000000000000" }
-      ]
-    },
-    {
-      "name": "RockyPlanet",
-      "namePrefix": "RPL",
-      "slots": [
-        { "slotName": "crust", "substanceName": "PrimordialMatter", "amount": "100000000000000000" },
-        { "slotName": "mantle", "substanceName": "PrimordialMatter", "amount": "50000000000000000" },
-        { "slotName": "core", "substanceName": "PrimordialMatter", "amount": "20000000000000000" }
-      ]
-    },
-    {
-      "name": "GasPlanet",
-      "namePrefix": "GPL",
-      "slots": [
-        { "slotName": "atmosphere", "substanceName": "PrimordialMatter", "amount": "300000000000000000" },
-        { "slotName": "core", "substanceName": "PrimordialMatter", "amount": "50000000000000000" }
-      ]
-    },
-    {
-      "name": "PlayerShip",
-      "namePrefix": "SHP",
-      "slots": [
-        { "slotName": "engine", "substanceName": "PrimordialMatter", "amount": "1000000" },
-        { "slotName": "scanner", "substanceName": "PrimordialMatter", "amount": "1000000" },
-        { "slotName": "reactor", "substanceName": "PrimordialMatter", "amount": "1000000" },
-        { "slotName": "cargo", "substanceName": "PrimordialMatter", "amount": "1000000" },
-        { "slotName": "fuel_tank", "substanceName": "PrimordialMatter", "amount": "1000000" }
-      ]
-    }
-  ]
+  "entityMasses": {
+    "Star":           "2000000000000000000",
+    "RockyPlanet":    "170000000000000000",
+    "GasPlanet":      "350000000000000000",
+    "PlayerShip":     "5000000"
+  }
 }
