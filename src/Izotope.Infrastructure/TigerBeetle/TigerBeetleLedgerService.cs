@@ -34,7 +34,7 @@ public sealed class TigerBeetleLedgerService : IAsyncDisposable
         var results = await _client.CreateAccountsAsync(new[] { tbAccount });
         foreach (var result in results)
         {
-            if (result.Status != TB.CreateAccountStatus.Created)
+            if (result.Status != TB.CreateAccountStatus.Created && result.Status != TB.CreateAccountStatus.Exists)
             {
                 throw new InvalidOperationException(
                     $"Failed to create account for entity {entityId}, ledger {ledgerId}: {result.Status}");
