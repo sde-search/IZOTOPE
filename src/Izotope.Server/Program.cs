@@ -9,8 +9,12 @@ builder.Services.AddTurnPhasesFromAssemblies(
     typeof(Program).Assembly
 );
 
+// Строка подключения к PostgreSQL (из конфигурации или переменной окружения)
+var connectionString = builder.Configuration.GetConnectionString("Izotope")
+    ?? Environment.GetEnvironmentVariable("IZOTOPE_CONNECTION_STRING");
+
 // WorldOverview провайдер и эндпоинт
-builder.Services.AddWorldOverview();
+builder.Services.AddWorldOverview(connectionString);
 
 var app = builder.Build();
 
