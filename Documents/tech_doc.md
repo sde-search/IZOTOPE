@@ -141,7 +141,7 @@ $$\text{AccountId} = (\text{UInt128})(\text{entityId}) \ll 32 \mid \text{ledgerI
 
 | Тип | Хранит | Назначение |
 |---|---|---|
-| `EntityId` | `UInt128` | 128-битный ID любой игровой сущности |
+| `EntityId` | `ulong` | 64-битный ID любой игровой сущности (маппится на BIGINT в PostgreSQL) |
 | `LedgerId` | `uint` | ID леджера вещества в TigerBeetle |
 | `AccountId` | `UInt128` | 128-битный адрес счета в TigerBeetle (вычисляется из EntityId + LedgerId) |
 | `SubstanceId` | `UInt128` | ID зарегистрированного составного вещества |

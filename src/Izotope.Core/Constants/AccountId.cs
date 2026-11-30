@@ -5,7 +5,7 @@ namespace Izotope.Core.Constants;
 
 /// <summary>
 /// 128-битный адрес счета в TigerBeetle.
-/// Вычисляется из EntityId и LedgerId по формуле:
+/// Вычисляется из EntityId (ulong) и LedgerId (uint) по формуле:
 /// AccountId = (UInt128)entityId &lt;&lt; 32 | ledgerId
 /// </summary>
 [JsonConverter(typeof(AccountIdJsonConverter))]
@@ -15,6 +15,7 @@ public readonly record struct AccountId(UInt128 Value)
 
     /// <summary>
     /// Создает AccountId из EntityId и LedgerId по детерминированной схеме.
+    /// EntityId (64 бита) помещается в старшие разряды, LedgerId (32 бита) — в младшие.
     /// </summary>
     public static AccountId From(EntityId entityId, LedgerId ledgerId)
     {
@@ -22,12 +23,22 @@ public readonly record struct AccountId(UInt128 Value)
     }
 
     /// <summary>
-    /// Разбирает AccountId обратно на EntityId (старшие 96 бит) и LedgerId (младшие 32 бита).
+    /// Извлекает EntityId из старших 64 бит AccountId.
+    /// </summary>
+    public EntityId GetEntityId() => new((ulong)(Value >> 32));
+
+    /// <summary>
+    /// Извлекает LedgerId из младших 32 бит AccountId.
+    /// </summary>
+    public LedgerId GetLedgerId() => new((uint)(Value & 0xFFFFFFFF));
+
+    /// <summary>
+    /// Разбирает AccountId обратно на EntityId и LedgerId.
     /// </summary>
     public void Deconstruct(out EntityId entityId, out LedgerId ledgerId)
     {
-        entityId = new EntityId(Value >> 32);
-        ledgerId = new LedgerId((uint)(Value & 0xFFFFFFFF));
+        entityId = GetEntityId();
+        ledgerId = GetLedgerId();
     }
 
     public override string ToString() => Value.ToString();

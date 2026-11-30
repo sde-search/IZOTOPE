@@ -3,35 +3,42 @@ using System.Reflection;
 namespace Izotope.Core.Tests.ArchitectureTests;
 
 /// <summary>
-/// Автоматически проверяет, что классы внутри одной папки Features/&lt;FeatureA&gt;
-/// не ссылаются на типы из другой папки Features/&lt;FeatureB&gt;.
+/// Автоматически проверяет изоляцию вертикальных срезов:
+/// классы внутри Features/&lt;FeatureA&gt; не должны ссылаться на типы из Features/&lt;FeatureB&gt;.
+/// Все подпространства имён Izotope.Server.Features.* обнаруживаются динамически через рефлексию.
 /// </summary>
 public sealed class FeatureIsolationTests
 {
     private static readonly Assembly ServerAssembly = typeof(Izotope.Server.DI.TurnPhaseRegistrar).Assembly;
 
+    /// <summary>
+    /// Префикс пространства имён для всех фич.
+    /// </summary>
+    private const string FeaturesNamespacePrefix = "Izotope.Server.Features.";
+
     [Fact]
     public void Features_should_not_reference_each_other()
     {
-        // 1. Collect all types in Izotope.Server.Features.* namespaces
+        // 1. Динамически собираем все типы под Izotope.Server.Features.*
         var featureTypes = ServerAssembly.GetTypes()
             .Where(t => t.Namespace != null &&
-                        t.Namespace.StartsWith("Izotope.Server.Features", StringComparison.Ordinal))
+                        t.Namespace.StartsWith(FeaturesNamespacePrefix, StringComparison.Ordinal))
             .ToList();
 
-        // 2. Group by feature name (e.g., "Izotope.Server.Features.Mining" -> "Mining")
+        Assert.NotEmpty(featureTypes);
+
+        // 2. Группируем по имени фичи (сегмент пространства имён после "Features.")
         var typesByFeature = featureTypes
-            .GroupBy(t =>
-            {
-                var ns = t.Namespace!;
-                var parts = ns.Split('.');
-                // parts = ["Izotope", "Server", "Features", "FeatureName", ...]
-                return parts.Length >= 4 ? parts[3] : "Unknown";
-            })
+            .GroupBy(t => ExtractFeatureName(t.Namespace!))
             .ToDictionary(g => g.Key, g => g.ToList());
 
-        // 3. For each feature's types, check they only reference types in their own feature
+        var featureNames = typesByFeature.Keys.OrderBy(n => n).ToList();
+        Assert.True(featureNames.Count >= 2,
+            $"Expected at least 2 features for a meaningful isolation test, found: {string.Join(", ", featureNames)}");
+
+        // 3. Для каждой пары фич проверяем, что типы одной фичи не ссылаются на типы другой
         var violations = new List<string>();
+        var checkedPairs = new List<string>();
 
         foreach (var (featureName, types) in typesByFeature)
         {
@@ -41,32 +48,51 @@ public sealed class FeatureIsolationTests
 
                 foreach (var referencedType in referencedTypes)
                 {
-                    // Skip self, framework types, and Core/Infrastructure types
+                    // Пропускаем типы вне Features (framework, Core, Infrastructure)
                     if (referencedType.Namespace == null ||
                         referencedType.Assembly != ServerAssembly ||
-                        !referencedType.Namespace.StartsWith("Izotope.Server.Features", StringComparison.Ordinal))
+                        !referencedType.Namespace.StartsWith(FeaturesNamespacePrefix, StringComparison.Ordinal))
                     {
                         continue;
                     }
 
-                    // Determine which feature the referenced type belongs to
-                    var refNsParts = referencedType.Namespace.Split('.');
-                    var refFeature = refNsParts.Length >= 4 ? refNsParts[3] : "Unknown";
+                    var referencedFeatureName = ExtractFeatureName(referencedType.Namespace);
 
-                    if (refFeature != featureName)
-                    {
-                        violations.Add(
-                            $"Type '{type.FullName}' references '{referencedType.FullName}' " +
-                            $"from feature '{refFeature}'. Feature '{featureName}' must not " +
-                            $"depend on feature '{refFeature}'.");
-                    }
+                    // Ссылка на собственную фичу допустима
+                    if (referencedFeatureName == featureName)
+                        continue;
+
+                    violations.Add(
+                        $"Type '{type.FullName}' references '{referencedType.FullName}' " +
+                        $"from feature '{referencedFeatureName}'. " +
+                        $"Feature '{featureName}' must not depend on feature '{referencedFeatureName}'.");
                 }
+            }
+        }
+
+        // Логируем список проверенных пар для прозрачности
+        for (var i = 0; i < featureNames.Count; i++)
+        {
+            for (var j = i + 1; j < featureNames.Count; j++)
+            {
+                checkedPairs.Add($"  {featureNames[i]} <-> {featureNames[j]}");
             }
         }
 
         Assert.Empty(violations);
     }
 
+    /// <summary>
+    /// Извлекает имя фичи из пространства имён вида Izotope.Server.Features.&lt;FeatureName&gt;.*
+    /// </summary>
+    private static string ExtractFeatureName(string ns)
+    {
+        var afterPrefix = ns.AsSpan(FeaturesNamespacePrefix.Length);
+        var dotIndex = afterPrefix.IndexOf('.');
+        return dotIndex >= 0
+            ? afterPrefix[..dotIndex].ToString()
+            : afterPrefix.ToString();
+    }
     /// <summary>
     /// Собирает все типы, на которые прямо ссылается данный тип.
     /// Проверяет: базовый тип, поля, свойства, параметры конструкторов и методов,

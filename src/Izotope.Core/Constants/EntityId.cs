@@ -4,20 +4,21 @@ using System.Text.Json.Serialization;
 namespace Izotope.Core.Constants;
 
 /// <summary>
-/// 128-битный ID любой игровой сущности (корабль, станция, планета, игрок).
+/// 64-битный ID любой игровой сущности (корабль, станция, планета, игрок).
+/// Отображается на BIGINT в PostgreSQL.
 /// </summary>
 [JsonConverter(typeof(EntityIdJsonConverter))]
-public readonly record struct EntityId(UInt128 Value)
+public readonly record struct EntityId(ulong Value)
 {
-    public static readonly EntityId Zero = new(UInt128.Zero);
+    public static readonly EntityId Zero = new(0);
 
     public override string ToString() => Value.ToString();
 
-    public static EntityId Parse(string s) => new(UInt128.Parse(s));
+    public static EntityId Parse(string s) => new(ulong.Parse(s));
 
     public static bool TryParse(string? s, out EntityId result)
     {
-        if (UInt128.TryParse(s, out var val))
+        if (ulong.TryParse(s, out var val))
         {
             result = new EntityId(val);
             return true;
