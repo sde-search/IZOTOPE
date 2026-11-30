@@ -78,6 +78,16 @@ h1 {
 
 .auth-input::placeholder { color: #484f58; }
 
+.header-ticks { display: inline-flex; gap: 0.25rem; margin-left: 0.5rem; }
+
+.tick-btn {
+  background: #1f2937; border: 1px solid #58a6ff; color: #58a6ff;
+  padding: 0.2rem 0.5rem; border-radius: 4px; cursor: pointer;
+  font-size: 0.75rem; font-family: monospace;
+}
+
+.tick-btn:hover { background: #58a6ff; color: #0d1117; }
+
 .auth-status {
   font-size: 0.85rem;
   color: #3fb950;

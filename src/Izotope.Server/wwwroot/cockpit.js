@@ -5,58 +5,90 @@
 async function loadCockpit() {
   var el = document.getElementById('cockpitContent');
   if (!el) return;
-
-  // Строим каркас
   el.innerHTML = buildCockpitHtml();
 
   var player = IZOTOPE.player;
-  var overview = null;
 
-  try {
-    var res = await fetch('/api/world/overview');
-    if (res.ok) overview = await res.json();
-  } catch (e) { /* ignore */ }
-
-  // Блок 1: Корабль и позиция
-  var shipBlock = document.getElementById('shipInfo');
-  if (shipBlock && overview && overview.playerShip) {
-    var ps = overview.playerShip;
-    var shipId = player ? player.shipEntityId : ps.entityId;
-    shipBlock.innerHTML =
-      '<div class="panel-row"><label>ID корабля</label><span class="highlight">' + escapeHtml('' + shipId) + '</span></div>' +
-      '<div class="panel-row"><label>Шаблон</label><span>PlayerShip</span></div>' +
-      '<div class="panel-row"><label>Координата X</label><span class="highlight">' + formatInt(ps.x) + '</span></div>' +
-      '<div class="panel-row"><label>Координата Y</label><span class="highlight">' + formatInt(ps.y) + '</span></div>' +
-      '<div class="panel-row"><label>Статус</label><span style="color:#3fb950;">В открытом космосе</span></div>';
+  // Загружаем статус навигации
+  var navStatus = null;
+  if (player && IZOTOPE.apiKey) {
+    try {
+      var res = await fetch('/api/navigation/status', {
+        headers: { 'Authorization': 'Bearer ' + IZOTOPE.apiKey },
+      });
+      if (res.ok) navStatus = await res.json();
+    } catch (e) { /* ignore */ }
   }
 
-  // Блок 4: Ресурсы (заглушки)
+  // Блок 1: Корабль и позиция
+  renderShipInfo(navStatus);
+
+  // Блок 2: Навигация
+  renderNavControls(navStatus);
+
+  // Блок 4: Ресурсы
   fillResources();
   fillSlots();
+}
+
+function renderShipInfo(nav) {
+  var block = document.getElementById('shipInfo');
+  if (!block) return;
+  if (!nav) {
+    block.innerHTML = '<p class="empty-state">Не авторизован или корабль не найден</p>';
+    return;
+  }
+  var turnInfo = 'Час #' + nav.currentTurn;
+  var statusHtml, statusColor;
+  if (nav.isInTransit) {
+    statusHtml = 'В пути → (' + formatInt(nav.targetX) + ', ' + formatInt(nav.targetY) + '), осталось ' + formatInt(nav.estimatedTicks) + ' ч.';
+    statusColor = '#d29922';
+  } else {
+    statusHtml = 'В открытом космосе';
+    statusColor = '#3fb950';
+  }
+  block.innerHTML =
+    '<div class="panel-row"><label>ID корабля</label><span class="highlight">' + escapeHtml('' + nav.shipEntityId) + '</span></div>' +
+    '<div class="panel-row"><label>Шаблон</label><span>PlayerShip</span></div>' +
+    '<div class="panel-row"><label>Координата X</label><span class="highlight">' + formatInt(nav.currentX) + '</span></div>' +
+    '<div class="panel-row"><label>Координата Y</label><span class="highlight">' + formatInt(nav.currentY) + '</span></div>' +
+    '<div class="panel-row"><label>' + turnInfo + '</label><span style="color:' + statusColor + ';">' + escapeHtml(statusHtml) + '</span></div>';
+}
+
+function renderNavControls(nav) {
+  var flyBtn = document.getElementById('flyBtn');
+  var navX = document.getElementById('navX');
+  var navY = document.getElementById('navY');
+  if (!flyBtn) return;
+  if (nav && nav.isInTransit) {
+    flyBtn.disabled = true;
+    navX.disabled = true;
+    navY.disabled = true;
+  } else {
+    flyBtn.disabled = false;
+    navX.disabled = false;
+    navY.disabled = false;
+  }
 }
 
 function buildCockpitHtml() {
   return '' +
     '<div class="cockpit-grid">' +
 
-    // Блок 1 — Корабль
     '<div class="panel">' +
     '<h3>Корабль и позиция</h3>' +
     '<div id="shipInfo"><p class="empty-state">Загрузка...</p></div>' +
     '</div>' +
 
-    // Блок 2 — Навигация
     '<div class="panel">' +
     '<h3>Перемещение (Навигация)</h3>' +
     '<div class="panel-row"><label>Цель X</label><input type="text" id="navX" class="panel-input" placeholder="X" /></div>' +
     '<div class="panel-row"><label>Цель Y</label><input type="text" id="navY" class="panel-input" placeholder="Y" /></div>' +
     '<div class="panel-actions">' +
-    '<button class="primary" onclick="navFly()">Проложить курс / Лететь</button>' +
-    '<button onclick="navStop()">Стоп</button>' +
+    '<button class="primary" id="flyBtn" onclick="navFly()">Проложить курс / Лететь</button>' +
     '</div>' +
     '</div>' +
 
-    // Блок 3 — Сканер
     '<div class="panel">' +
     '<h3>Сканер пространства</h3>' +
     '<div class="panel-row"><label>Радиус</label><span>Базовый сканер — заглушка</span></div>' +
@@ -66,7 +98,6 @@ function buildCockpitHtml() {
     '</div>' +
     '</div>' +
 
-    // Блок 4 — Ресурсы
     '<div class="panel">' +
     '<h3>Ресурсы, топливо и экипаж</h3>' +
     '<div id="resourcesBlock"></div>' +
@@ -76,9 +107,8 @@ function buildCockpitHtml() {
     '<div id="slotsBlock"></div>' +
     '</div>' +
 
-    '</div>' + // конец cockpit-grid
+    '</div>' +
 
-    // Бортовой журнал
     '<div class="panel">' +
     '<h3>Бортовой журнал</h3>' +
     '<div class="log-panel" id="logPanel">' +
@@ -108,15 +138,30 @@ function fillSlots() {
     '</div>';
 }
 
-// === Заглушки действий ===
-function navFly() {
-  var x = document.getElementById('navX').value || '?';
-  var y = document.getElementById('navY').value || '?';
-  logEntry('Навигация: задан курс (' + x + ', ' + y + ') — модуль перемещения в разработке', 'info');
-}
-
-function navStop() {
-  logEntry('Навигация: получена команда СТОП — модуль перемещения в разработке', 'info');
+// === Действия ===
+async function navFly() {
+  var x = document.getElementById('navX').value;
+  var y = document.getElementById('navY').value;
+  if (!x || !y) { logEntry('Навигация: укажите целевую X и Y', 'warn'); return; }
+  try {
+    var res = await fetch('/api/navigation/course', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + IZOTOPE.apiKey },
+      body: JSON.stringify({ targetX: parseInt(x), targetY: parseInt(y) }),
+    });
+    if (res.status === 409) {
+      logEntry('Навигация: корабль уже в пути, смена курса невозможна (409)', 'warn');
+    } else if (!res.ok) {
+      var err = await res.json();
+      logEntry('Навигация: ошибка — ' + (err.error || res.statusText), 'err');
+    } else {
+      var data = await res.json();
+      logEntry('Навигация: курс проложен к (' + data.targetX + ', ' + data.targetY + ')', 'ok');
+      loadCockpit();
+    }
+  } catch (err) {
+    logEntry('Навигация: ошибка сети — ' + err.message, 'err');
+  }
 }
 
 function scanSpace() {
