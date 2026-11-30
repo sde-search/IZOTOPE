@@ -1,4 +1,5 @@
 using Izotope.Infrastructure.Postgres;
+using Izotope.Server.Models;
 
 namespace Izotope.Server.Features.Auth;
 

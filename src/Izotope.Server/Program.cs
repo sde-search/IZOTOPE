@@ -1,11 +1,13 @@
 using Izotope.Infrastructure.Postgres;
 using Izotope.Server.DI;
 using Izotope.Server.Features.Auth;
+using Izotope.Server.Features.Navigation;
+using Izotope.Server.Features.Turns;
 using Izotope.Server.Features.WorldOverview;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Авторегистрация всех ITurnPhase из сборки Server и Core
+// Авторегистрация всех ITurnPhase
 builder.Services.AddTurnPhasesFromAssemblies(
     typeof(Izotope.Core.Simulation.ITurnPhase).Assembly,
     typeof(Program).Assembly
@@ -19,31 +21,36 @@ var pgConnectionString = builder.Configuration.GetConnectionString("Izotope")
 var tbAddress = Environment.GetEnvironmentVariable("IZOTOPE_TB_ADDRESS")
     ?? builder.Configuration.GetValue<string>("TigerBeetle:Address");
 
-// Параметры вещества из конфигурации
 const uint substanceLedgerId = 1;
 const string totalUniverseMass = "100000000000000000000000000000000";
 
-// WorldOverview провайдер и эндпоинт
+// WorldOverview
 builder.Services.AddWorldOverview(pgConnectionString, tbAddress, substanceLedgerId, totalUniverseMass);
 
-// Auth (если есть строка подключения, добавляем PlayerRepository)
+// Auth
 if (!string.IsNullOrWhiteSpace(pgConnectionString))
 {
     builder.Services.AddSingleton(new PlayerRepository(pgConnectionString));
+    builder.Services.AddSingleton(new TurnStateRepository(pgConnectionString));
+    builder.Services.AddSingleton(new NavigationRepository(pgConnectionString));
 }
 builder.Services.AddAuth();
+builder.Services.AddNavigation();
+builder.Services.AddTurns();
 
 var app = builder.Build();
 
-// Auth middleware (заполняет HttpContext.Items["Player"], не блокирует запросы)
+// Auth middleware
 app.UseAuthMiddleware();
 
-// Раздача статики (диагностический web-клиент) — открыто
+// Статика
 app.UseDefaultFiles();
 app.UseStaticFiles();
 
 // API эндпоинты
-app.MapWorldOverview(); // открыто
-app.MapAuthEndpoints(); // /api/auth/me — проверяет Items["Player"]
+app.MapWorldOverview();
+app.MapAuthEndpoints();
+app.MapNavigationEndpoints();
+app.MapTurnEndpoints();
 
 app.Run();

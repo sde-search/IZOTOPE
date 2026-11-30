@@ -1,9 +1,9 @@
 using Izotope.Core.Constants;
+using Izotope.Server.Models;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 
 namespace Izotope.Server.Features.Auth;
 

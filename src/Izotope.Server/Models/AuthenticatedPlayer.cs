@@ -1,4 +1,4 @@
-namespace Izotope.Server.Features.Auth;
+namespace Izotope.Server.Models;
 
 /// <summary>
 /// Модель аутентифицированного игрока, сохраняемая в HttpContext.Items.
