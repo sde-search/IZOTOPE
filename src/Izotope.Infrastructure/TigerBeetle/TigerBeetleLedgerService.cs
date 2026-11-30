@@ -108,24 +108,23 @@ public sealed class TigerBeetleLedgerService : IAsyncDisposable
     }
 
     /// <summary>
-    /// Выполняет атомарную цепочку переводов (Linked transfers).
-    /// Ledger определяется автоматически из первого debit-счёта (все счета одной цепочки
-    /// должны принадлежать одному Ledger).
+    /// Выполняет батч переводов. Доступны в двух режимах:
+    /// 1. linked = true: атомарная цепочка, ВСЕ переводы должны быть в одном LedgerId.
+    /// 2. linked = false: каждый перевод независим, Ledger определяется из своего счёта.
     /// </summary>
     public async Task TransferBatchLinkedAsync(
-        IReadOnlyList<(AccountId Debit, AccountId Credit, QuantumMass Amount)> transfers)
+        IReadOnlyList<(AccountId Debit, AccountId Credit, QuantumMass Amount)> transfers,
+        bool linked = true)
     {
         if (transfers.Count == 0) return;
 
-        var ledger = ExtractLedger(transfers[0].Debit.Value);
         var tbTransfers = new TB.Transfer[transfers.Count];
         for (var i = 0; i < transfers.Count; i++)
         {
             var (debit, credit, amount) = transfers[i];
-            var flags = TB.TransferFlags.None;
-
-            if (i < transfers.Count - 1)
-                flags |= TB.TransferFlags.Linked;
+            var flag = linked && i < transfers.Count - 1
+                ? TB.TransferFlags.Linked
+                : TB.TransferFlags.None;
 
             tbTransfers[i] = new TB.Transfer
             {
@@ -133,9 +132,9 @@ public sealed class TigerBeetleLedgerService : IAsyncDisposable
                 DebitAccountId = debit.Value,
                 CreditAccountId = credit.Value,
                 Amount = amount.Value,
-                Ledger = ledger,
+                Ledger = ExtractLedger(debit.Value),
                 Code = 1,
-                Flags = flags,
+                Flags = flag,
             };
         }
 

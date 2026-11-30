@@ -98,22 +98,22 @@ public sealed class WorldGenerator
         foreach (var comp in SubstanceLedgers.AllCompounds)
         {
             var totalNeed = ComputeTotalNeed(all, comp);
-            var recipe = RecipeRegistry.GetRecipe(comp);
-            if (recipe == null || totalNeed == UInt128.Zero) continue;
+            if (totalNeed == UInt128.Zero) continue;
 
-            var times = totalNeed / recipe.OutputAmount;
-            if (times == 0) continue;
-            var actual = (UInt128)recipe.OutputAmount * times;
+            // Синтез: списываем прекурсоры из FREE_SPACE за массу продукта.
+            // Разворачиваем рецепт до прекурсоров и списываем прекурсоры напрямую.
+            var precursors = RecipeRegistry.FlattenToPrecursors(comp, totalNeed);
 
-            // Ингредиенты: FREE_SPACE → VAULT
             var prep = new List<(AccountId, AccountId, QuantumMass)>();
-            foreach (var (sub, perUnit) in recipe.Inputs)
+            foreach (var (prec, amt) in precursors)
             {
-                var amt = (UInt128)perUnit * times;
-                prep.Add((AccountId.From(SystemEntityIds.FreeSpace, sub),
-                    AccountId.From(SystemEntityIds.SynthesisVault, sub), new QuantumMass(amt)));
+                if (amt == UInt128.Zero) continue;
+                prep.Add((AccountId.From(SystemEntityIds.FreeSpace, prec),
+                    AccountId.From(SystemEntityIds.SynthesisVault, prec), new QuantumMass(amt)));
             }
-            if (prep.Count > 0) await _ledger!.TransferBatchLinkedAsync(prep);
+            // Протий для корабля списываем отдельно ниже.
+            if (prep.Count > 0)
+                await _ledger!.TransferBatchLinkedAsync(prep, linked: false);
 
             // Продукт: распределяем по сущностям
             var mint = AccountId.From(SystemEntityIds.SynthesisMint, comp);
@@ -125,11 +125,11 @@ public sealed class WorldGenerator
                 await _ledger!.TransferAsync(mint, dst, new QuantumMass(amt));
             }
 
-            // Стартовый Protium
+            // Стартовый Protium для корабля
             if (comp == SubstanceLedgers.Protium)
             {
-                var dst = AccountId.From(shipEid, comp);
-                await _ledger!.TransferAsync(mint, dst, new QuantumMass(starterProtium));
+                var dst0 = AccountId.From(shipEid, comp);
+                await _ledger!.TransferAsync(mint, dst0, new QuantumMass(starterProtium));
             }
         }
     }
