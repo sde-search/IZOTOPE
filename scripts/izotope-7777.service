@@ -5,7 +5,7 @@ After=network-online.target
 [Service]
 WorkingDirectory=%h/izotope-7777
 ExecStart=/usr/bin/dotnet %h/izotope-7777/Izotope.Server.dll
-Environment=ASPNETCORE_URLS=http://0.0.0.0:7777
+Environment=ASPNETCORE_URLS=http://127.0.0.1:7777
 Environment=DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false
 Environment=DOTNET_USE_POLLING_FILE_WATCHER=1
 Restart=on-failure
