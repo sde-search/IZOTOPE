@@ -67,6 +67,7 @@ function renderOverview(data, el) {
       '<div class="coords" id="playerGlyphBlock">' +
       '<div class="coord-item"><label>Корабль</label><br><span>' + escapeHtml(data.playerShip.entityId) + '</span></div>' +
       '<div class="coord-item"><label>Сектор</label><br><span id="playerGlyph">сектор скрыт</span></div>' +
+      '<p class="service-note"><a href="/substances.html">Реестр веществ</a>. Служебная страница, не мостик.</p>' +
       '</div>'
     );
   }
@@ -109,7 +110,7 @@ async function loadPlayerGlyph() {
     });
     if (!res.ok) return;
     var data = await res.json();
-    slot.textContent = data.glyph || 'сектор скрыт';
+    slot.innerHTML = data.glyph ? glyphUnit(data.glyph) : 'сектор скрыт';
   } catch { /* сектор остаётся скрытым */ }
 }
 

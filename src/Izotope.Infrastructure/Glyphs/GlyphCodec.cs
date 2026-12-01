@@ -88,20 +88,27 @@ public sealed class GlyphCodec
             raw.Append(Alphabet[(buffer << (5 - bits)) & 31]);
 
         var grouped = new StringBuilder();
+        grouped.Append('⟨');
         for (var i = 0; i < raw.Length; i++)
         {
             if (i > 0 && i % 4 == 0)
-                grouped.Append("::");
+                grouped.Append(' ');
             grouped.Append(raw[i]);
         }
 
+        grouped.Append('⟩');
         return grouped.ToString();
     }
 
     private static bool TryUnpack(string glyph, out byte[] packed)
     {
         packed = [];
-        var raw = glyph.Replace("::", "", StringComparison.Ordinal).Trim();
+        var raw = glyph
+            .Replace("::", "", StringComparison.Ordinal)
+            .Replace(" ", "", StringComparison.Ordinal)
+            .Replace("⟨", "", StringComparison.Ordinal)
+            .Replace("⟩", "", StringComparison.Ordinal)
+            .Trim();
         if (raw.Length == 0)
             return false;
 

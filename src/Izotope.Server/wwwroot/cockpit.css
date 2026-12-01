@@ -71,16 +71,27 @@
 
 .panel-row span, .mono { font-family: var(--font-mono); color: var(--text-main); }
 
+.glyph-unit { display: inline-flex; flex-direction: column; gap: 0.2rem; max-width: 100%; }
+
 .glyph-badge {
   display: inline-block;
   font-family: var(--font-mono);
   font-size: 0.82rem;
+  line-height: 1.55;
   color: var(--text-main);
   background: var(--bg-void);
   border: 1px solid var(--border-bright);
-  padding: 0.25rem 0.55rem;
-  letter-spacing: 0.08em;
-  word-break: break-all;
+  padding: 0.35rem 0.6rem;
+  letter-spacing: 0.06em;
+  word-break: break-word;
+}
+
+.glyph-caption {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--text-dim);
 }
 
 .panel-actions, .btn-row, .input-group {

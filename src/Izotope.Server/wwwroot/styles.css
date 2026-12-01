@@ -226,3 +226,5 @@ tr:last-child td { border-bottom: none; }
   letter-spacing: 0.08em;
   margin-bottom: 0.4rem;
 }
+
+.service-note a { color: var(--accent-amber); }

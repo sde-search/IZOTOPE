@@ -13,6 +13,11 @@ function formatInt(n) {
   return String(n);
 }
 
+function glyphUnit(glyph) {
+  return '<span class="glyph-unit"><span class="glyph-badge">' + escapeHtml(glyph) +
+    '</span><span class="glyph-caption">один сектор</span></span>';
+}
+
 function escapeHtml(str) {
   const d = document.createElement('div');
   d.appendChild(document.createTextNode(str));

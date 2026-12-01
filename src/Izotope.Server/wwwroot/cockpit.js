@@ -39,10 +39,10 @@ function renderShipInfo(glyph) {
     ? '<span class="status-warn">В ПУТИ</span>'
     : '<span class="status-ok">ДРЕЙФ</span>';
   var target = glyph.targetGlyph
-    ? '<div class="panel-row"><label>Цель</label><span class="glyph-badge">' + escapeHtml(glyph.targetGlyph) + '</span></div>'
+    ? '<div class="panel-row"><label>Цель</label>' + glyphUnit(glyph.targetGlyph) + '</div>'
     : '';
   block.innerHTML =
-    '<div class="panel-row"><label>Сектор</label><span class="glyph-badge">' + escapeHtml(glyph.glyph) + '</span></div>' +
+    '<div class="panel-row"><label>Сектор</label>' + glyphUnit(glyph.glyph) + '</div>' +
     target +
     '<div class="panel-row"><label>Ход ' + formatInt(glyph.currentTurn) + '</label>' + transit + '</div>';
 }
@@ -89,7 +89,7 @@ function buildCockpitHtml() {
     '<div class="cockpit-grid">' +
     '<section class="panel"><h3><span>01 // Сектор</span></h3><div class="panel-body" id="shipInfo"><p class="empty-state">Загрузка...</p></div></section>' +
     '<section class="panel"><h3><span>02 // Курс</span></h3><div class="panel-body">' +
-    '<div class="input-group"><input type="text" id="navGlyph" placeholder="Глиф цели" />' +
+    '<div class="input-group"><input type="text" id="navGlyph" placeholder="⟨глиф цели⟩" />' +
     '<button class="primary" id="flyBtn" onclick="navFly()">Лететь</button></div>' +
     '</div></section>' +
     '<section class="panel"><h3><span>03 // Антенна</span><span id="antennaSketch" class="mono">SKETCH</span></h3><div class="panel-body">' +
@@ -229,7 +229,7 @@ function renderScan(data) {
   }
   list.innerHTML = contacts.map(function(c) {
     var kind = c.kind === 'unknown' ? 'неизвестно' : c.kind;
-    return '<div class="panel-row"><span class="glyph-badge">' + escapeHtml(c.glyph) + '</span>' +
+    return '<div class="panel-row">' + glyphUnit(c.glyph) +
       '<button type="button" onclick="useGlyph(this)" data-glyph="' + escapeHtml(c.glyph) + '">' + escapeHtml(kind) + '</button></div>';
   }).join('');
   logEntry('Радар: контактов ' + contacts.length + (data.exposed ? '. Ты светишься.' : '.'), 'ok');

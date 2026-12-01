@@ -10,10 +10,25 @@ public sealed class GlyphCodecTests
         var codec = new GlyphCodec("izotope-dev-glyph-secret");
         var glyph = codec.Encode(-500_000, 42);
 
-        Assert.Contains("::", glyph, StringComparison.Ordinal);
+        Assert.StartsWith("⟨", glyph, StringComparison.Ordinal);
+        Assert.EndsWith("⟩", glyph, StringComparison.Ordinal);
+        Assert.DoesNotContain("::", glyph, StringComparison.Ordinal);
         Assert.True(codec.TryDecode(glyph, out var x, out var y));
         Assert.Equal(-500_000, x);
         Assert.Equal(42, y);
+    }
+
+    [Fact]
+    public void Legacy_double_colon_glyph_still_decodes()
+    {
+        var codec = new GlyphCodec("izotope-dev-glyph-secret");
+        var glyph = codec.Encode(7, -9);
+        var legacy = glyph.Trim('⟨', '⟩').Replace(" ", "::", StringComparison.Ordinal);
+
+        Assert.Contains("::", legacy, StringComparison.Ordinal);
+        Assert.True(codec.TryDecode(legacy, out var x, out var y));
+        Assert.Equal(7, x);
+        Assert.Equal(-9, y);
     }
 
     [Fact]
