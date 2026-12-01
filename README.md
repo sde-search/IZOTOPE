@@ -47,14 +47,17 @@ dotnet run --project src/Izotope.Genesis
 
 ## Документация
 
+Служебные страницы, не мостик: `http://127.0.0.1:7777/` (обзор мира — вкладка) и `http://127.0.0.1:7777/substances.html`.
+
 | Файл | Содержание |
 |------|-----------|
-| `docs/substances.md` | Полный реестр веществ (прекурсоры 1..8, соединения 101..109) |
-| `Documents/description.md` | Концепция игры и дизайн |
+| `docs/substances.md` | Единственный реестр 58 веществ, четыре яруса |
+| `Documents/plans/` | Планы работы. Новые планы пишутся сюда |
+| `Documents/description.md` | Концепция игры |
+| `Documents/materials.md` | Концепция элементов и сборки |
 | `Documents/tech_doc.md` | Техническая архитектура |
-| `Documents/gameplay.md` | Модель хода и геймплей |
 | `Documents/world_ontology.md` | Онтология мира (сущности, шаблоны) |
-| `Documents/world_and_alpha.md` | Правила генерации мира и рамки Альфы v0.1 |
+| `Documents/world_and_alpha.md` | Рамки Альфы и то, что уже есть в коде |
 
 ## Структура проекта
 

@@ -2,7 +2,7 @@
 
 Проект: Космическая многопользовательская стратегия с законом сохранения вещества
 
-Основной стек: C# (.NET), TigerBeetle, PostgreSQL, REST API + WebSockets/SSE
+Основной стек: C# (.NET 10), TigerBeetle, PostgreSQL, REST API. WebSockets/SSE — замысел, в текущем сервере их нет.
 
 Архитектурный стиль: Модульный монолит (Modular Monolith), API-first, Data-Driven
 
@@ -34,27 +34,26 @@
 
 2. Структура C#-решения (Solution)
 
-SpaceSim.sln
+SpaceSim.slnx
 ├── src/
-│   ├── Game.Core/                # Чистое ядро (0 зависимостей от БД и Web)
-│   │   ├── Constants/            # Леджеры, коды сущностей, EntityId (ulong), AccountId (UInt128)
-│   │   ├── Chemistry/            # Движок расчета свойств и хэшей составных веществ
-│   │   ├── Simulation/           # Формулы ленивой энтропии, добычи, навигации
-│   │   └── Plans/                # Модели ExecutionPlan (намерения изменений)
+│   ├── Izotope.Core/             # Чистое ядро (0 зависимостей от БД и Web)
+│   │   ├── Constants/            # Леджеры, EntityId, AccountId, QuantumMass
+│   │   └── Simulation/           # Рецепты, навигация, радар, закон сохранения
 │   │
-│   ├── Game.Infrastructure/      # Слой ввода-вывода и хранения данных
-│   │   ├── TigerBeetle/          # Клиент, пул соединений, исполнитель переводов
-│   │   └── Postgres/             # Репозитории (Npgsql + Dapper) и миграции схемы
+│   ├── Izotope.Infrastructure/   # Слой ввода-вывода и хранения данных
+│   │   ├── TigerBeetle/          # Клиент и исполнитель переводов
+│   │   ├── Postgres/             # Репозитории
+│   │   └── Glyphs/               # Шифр координат
 │   │
-│   ├── Game.Server/              # ASP.NET Core (тонкий транспортный слой)
-│   │   ├── Features/             # Вертикальные срезы (Mining, Synthesis, Navigation...)
-│   │   ├── Realtime/             # WebSockets / SSE рассылка дельт клиентам
-│   │   └── Middleware/           # Авторизация, Rate Limiting, Idempotency
+│   ├── Izotope.Server/           # ASP.NET Core
+│   │   └── Features/             # Вертикальные срезы (Auth, Glyphs, Antenna, Scan, Turns...)
 │   │
-│   └── Game.Genesis/             # Консольная утилита генерации «Большого Взрыва»
+│   └── Izotope.Genesis/          # Консольная утилита генерации «Большого Взрыва»
 │
 └── tests/
-    └── Game.Core.Tests/          # Юнит-тесты химии, формул и инвариантов сохранения
+    └── Izotope.Core.Tests/       # Юнит-тесты формул и инвариантов сохранения
+
+WebSockets/SSE в этом дереве нет: это будущий транспорт, не текущий API.
 
 
 3. Архитектура данных и физика вещества
@@ -64,7 +63,7 @@ SpaceSim.sln
 3.1. TigerBeetle — единственный источник правды о веществе
 
 Отвечает исключительно за учет количества материи и гарантию закона сохранения.
-Каждое вещество живёт в отдельном `LedgerId` (1 — `PrimordialMatter`, 2 — `Protium`).
+Каждое вещество живёт в отдельном `LedgerId`. Четыре яруса и 58 имён — в `docs/substances.md`. В коде Альфы пока 8 прекурсоров и 9 соединений.
 Системные счета (`BIG_BANG`, `FREE_SPACE`, `ENTROPY_SINK`) создаются для каждого `LedgerId` независимо.
 Полный реестр веществ — в `docs/substances.md`.
 
@@ -207,7 +206,7 @@ $$\text{AccountId} = (\text{UInt128})(\text{entityId}) \ll 32 \mid \text{ledgerI
 
 6. Порядок реализации (Roadmap)
 
-Этап 1: Ядро математики (Game.Core + Game.Core.Tests)
+Этап 1: Ядро математики (Izotope.Core + Izotope.Core.Tests)
 
 Реализация констант предтеч и детерминированного генератора UInt128 ID.
 
@@ -217,17 +216,17 @@ $$\text{AccountId} = (\text{UInt128})(\text{entityId}) \ll 32 \mid \text{ledgerI
 
 Покрытие юнит-тестами.
 
-Этап 2: Инфраструктура и «Большой Взрыв» (Game.Infrastructure + Game.Genesis)
+Этап 2: Инфраструктура и «Большой Взрыв» (Izotope.Infrastructure + Izotope.Genesis)
 
 Настройка локального окружения (PostgreSQL + TigerBeetle).
 
 Создание SQL-миграций для гибридной таблицы world_entities и реестра substances.
 
-Написание утилиты Game.Genesis для генерации тестовой галактики с градиентами и проведения стартовых переводов со счета BIG_BANG.
+Утилита Izotope.Genesis генерирует галактику и проводит стартовые переводы со счета BIG_BANG.
 
 Написание интеграционного теста-инварианта: проверка, что сумма всех балансов по каждому леджеру (включая BIG_BANG) равна 0.
 
-Этап 3: Игровой цикл и игроки (Game.Server)
+Этап 3: Игровой цикл и игроки (Izotope.Server)
 
 Реализация спавна игрока (сборка тела и стартового корабля из свободного вещества мира).
 
