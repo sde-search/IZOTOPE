@@ -23,5 +23,8 @@ Thumbs.db
 # Секреты локальной игры
 .api_key
 
+# Отладочные логи агента
+.cursor/debug-*.log
+
 # dotnet tools
 *.nupkg
