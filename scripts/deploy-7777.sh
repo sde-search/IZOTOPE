@@ -23,6 +23,9 @@ systemctl --user daemon-reload
 systemctl --user stop "$UNIT_NAME" || true
 
 dotnet publish "$ROOT/src/Izotope.Server/Izotope.Server.csproj" -c Release -o "$PUBLISH_DIR"
+if [ -f "$ROOT/.api_key" ]; then
+  install -m 600 "$ROOT/.api_key" "$PUBLISH_DIR/.api_key"
+fi
 
 systemctl --user enable --now "$UNIT_NAME"
 

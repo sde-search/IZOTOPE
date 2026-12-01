@@ -71,11 +71,22 @@ function logout() {
   loadCockpit();
 }
 
-function initAuth() {
+async function initAuth() {
   var saved = localStorage.getItem('izo_api_key');
+  if (!saved) {
+    try {
+      var res = await fetch('/api/auth/dev-key');
+      if (res.ok) {
+        var data = await res.json();
+        if (data.apiKey) saved = data.apiKey;
+      }
+    } catch {
+      saved = '';
+    }
+  }
   if (saved) {
     document.getElementById('apiKeyInput').value = saved;
-    login();
+    await login();
   }
 }
 

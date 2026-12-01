@@ -73,6 +73,7 @@ app.UseStaticFiles();
 // API эндпоинты
 app.MapWorldOverview();
 app.MapAuthEndpoints();
+app.MapDevKey();
 app.MapNavigationEndpoints();
 app.MapGlyphEndpoints();
 app.MapAntennaEndpoints();
