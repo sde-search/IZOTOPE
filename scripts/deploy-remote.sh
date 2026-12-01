@@ -11,7 +11,16 @@ if [ ! -S /var/run/docker.sock ]; then
   exit 1
 fi
 
+set +e
 docker compose -p izotope -f docker-compose.remote.yml up -d --build
+compose_rc=$?
+echo "[IZOTOPE] compose rc=$compose_rc"
+docker inspect izotope-tigerbeetle --format 'tb status={{.State.Status}} exit={{.State.ExitCode}} error={{.State.Error}}' || true
+docker logs --tail 80 izotope-tigerbeetle || true
+if [ "$compose_rc" -ne 0 ]; then
+  exit "$compose_rc"
+fi
+set -e
 
 for _ in $(seq 1 40); do
   if docker run --rm --network host curlimages/curl:8.11.1 -sf "http://127.0.0.1:7777/api/world/overview" >/dev/null; then
