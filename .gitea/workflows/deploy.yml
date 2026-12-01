@@ -8,11 +8,3 @@ jobs:
       - uses: actions/checkout@v4
       - name: Сервер на 127.0.0.1:7777
         run: bash scripts/deploy-7777.sh
-  remove-remote:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Убрать сервер и прокси с хоста Gitea
-        run: |
-          docker rm -f izotope-proxy izotope-server izotope-tigerbeetle izotope-postgres || true
-          docker volume rm izotope_pgdata izotope_tbdata || true
-          docker network rm izotope_default || true
