@@ -1,4 +1,5 @@
 ﻿using Izotope.Core.Constants;
+using Izotope.Core.Simulation;
 using Izotope.Genesis;
 using Izotope.Infrastructure.TigerBeetle;
 
@@ -37,7 +38,17 @@ await navRepo.ClearAllAsync();
 // Generate
 Console.WriteLine("\n=== World Generation ===");
 var gen = new WorldGenerator(config, repository: repo, playerRepo: playerRepo, ledger: ledger);
-var result = await gen.GenerateAsync();
+WorldGenerationResult result;
+try
+{
+    result = await gen.GenerateAsync();
+}
+catch (InvalidOperationException ex)
+{
+    Console.WriteLine($"\nGenesis stopped: {ex.Message}");
+    Environment.ExitCode = 1;
+    return;
+}
 
 Console.WriteLine($"\n=== Generation Complete ===");
 Console.WriteLine($"Stars:  {result.TotalStars}");
@@ -48,6 +59,8 @@ if (result.PlayerApiKey != null)
     Console.WriteLine($"\n=== PLAYER API KEY ===");
     Console.WriteLine($"Key: {result.PlayerApiKey}");
     Console.WriteLine($"Store this key! It will NOT be shown again.");
+    // Сохраняем ключ в файл для скрипта запуска (в корень репозитория)
+    try { File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", ".api_key"), result.PlayerApiKey); } catch { }
 }
 
 var totalInDb = await repo.GetTotalEntityCountAsync();
@@ -63,24 +76,51 @@ if (ledger != null)
     Console.WriteLine("\n=== Balance Verification ===");
     try
     {
+        UInt128 vaultBacking = UInt128.Zero;
+        UInt128 minted = UInt128.Zero;
+        var allPass = true;
         foreach (var sub in SubstanceLedgers.AllPrecursors.Concat(SubstanceLedgers.AllCompounds))
         {
-            var bb = AccountId.From(SystemEntityIds.BigBang, sub);
             var fs = AccountId.From(SystemEntityIds.FreeSpace, sub);
+            var vault = AccountId.From(SystemEntityIds.SynthesisVault, sub);
             var entropy = AccountId.From(SystemEntityIds.EntropySink, sub);
+            var mint = AccountId.From(SystemEntityIds.SynthesisMint, sub);
 
-            var emitted = sub.Value <= 8 ? config.GetPrecursorBudget(sub) : UInt128.Zero;
-            var fsBal = await ledger.GetBalanceAsync(fs);
-            var entropyBal = await ledger.GetBalanceAsync(entropy);
-            var allocated = emitted - fsBal.Value - entropyBal.Value;
+            var fsPosted = await ledger.GetPostedAsync(fs);
+            var vaultPosted = await ledger.GetPostedAsync(vault);
+            var entropyPosted = await ledger.GetPostedAsync(entropy);
+            var mintPosted = await ledger.GetPostedAsync(mint);
 
-            var name = sub.Value <= 8 ? SubstanceNames.PrecursorName(sub) : SubstanceNames.CompoundName(sub);
-            var pass = emitted == UInt128.Zero || allocated + fsBal.Value + entropyBal.Value == emitted;
-            var icon = pass ? "PASS" : "FAIL";
             if (sub.Value <= 8)
-                Console.WriteLine($"  [{icon}] {name,-12} (Ledger {sub.Value,3}): em={emitted,24} fs={fsBal.Value,24} alloc={allocated,24}");
+            {
+                var emitted = config.GetPrecursorBudget(sub);
+                var pass = LedgerConservation.IsPrecursorConserved(emitted, fsPosted, vaultPosted, entropyPosted);
+                allPass &= pass;
+                vaultBacking += vaultPosted.Balance;
+                var name = SubstanceNames.PrecursorName(sub);
+                var icon = pass ? "PASS" : "FAIL";
+                Console.WriteLine($"  [{icon}] {name,-12} (Ledger {sub.Value,3}): em={emitted} fs={fsPosted.Balance} vault={vaultPosted.Balance}");
+            }
+            else
+            {
+                minted += mintPosted.DebitsPosted;
+            }
         }
-        Console.WriteLine("   All substance budgets OK.");
+
+        var backingMatchesMint = vaultBacking == minted;
+        allPass &= backingMatchesMint;
+        Console.WriteLine(backingMatchesMint
+            ? $"  [PASS] vault backing {vaultBacking} == minted compounds {minted}"
+            : $"  [FAIL] vault backing {vaultBacking} != minted compounds {minted}");
+        if (!allPass)
+        {
+            Console.WriteLine("   Conservation check: FAIL");
+            Environment.ExitCode = 1;
+        }
+        else
+        {
+            Console.WriteLine("   Conservation check: PASS");
+        }
     }
     catch (Exception ex) { Console.WriteLine($"  Verification error: {ex.Message}"); }
     ledger.DisposeAsync().GetAwaiter().GetResult();

@@ -22,13 +22,13 @@ function renderOverview(data, el) {
 
   if (data.isWorldGenerated) {
     parts.push(
-      '<div class="world-status"><span class="label">Статус мира:</span> ' +
-      '<span class="value">Сгенерирован</span></div>'
+      '<div class="world-status"><span class="label">Статус мира</span> ' +
+      '<span class="value status-ok">ПУСТОТА ДЕРЖИТ ФОРМУ</span></div>'
     );
   } else {
     parts.push(
-      '<div class="world-status"><span class="label">Статус мира:</span> ' +
-      '<span style="color:#f85149;font-weight:600;">Мир ещё не создан</span></div>'
+      '<div class="world-status"><span class="label">Статус мира</span> ' +
+      '<span class="status-danger">МИР ЕЩЁ НЕ СОЗДАН</span></div>'
     );
   }
 
@@ -36,8 +36,8 @@ function renderOverview(data, el) {
   if (data.conservationSummary) {
     var cs = data.conservationSummary;
     var balanceStatus = cs.isBalanced
-      ? '<span style="color:#3fb950;font-weight:600;">Баланс сходится ✓</span>'
-      : '<span style="color:#f85149;font-weight:600;">ДИСБАЛАНС ✗</span>';
+      ? '<span class="status-ok">БАЛАНС СХОДИТСЯ</span>'
+      : '<span class="status-danger">ДИСБАЛАНС</span>';
 
     parts.push(
       '<div class="conservation">' +
@@ -64,16 +64,16 @@ function renderOverview(data, el) {
   // Координаты корабля
   if (data.playerShip) {
     parts.push(
-      '<div class="coords">' +
-      '<div class="coord-item"><label>ID корабля</label><br><span>' + escapeHtml(data.playerShip.entityId) + '</span></div>' +
-      '<div class="coord-item"><label>X</label><br><span>' + formatInt(data.playerShip.x) + '</span></div>' +
-      '<div class="coord-item"><label>Y</label><br><span>' + formatInt(data.playerShip.y) + '</span></div>' +
+      '<div class="coords" id="playerGlyphBlock">' +
+      '<div class="coord-item"><label>Корабль</label><br><span>' + escapeHtml(data.playerShip.entityId) + '</span></div>' +
+      '<div class="coord-item"><label>Сектор</label><br><span id="playerGlyph">сектор скрыт</span></div>' +
       '</div>'
     );
   }
 
   // Таблица сущностей
   parts.push('<h2>Сущности по шаблонам</h2>');
+  parts.push('<p class="service-note">Служебная карта. Не канал связи.</p>');
   if (data.entityTemplateCounts && data.entityTemplateCounts.length > 0) {
     parts.push(renderTable(
       ['Шаблон', 'Количество'],
@@ -97,6 +97,20 @@ function renderOverview(data, el) {
   }
 
   el.innerHTML = parts.join('\n');
+  if (data.playerShip) loadPlayerGlyph();
+}
+
+async function loadPlayerGlyph() {
+  var slot = document.getElementById('playerGlyph');
+  if (!slot || !IZOTOPE.apiKey) return;
+  try {
+    var res = await fetch('/api/glyphs/self', {
+      headers: { 'Authorization': 'Bearer ' + IZOTOPE.apiKey },
+    });
+    if (!res.ok) return;
+    var data = await res.json();
+    slot.textContent = data.glyph || 'сектор скрыт';
+  } catch { /* сектор остаётся скрытым */ }
 }
 
 function renderTable(headers, rows) {

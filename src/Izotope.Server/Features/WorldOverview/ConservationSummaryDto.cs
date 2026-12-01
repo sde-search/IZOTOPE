@@ -26,7 +26,10 @@ public sealed class ConservationSummaryDto
     public IReadOnlyList<AccountAllocationDto> AllocatedByTemplate { get; init; }
         = Array.Empty<AccountAllocationDto>();
 
-    /// <summary>Сходится ли баланс: AllocatedToEntities + RemainingFreeSpace == TotalEmitted.</summary>
+    /// <summary>
+    /// Сходится ли баланс леджера: FREE_SPACE + VAULT + ENTROPY = дебет BIG_BANG.
+    /// Перерасход (дебет больше кредита) — это дисбаланс, а не огромный остаток.
+    /// </summary>
     [JsonPropertyName("isBalanced")]
     public bool IsBalanced { get; init; }
 }

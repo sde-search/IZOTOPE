@@ -1,7 +1,11 @@
+using Izotope.Infrastructure.Glyphs;
 using Izotope.Infrastructure.Postgres;
 using Izotope.Server.DI;
+using Izotope.Server.Features.Antenna;
 using Izotope.Server.Features.Auth;
+using Izotope.Server.Features.Glyphs;
 using Izotope.Server.Features.Navigation;
+using Izotope.Server.Features.Scan;
 using Izotope.Server.Features.Turns;
 using Izotope.Server.Features.WorldOverview;
 
@@ -22,10 +26,9 @@ var tbAddress = Environment.GetEnvironmentVariable("IZOTOPE_TB_ADDRESS")
     ?? builder.Configuration.GetValue<string>("TigerBeetle:Address");
 
 const uint substanceLedgerId = 1;
-const string totalUniverseMass = "100000000000000000000000000000000";
 
 // WorldOverview
-builder.Services.AddWorldOverview(pgConnectionString, tbAddress, substanceLedgerId, totalUniverseMass);
+builder.Services.AddWorldOverview(pgConnectionString, tbAddress, substanceLedgerId);
 
 // Auth
 if (!string.IsNullOrWhiteSpace(pgConnectionString))
@@ -33,12 +36,32 @@ if (!string.IsNullOrWhiteSpace(pgConnectionString))
     builder.Services.AddSingleton(new PlayerRepository(pgConnectionString));
     builder.Services.AddSingleton(new TurnStateRepository(pgConnectionString));
     builder.Services.AddSingleton(new NavigationRepository(pgConnectionString));
+    builder.Services.AddSingleton(new AntennaRepository(pgConnectionString));
+    builder.Services.AddSingleton(new RadarContactQuery(pgConnectionString));
 }
+
+var glyphSecret = builder.Configuration["Glyphs:Secret"]
+    ?? Environment.GetEnvironmentVariable("IZOTOPE_GLYPH_SECRET")
+    ?? "izotope-dev-glyph-secret";
+builder.Services.AddSingleton(new GlyphCodec(glyphSecret));
+builder.Services.AddSingleton(new RadarOptions
+{
+    PassiveRadius = builder.Configuration.GetValue("Radar:PassiveRadius", 4_000L),
+    MaxContacts = builder.Configuration.GetValue("Radar:MaxContacts", 24),
+    CandidateCap = builder.Configuration.GetValue("Radar:CandidateCap", 2_000),
+});
+builder.Services.AddSingleton<GlyphIdempotencyMemory>();
+builder.Services.AddSingleton<AntennaIdempotencyMemory>();
+
 builder.Services.AddAuth();
 builder.Services.AddNavigation();
 builder.Services.AddTurns();
 
 var app = builder.Build();
+
+var schema = app.Services.GetService<SchemaInitializer>();
+if (schema != null)
+    await schema.InitializeAsync();
 
 // Auth middleware
 app.UseAuthMiddleware();
@@ -51,6 +74,9 @@ app.UseStaticFiles();
 app.MapWorldOverview();
 app.MapAuthEndpoints();
 app.MapNavigationEndpoints();
+app.MapGlyphEndpoints();
+app.MapAntennaEndpoints();
+app.MapScanEndpoints();
 app.MapTurnEndpoints();
 
 app.Run();

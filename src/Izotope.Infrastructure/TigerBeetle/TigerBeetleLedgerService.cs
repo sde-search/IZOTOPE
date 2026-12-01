@@ -1,4 +1,5 @@
 using Izotope.Core.Constants;
+using Izotope.Core.Simulation;
 using TB = TigerBeetle;
 
 namespace Izotope.Infrastructure.TigerBeetle;
@@ -82,12 +83,13 @@ public sealed class TigerBeetleLedgerService : IAsyncDisposable
     public async Task TransferAsync(
         AccountId debitAccount,
         AccountId creditAccount,
-        QuantumMass amount)
+        QuantumMass amount,
+        UInt128 transferId)
     {
         var ledger = ExtractLedger(debitAccount.Value);
         var transfer = new TB.Transfer
         {
-            Id = TB.ID.Create(),
+            Id = transferId,
             DebitAccountId = debitAccount.Value,
             CreditAccountId = creditAccount.Value,
             Amount = amount.Value,
@@ -99,7 +101,8 @@ public sealed class TigerBeetleLedgerService : IAsyncDisposable
         var results = await _client.CreateTransfersAsync(new[] { transfer });
         foreach (var result in results)
         {
-            if (result.Status != TB.CreateTransferStatus.Created)
+            if (result.Status != TB.CreateTransferStatus.Created
+                && result.Status != TB.CreateTransferStatus.Exists)
             {
                 throw new InvalidOperationException(
                     $"Transfer failed from {debitAccount} to {creditAccount}, amount {amount}: {result.Status}");
@@ -113,7 +116,7 @@ public sealed class TigerBeetleLedgerService : IAsyncDisposable
     /// 2. linked = false: каждый перевод независим, Ledger определяется из своего счёта.
     /// </summary>
     public async Task TransferBatchLinkedAsync(
-        IReadOnlyList<(AccountId Debit, AccountId Credit, QuantumMass Amount)> transfers,
+        IReadOnlyList<(AccountId Debit, AccountId Credit, QuantumMass Amount, UInt128 TransferId)> transfers,
         bool linked = true)
     {
         if (transfers.Count == 0) return;
@@ -121,14 +124,14 @@ public sealed class TigerBeetleLedgerService : IAsyncDisposable
         var tbTransfers = new TB.Transfer[transfers.Count];
         for (var i = 0; i < transfers.Count; i++)
         {
-            var (debit, credit, amount) = transfers[i];
+            var (debit, credit, amount, transferId) = transfers[i];
             var flag = linked && i < transfers.Count - 1
                 ? TB.TransferFlags.Linked
                 : TB.TransferFlags.None;
 
             tbTransfers[i] = new TB.Transfer
             {
-                Id = TB.ID.Create(),
+                Id = transferId,
                 DebitAccountId = debit.Value,
                 CreditAccountId = credit.Value,
                 Amount = amount.Value,
@@ -141,12 +144,27 @@ public sealed class TigerBeetleLedgerService : IAsyncDisposable
         var results = await _client.CreateTransfersAsync(tbTransfers);
         foreach (var result in results)
         {
-            if (result.Status != TB.CreateTransferStatus.Created)
+            if (result.Status != TB.CreateTransferStatus.Created
+                && result.Status != TB.CreateTransferStatus.Exists)
             {
                 throw new InvalidOperationException(
                     $"Linked transfer batch failed: {result.Status}");
             }
         }
+    }
+
+    /// <summary>
+    /// Кредит и дебет счёта по отдельности. Нужны, чтобы не принимать
+    /// беззнаковую разность при перерасходе за настоящий баланс.
+    /// </summary>
+    public async Task<PostedAmounts> GetPostedAsync(AccountId accountId)
+    {
+        var results = await _client.LookupAccountsAsync(new[] { accountId.Value });
+        if (results.Length == 0)
+            return new PostedAmounts(UInt128.Zero, UInt128.Zero);
+
+        var account = results[0];
+        return new PostedAmounts(account.CreditsPosted, account.DebitsPosted);
     }
 
     /// <summary>

@@ -76,8 +76,8 @@ public static class RecipeRegistry
         // Множитель: сколько раз повторить рецепт
         // Рецепт выдаёт recipe.OutputAmount единиц за раз
         // amount единиц продукта = (amount / recipe.OutputAmount) раз
+        // Остаток amount % OutputAmount пока не синтезируется.
         var times = amount / recipe.OutputAmount;
-        var remainder = amount % recipe.OutputAmount;
 
         foreach (var (sub, perUnit) in recipe.Inputs)
         {

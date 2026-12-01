@@ -15,6 +15,7 @@ public sealed class WorldGenerator
     private readonly PlayerRepository? _playerRepo;
     private readonly TigerBeetleLedgerService? _ledger;
     private readonly EntityCoordinateGenerator _coordGen;
+    private ulong _transferSeq = 1;
 
     private static readonly Dictionary<string, (LedgerId Compound, double)[]> EntityComp = new()
     {
@@ -66,6 +67,9 @@ public sealed class WorldGenerator
 
     private async Task AllocateAsync(List<WorldEntityRecord> all)
     {
+        if (!await GenesisLedgerReplay.NeedsAllocationAsync(_config, _ledger!))
+            return;
+
         // 1. Эмиссия прекурсоров
         foreach (var prec in SubstanceLedgers.AllPrecursors)
         {
@@ -74,7 +78,7 @@ public sealed class WorldGenerator
             await _ledger!.CreateSystemAccountAsync(SystemEntityIds.BigBang, prec);
             await _ledger.CreateSystemAccountAsync(SystemEntityIds.FreeSpace, prec);
             await _ledger.TransferAsync(AccountId.From(SystemEntityIds.BigBang, prec),
-                AccountId.From(SystemEntityIds.FreeSpace, prec), new QuantumMass(budget));
+                AccountId.From(SystemEntityIds.FreeSpace, prec), new QuantumMass(budget), NextTransferId());
         }
 
         // 2. Системные счета для всех 17 веществ
@@ -93,25 +97,25 @@ public sealed class WorldGenerator
 
         // 4. Синтез соединений
         var shipEid = new EntityId((ulong)all.First(e => e.TemplateName == "PlayerShip").Id);
-        var starterProtium = UInt128.Parse(_config.StarterShipProtium);
 
         foreach (var comp in SubstanceLedgers.AllCompounds)
         {
-            var totalNeed = ComputeTotalNeed(all, comp);
+            var placed = ComputeTotalNeed(all, comp);
+            var totalNeed = AmountToSynthesize(comp, placed);
             if (totalNeed == UInt128.Zero) continue;
 
             // Синтез: списываем прекурсоры из FREE_SPACE за массу продукта.
             // Разворачиваем рецепт до прекурсоров и списываем прекурсоры напрямую.
             var precursors = RecipeRegistry.FlattenToPrecursors(comp, totalNeed);
 
-            var prep = new List<(AccountId, AccountId, QuantumMass)>();
-            foreach (var (prec, amt) in precursors)
+            var prep = new List<(AccountId, AccountId, QuantumMass, UInt128)>();
+            foreach (var (prec, amt) in precursors.OrderBy(p => p.Key.Value))
             {
                 if (amt == UInt128.Zero) continue;
                 prep.Add((AccountId.From(SystemEntityIds.FreeSpace, prec),
-                    AccountId.From(SystemEntityIds.SynthesisVault, prec), new QuantumMass(amt)));
+                    AccountId.From(SystemEntityIds.SynthesisVault, prec), new QuantumMass(amt), NextTransferId()));
             }
-            // Протий для корабля списываем отдельно ниже.
+            // Стартовый протий уже входит в totalNeed, прекурсоры списаны выше.
             if (prep.Count > 0)
                 await _ledger!.TransferBatchLinkedAsync(prep, linked: false);
 
@@ -122,17 +126,34 @@ public sealed class WorldGenerator
                 var amt = GetEntityCompoundAmount(entity, comp);
                 if (amt == UInt128.Zero) continue;
                 var dst = AccountId.From(new EntityId((ulong)entity.Id), comp);
-                await _ledger!.TransferAsync(mint, dst, new QuantumMass(amt));
+                await _ledger!.TransferAsync(mint, dst, new QuantumMass(amt), NextTransferId());
             }
 
-            // Стартовый Protium для корабля
-            if (comp == SubstanceLedgers.Protium)
+            var extra = totalNeed - placed;
+            if (extra > UInt128.Zero)
             {
                 var dst0 = AccountId.From(shipEid, comp);
-                await _ledger!.TransferAsync(mint, dst0, new QuantumMass(starterProtium));
+                await _ledger!.TransferAsync(mint, dst0, new QuantumMass(extra), NextTransferId());
             }
         }
     }
+
+    /// <summary>
+    /// Масса соединения, которую нужно синтезировать: то, что лежит на сущностях,
+    /// плюс стартовый протий корабля (его нет в шаблоне состава).
+    /// </summary>
+    private UInt128 AmountToSynthesize(LedgerId comp, UInt128 placedOnEntities)
+    {
+        if (comp != SubstanceLedgers.Protium)
+            return placedOnEntities;
+
+        return placedOnEntities + UInt128.Parse(_config.StarterShipProtium);
+    }
+
+    /// <summary>
+    /// Стабильный id перевода. Повторный Genesis с тем же миром не создаёт вторую проводку.
+    /// </summary>
+    private UInt128 NextTransferId() => new(0x495A4F_0001, _transferSeq++);
 
     private UInt128 ComputeTotalNeed(List<WorldEntityRecord> all, LedgerId comp)
     {

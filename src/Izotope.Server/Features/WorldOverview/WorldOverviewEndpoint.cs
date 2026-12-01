@@ -21,8 +21,7 @@ public static class WorldOverviewEndpoint
         this IServiceCollection services,
         string? pgConnectionString = null,
         string? tbAddress = null,
-        uint substanceLedgerId = 1,
-        string totalUniverseMass = "100000000000000000000000000000000")
+        uint substanceLedgerId = 1)
     {
         if (!string.IsNullOrWhiteSpace(pgConnectionString))
         {
@@ -40,8 +39,7 @@ public static class WorldOverviewEndpoint
                 new PgWorldOverviewProvider(
                     sp.GetRequiredService<WorldRepository>(),
                     ledger,
-                    substanceLedgerId,
-                    totalUniverseMass));
+                    substanceLedgerId));
         }
         else
         {

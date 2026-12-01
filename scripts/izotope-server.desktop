@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=IZOTOPE Server
+Comment=Запуск игрового сервера IZOTOPE и открытие веб-клиента (Мостик корабля)
+Exec=/home/pppo/SYNC/SYNC/IZOTOPE/scripts/start-server.sh
+Icon=network-server
+Terminal=true
+Categories=Development;Game;
+Keywords=izotope;server;game;
+StartupWMClass=izotope-server

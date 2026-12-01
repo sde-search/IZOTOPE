@@ -20,5 +20,8 @@ packages/
 .DS_Store
 Thumbs.db
 
+# Секреты локальной игры
+.api_key
+
 # dotnet tools
 *.nupkg

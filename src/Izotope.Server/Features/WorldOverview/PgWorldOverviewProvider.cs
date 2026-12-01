@@ -1,4 +1,6 @@
+using System.Text.Json;
 using Izotope.Core.Constants;
+using Izotope.Core.Simulation;
 using Izotope.Infrastructure.Postgres;
 using Izotope.Infrastructure.TigerBeetle;
 
@@ -12,18 +14,15 @@ public sealed class PgWorldOverviewProvider : IWorldOverviewProvider
     private readonly WorldRepository _repository;
     private readonly TigerBeetleLedgerService? _ledger;
     private readonly uint _substanceLedgerId;
-    private readonly string _totalUniverseMass;
 
     public PgWorldOverviewProvider(
         WorldRepository repository,
         TigerBeetleLedgerService? ledger = null,
-        uint substanceLedgerId = 1,
-        string totalUniverseMass = "100000000000000000000000000000000")
+        uint substanceLedgerId = 1)
     {
         _repository = repository ?? throw new ArgumentNullException(nameof(repository));
         _ledger = ledger;
         _substanceLedgerId = substanceLedgerId;
-        _totalUniverseMass = totalUniverseMass;
     }
 
     public async Task<WorldOverviewResponse> GetOverviewAsync()
@@ -89,47 +88,72 @@ public sealed class PgWorldOverviewProvider : IWorldOverviewProvider
         IReadOnlyList<(string TemplateName, long Count)> templateCounts)
     {
         var ledgerId = new LedgerId(_substanceLedgerId);
-        var totalMass = UInt128.Parse(_totalUniverseMass);
+        var freePosted = await _ledger!.GetPostedAsync(AccountId.From(SystemEntityIds.FreeSpace, ledgerId));
+        var vaultPosted = await _ledger.GetPostedAsync(AccountId.From(SystemEntityIds.SynthesisVault, ledgerId));
+        var entropyPosted = await _ledger.GetPostedAsync(AccountId.From(SystemEntityIds.EntropySink, ledgerId));
+        var bigBangPosted = await _ledger.GetPostedAsync(AccountId.From(SystemEntityIds.BigBang, ledgerId));
 
-        // Балансы системных счетов
-        var freeSpaceAccount = AccountId.From(SystemEntityIds.FreeSpace, ledgerId);
-        var freeSpaceBalance = await _ledger!.GetBalanceAsync(freeSpaceAccount);
+        var emitted = bigBangPosted.DebitsPosted;
+        var isBalanced = LedgerConservation.IsPrecursorConserved(emitted, freePosted, vaultPosted, entropyPosted);
+        var locked = vaultPosted.Balance + entropyPosted.Balance;
 
-        // Считаем выделенную массу по шаблонам
-        var templateMassMap = new Dictionary<string, UInt128>
-        {
-            ["Star"] = UInt128.Parse("1500000000000000000"),
-            ["RockyPlanet"] = UInt128.Parse("170000000000000000"),
-            ["GasPlanet"] = UInt128.Parse("350000000000000000"),
-            ["PlayerShip"] = new UInt128(0, 5_000_000),
-        };
-
+        var templateMasses = TryLoadEntityMasses();
         var allocations = new List<AccountAllocationDto>();
-        var totalAllocated = UInt128.Zero;
-
-        foreach (var (templateName, count) in templateCounts)
+        if (templateMasses != null)
         {
-            if (!templateMassMap.TryGetValue(templateName, out var perEntityMass))
-                continue;
-
-            var allocated = perEntityMass * (ulong)count;
-            totalAllocated += allocated;
-
-            allocations.Add(new AccountAllocationDto
+            foreach (var (templateName, count) in templateCounts)
             {
-                TemplateName = templateName,
-                EntityCount = count,
-                AllocatedMass = new QuantumMass(allocated),
-            });
+                if (!templateMasses.TryGetValue(templateName, out var perEntityMass))
+                    continue;
+
+                allocations.Add(new AccountAllocationDto
+                {
+                    TemplateName = templateName,
+                    EntityCount = count,
+                    AllocatedMass = new QuantumMass(perEntityMass * (ulong)count),
+                });
+            }
         }
 
         return new ConservationSummaryDto
         {
-            TotalEmitted = new QuantumMass(totalMass),
-            AllocatedToEntities = new QuantumMass(totalAllocated),
-            RemainingFreeSpace = freeSpaceBalance,
+            TotalEmitted = new QuantumMass(emitted),
+            AllocatedToEntities = new QuantumMass(locked),
+            RemainingFreeSpace = new QuantumMass(freePosted.Balance),
             AllocatedByTemplate = allocations,
-            IsBalanced = (totalAllocated + freeSpaceBalance.Value) == totalMass,
+            IsBalanced = isBalanced,
         };
+    }
+
+    /// <summary>
+    /// Каталожные массы шаблонов из genesis_config.json, если файл лежит в дереве исходников.
+    /// В уравнение баланса не входят: там только проводки леджера.
+    /// </summary>
+    private static Dictionary<string, UInt128>? TryLoadEntityMasses()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null)
+        {
+            var path = Path.Combine(dir.FullName, "src", "Izotope.Genesis", "Data", "genesis_config.json");
+            if (File.Exists(path))
+            {
+                using var doc = JsonDocument.Parse(File.ReadAllText(path));
+                if (!doc.RootElement.TryGetProperty("entityMasses", out var masses))
+                    return null;
+
+                var map = new Dictionary<string, UInt128>(StringComparer.Ordinal);
+                foreach (var prop in masses.EnumerateObject())
+                {
+                    if (prop.Value.GetString() is { } text)
+                        map[prop.Name] = UInt128.Parse(text);
+                }
+
+                return map;
+            }
+
+            dir = dir.Parent;
+        }
+
+        return null;
     }
 }

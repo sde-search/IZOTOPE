@@ -67,6 +67,12 @@ public sealed class SchemaInitializer
                 target_y        BIGINT NOT NULL,
                 speed           BIGINT NOT NULL DEFAULT 42
             );
+
+            CREATE TABLE IF NOT EXISTS ship_antenna (
+                ship_entity_id      BIGINT PRIMARY KEY,
+                mode                TEXT   NOT NULL,
+                offline_until_turn  BIGINT NOT NULL DEFAULT 0
+            );
             """;
 
         await using var cmd = new NpgsqlCommand(sql, conn);

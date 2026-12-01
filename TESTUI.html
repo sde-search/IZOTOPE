@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IZOTOPE — UI Styleguide</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Jura:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-void: #050506;
+      --bg-panel: #0f0c0d;
+      --bg-elevated: #171213;
+      --border-dim: #2b2324;
+      --border-bright: #4d3f40;
+
+      --text-main: #f0efe2;
+      --text-muted: #8a8178;
+      --text-dim: #57504a;
+
+      --accent-amber: #d48c46;
+      --accent-ok: #6e9c76;
+      --accent-danger: #b84a4a;
+
+      --font-ui: 'Jura', sans-serif;
+      --font-mono: 'JetBrains Mono', monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background-color: var(--bg-void);
+      background-image:
+        radial-gradient(circle at 50% 0%, #1d1516 0%, var(--bg-void) 65%),
+        linear-gradient(rgba(240, 239, 226, 0.02) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(240, 239, 226, 0.02) 1px, transparent 1px);
+      background-size: 100% 100%, 32px 32px, 32px 32px;
+      color: var(--text-main);
+      font-family: var(--font-ui);
+      min-height: 100vh;
+      padding: 40px 24px;
+      line-height: 1.5;
+    }
+
+    .container {
+      max-width: 1040px;
+      margin: 0 auto;
+      display: grid;
+      gap: 28px;
+    }
+
+    /* Заголовок в духе референса */
+    .hero-header {
+      border-bottom: 1px solid var(--border-dim);
+      padding-bottom: 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .hero-title {
+      font-size: 28px;
+      font-weight: 600;
+      letter-spacing: 0.28em;
+      text-transform: uppercase;
+      color: var(--text-main);
+    }
+
+    .hero-sub {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-muted);
+      letter-spacing: 0.12em;
+    }
+
+    /* Хай-тек окно (срезанный угол + техническая шапка) */
+    .window {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-dim);
+      position: relative;
+      clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%);
+    }
+
+    .window::before {
+      content: "";
+      position: absolute;
+      top: 0; left: 0;
+      width: 48px; height: 2px;
+      background: var(--text-main);
+      opacity: 0.6;
+    }
+
+    .window-header {
+      background: var(--bg-elevated);
+      border-bottom: 1px solid var(--border-dim);
+      padding: 10px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 13px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .window-body {
+      padding: 20px;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 24px;
+    }
+
+    /* Типографика */
+    h2 {
+      font-size: 18px;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      margin-bottom: 8px;
+    }
+
+    p {
+      color: var(--text-muted);
+      font-size: 15px;
+      margin-bottom: 12px;
+    }
+
+    .mono {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .glyph-badge {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 14px;
+      color: var(--text-main);
+      background: var(--bg-void);
+      border: 1px solid var(--border-bright);
+      padding: 4px 10px;
+      letter-spacing: 0.1em;
+    }
+
+    /* Кнопки */
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 12px;
+    }
+
+    .btn {
+      font-family: var(--font-ui);
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      padding: 10px 20px;
+      cursor: pointer;
+      background: transparent;
+      color: var(--text-main);
+      border: 1px solid var(--border-bright);
+      transition: background 0.15s, border-color 0.15s, color 0.15s;
+      clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%);
+    }
+
+    .btn:hover:not(:disabled) {
+      background: var(--bg-elevated);
+      border-color: var(--text-main);
+    }
+
+    .btn-primary {
+      background: var(--text-main);
+      color: var(--bg-void);
+      border-color: var(--text-main);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: #ffffff;
+      color: var(--bg-void);
+    }
+
+    .btn-amber {
+      border-color: var(--accent-amber);
+      color: var(--accent-amber);
+    }
+
+    .btn-amber:hover:not(:disabled) {
+      background: rgba(212, 140, 70, 0.12);
+      border-color: var(--accent-amber);
+    }
+
+    .btn-danger {
+      border-color: var(--accent-danger);
+      color: var(--accent-danger);
+    }
+
+    .btn-danger:hover:not(:disabled) {
+      background: rgba(184, 74, 74, 0.12);
+    }
+
+    .btn:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+
+    /* Поля ввода и телеметрия */
+    .input-group {
+      display: flex;
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    input[type="text"] {
+      flex: 1;
+      background: var(--bg-void);
+      border: 1px solid var(--border-dim);
+      color: var(--text-main);
+      font-family: var(--font-mono);
+      font-size: 14px;
+      padding: 10px 12px;
+      outline: none;
+    }
+
+    input[type="text"]:focus {
+      border-color: var(--accent-amber);
+    }
+
+    .stat-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 8px 0;
+      border-bottom: 1px solid var(--border-dim);
+      font-size: 14px;
+    }
+
+    .stat-row:last-child { border-bottom: none; }
+    .stat-label { color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.08em; }
+    .status-ok { color: var(--accent-ok); }
+    .status-warn { color: var(--accent-amber); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="hero-header">
+      <div class="hero-title">HARDCORE SPACE SURVIVAL</div>
+      <div class="hero-sub">IZOTOPE // UI-KIT v0.1 // TICK #0042</div>
+    </header>
+
+    <div class="grid-2">
+      <!-- Окно 1: Типографика и кнопки -->
+      <section class="window">
+        <div class="window-header">
+          <span>01 // Элементы управления</span>
+          <span class="mono status-ok">ONLINE</span>
+        </div>
+        <div class="window-body">
+          <h2>Терминал мостика</h2>
+          <p>Высокий контраст, отсутствие лишнего свечения и строгая модульная сетка. Координаты передаются только глифами:</p>
+          <div class="glyph-badge">⌬::⟁-9Ж::✶</div>
+
+          <div class="btn-row">
+            <button class="btn btn-primary">Проложить курс</button>
+            <button class="btn btn-amber">Импульс радара</button>
+            <button class="btn">Журнал</button>
+            <button class="btn btn-danger">Сброс шлюза</button>
+            <button class="btn" disabled>В пути (блок)</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Окно 2: Пример игрового окна навигации -->
+      <section class="window">
+        <div class="window-header">
+          <span>02 // Навигация и антенна</span>
+          <span class="mono status-warn">RECONFIGURING (1H)</span>
+        </div>
+        <div class="window-body">
+          <div class="stat-row">
+            <span class="stat-label">Текущий сектор</span>
+            <span class="mono">⌬::⟁-9Ж::✶</span>
+          </div>
+          <div class="stat-row">
+            <span class="stat-label">Топливо (Protium)</span>
+            <span class="mono">10 000 ед.</span>
+          </div>
+          <div class="stat-row">
+            <span class="stat-label">Скорость хода</span>
+            <span class="mono">42 ед./час</span>
+          </div>
+          <div class="stat-row">
+            <span class="stat-label">Закон сохранения</span>
+            <span class="mono status-ok">БАЛАНС СХОДИТСЯ ✓</span>
+          </div>
+
+          <div class="input-group">
+            <input type="text" placeholder="Введите глиф цели..." value="⌬::⟁-9Ж::✸" />
+            <button class="btn btn-primary">Лететь</button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</body>
+</html>

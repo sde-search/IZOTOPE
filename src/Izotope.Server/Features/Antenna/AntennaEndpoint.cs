@@ -1,0 +1,85 @@
+using System.Text.Json;
+using Izotope.Infrastructure.Postgres;
+using Izotope.Server.Models;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+
+namespace Izotope.Server.Features.Antenna;
+
+/// <summary>
+/// Задел антенны: GET /api/antenna/status, POST /api/antenna/mode.
+/// Дальность и перехват не считаются.
+/// </summary>
+public static class AntennaEndpoint
+{
+    private static readonly HashSet<string> Modes = new(StringComparer.Ordinal)
+    {
+        "silence", "receive", "transmit", "radar-passive", "radar-active",
+    };
+
+    private static readonly JsonSerializerOptions Json = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+    };
+
+    public static IEndpointRouteBuilder MapAntennaEndpoints(this IEndpointRouteBuilder app)
+    {
+        app.MapGet("/api/antenna/status", async (
+            HttpContext http, AntennaRepository repo, TurnStateRepository turns) =>
+        {
+            if (http.Items["Player"] is not AuthenticatedPlayer player)
+                return Results.Unauthorized();
+
+            var (mode, until) = await repo.GetAsync(player.ShipEntityId);
+            var turn = await turns.GetCurrentTurnAsync();
+            return Results.Ok(Status(mode, until, turn));
+        });
+
+        app.MapPost("/api/antenna/mode", async (
+            HttpContext http,
+            AntennaModeRequest req,
+            AntennaRepository repo,
+            TurnStateRepository turns,
+            AntennaIdempotencyMemory memory) =>
+        {
+            if (http.Items["Player"] is not AuthenticatedPlayer player)
+                return Results.Unauthorized();
+
+            var idem = http.Request.Headers["Idempotency-Key"].FirstOrDefault();
+            if (string.IsNullOrWhiteSpace(idem))
+                return Results.BadRequest(new { error = "Нужен заголовок Idempotency-Key" });
+
+            if (memory.TryGet(idem, out var status, out var body))
+                return Results.Text(body, "application/json", statusCode: status);
+
+            if (!Modes.Contains(req.Mode))
+                return Remember(memory, idem, 400, new { error = "Неизвестный режим" });
+
+            var turn = await turns.GetCurrentTurnAsync();
+            var until = turn + 1;
+            await repo.SetAsync(player.ShipEntityId, req.Mode, until);
+            return Remember(memory, idem, 200, Status(req.Mode, until, turn));
+        });
+
+        return app;
+    }
+
+    private static object Status(string mode, long until, long turn) => new
+    {
+        mode,
+        offlineUntilTurn = until,
+        online = turn >= until,
+        currentTurn = turn,
+        range = 0,
+        beam = 0,
+        sketch = true,
+    };
+
+    private static IResult Remember(AntennaIdempotencyMemory memory, string key, int status, object payload)
+    {
+        var body = JsonSerializer.Serialize(payload, Json);
+        memory.Remember(key, status, body);
+        return Results.Text(body, "application/json", statusCode: status);
+    }
+}
