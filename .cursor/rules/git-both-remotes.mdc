@@ -11,7 +11,7 @@ alwaysApply: true
 2. Сообщение — Conventional Commits. Тело — маркированный список, что изменено и зачем.
 3. Пуш той же ветки в оба remote:
    - `origin` — `git@github.com-izotope:sde-search/IZOTOPE.git` (ключ `~/.ssh/izotope_deploy`)
-   - `local` — `http://192.168.1.105:3030/enot/IZOTOPE.git`
+   - `local` — `git@gitea-izotope:enot/IZOTOPE.git` (веб `http://192.168.1.105:3030/enot/IZOTOPE.git`, ключ `~/.ssh/izotope_local`, SSH-порт 2222)
 4. Команды: `git push -u origin HEAD`, затем `git push -u local HEAD`.
 5. В коммит не попадают `.api_key`, приватные ключи и `.cursor/debug-*.log`.
 

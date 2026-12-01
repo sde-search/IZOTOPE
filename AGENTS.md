@@ -65,6 +65,6 @@
 - **Всегда работай через отдельные feature-ветки.** В имени ветки обязательно слово `cursor`, например `feature/cursor-<суть>`. Запрещено коммитить и пушить напрямую в `main`.
 - Коммит и пуш в оба репозитория — часть завершения каждого логически завершённого шага, сразу после успешного `dotnet build` и `dotnet test`. Отдельную команду на коммит или пуш не ждать.
   - `origin` — `git@github.com-izotope:sde-search/IZOTOPE.git` (ключ `~/.ssh/izotope_deploy`)
-  - `local` — `http://192.168.1.105:3030/enot/IZOTOPE.git`
+  - `local` — `git@gitea-izotope:enot/IZOTOPE.git` (веб `http://192.168.1.105:3030/enot/IZOTOPE.git`, ключ `~/.ssh/izotope_local`, SSH-порт 2222)
   - Команды: `git push -u origin HEAD` и `git push -u local HEAD`.
 - Не коммитить `.api_key`, приватные ключи и `.cursor/debug-*.log`.
