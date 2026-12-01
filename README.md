@@ -43,7 +43,10 @@ dotnet run --project src/Izotope.Genesis
 
 ## Выкладка
 
-Каждый пуш в Gitea (`http://192.168.1.105:3030/enot/IZOTOPE`) запускает workflow `.gitea/workflows/deploy.yml`. Раннер на этой машине публикует сервер и поднимает его на порту **7777**: `http://<этот-компьютер>:7777`.
+Каждый пуш в Gitea (`http://192.168.1.105:3030/enot/IZOTOPE`) запускает workflow `.gitea/workflows/deploy.yml`.
+
+- На этой машине сервер слушает порт **7777**.
+- На хосте Gitea стек Postgres, TigerBeetle и сервер поднимается в Docker и открывается как **http://192.168.1.105:7777/**.
 
 ## Документация
 
