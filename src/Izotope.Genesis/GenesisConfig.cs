@@ -25,6 +25,9 @@ public sealed class GenesisConfig
     /// <summary>Массы сущностей по шаблону.</summary>
     public Dictionary<string, string> EntityMasses { get; init; } = new();
 
+    /// <summary>Суммарные массы сред Яруса 3 (LedgerId 315..322 → кванты).</summary>
+    public Dictionary<string, string> EnvironmentMasses { get; init; } = new();
+
     public static GenesisConfig Load(string path)
     {
         var json = File.ReadAllText(path);
@@ -33,11 +36,12 @@ public sealed class GenesisConfig
                throw new InvalidOperationException("Failed to parse genesis config");
     }
 
-    /// <summary>Возвращает бюджет прекурсора как UInt128.</summary>
+    /// <summary>Возвращает бюджет прекурсора как UInt128 (0, если не задан или "auto").</summary>
     public UInt128 GetPrecursorBudget(LedgerId ledger)
     {
         var key = ledger.Value.ToString();
-        if (PrecursorBudgets.TryGetValue(key, out var str))
+        if (PrecursorBudgets.TryGetValue(key, out var str)
+            && !string.Equals(str, "auto", StringComparison.OrdinalIgnoreCase))
             return UInt128.Parse(str);
         return UInt128.Zero;
     }
@@ -46,6 +50,15 @@ public sealed class GenesisConfig
     public UInt128 GetEntityMass(string templateName)
     {
         if (EntityMasses.TryGetValue(templateName, out var str))
+            return UInt128.Parse(str);
+        return UInt128.Zero;
+    }
+
+    /// <summary>Возвращает массу среды Яруса 3 (315..322) как UInt128.</summary>
+    public UInt128 GetEnvironmentMass(LedgerId ledger)
+    {
+        var key = ledger.Value.ToString();
+        if (EnvironmentMasses.TryGetValue(key, out var str))
             return UInt128.Parse(str);
         return UInt128.Zero;
     }

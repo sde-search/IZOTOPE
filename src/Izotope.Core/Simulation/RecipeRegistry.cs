@@ -8,40 +8,16 @@ namespace Izotope.Core.Simulation;
 /// </summary>
 public static class RecipeRegistry
 {
-    /// <summary>Все рецепты, индексированные по LedgerId продукта.</summary>
-    private static readonly Dictionary<LedgerId, SynthesisRecipe> Recipes = new()
+    /// <summary>Все рецепты Ярусов 1–3, индексированные по LedgerId продукта.</summary>
+    private static readonly Dictionary<LedgerId, SynthesisRecipe> Recipes = BuildRegistry();
+
+    private static Dictionary<LedgerId, SynthesisRecipe> BuildRegistry()
     {
-        [SubstanceLedgers.Protium]   = new(SubstanceLedgers.Protium,
-            [(SubstanceLedgers.Impulse, 7), (SubstanceLedgers.Flow, 3)], 10),
-
-        [SubstanceLedgers.Bullder]   = new(SubstanceLedgers.Bullder,
-            [(SubstanceLedgers.Anchor, 5), (SubstanceLedgers.Boundary, 3), (SubstanceLedgers.Bond, 2)], 10),
-
-        [SubstanceLedgers.Circuit]   = new(SubstanceLedgers.Circuit,
-            [(SubstanceLedgers.Anchor, 4), (SubstanceLedgers.Signal, 4), (SubstanceLedgers.Impulse, 2)], 10),
-
-        [SubstanceLedgers.Aqua]      = new(SubstanceLedgers.Aqua,
-            [(SubstanceLedgers.Flow, 7), (SubstanceLedgers.Bond, 3)], 10),
-
-        [SubstanceLedgers.Nebulite]  = new(SubstanceLedgers.Nebulite,
-            [(SubstanceLedgers.Flow, 8), (SubstanceLedgers.Decay, 2)], 10),
-
-        [SubstanceLedgers.Lithos]    = new(SubstanceLedgers.Lithos,
-            [(SubstanceLedgers.Anchor, 70), (SubstanceLedgers.Decay, 15),
-             (SubstanceLedgers.Signal, 10), (SubstanceLedgers.Anomaly, 5)], 100),
-
-        [SubstanceLedgers.Substrate] = new(SubstanceLedgers.Substrate,
-            [(SubstanceLedgers.Lithos, 30), (SubstanceLedgers.Aqua, 30),
-             (SubstanceLedgers.Anchor, 20), (SubstanceLedgers.Boundary, 10),
-             (SubstanceLedgers.Flow, 10)], 100),
-
-        [SubstanceLedgers.Vita]      = new(SubstanceLedgers.Vita,
-            [(SubstanceLedgers.Substrate, 90), (SubstanceLedgers.Decay, 10)], 100),
-
-        [SubstanceLedgers.Helios]    = new(SubstanceLedgers.Helios,
-            [(SubstanceLedgers.Impulse, 50), (SubstanceLedgers.Anchor, 25),
-             (SubstanceLedgers.Signal, 15), (SubstanceLedgers.Decay, 10)], 100),
-    };
+        var dict = new Dictionary<LedgerId, SynthesisRecipe>(50);
+        foreach (var recipe in Tier1Recipes.All.Concat(Tier2Recipes.All).Concat(Tier3Recipes.All))
+            dict.Add(recipe.Product, recipe);
+        return dict;
+    }
 
     /// <summary>
     /// Возвращает рецепт для соединения, или null если это прекурсор.

@@ -110,10 +110,12 @@ public sealed class TigerBeetleLedgerService : IAsyncDisposable
         }
     }
 
+    private const int MaxBatchSize = 4_000;
+
     /// <summary>
     /// Выполняет батч переводов. Доступны в двух режимах:
     /// 1. linked = true: атомарная цепочка, ВСЕ переводы должны быть в одном LedgerId.
-    /// 2. linked = false: каждый перевод независим, Ledger определяется из своего счёта.
+    /// 2. linked = false: каждый перевод независим, батч автоматически режется на чанки по 4000.
     /// </summary>
     public async Task TransferBatchLinkedAsync(
         IReadOnlyList<(AccountId Debit, AccountId Credit, QuantumMass Amount, UInt128 TransferId)> transfers,
@@ -121,11 +123,30 @@ public sealed class TigerBeetleLedgerService : IAsyncDisposable
     {
         if (transfers.Count == 0) return;
 
-        var tbTransfers = new TB.Transfer[transfers.Count];
-        for (var i = 0; i < transfers.Count; i++)
+        if (linked)
         {
-            var (debit, credit, amount, transferId) = transfers[i];
-            var flag = linked && i < transfers.Count - 1
+            await SendTransferChunkAsync(transfers, 0, transfers.Count, linked: true);
+            return;
+        }
+
+        for (var offset = 0; offset < transfers.Count; offset += MaxBatchSize)
+        {
+            var count = Math.Min(MaxBatchSize, transfers.Count - offset);
+            await SendTransferChunkAsync(transfers, offset, count, linked: false);
+        }
+    }
+
+    private async Task SendTransferChunkAsync(
+        IReadOnlyList<(AccountId Debit, AccountId Credit, QuantumMass Amount, UInt128 TransferId)> transfers,
+        int offset,
+        int count,
+        bool linked)
+    {
+        var tbTransfers = new TB.Transfer[count];
+        for (var i = 0; i < count; i++)
+        {
+            var (debit, credit, amount, transferId) = transfers[offset + i];
+            var flag = linked && i < count - 1
                 ? TB.TransferFlags.Linked
                 : TB.TransferFlags.None;
 
@@ -168,6 +189,28 @@ public sealed class TigerBeetleLedgerService : IAsyncDisposable
     }
 
     /// <summary>
+    /// Возвращает кредиты и дебеты для списка счетов чанками по 4000.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<AccountId, PostedAmounts>> GetPostedBatchAsync(
+        IReadOnlyList<AccountId> accountIds)
+    {
+        var dict = new Dictionary<AccountId, PostedAmounts>(accountIds.Count);
+        for (var offset = 0; offset < accountIds.Count; offset += MaxBatchSize)
+        {
+            var count = Math.Min(MaxBatchSize, accountIds.Count - offset);
+            var ids = new UInt128[count];
+            for (var i = 0; i < count; i++)
+                ids[i] = accountIds[offset + i].Value;
+
+            var results = await _client.LookupAccountsAsync(ids);
+            foreach (var account in results)
+                dict[new AccountId(account.Id)] = new PostedAmounts(account.CreditsPosted, account.DebitsPosted);
+        }
+
+        return dict;
+    }
+
+    /// <summary>
     /// Возвращает баланс счёта.
     /// </summary>
     public async Task<QuantumMass> GetBalanceAsync(AccountId accountId)
@@ -200,35 +243,39 @@ public sealed class TigerBeetleLedgerService : IAsyncDisposable
     }
 
     /// <summary>
-    /// Создаёт несколько счетов одной пачкой.
+    /// Создаёт несколько счетов пачками по 4000.
     /// </summary>
     public async Task CreateAccountsBatchAsync(
         IReadOnlyList<(EntityId EntityId, LedgerId LedgerId, bool IsSystem)> accounts)
     {
         if (accounts.Count == 0) return;
 
-        var tbAccounts = new TB.Account[accounts.Count];
-        for (var i = 0; i < accounts.Count; i++)
+        for (var offset = 0; offset < accounts.Count; offset += MaxBatchSize)
         {
-            var (entityId, ledgerId, isSystem) = accounts[i];
-            tbAccounts[i] = new TB.Account
+            var count = Math.Min(MaxBatchSize, accounts.Count - offset);
+            var tbAccounts = new TB.Account[count];
+            for (var i = 0; i < count; i++)
             {
-                Id = AccountId.From(entityId, ledgerId).Value,
-                Ledger = ledgerId.Value,
-                Code = 1,
-                Flags = isSystem
-                    ? TB.AccountFlags.None
-                    : TB.AccountFlags.DebitsMustNotExceedCredits,
-            };
-        }
+                var (entityId, ledgerId, isSystem) = accounts[offset + i];
+                tbAccounts[i] = new TB.Account
+                {
+                    Id = AccountId.From(entityId, ledgerId).Value,
+                    Ledger = ledgerId.Value,
+                    Code = 1,
+                    Flags = isSystem
+                        ? TB.AccountFlags.None
+                        : TB.AccountFlags.DebitsMustNotExceedCredits,
+                };
+            }
 
-        var results = await _client.CreateAccountsAsync(tbAccounts);
-        foreach (var result in results)
-        {
-            if (result.Status != TB.CreateAccountStatus.Created && result.Status != TB.CreateAccountStatus.Exists)
+            var results = await _client.CreateAccountsAsync(tbAccounts);
+            foreach (var result in results)
             {
-                throw new InvalidOperationException(
-                    $"Batch account creation failed: {result.Status}");
+                if (result.Status != TB.CreateAccountStatus.Created && result.Status != TB.CreateAccountStatus.Exists)
+                {
+                    throw new InvalidOperationException(
+                        $"Batch account creation failed: {result.Status}");
+                }
             }
         }
     }

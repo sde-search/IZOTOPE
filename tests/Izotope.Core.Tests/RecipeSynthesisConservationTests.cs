@@ -99,6 +99,71 @@ public sealed class RecipeSynthesisConservationTests
         Assert.Equal(mass, SumValues(exact));
     }
 
+    [Fact]
+    public void Substance_registry_has_all_58_substances_across_4_tiers()
+    {
+        Assert.Equal(8, SubstanceLedgers.AllPrecursors.Count);
+        Assert.Equal(12, SubstanceLedgers.Tier1.Count);
+        Assert.Equal(16, SubstanceLedgers.Tier2.Count);
+        Assert.Equal(22, SubstanceLedgers.Tier3.Count);
+        Assert.Equal(50, SubstanceLedgers.AllCompounds.Count);
+        Assert.Equal(58, SubstanceLedgers.AllSubstances.Count);
+
+        foreach (var compound in SubstanceLedgers.AllCompounds)
+            Assert.NotNull(RecipeRegistry.GetRecipe(compound));
+    }
+
+    [Fact]
+    public void LayeredGenesisPlanner_conserves_mass_across_all_4_epochs()
+    {
+        var config = new Izotope.Genesis.GenesisConfig
+        {
+            Seed = 42,
+            StarterShipProtium = "10007", // некруглое число для проверки остатка в энтропию
+            EntityMasses = new()
+            {
+                ["Star"] = "2000000000000000003",
+                ["RockyPlanet"] = "170000000000000007",
+                ["GasPlanet"] = "350000000000000011",
+                ["PlayerShip"] = "5000013",
+            },
+            EnvironmentMasses = new()
+            {
+                ["315"] = "500000000000000019",
+                ["319"] = "100000000000000023",
+            },
+        };
+
+        var entities = new List<Izotope.Infrastructure.Postgres.WorldEntityRecord>
+        {
+            new() { Id = 1000, TemplateName = "Star", DisplayName = "SYS-0001", X = 0, Y = 0 },
+            new() { Id = 1001, TemplateName = "RockyPlanet", DisplayName = "RPL-0002", X = 1000, Y = 0 },
+            new() { Id = 1002, TemplateName = "GasPlanet", DisplayName = "GPL-0003", X = 2000, Y = 0 },
+            new() { Id = 1003, TemplateName = "PlayerShip", DisplayName = "SHP-0004", X = 3000, Y = 0 },
+        };
+
+        var plan = Izotope.Genesis.LayeredGenesisPlanner.Build(config, entities);
+
+        var t0Vault = SumValues(plan.Tier0ToVault);
+        var t0Entropy = SumValues(plan.PrecursorEntropy);
+        var t0Emission = SumValues(plan.PrecursorEmission);
+
+        var t1Mint = SumValues(plan.Tier1MintToFreeSpace) + plan.Tier1DirectRecipients.Aggregate(UInt128.Zero, (a, x) => a + x.Amount);
+        var t1Vault = SumValues(plan.Tier1ToVault);
+
+        var t2Mint = SumValues(plan.Tier2MintToFreeSpace) + plan.Tier2DirectRecipients.Aggregate(UInt128.Zero, (a, x) => a + x.Amount);
+        var t2Vault = SumValues(plan.Tier2ToVault);
+
+        var t3Mint = plan.Tier3Recipients.Aggregate(UInt128.Zero, (a, x) => a + x.Amount);
+
+        Assert.True(t0Entropy > UInt128.Zero, "Non-round masses should produce non-zero entropy");
+        Assert.Equal(t0Emission, t0Vault + t0Entropy);
+        Assert.Equal(t0Vault, t1Mint);
+        Assert.Equal(t1Vault, t2Mint);
+        Assert.Equal(t2Vault, t3Mint);
+        Assert.False(plan.Tier2MintToFreeSpace.ContainsKey(SubstanceLedgers.Slag));
+    }
+
     private static UInt128 SumValues(IReadOnlyDictionary<LedgerId, UInt128> map)
     {
         UInt128 sum = UInt128.Zero;

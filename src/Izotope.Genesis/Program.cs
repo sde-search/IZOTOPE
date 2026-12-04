@@ -70,48 +70,65 @@ var counts = await repo.GetEntityCountsByTemplateAsync();
 Console.WriteLine("Entity counts:");
 foreach (var (t, c) in counts) Console.WriteLine($"  {t}: {c}");
 
-// === Сверка баланса для всех 17 веществ ===
+// === Сверка баланса для всех 58 веществ (4 яруса) ===
 if (ledger != null)
 {
-    Console.WriteLine("\n=== Balance Verification ===");
+    Console.WriteLine("\n=== Balance Verification (58 substances, 4 tiers) ===");
     try
     {
-        UInt128 vaultBacking = UInt128.Zero;
-        UInt128 minted = UInt128.Zero;
-        var allPass = true;
-        foreach (var sub in SubstanceLedgers.AllPrecursors.Concat(SubstanceLedgers.AllCompounds))
+        var lookupIds = new List<AccountId>(SubstanceLedgers.AllSubstances.Count * 5);
+        foreach (var sub in SubstanceLedgers.AllSubstances)
         {
-            var fs = AccountId.From(SystemEntityIds.FreeSpace, sub);
-            var vault = AccountId.From(SystemEntityIds.SynthesisVault, sub);
-            var entropy = AccountId.From(SystemEntityIds.EntropySink, sub);
-            var mint = AccountId.From(SystemEntityIds.SynthesisMint, sub);
+            if (SubstanceLedgers.GetTier(sub) == 0)
+                lookupIds.Add(AccountId.From(SystemEntityIds.BigBang, sub));
+            lookupIds.Add(AccountId.From(SystemEntityIds.FreeSpace, sub));
+            lookupIds.Add(AccountId.From(SystemEntityIds.SynthesisVault, sub));
+            lookupIds.Add(AccountId.From(SystemEntityIds.EntropySink, sub));
+            lookupIds.Add(AccountId.From(SystemEntityIds.SynthesisMint, sub));
+        }
 
-            var fsPosted = await ledger.GetPostedAsync(fs);
-            var vaultPosted = await ledger.GetPostedAsync(vault);
-            var entropyPosted = await ledger.GetPostedAsync(entropy);
-            var mintPosted = await ledger.GetPostedAsync(mint);
+        var posted = await ledger.GetPostedBatchAsync(lookupIds);
+        PostedAmounts Get(EntityId eid, LedgerId sub) =>
+            posted.GetValueOrDefault(AccountId.From(eid, sub), new PostedAmounts(UInt128.Zero, UInt128.Zero));
 
-            if (sub.Value <= 8)
+        var allPass = true;
+        var vaultByTier = new UInt128[4];
+        var mintByTier = new UInt128[4];
+
+        foreach (var sub in SubstanceLedgers.AllSubstances)
+        {
+            var tier = SubstanceLedgers.GetTier(sub);
+            var fsPosted = Get(SystemEntityIds.FreeSpace, sub);
+            var vaultPosted = Get(SystemEntityIds.SynthesisVault, sub);
+            var entropyPosted = Get(SystemEntityIds.EntropySink, sub);
+            var mintPosted = Get(SystemEntityIds.SynthesisMint, sub);
+
+            vaultByTier[tier] += vaultPosted.Balance;
+            mintByTier[tier] += mintPosted.DebitsPosted;
+
+            if (tier == 0)
             {
-                var emitted = config.GetPrecursorBudget(sub);
-                var pass = LedgerConservation.IsPrecursorConserved(emitted, fsPosted, vaultPosted, entropyPosted);
+                var emitted = Get(SystemEntityIds.BigBang, sub).DebitsPosted;
+                var pass = emitted > UInt128.Zero
+                    && LedgerConservation.IsPrecursorConserved(emitted, fsPosted, vaultPosted, entropyPosted);
                 allPass &= pass;
-                vaultBacking += vaultPosted.Balance;
                 var name = SubstanceNames.PrecursorName(sub);
                 var icon = pass ? "PASS" : "FAIL";
                 Console.WriteLine($"  [{icon}] {name,-12} (Ledger {sub.Value,3}): em={emitted} fs={fsPosted.Balance} vault={vaultPosted.Balance} entropy={entropyPosted.Balance}");
             }
-            else
-            {
-                minted += mintPosted.DebitsPosted;
-            }
         }
 
-        var backingMatchesMint = vaultBacking == minted;
-        allPass &= backingMatchesMint;
-        Console.WriteLine(backingMatchesMint
-            ? $"  [PASS] vault backing {vaultBacking} == minted compounds {minted}"
-            : $"  [FAIL] vault backing {vaultBacking} != minted compounds {minted}");
+        var t0ToT1 = vaultByTier[0] == mintByTier[1];
+        var t1ToT2 = vaultByTier[1] == mintByTier[2];
+        var t2ToT3 = vaultByTier[2] == mintByTier[3];
+        var slagZero = Get(SystemEntityIds.SynthesisMint, SubstanceLedgers.Slag).DebitsPosted == UInt128.Zero;
+        allPass &= t0ToT1 && t1ToT2 && t2ToT3 && slagZero;
+
+        Console.WriteLine($"  [{(t0ToT1 ? "PASS" : "FAIL")}] Epoch 2 (T0->T1): vault={vaultByTier[0]} == mint={mintByTier[1]}");
+        Console.WriteLine($"  [{(t1ToT2 ? "PASS" : "FAIL")}] Epoch 3 (T1->T2): vault={vaultByTier[1]} == mint={mintByTier[2]}");
+        Console.WriteLine($"  [{(t2ToT3 ? "PASS" : "FAIL")}] Epoch 4 (T2->T3): vault={vaultByTier[2]} == mint={mintByTier[3]}");
+        Console.WriteLine($"  [{(slagZero ? "PASS" : "FAIL")}] Slag(216) not minted in genesis");
+
         if (!allPass)
         {
             Console.WriteLine("   Conservation check: FAIL");
@@ -122,7 +139,7 @@ if (ledger != null)
             Console.WriteLine("   Conservation check: PASS");
         }
     }
-    catch (Exception ex) { Console.WriteLine($"  Verification error: {ex.Message}"); }
+    catch (Exception ex) { Console.WriteLine($"  Verification error: {ex.Message}"); Environment.ExitCode = 1; }
     ledger.DisposeAsync().GetAwaiter().GetResult();
 }
 Console.WriteLine("\nGeneration finished.");

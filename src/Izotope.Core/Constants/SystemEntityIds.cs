@@ -19,8 +19,15 @@ public static class SystemEntityIds
     /// <summary>Эмитент новых составных веществ при синтезе.</summary>
     public static readonly EntityId SynthesisMint = new(4);
 
-    /// <summary>Приёмник энтропии (потери, распад, тепло).</summary>
+    /// <summary>Приёмник энтропии (потери, распад, тепло, остатки деления).</summary>
     public static readonly EntityId EntropySink = new(5);
+
+    // === Системные счета сред Яруса 3 (315..322), пока не разложены на отдельные тела карты ===
+    public static readonly EntityId EnvironmentAsteroids     = new(10);
+    public static readonly EntityId EnvironmentComets        = new(11);
+    public static readonly EntityId EnvironmentVoidDust      = new(12);
+    public static readonly EntityId EnvironmentDerelictScrap = new(13);
+    public static readonly EntityId EnvironmentAnomalies     = new(14);
 
     /// <summary>Первый ID, доступный для генерации пользовательских сущностей.</summary>
     public const ulong FirstEntityId = 1000;

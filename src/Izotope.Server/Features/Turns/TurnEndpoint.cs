@@ -9,20 +9,30 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Izotope.Server.Features.Turns;
 
 /// <summary>
-/// Эндпоинт для ручного тика: POST /api/admin/tick?count=N.
-/// Требует Bearer-авторизации.
+/// [DEV-ONLY] Эндпоинт для ручной прокрутки тиков (+1ч / +24ч): POST /api/admin/tick?count=N.
+/// Используется исключительно при разработке и тестировании.
+/// В боевом режиме отключается флагом Simulation:AllowManualTick = false
+/// (время идёт автоматически по часовому таймеру сервера).
 /// </summary>
 public static class TurnEndpoint
 {
-    public static IServiceCollection AddTurns(this IServiceCollection services)
+    public static IServiceCollection AddTurns(this IServiceCollection services, bool allowManualTick = true)
     {
+        services.AddSingleton(new TurnOptions { AllowManualTick = allowManualTick });
         return services;
     }
 
     public static IEndpointRouteBuilder MapTurnEndpoints(this IEndpointRouteBuilder app)
     {
-        app.MapPost("/api/admin/tick", async (HttpContext http, NavigationRepository navRepo, TurnStateRepository turnRepo) =>
+        app.MapPost("/api/admin/tick", async (
+            HttpContext http,
+            TurnOptions options,
+            NavigationRepository navRepo,
+            TurnStateRepository turnRepo) =>
         {
+            if (!options.AllowManualTick)
+                return Results.NotFound(new { error = "Ручной тик доступен только в dev-режиме" });
+
             if (http.Items["Player"] is not AuthenticatedPlayer)
                 return Results.Unauthorized();
 

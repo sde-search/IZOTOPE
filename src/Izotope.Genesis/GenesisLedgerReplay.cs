@@ -25,17 +25,31 @@ public static class GenesisLedgerReplay
         return Decision.Abort;
     }
 
-    public static async Task<bool> NeedsAllocationAsync(GenesisConfig config, TigerBeetleLedgerService ledger)
+    public static async Task<bool> NeedsAllocationAsync(
+        IReadOnlyDictionary<LedgerId, UInt128> expectedEmission,
+        TigerBeetleLedgerService ledger)
     {
         var allocate = false;
         var skip = false;
+
+        var sysAccounts = SubstanceLedgers.AllPrecursors
+            .Select(p => (SystemEntityIds.BigBang, p, true))
+            .ToList();
+        await ledger.CreateAccountsBatchAsync(sysAccounts);
+
+        var lookupIds = SubstanceLedgers.AllPrecursors
+            .Select(p => AccountId.From(SystemEntityIds.BigBang, p))
+            .ToList();
+        var postedMap = await ledger.GetPostedBatchAsync(lookupIds);
+
         foreach (var prec in SubstanceLedgers.AllPrecursors)
         {
-            var budget = config.GetPrecursorBudget(prec);
+            var budget = expectedEmission.GetValueOrDefault(prec, UInt128.Zero);
             if (budget == UInt128.Zero) continue;
 
-            await ledger.CreateSystemAccountAsync(SystemEntityIds.BigBang, prec);
-            var posted = await ledger.GetPostedAsync(AccountId.From(SystemEntityIds.BigBang, prec));
+            var posted = postedMap.GetValueOrDefault(
+                AccountId.From(SystemEntityIds.BigBang, prec),
+                new PostedAmounts(UInt128.Zero, UInt128.Zero));
             var decision = Decide(posted.DebitsPosted, budget);
 
             if (decision == Decision.Abort)

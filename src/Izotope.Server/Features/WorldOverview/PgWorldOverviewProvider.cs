@@ -87,15 +87,37 @@ public sealed class PgWorldOverviewProvider : IWorldOverviewProvider
     private async Task<ConservationSummaryDto> BuildConservationSummaryAsync(
         IReadOnlyList<(string TemplateName, long Count)> templateCounts)
     {
-        var ledgerId = new LedgerId(_substanceLedgerId);
-        var freePosted = await _ledger!.GetPostedAsync(AccountId.From(SystemEntityIds.FreeSpace, ledgerId));
-        var vaultPosted = await _ledger.GetPostedAsync(AccountId.From(SystemEntityIds.SynthesisVault, ledgerId));
-        var entropyPosted = await _ledger.GetPostedAsync(AccountId.From(SystemEntityIds.EntropySink, ledgerId));
-        var bigBangPosted = await _ledger.GetPostedAsync(AccountId.From(SystemEntityIds.BigBang, ledgerId));
+        var lookupIds = new List<AccountId>(SubstanceLedgers.AllPrecursors.Count * 4);
+        foreach (var prec in SubstanceLedgers.AllPrecursors)
+        {
+            lookupIds.Add(AccountId.From(SystemEntityIds.BigBang, prec));
+            lookupIds.Add(AccountId.From(SystemEntityIds.FreeSpace, prec));
+            lookupIds.Add(AccountId.From(SystemEntityIds.SynthesisVault, prec));
+            lookupIds.Add(AccountId.From(SystemEntityIds.EntropySink, prec));
+        }
 
-        var emitted = bigBangPosted.DebitsPosted;
-        var isBalanced = LedgerConservation.IsPrecursorConserved(emitted, freePosted, vaultPosted, entropyPosted);
-        var locked = vaultPosted.Balance + entropyPosted.Balance;
+        var posted = await _ledger!.GetPostedBatchAsync(lookupIds);
+        PostedAmounts Get(EntityId eid, LedgerId lid) =>
+            posted.GetValueOrDefault(AccountId.From(eid, lid), new PostedAmounts(UInt128.Zero, UInt128.Zero));
+
+        UInt128 totalEmitted = UInt128.Zero;
+        UInt128 totalLocked = UInt128.Zero;
+        UInt128 totalFree = UInt128.Zero;
+        var allBalanced = true;
+
+        foreach (var prec in SubstanceLedgers.AllPrecursors)
+        {
+            var freePosted = Get(SystemEntityIds.FreeSpace, prec);
+            var vaultPosted = Get(SystemEntityIds.SynthesisVault, prec);
+            var entropyPosted = Get(SystemEntityIds.EntropySink, prec);
+            var emitted = Get(SystemEntityIds.BigBang, prec).DebitsPosted;
+
+            allBalanced &= emitted > UInt128.Zero
+                && LedgerConservation.IsPrecursorConserved(emitted, freePosted, vaultPosted, entropyPosted);
+            totalEmitted += emitted;
+            totalLocked += vaultPosted.Balance + entropyPosted.Balance;
+            totalFree += freePosted.Balance;
+        }
 
         var templateMasses = TryLoadEntityMasses();
         var allocations = new List<AccountAllocationDto>();
@@ -117,11 +139,11 @@ public sealed class PgWorldOverviewProvider : IWorldOverviewProvider
 
         return new ConservationSummaryDto
         {
-            TotalEmitted = new QuantumMass(emitted),
-            AllocatedToEntities = new QuantumMass(locked),
-            RemainingFreeSpace = new QuantumMass(freePosted.Balance),
+            TotalEmitted = new QuantumMass(totalEmitted),
+            AllocatedToEntities = new QuantumMass(totalLocked),
+            RemainingFreeSpace = new QuantumMass(totalFree),
             AllocatedByTemplate = allocations,
-            IsBalanced = isBalanced,
+            IsBalanced = allBalanced,
         };
     }
 
