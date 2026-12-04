@@ -3,6 +3,7 @@
     <Project Path="src/Izotope.Core/Izotope.Core.csproj" />
     <Project Path="src/Izotope.Genesis/Izotope.Genesis.csproj" />
     <Project Path="src/Izotope.Infrastructure/Izotope.Infrastructure.csproj" />
+    <Project Path="src/Izotope.Naming/Izotope.Naming.csproj" />
     <Project Path="src/Izotope.Server/Izotope.Server.csproj" />
   </Folder>
   <Folder Name="/tests/">

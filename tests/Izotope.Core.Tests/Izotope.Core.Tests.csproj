@@ -22,6 +22,7 @@
     <ProjectReference Include="..\..\src\Izotope.Core\Izotope.Core.csproj" />
     <ProjectReference Include="..\..\src\Izotope.Infrastructure\Izotope.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\Izotope.Genesis\Izotope.Genesis.csproj" />
+    <ProjectReference Include="..\..\src\Izotope.Naming\Izotope.Naming.csproj" />
     <ProjectReference Include="..\..\src\Izotope.Server\Izotope.Server.csproj" />
   </ItemGroup>
 
