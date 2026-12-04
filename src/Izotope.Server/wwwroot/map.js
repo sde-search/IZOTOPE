@@ -17,6 +17,9 @@ var KIND_LABELS = {
 var state = {
   points: [],       // [id, kind, name, x, y]
   waves: [],        // активные волны сканера/чата
+  densityCache: {}, // ledgerId -> { cellSize, label, totalMass, cells, hotspots }
+  density: null,    // текущий загруженный слой плотности
+  hotspots: [],     // очаги редкостей [x, y, radius, kind]
   bounds: { minX: -5000000, maxX: 5000000, minY: -5000000, maxY: 5000000 },
   speed: 42,
   ship: null,       // { x, y, targetX, targetY, isInTransit, speed, currentTurn, remainingDistance, estimatedTicks }
@@ -133,6 +136,16 @@ function draw() {
   var maxY = state.camY + halfH + 2000;
 
   drawGrid(minX, maxX, minY, maxY);
+
+  // Тепловой слой плотности ресурсов (под звёздами и планетами)
+  if (document.getElementById('chkDensity').checked && state.density && state.density.cells) {
+    drawDensityLayer(minX, maxX, minY, maxY);
+  }
+
+  // Очаги редких веществ (QuantumRift / SupernovaScar)
+  if (document.getElementById('chkHotspots').checked && state.hotspots.length > 0) {
+    drawHotspots();
+  }
 
   // Мягкое галактическое ядро и центральное «око» (сверхмассивный центр в (0, 0))
   var center = worldToScreen(0, 0);
@@ -329,6 +342,129 @@ function drawGrid(minX, maxX, minY, maxY) {
   for (var gy = startY; gy <= maxY; gy += step) {
     var sy = worldToScreen(0, gy).y;
     ctx.beginPath(); ctx.moveTo(0, sy); ctx.lineTo(canvas.width, sy); ctx.stroke();
+  }
+}
+
+function heatColor(t) {
+  // t in [0..1] -> синий -> бирюзовый -> зелёный -> жёлтый -> красный
+  var v = Math.max(0, Math.min(1, t));
+  var r, g, b;
+  if (v < 0.25) {
+    var k = v / 0.25;
+    r = Math.round(16 + k * 5);
+    g = Math.round(50 + k * 85);
+    b = Math.round(115 + k * 25);
+  } else if (v < 0.5) {
+    var k2 = (v - 0.25) / 0.25;
+    r = Math.round(21 + k2 * 30);
+    g = Math.round(135 + k2 * 55);
+    b = Math.round(140 - k2 * 50);
+  } else if (v < 0.75) {
+    var k3 = (v - 0.5) / 0.25;
+    r = Math.round(51 + k3 * 195);
+    g = Math.round(190 + k3 * 15);
+    b = Math.round(90 - k3 * 55);
+  } else {
+    var k4 = (v - 0.75) / 0.25;
+    r = 255;
+    g = Math.round(205 - k4 * 150);
+    b = Math.round(35 + k4 * 10);
+  }
+  var alpha = 0.22 + v * 0.45;
+  return 'rgba(' + r + ',' + g + ',' + b + ',' + alpha.toFixed(2) + ')';
+}
+
+function drawDensityLayer(minX, maxX, minY, maxY) {
+  var d = state.density;
+  var cs = d.cellSize;
+  var cellPx = cs * state.scale;
+  var cells = d.cells;
+  for (var i = 0; i < cells.length; i++) {
+    var c = cells[i];
+    var wx = c[0] * cs;
+    var wy = c[1] * cs;
+    if (wx + cs < minX || wx > maxX || wy + cs < minY || wy > maxY) continue;
+    var topL = worldToScreen(wx, wy);
+    // Слегка нелинейная шкала (sqrt), чтобы хорошо читались и средние, и пиковые зоны
+    var t = Math.sqrt(c[2] / 1000);
+    ctx.fillStyle = heatColor(t);
+    ctx.fillRect(topL.x, topL.y, Math.max(2, cellPx + 0.6), Math.max(2, cellPx + 0.6));
+  }
+}
+
+function drawHotspots() {
+  for (var i = 0; i < state.hotspots.length; i++) {
+    var h = state.hotspots[i];
+    var c = worldToScreen(h[0], h[1]);
+    var rPx = h[2] * state.scale;
+    if (rPx < 2) continue;
+    var isRift = h[3] === 0;
+    ctx.fillStyle = isRift ? 'rgba(180, 90, 255, 0.12)' : 'rgba(255, 110, 80, 0.12)';
+    ctx.strokeStyle = isRift ? 'rgba(200, 120, 255, 0.65)' : 'rgba(255, 130, 95, 0.65)';
+    ctx.lineWidth = 1.3;
+    ctx.setLineDash([5, 4]);
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, rPx, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+}
+
+async function loadDensity(ledgerId) {
+  var key = String(ledgerId);
+  if (state.densityCache[key]) {
+    state.density = state.densityCache[key];
+    state.hotspots = state.density.hotspots || state.hotspots;
+    updateDensityHud();
+    draw();
+    return;
+  }
+  var hud = document.getElementById('densityHudText');
+  if (hud) hud.textContent = 'Расчёт слоя...';
+  try {
+    var res = await fetch('/api/world/map/density?ledgerId=' + encodeURIComponent(key));
+    if (!res.ok) return;
+    var data = await res.json();
+    state.densityCache[key] = data;
+    state.density = data;
+    state.hotspots = data.hotspots || [];
+    updateDensityHud();
+    draw();
+  } catch {}
+}
+
+function updateDensityHud() {
+  var block = document.getElementById('densityHudBlock');
+  var text = document.getElementById('densityHudText');
+  var on = document.getElementById('chkDensity').checked;
+  if (!block || !text) return;
+  block.style.display = on ? 'block' : 'none';
+  if (!on || !state.density) return;
+  text.innerHTML =
+    '<strong>' + escapeHtml(state.density.label) + '</strong><br>' +
+    'Ячеек: ' + fmt(state.density.cells.length) + '<br>' +
+    'Всего: ' + escapeHtml(state.density.totalMass);
+}
+
+function onDensityToggle() {
+  var on = document.getElementById('chkDensity').checked;
+  updateDensityHud();
+  if (on) loadDensity(document.getElementById('densitySelect').value);
+  else draw();
+}
+
+function onDensityChange() {
+  document.getElementById('chkDensity').checked = true;
+  loadDensity(document.getElementById('densitySelect').value);
+}
+
+function onHotspotsToggle() {
+  var on = document.getElementById('chkHotspots').checked;
+  if (on && state.hotspots.length === 0) {
+    loadDensity(document.getElementById('densitySelect').value);
+  } else {
+    draw();
   }
 }
 

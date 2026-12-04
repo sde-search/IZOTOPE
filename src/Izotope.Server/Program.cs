@@ -84,6 +84,7 @@ app.UseStaticFiles();
 app.MapWorldOverview();
 app.MapSubstanceLedger();
 app.MapWorldMap();
+app.MapWorldMapDensity();
 app.MapAuthEndpoints();
 app.MapDevKey();
 app.MapNavigationEndpoints();

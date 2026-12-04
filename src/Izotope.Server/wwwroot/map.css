@@ -207,3 +207,28 @@ body.map-page {
 .dot-rocky { background: #c48f65; }
 .dot-gas { background: #64b5ff; }
 .dot-ship { background: #4cff9c; }
+
+.map-select {
+  background: #10192b;
+  color: #dce8fa;
+  border: 1px solid #2b4163;
+  padding: 0.25rem 0.45rem;
+  font-family: var(--font-mono, monospace);
+  font-size: 0.76rem;
+}
+
+.density-scale {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-top: 0.45rem;
+  font-size: 0.7rem;
+  color: #9ab2cf;
+}
+
+.density-grad {
+  flex: 1;
+  height: 8px;
+  border: 1px solid #263954;
+  background: linear-gradient(90deg, #10326e, #158080, #2eb85c, #f0c929, #ff3b30);
+}

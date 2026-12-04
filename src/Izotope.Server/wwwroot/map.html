@@ -28,6 +28,42 @@
       <label class="map-check"><input type="checkbox" id="chkGas" checked onchange="draw()"> Газовые</label>
       <label class="map-check"><input type="checkbox" id="chkAlwaysPlanets" onchange="draw()"> Всегда планеты</label>
       <span class="map-sep">|</span>
+      <label class="map-check"><input type="checkbox" id="chkDensity" onchange="onDensityToggle()"> Плотность</label>
+      <select id="densitySelect" class="map-select" onchange="onDensityChange()">
+        <option value="0">Все ресурсы (общая масса)</option>
+        <optgroup label="Ярус 0 — Прекурсоры">
+          <option value="1">1 · Anchor (Опора)</option>
+          <option value="2">2 · Flow (Поток)</option>
+          <option value="3">3 · Bond (Связь)</option>
+          <option value="4">4 · Boundary (Граница)</option>
+          <option value="5">5 · Impulse (Импульс)</option>
+          <option value="6">6 · Decay (Распад)</option>
+          <option value="7">7 · Signal (Сигнал)</option>
+          <option value="8">8 · Anomaly (Аномалия · редк.)</option>
+        </optgroup>
+        <optgroup label="Ярус 3 — Звёзды">
+          <option value="301">301 · SolarCore</option>
+          <option value="302">302 · CoronaPlasma</option>
+          <option value="303">303 · MagnetarCrust (редк.)</option>
+          <option value="304">304 · DwarfAsh</option>
+        </optgroup>
+        <optgroup label="Ярус 3 — Каменные планеты">
+          <option value="305">305 · BasaltRegolith</option>
+          <option value="306">306 · IronVeins</option>
+          <option value="307">307 · SilicateSand</option>
+          <option value="308">308 · RadShale (редк.)</option>
+          <option value="309">309 · FertileSilt</option>
+          <option value="310">310 · Permafrost</option>
+        </optgroup>
+        <optgroup label="Ярус 3 — Газовые гиганты">
+          <option value="311">311 · CloudGas</option>
+          <option value="312">312 · StormAmmonia</option>
+          <option value="313">313 · MetallicHydrogen (редк.)</option>
+          <option value="314">314 · DeepCoreSlurry</option>
+        </optgroup>
+      </select>
+      <label class="map-check"><input type="checkbox" id="chkHotspots" onchange="onHotspotsToggle()"> Очаги</label>
+      <span class="map-sep">|</span>
       <span class="map-turn" id="turnBadge">Ход —</span>
       <span class="map-turn" id="mapClock" title="До следующего автотика">⏱ --:--</span>
       <button type="button" class="tick-btn" onclick="mapTick(1)" title="[DEV] +1 час">+1ч</button>
@@ -59,6 +95,12 @@
           <button type="button" class="primary" id="plotCourseBtn" onclick="plotSelectedCourse()">Проложить курс</button>
         </div>
         <div id="courseMsg" class="hud-msg"></div>
+      </div>
+
+      <div class="hud-block" id="densityHudBlock" style="display:none;">
+        <div class="hud-title">Слой плотности</div>
+        <div id="densityHudText" class="hud-text">—</div>
+        <div class="density-scale"><span>Мало</span><i class="density-grad"></i><span>Много</span></div>
       </div>
 
       <div class="hud-legend">

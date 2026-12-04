@@ -52,24 +52,8 @@ public sealed class EntityCoordinateGenerator
     public IReadOnlyList<RareHotspot> GenerateHotspots()
     {
         var sg = _config.SpiralGalaxy;
-        var arms = BuildArmProfiles();
-        var rng = new System.Random(_config.Seed ^ 0x7777);
-        var list = new List<RareHotspot>(sg.HotspotCount);
-
-        for (var i = 0; i < sg.HotspotCount; i++)
-        {
-            var arm = arms[i % arms.Length];
-            var maxR = sg.Radius * arm.LengthFactor;
-            var r = sg.CoreRadius + (long)((maxR - sg.CoreRadius) * (0.18 + rng.NextDouble() * 0.76));
-            var theta = ArmAngle(arm, r, sg) + (rng.NextDouble() - 0.5) * 0.35;
-            var x = (long)(Math.Cos(theta) * r);
-            var y = (long)(Math.Sin(theta) * r);
-            var radius = 160_000L + (long)(rng.NextDouble() * 120_000L);
-            byte kind = (byte)(i % 2);
-            list.Add(new RareHotspot(x, y, radius, kind));
-        }
-
-        return list;
+        return Izotope.Infrastructure.World.SpiralHotspotBuilder.Build(
+            _config.Seed, sg.Radius, sg.CoreRadius, sg.ArmCount, sg.ArmTwist, sg.HotspotCount);
     }
 
     private ArmProfile[] BuildArmProfiles()
