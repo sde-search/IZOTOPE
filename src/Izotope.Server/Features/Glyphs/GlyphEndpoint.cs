@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Izotope.Core.Simulation;
 using Izotope.Infrastructure.Glyphs;
 using Izotope.Infrastructure.Postgres;
 using Izotope.Server.Models;
@@ -60,6 +61,7 @@ public static class GlyphEndpoint
             HttpContext http,
             GlyphCourseRequest req,
             NavigationRepository navRepo,
+            AntennaRepository antennaRepo,
             TurnStateRepository turnRepo,
             PlayerEventRepository eventsRepo,
             GlyphCodec codec,
@@ -92,6 +94,10 @@ public static class GlyphEndpoint
             await navRepo.SetCourseAsync(player.ShipEntityId, goalX, goalY, speed);
 
             var turn = await turnRepo.GetCurrentTurnAsync();
+            var (antMode, _) = await antennaRepo.GetAsync(player.ShipEntityId);
+            if (FuelPhysics.IsDuplexMode(antMode))
+                await antennaRepo.SetAsync(player.ShipEntityId, "receive", turn + 1);
+
             var fromGlyph = codec.EncodeStable(statusRow.X, statusRow.Y);
             var toGlyph = codec.EncodeStable(goalX, goalY);
             await eventsRepo.AppendAsync(
@@ -107,6 +113,7 @@ public static class GlyphEndpoint
             HttpContext http,
             HeadingCourseRequest req,
             NavigationRepository navRepo,
+            AntennaRepository antennaRepo,
             TurnStateRepository turnRepo,
             PlayerEventRepository eventsRepo,
             GlyphCodec codec,
@@ -139,6 +146,10 @@ public static class GlyphEndpoint
             await navRepo.SetHeadingCourseAsync(player.ShipEntityId, req.HeadingDeg, req.Hours, speed);
 
             var turn = await turnRepo.GetCurrentTurnAsync();
+            var (antMode, _) = await antennaRepo.GetAsync(player.ShipEntityId);
+            if (FuelPhysics.IsDuplexMode(antMode))
+                await antennaRepo.SetAsync(player.ShipEntityId, "receive", turn + 1);
+
             var fromGlyph = codec.EncodeStable(statusRow.X, statusRow.Y);
             await eventsRepo.AppendAsync(
                 player.PlayerId,

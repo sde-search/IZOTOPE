@@ -211,4 +211,45 @@ public sealed class WorldRepository
 
         return results;
     }
+
+    /// <summary>
+    /// Возвращает все корабли игроков (id, x, y).
+    /// </summary>
+    public async Task<IReadOnlyList<(long Id, long X, long Y)>> GetAllPlayerShipsAsync(CancellationToken ct = default)
+    {
+        await using var conn = new NpgsqlConnection(_connectionString);
+        await conn.OpenAsync(ct);
+
+        const string sql = "SELECT id, x, y FROM world_entities WHERE template_name = 'PlayerShip'";
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+
+        var list = new List<(long, long, long)>();
+        while (await reader.ReadAsync(ct))
+            list.Add((reader.GetInt64(0), reader.GetInt64(1), reader.GetInt64(2)));
+        return list;
+    }
+
+    /// <summary>
+    /// Находит ID ближайшей звезды к точке (x, y) для честного списания звёздного ветра в TigerBeetle.
+    /// </summary>
+    public async Task<long?> FindNearestStarIdAsync(long x, long y, CancellationToken ct = default)
+    {
+        await using var conn = new NpgsqlConnection(_connectionString);
+        await conn.OpenAsync(ct);
+
+        const string sql = """
+            SELECT id
+            FROM world_entities
+            WHERE template_name = 'Star'
+            ORDER BY ((x - @x)::numeric * (x - @x)::numeric + (y - @y)::numeric * (y - @y)::numeric) ASC
+            LIMIT 1
+            """;
+
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("x", x);
+        cmd.Parameters.AddWithValue("y", y);
+        var res = await cmd.ExecuteScalarAsync(ct);
+        return res is long id ? id : null;
+    }
 }

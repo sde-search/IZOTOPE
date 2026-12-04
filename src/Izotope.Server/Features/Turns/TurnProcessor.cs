@@ -20,6 +20,7 @@ public sealed class TurnProcessor
     private readonly PlayerEventRepository? _eventsRepo;
     private readonly GlyphCodec? _codec;
     private readonly SignalWaveTickHandler? _waveHandler;
+    private readonly FuelTurnHandler? _fuelHandler;
     private readonly TurnOptions _options;
     private readonly ILogger<TurnProcessor> _logger;
     private long _nextAutoTickUnixMs;
@@ -32,7 +33,8 @@ public sealed class TurnProcessor
         ExploredSectorRepository? exploredRepo = null,
         PlayerEventRepository? eventsRepo = null,
         GlyphCodec? codec = null,
-        SignalWaveTickHandler? waveHandler = null)
+        SignalWaveTickHandler? waveHandler = null,
+        FuelTurnHandler? fuelHandler = null)
     {
         _options = options;
         _logger = logger;
@@ -42,6 +44,7 @@ public sealed class TurnProcessor
         _eventsRepo = eventsRepo;
         _codec = codec;
         _waveHandler = waveHandler;
+        _fuelHandler = fuelHandler;
     }
 
     public void SetNextAutoTickUtc(DateTimeOffset nextUtc)
@@ -67,9 +70,19 @@ public sealed class TurnProcessor
                 await _turnRepo.IncrementTurnAsync(ct);
                 var currentTurn = await _turnRepo.GetCurrentTurnAsync(ct);
                 var activeCourses = await _navRepo.GetActiveCourseDetailsAsync(ct);
+                var movedThisTick = new HashSet<long>();
 
                 foreach (var c in activeCourses)
                 {
+                    // Проверяем и списываем топливо за час полёта
+                    if (_fuelHandler != null && !await _fuelHandler.TryBurnForFlightAsync(c.ShipId, currentTurn, ct))
+                    {
+                        await _navRepo.UpdateShipStepAsync(c.ShipId, c.X, c.Y, arrived: true, nextRemainingHours: null, ct);
+                        continue;
+                    }
+
+                    movedThisTick.Add(c.ShipId);
+
                     NavigationStepResult step;
                     long? nextRemaining = null;
 
@@ -103,6 +116,10 @@ public sealed class TurnProcessor
                         }
                     }
                 }
+
+                // Сбор топлива от ближайшей звезды для кораблей на стоянке
+                if (_fuelHandler != null)
+                    await _fuelHandler.ProcessIdleHarvestAsync(movedThisTick, ct);
 
                 // Распространение волн сканера/чата и доставка отражённого эха
                 if (_waveHandler != null)

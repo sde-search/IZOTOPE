@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Izotope.Core.Simulation;
 using Izotope.Infrastructure.Postgres;
 using Izotope.Server.Models;
 using Microsoft.AspNetCore.Builder;
@@ -40,6 +41,7 @@ public static class AntennaEndpoint
             HttpContext http,
             AntennaModeRequest req,
             AntennaRepository repo,
+            NavigationRepository navRepo,
             TurnStateRepository turns,
             PlayerEventRepository eventsRepo,
             AntennaIdempotencyMemory memory) =>
@@ -56,6 +58,15 @@ public static class AntennaEndpoint
 
             if (!Modes.Contains(req.Mode))
                 return Remember(memory, idem, 400, new { error = "Неизвестный режим" });
+
+            var nav = await navRepo.GetFullStatusAsync(player.ShipEntityId);
+            if (nav != null && nav.Mode != "idle" && FuelPhysics.IsDuplexMode(req.Mode))
+            {
+                return Remember(memory, idem, 409, new
+                {
+                    error = "Одновременный приём и передача (radar-active) доступны только на стоянке. В полёте выберите silence, receive или transmit.",
+                });
+            }
 
             var turn = await turns.GetCurrentTurnAsync();
             var until = turn + 1;

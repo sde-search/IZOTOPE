@@ -19,6 +19,7 @@ public static class TurnEndpoint
     {
         services.AddSingleton(options ?? new TurnOptions());
         services.AddSingleton<SignalWaveTickHandler>();
+        services.AddSingleton<FuelTurnHandler>();
         services.AddSingleton<TurnProcessor>();
         services.AddHostedService<HourlyTurnService>();
         return services;

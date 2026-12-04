@@ -4,6 +4,7 @@ using Izotope.Server.DI;
 using Izotope.Server.Features.Antenna;
 using Izotope.Server.Features.Auth;
 using Izotope.Server.Features.Events;
+using Izotope.Server.Features.Fuel;
 using Izotope.Server.Features.Glyphs;
 using Izotope.Server.Features.Navigation;
 using Izotope.Server.Features.Scan;
@@ -92,5 +93,6 @@ app.MapScanEndpoints();
 app.MapSignalEndpoints();
 app.MapTurnEndpoints();
 app.MapEventsEndpoints();
+app.MapFuelEndpoints();
 
 app.Run();

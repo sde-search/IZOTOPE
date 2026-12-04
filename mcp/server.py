@@ -36,6 +36,11 @@ TOOLS: list[dict[str, Any]] = [
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
     },
     {
+        "name": "izotope_fuel",
+        "description": "Показать реальный баланс бака Protium (101), отработки Slag (216) из TigerBeetle и скорость расхода/накопления в час.",
+        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+    },
+    {
         "name": "izotope_events",
         "description": "Прочитать постоянный журнал событий игрока из БД (курсы, прибытия, антенна, результаты сканирования с датой, временем и ходом).",
         "inputSchema": {
@@ -184,6 +189,8 @@ def call_tool(client: IzotopeClient, name: str, args: dict[str, Any]) -> dict[st
             result = client.clock()
         elif name == "izotope_ship_status":
             result = client.ship_status()
+        elif name == "izotope_fuel":
+            result = client.fuel()
         elif name == "izotope_events":
             result = client.events(int(args.get("limit", 50)))
         elif name == "izotope_antenna_status":

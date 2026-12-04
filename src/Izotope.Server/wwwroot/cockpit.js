@@ -10,17 +10,20 @@ async function loadCockpit() {
   var glyph = null;
   var antenna = null;
   var events = [];
+  var fuel = null;
   if (IZOTOPE.player && IZOTOPE.apiKey) {
     try {
       var headers = { 'Authorization': 'Bearer ' + IZOTOPE.apiKey };
-      var triple = await Promise.all([
+      var quad = await Promise.all([
         fetch('/api/glyphs/self', { headers: headers }),
         fetch('/api/antenna/status', { headers: headers }),
         fetch('/api/events?limit=200', { headers: headers }),
+        fetch('/api/ship/fuel', { headers: headers }),
       ]);
-      if (triple[0].ok) glyph = await triple[0].json();
-      if (triple[1].ok) antenna = await triple[1].json();
-      if (triple[2].ok) events = await triple[2].json();
+      if (quad[0].ok) glyph = await quad[0].json();
+      if (quad[1].ok) antenna = await quad[1].json();
+      if (quad[2].ok) events = await quad[2].json();
+      if (quad[3].ok) fuel = await quad[3].json();
     } catch (e) { /* тишина */ }
   }
 
@@ -28,7 +31,7 @@ async function loadCockpit() {
   renderNavControls(glyph);
   renderAntenna(antenna);
   renderEvents(events);
-  fillResources();
+  fillResources(fuel);
   fillSlots();
 }
 
@@ -135,14 +138,25 @@ function buildCockpitHtml() {
     '</div></section>';
 }
 
-function fillResources() {
+function fillResources(fuel) {
   var block = document.getElementById('resourcesBlock');
   if (!block) return;
+  var protText = 'бак не опрошен';
+  var slagText = '0';
+  var flowText = '';
+  if (fuel) {
+    protText = formatInt(Number(fuel.protium)) + ' / ' + formatInt(Number(fuel.tankCapacity));
+    slagText = formatInt(Number(fuel.slag));
+    if (fuel.inTransit && Number(fuel.burnPerHour) > 0)
+      flowText = ' (−' + formatInt(Number(fuel.burnPerHour)) + '/ч)';
+    else if (!fuel.inTransit && Number(fuel.harvestPerHour) > 0)
+      flowText = ' (+' + formatInt(Number(fuel.harvestPerHour)) + '/ч)';
+  }
   block.innerHTML =
-    '<div class="panel-row"><label>Протий</label><span>бак не опрошен</span></div>' +
+    '<div class="panel-row"><label>Протий (101)</label><span>' + escapeHtml(protText + flowText) + '</span></div>' +
+    '<div class="panel-row"><label>Шлак (216)</label><span>' + escapeHtml(slagText) + '</span></div>' +
     '<div class="panel-row"><label>Экипаж</label><span>1 / 1</span></div>' +
-    '<div class="panel-row"><label>Еда</label><span>не считается</span></div>' +
-    '<div class="panel-row"><label>Вода</label><span>не считается</span></div>';
+    '<div class="panel-row"><label>Еда / Вода</label><span>не считается</span></div>';
 }
 
 function fillSlots() {

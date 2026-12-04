@@ -174,6 +174,9 @@ class IzotopeClient:
     def clock(self) -> Any:
         return self._raw_request("GET", "/api/turns/clock", auth=False)
 
+    def fuel(self) -> Any:
+        return self.request("GET", "/api/ship/fuel")
+
     def send_pulse(self, angle_start: int = 0, angle_end: int = 360, idempotency_key: str | None = None) -> Any:
         return self.request(
             "POST",

@@ -1,19 +1,23 @@
+using Izotope.Core.Constants;
 using Izotope.Core.Simulation;
 using Izotope.Infrastructure.Postgres;
+using Izotope.Infrastructure.TigerBeetle;
 using Izotope.Server.Models;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Izotope.Server.Features.Scan;
 
 /// <summary>
 /// Физические волны: POST /api/scan/pulse, POST /api/scan/chat, GET /api/scan/waves.
-/// Расход топлива на передачу временно помечен [STUB] (см. Documents/fuel_system.md).
+/// Списывает реальный Protium (101) → Slag (216) в TigerBeetle за запуск импульса/чата.
 /// </summary>
 public static class SignalEndpoint
 {
     private const long BaseShipSpeed = 42;
+    private static ulong _pulseSeq = (ulong)DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
     public static IEndpointRouteBuilder MapSignalEndpoints(this IEndpointRouteBuilder app)
     {
@@ -107,8 +111,28 @@ public static class SignalEndpoint
         var spec = ScannerSpec.Basic; // [STUB] состав сканера будет читаться из TigerBeetle/slots корабля
         var speed = ScannerPhysics.ComputeSignalSpeed(BaseShipSpeed, spec);
         var maxRange = ScannerPhysics.ComputeBeamRange(spec, width, options.PassiveRadius);
-        var energyCost = ScannerPhysics.ComputePulseEnergyCost(spec, new UInt128(0, 100));
-        // [STUB] Списание топлива/энергии за передачу отложено до внедрения Documents/fuel_system.md
+        var energyCost = ScannerPhysics.ComputePulseEnergyCost(spec, new UInt128(0, FuelPhysics.BasePulseFuelCost));
+
+        var ledger = http.RequestServices.GetService<TigerBeetleLedgerService>();
+        if (ledger != null && energyCost > UInt128.Zero)
+        {
+            var shipEid = new EntityId((ulong)player.ShipEntityId);
+            var balance = await ledger.GetBalanceAsync(AccountId.From(shipEid, SubstanceLedgers.Protium));
+            if (balance.Value < energyCost)
+                return Results.Conflict(new { error = $"Недостаточно топлива (нужно {energyCost}, в баке {balance.Value})" });
+
+            await ledger.CreateAccountAsync(shipEid, SubstanceLedgers.Slag);
+            var seq1 = Interlocked.Increment(ref _pulseSeq);
+            var seq2 = Interlocked.Increment(ref _pulseSeq);
+            await ledger.TransferBatchLinkedAsync([
+                (AccountId.From(shipEid, SubstanceLedgers.Protium),
+                 AccountId.From(SystemEntityIds.SynthesisVault, SubstanceLedgers.Protium),
+                 new QuantumMass(energyCost), new UInt128(0x50554C53_0001UL, seq1)),
+                (AccountId.From(SystemEntityIds.SynthesisMint, SubstanceLedgers.Slag),
+                 AccountId.From(shipEid, SubstanceLedgers.Slag),
+                 new QuantumMass(energyCost), new UInt128(0x50554C53_0001UL, seq2)),
+            ], linked: false);
+        }
 
         var waveId = await waves.CreateWaveAsync(new SignalWaveRecord
         {

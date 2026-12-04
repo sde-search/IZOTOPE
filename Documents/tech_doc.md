@@ -276,3 +276,7 @@ $$\text{AccountId} = (\text{UInt128})(\text{entityId}) \ll 32 \mid \text{ledgerI
   - Расход топлива временно помечен `[STUB]`; концепция новой топливной системы (звёздный сбор вещества в TigerBeetle) — в **`Documents/fuel_system.md`**.
 - **Справочник крафтов:** `docs/crafts.md`.
 
+### 7.6. Топливная система в TigerBeetle — `[Добавлено]`
+- **`Izotope.Core`:** `FuelPhysics`, `FuelBurnPlan`, расширяемый конвейер `IFuelConsumptionModifier`.
+- **`Izotope.Server`:** `FuelTurnHandler` (списание `Protium 101 → Slag 216` в трюм в полёте, автостоп в дрейф при пустом баке, сбор `CoronaPlasma 302` с ближайшей звезды → `Protium 101` на стоянке), `GET /api/ship/fuel`, запрет одновременного `radar-active` в полёте (`AntennaEndpoint`), списание топлива за импульс/чат (`SignalEndpoint`).
+
