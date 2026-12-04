@@ -15,10 +15,13 @@ public static class LayeredGenesisPlanner
         IReadOnlyList<WorldEntityRecord> entities,
         RegionalCompositionProfile? regionalProfile = null)
     {
-        var shipEid = new EntityId((ulong)entities.First(e => e.TemplateName == "PlayerShip").Id);
+        var shipEids = entities
+            .Where(e => e.TemplateName == "PlayerShip")
+            .Select(e => new EntityId((ulong)e.Id))
+            .ToList();
 
         var tier3Buckets = new Dictionary<LedgerId, List<(EntityId EntityId, UInt128 Amount)>>();
-        var tier2ShipRaw = new Dictionary<LedgerId, UInt128>();
+        var tier2ShipBuckets = new Dictionary<LedgerId, List<(EntityId EntityId, UInt128 Amount)>>();
         var precursorEntropy = new Dictionary<LedgerId, UInt128>();
 
         // 1. Раскладка масс тел по шаблонам (или по 3-слойной региональной химии)
@@ -44,7 +47,7 @@ public static class LayeredGenesisPlanner
                 if (SubstanceLedgers.GetTier(sub) == 3)
                     AddBucket(tier3Buckets, sub, eid, amt);
                 else
-                    tier2ShipRaw[sub] = tier2ShipRaw.GetValueOrDefault(sub, UInt128.Zero) + amt;
+                    AddBucket(tier2ShipBuckets, sub, eid, amt);
             }
 
             if (remainder > UInt128.Zero)
@@ -83,7 +86,7 @@ public static class LayeredGenesisPlanner
             ExpandOneStep(c3, plan3.ProducedAmount, tier2ToVault);
         }
 
-        // 4. Эпоха 3 (Ярус 2, без Slag): материалы для Яруса 3 + изделия корабля
+        // 4. Эпоха 3 (Ярус 2, без Slag): материалы для Яруса 3 + изделия кораблей
         var tier2MintToFreeSpace = new Dictionary<LedgerId, UInt128>();
         var tier2DirectRecipients = new List<(EntityId, LedgerId, UInt128)>();
         var tier1ToVault = new Dictionary<LedgerId, UInt128>();
@@ -93,20 +96,27 @@ public static class LayeredGenesisPlanner
             if (c2 == SubstanceLedgers.Slag) continue;
 
             var forTier3 = tier2ToVault.GetValueOrDefault(c2, UInt128.Zero);
-            var shipRaw = tier2ShipRaw.GetValueOrDefault(c2, UInt128.Zero);
-            var shipPlan = RecipeRegistry.PlanSynthesis(c2, shipRaw);
-            MergeInto(precursorEntropy, shipPlan.PrecursorsToEntropy);
+            UInt128 shipTotalProduced = UInt128.Zero;
+            if (tier2ShipBuckets.TryGetValue(c2, out var shipList) && shipList.Count > 0)
+            {
+                UInt128 shipRaw = UInt128.Zero;
+                foreach (var (_, amt) in shipList) shipRaw += amt;
+                var shipPlan = RecipeRegistry.PlanSynthesis(c2, shipRaw);
+                TrimRecipients(shipList, shipPlan.RemainderAmount);
+                MergeInto(precursorEntropy, shipPlan.PrecursorsToEntropy);
+                shipTotalProduced = shipPlan.ProducedAmount;
+                foreach (var (eid, amt) in shipList)
+                    if (amt > UInt128.Zero) tier2DirectRecipients.Add((eid, c2, amt));
+            }
 
             if (forTier3 > UInt128.Zero)
                 tier2MintToFreeSpace[c2] = forTier3;
-            if (shipPlan.ProducedAmount > UInt128.Zero)
-                tier2DirectRecipients.Add((shipEid, c2, shipPlan.ProducedAmount));
 
-            var totalMint2 = forTier3 + shipPlan.ProducedAmount;
+            var totalMint2 = forTier3 + shipTotalProduced;
             ExpandOneStep(c2, totalMint2, tier1ToVault);
         }
 
-        // 5. Эпоха 2 (Ярус 1): соединения для Яруса 2 + стартовый протий корабля
+        // 5. Эпоха 2 (Ярус 1): соединения для Яруса 2 + стартовый протий каждого корабля
         var tier1MintToFreeSpace = new Dictionary<LedgerId, UInt128>();
         var tier1DirectRecipients = new List<(EntityId, LedgerId, UInt128)>();
         var tier0ToVault = new Dictionary<LedgerId, UInt128>();
@@ -115,16 +125,25 @@ public static class LayeredGenesisPlanner
         foreach (var c1 in SubstanceLedgers.Tier1)
         {
             var forTier2 = tier1ToVault.GetValueOrDefault(c1, UInt128.Zero);
-            var shipRaw = c1 == SubstanceLedgers.Protium ? starterProtium : UInt128.Zero;
-            var shipPlan = RecipeRegistry.PlanSynthesis(c1, shipRaw);
-            MergeInto(precursorEntropy, shipPlan.PrecursorsToEntropy);
+            UInt128 shipTotalProduced = UInt128.Zero;
+            if (c1 == SubstanceLedgers.Protium && starterProtium > UInt128.Zero)
+            {
+                foreach (var shipEid in shipEids)
+                {
+                    var shipPlan = RecipeRegistry.PlanSynthesis(c1, starterProtium);
+                    MergeInto(precursorEntropy, shipPlan.PrecursorsToEntropy);
+                    if (shipPlan.ProducedAmount > UInt128.Zero)
+                    {
+                        tier1DirectRecipients.Add((shipEid, c1, shipPlan.ProducedAmount));
+                        shipTotalProduced += shipPlan.ProducedAmount;
+                    }
+                }
+            }
 
             if (forTier2 > UInt128.Zero)
                 tier1MintToFreeSpace[c1] = forTier2;
-            if (shipPlan.ProducedAmount > UInt128.Zero)
-                tier1DirectRecipients.Add((shipEid, c1, shipPlan.ProducedAmount));
 
-            var totalMint1 = forTier2 + shipPlan.ProducedAmount;
+            var totalMint1 = forTier2 + shipTotalProduced;
             ExpandOneStep(c1, totalMint1, tier0ToVault);
         }
 

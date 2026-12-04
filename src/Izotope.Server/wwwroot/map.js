@@ -133,29 +133,12 @@ function draw() {
 
   drawGrid(minX, maxX, minY, maxY);
 
-  var starSize = state.scale > 0.005 ? 3.5 : (state.scale > 0.0008 ? 2.2 : 1.3);
-  var planetSize = state.scale > 0.01 ? 3.2 : 2.0;
-  var showLabels = (w / state.scale) < 45000;
+  var starCoreR = state.scale > 0.004 ? 4.2 : (state.scale > 0.0008 ? 2.8 : 1.7);
+  var starGlowR = state.scale > 0.004 ? 11.0 : (state.scale > 0.0008 ? 6.5 : 3.6);
+  var planetSize = state.scale > 0.01 ? 2.6 : 1.8;
+  var showLabels = (w / state.scale) < 60000;
 
-  // Звёзды
-  if (showStars) {
-    ctx.fillStyle = '#ffd36e';
-    for (var i = 0; i < state.points.length; i++) {
-      var p = state.points[i];
-      if (p[1] !== KIND_STAR) continue;
-      if (p[3] < minX || p[3] > maxX || p[4] < minY || p[4] > maxY) continue;
-      var s = worldToScreen(p[3], p[4]);
-      ctx.fillRect(s.x - starSize / 2, s.y - starSize / 2, starSize, starSize);
-      if (showLabels) {
-        ctx.fillStyle = '#ffe6a3';
-        ctx.font = '11px JetBrains Mono, monospace';
-        ctx.fillText(p[2], s.x + 6, s.y - 4);
-        ctx.fillStyle = '#ffd36e';
-      }
-    }
-  }
-
-  // Планеты (LOD или принудительно)
+  // 1. Сначала планеты (спокойнее по яркости, чтобы звёзды всегда доминировали сверху)
   if (drawPlanets && (showRocky || showGas)) {
     for (var j = 0; j < state.points.length; j++) {
       var pl = state.points[j];
@@ -165,14 +148,40 @@ function draw() {
       if (k === KIND_GAS && !showGas) continue;
       if (pl[3] < minX || pl[3] > maxX || pl[4] < minY || pl[4] > maxY) continue;
       var sp = worldToScreen(pl[3], pl[4]);
-      ctx.fillStyle = k === KIND_ROCKY ? '#c48f65' : '#64b5ff';
+      ctx.fillStyle = k === KIND_ROCKY ? '#9e7356' : '#4f8fd6';
       ctx.beginPath();
       ctx.arc(sp.x, sp.y, planetSize, 0, Math.PI * 2);
       ctx.fill();
       if (showLabels) {
-        ctx.fillStyle = '#9db4d0';
+        ctx.fillStyle = '#8098b5';
         ctx.font = '10px JetBrains Mono, monospace';
         ctx.fillText(pl[2], sp.x + 5, sp.y + 3);
+      }
+    }
+  }
+
+  // 2. Звёзды поверх планет: мягкий золотой ореол + яркое бело-жёлтое ядро
+  if (showStars) {
+    for (var i = 0; i < state.points.length; i++) {
+      var p = state.points[i];
+      if (p[1] !== KIND_STAR) continue;
+      if (p[3] < minX || p[3] > maxX || p[4] < minY || p[4] > maxY) continue;
+      var s = worldToScreen(p[3], p[4]);
+
+      ctx.fillStyle = 'rgba(255, 190, 64, 0.24)';
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, starGlowR, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#fff5cc';
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, starCoreR, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (showLabels) {
+        ctx.fillStyle = '#ffe999';
+        ctx.font = 'bold 11px JetBrains Mono, monospace';
+        ctx.fillText(p[2], s.x + starCoreR + 5, s.y - 4);
       }
     }
   }

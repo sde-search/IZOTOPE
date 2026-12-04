@@ -1,14 +1,14 @@
 {
   "seed": 42,
   "precursorBudgets": {
-    "1": "13180155458875002065000",
-    "2": "13707764612530000108000",
-    "3": "1601209154275000520000",
-    "4": "4277759322320001260000",
-    "5": "17930947467050000247000",
-    "6": "9439999827400000050000",
-    "7": "7687973547950000760000",
-    "8": "265450609600000000000"
+    "1": "4358006429390004130000",
+    "2": "4419536026280000216000",
+    "3": "549959383590001040000",
+    "4": "1435528146960002520000",
+    "5": "5727306984220000494000",
+    "6": "3018010028060000100000",
+    "7": "2534945827700001520000",
+    "8": "92717173800000000000"
   },
   "starterShipProtium": "10000",
   "world": {
@@ -25,11 +25,11 @@
     "voidThreshold": 35
   },
   "starGeneration": {
-    "maxStars": 20000,
-    "minDistanceBetweenStars": 5000,
-    "maxDistanceBetweenStars": 15000,
-    "minDistanceBetweenClusters": 30000,
-    "maxDistanceBetweenClusters": 50000,
+    "maxStars": 10000,
+    "minDistanceBetweenStars": 45000,
+    "maxDistanceBetweenStars": 80000,
+    "minDistanceBetweenClusters": 45000,
+    "maxDistanceBetweenClusters": 90000,
     "attemptsPerCandidate": 10
   },
   "planetGeneration": {
@@ -44,13 +44,13 @@
   },
   "spiralGalaxy": {
     "radius": 5000000,
-    "coreRadius": 650000,
+    "coreRadius": 750000,
     "armCount": 4,
-    "armTwist": 3.2,
-    "armWidthBase": 260000,
-    "coreStars": 3000,
-    "armStars": 16000,
-    "bridgeStars": 600,
+    "armTwist": 3.0,
+    "armWidthBase": 480000,
+    "coreStars": 800,
+    "armStars": 5500,
+    "bridgeStars": 350,
     "hotspotCount": 20,
     "provinceNoiseScale": 450000
   },

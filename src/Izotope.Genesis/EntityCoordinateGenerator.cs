@@ -4,15 +4,28 @@ using Izotope.Infrastructure.Postgres;
 namespace Izotope.Genesis;
 
 /// <summary>
-/// Генерация координат 4-рукавной спиральной галактики:
-/// ядро, логарифмические рукава, межрукавные войды со «звёздами-мостами»,
-/// планеты на орбитах, очаги редких веществ и стартовый корабль.
+/// Генерация координат асимметричной 4-рукавной спиральной галактики:
+/// - мягкое ядро,
+/// - уникальные по углу/закрутке/длине/ширине объёмные рукава со шпорами и рассеянным гало,
+/// - межрукавные войды со «звёздами-мостами»,
+/// - строгое разнесение звёздных систем (>= minDistanceBetweenStars), чтобы орбиты не сливались.
 /// </summary>
 public sealed class EntityCoordinateGenerator
 {
     private readonly GenesisConfig _config;
     private readonly NameGenerator _nameGen;
     private long _nextId;
+
+    private readonly record struct ArmProfile(
+        double BaseAngle,
+        double Twist,
+        double LengthFactor,
+        double WidthFactor,
+        double WaveAmp,
+        double WaveFreq,
+        double WavePhase,
+        double SpurStartFrac,
+        double SpurAngleOffset);
 
     public EntityCoordinateGenerator(GenesisConfig config)
     {
@@ -23,7 +36,8 @@ public sealed class EntityCoordinateGenerator
 
     public (List<WorldEntityRecord> Stars, List<WorldEntityRecord> Planets, WorldEntityRecord Ship) Generate()
     {
-        var stars = GenerateSpiralStars();
+        var arms = BuildArmProfiles();
+        var stars = GenerateSpiralStars(arms);
         var planets = GeneratePlanets(stars);
         var ship = GeneratePlayerShip(stars, planets);
         return (stars, planets, ship);
@@ -35,17 +49,19 @@ public sealed class EntityCoordinateGenerator
     public IReadOnlyList<RareHotspot> GenerateHotspots()
     {
         var sg = _config.SpiralGalaxy;
+        var arms = BuildArmProfiles();
         var rng = new System.Random(_config.Seed ^ 0x7777);
         var list = new List<RareHotspot>(sg.HotspotCount);
 
         for (var i = 0; i < sg.HotspotCount; i++)
         {
-            var arm = i % Math.Max(1, sg.ArmCount);
-            var r = sg.CoreRadius + (long)((sg.Radius - sg.CoreRadius) * (0.15 + rng.NextDouble() * 0.78));
-            var theta = ArmAngle(arm, r, sg) + (rng.NextDouble() - 0.5) * 0.25;
+            var arm = arms[i % arms.Length];
+            var maxR = sg.Radius * arm.LengthFactor;
+            var r = sg.CoreRadius + (long)((maxR - sg.CoreRadius) * (0.18 + rng.NextDouble() * 0.76));
+            var theta = ArmAngle(arm, r, sg) + (rng.NextDouble() - 0.5) * 0.35;
             var x = (long)(Math.Cos(theta) * r);
             var y = (long)(Math.Sin(theta) * r);
-            var radius = 150_000L + (long)(rng.NextDouble() * 110_000L);
+            var radius = 160_000L + (long)(rng.NextDouble() * 120_000L);
             byte kind = (byte)(i % 2); // 0 = QuantumRift, 1 = SupernovaScar
             list.Add(new RareHotspot(x, y, radius, kind));
         }
@@ -53,103 +69,148 @@ public sealed class EntityCoordinateGenerator
         return list;
     }
 
-    private List<WorldEntityRecord> GenerateSpiralStars()
+    private ArmProfile[] BuildArmProfiles()
     {
         var sg = _config.SpiralGalaxy;
-        var minDist = Math.Max(1L, _config.StarGeneration.MinDistanceBetweenStars);
-        var minDistSq = minDist * minDist;
+        var count = Math.Max(1, sg.ArmCount);
+        var rng = new System.Random(_config.Seed ^ 0x31415);
+        var profiles = new ArmProfile[count];
+        var step = (Math.PI * 2.0) / count;
+
+        for (var i = 0; i < count; i++)
+        {
+            var angleJitter = (rng.NextDouble() - 0.5) * 0.55; // до ±16° асимметрии
+            var twist = sg.ArmTwist * (0.78 + rng.NextDouble() * 0.44);
+            var lengthFactor = 0.76 + rng.NextDouble() * 0.24; // от 76% до 100% радиуса
+            var widthFactor = 0.80 + rng.NextDouble() * 0.50;
+            var waveAmp = 0.08 + rng.NextDouble() * 0.14;
+            var waveFreq = 1.5 + rng.NextDouble() * 2.5;
+            var wavePhase = rng.NextDouble() * Math.PI * 2.0;
+            var spurStart = 0.32 + rng.NextDouble() * 0.34;
+            var spurOffset = (rng.Next(2) == 0 ? 1.0 : -1.0) * (0.28 + rng.NextDouble() * 0.24);
+
+            profiles[i] = new ArmProfile(
+                i * step + angleJitter,
+                twist,
+                lengthFactor,
+                widthFactor,
+                waveAmp,
+                waveFreq,
+                wavePhase,
+                spurStart,
+                spurOffset);
+        }
+
+        return profiles;
+    }
+
+    private List<WorldEntityRecord> GenerateSpiralStars(ArmProfile[] arms)
+    {
+        var sg = _config.SpiralGalaxy;
+        var minDist = Math.Max(25_000L, _config.StarGeneration.MinDistanceBetweenStars);
+        var coreMinDist = Math.Max(25_000L, (minDist * 75) / 100);
         var grid = new Dictionary<(long, long), List<(long X, long Y)>>();
         var stars = new List<WorldEntityRecord>(sg.CoreStars + sg.ArmStars + sg.BridgeStars);
         var rng = new System.Random(_config.Seed ^ 0xABCD);
 
-        void TryAddStar(long x, long y)
+        bool TryAddStar(long x, long y, long requiredDist)
         {
-            if (!InBounds(x, y)) return;
-            if (!IsFarFromGrid(grid, x, y, minDist, minDistSq)) return;
+            if (!InBounds(x, y)) return false;
+            if (!IsFarFromGrid(grid, x, y, minDist, requiredDist * requiredDist)) return false;
             stars.Add(Make("Star", "SYS", x, y));
             AddToGrid(grid, x, y, minDist);
+            return true;
         }
 
-        // 1. Галактическое ядро
-        var coreAttempts = sg.CoreStars * 4;
-        var coreCount = 0;
-        for (var i = 0; i < coreAttempts && coreCount < sg.CoreStars; i++)
+        // 1. Объёмное галактическое ядро (чуть вытянутая перемычка/бар + мягкий спад)
+        var barAngle = rng.NextDouble() * Math.PI;
+        var corePlaced = 0;
+        for (var i = 0; i < sg.CoreStars * 8 && corePlaced < sg.CoreStars; i++)
         {
             var u = rng.NextDouble();
-            var r = sg.CoreRadius * Math.Pow(u, 0.75);
-            var theta = rng.NextDouble() * Math.PI * 2;
-            var before = stars.Count;
-            TryAddStar((long)(Math.Cos(theta) * r), (long)(Math.Sin(theta) * r));
-            if (stars.Count > before) coreCount++;
+            var r = sg.CoreRadius * Math.Pow(u, 0.65);
+            var theta = rng.NextDouble() * Math.PI * 2.0;
+            // Лёгкая эллиптичность ядра (бар)
+            var lx = Math.Cos(theta) * r * 1.18;
+            var ly = Math.Sin(theta) * r * 0.84;
+            var x = (long)(lx * Math.Cos(barAngle) - ly * Math.Sin(barAngle));
+            var y = (long)(lx * Math.Sin(barAngle) + ly * Math.Cos(barAngle));
+            if (TryAddStar(x, y, coreMinDist)) corePlaced++;
         }
 
-        // 2. Спиральные рукава (равномерно по всем рукавам)
-        var armCount = Math.Max(1, sg.ArmCount);
-        var armAttempts = sg.ArmStars * 4;
+        // 2. Асимметричные объёмные рукава со шпорами и рассеянным гало
         var placedArms = 0;
-        for (var i = 0; i < armAttempts && placedArms < sg.ArmStars; i++)
+        for (var i = 0; i < sg.ArmStars * 10 && placedArms < sg.ArmStars; i++)
         {
-            var arm = placedArms % armCount;
-            var t = rng.NextDouble();
-            var r = sg.CoreRadius + (sg.Radius - sg.CoreRadius) * Math.Pow(t, 0.85);
+            var arm = arms[rng.Next(arms.Length)];
+            var maxR = sg.Radius * arm.LengthFactor;
+            var t = Math.Pow(rng.NextDouble(), 0.90);
+            var r = sg.CoreRadius * 0.85 + (maxR - sg.CoreRadius * 0.85) * t;
             var baseTheta = ArmAngle(arm, r, sg);
 
-            // Нормальное (колоколообразное) рассеяние поперёк рукава — оставляет чистые войды между рукавами
+            // 18% звёзд рукава уходят в боковую шпору-ответвление
+            var isSpur = t > arm.SpurStartFrac && rng.NextDouble() < 0.18;
+            if (isSpur)
+            {
+                var spurProgress = (t - arm.SpurStartFrac) / Math.Max(0.05, 1.0 - arm.SpurStartFrac);
+                baseTheta += arm.SpurAngleOffset * Math.Min(1.0, spurProgress * 1.4);
+            }
+
+            // Мягкое рассеяние: 75% в теле рукава, 25% в более широком «гало» вокруг рукава
+            var haloMult = rng.NextDouble() < 0.25 ? 1.85 : 1.0;
             var spread = (rng.NextDouble() + rng.NextDouble() + rng.NextDouble() - 1.5) / 1.5;
-            var widthAtR = sg.ArmWidthBase * (0.7 + 0.6 * (r / sg.Radius));
-            var perpAngle = baseTheta + Math.PI / 2;
+            var widthAtR = sg.ArmWidthBase * arm.WidthFactor * haloMult * (0.65 + 0.85 * (r / sg.Radius));
+            var perpAngle = baseTheta + Math.PI / 2.0;
 
             var x = (long)(Math.Cos(baseTheta) * r + Math.Cos(perpAngle) * spread * widthAtR);
             var y = (long)(Math.Sin(baseTheta) * r + Math.Sin(perpAngle) * spread * widthAtR);
 
-            var before = stars.Count;
-            TryAddStar(x, y);
-            if (stars.Count > before) placedArms++;
+            if (TryAddStar(x, y, minDist)) placedArms++;
         }
 
         // 3. «Звёзды-мосты» в межрукавных войдах (цепочки-перемычки + редкие одиночки)
-        var bridgeChains = Math.Max(8, armCount * 4);
-        var starsPerChain = Math.Max(10, (sg.BridgeStars * 3) / (4 * bridgeChains));
+        var bridgeChains = Math.Max(8, arms.Length * 3);
+        var starsPerChain = Math.Max(8, (sg.BridgeStars * 2) / (3 * bridgeChains));
         var placedBridges = 0;
 
         for (var c = 0; c < bridgeChains && placedBridges < sg.BridgeStars; c++)
         {
-            var armA = c % armCount;
-            var armB = (armA + 1) % armCount;
-            var r = sg.CoreRadius * 1.4 + (sg.Radius - sg.CoreRadius * 1.6) * ((c + 0.5) / bridgeChains);
+            var armA = arms[c % arms.Length];
+            var armB = arms[(c + 1) % arms.Length];
+            var maxBridgeR = sg.Radius * Math.Min(armA.LengthFactor, armB.LengthFactor);
+            var r = sg.CoreRadius * 1.45 + (maxBridgeR - sg.CoreRadius * 1.7) * ((c + 0.4 + rng.NextDouble() * 0.2) / bridgeChains);
             var thetaA = ArmAngle(armA, r, sg);
             var thetaB = ArmAngle(armB, r, sg);
-            if (thetaB < thetaA) thetaB += Math.PI * 2;
+            while (thetaB <= thetaA) thetaB += Math.PI * 2.0;
 
             for (var s = 1; s <= starsPerChain && placedBridges < sg.BridgeStars; s++)
             {
                 var frac = (double)s / (starsPerChain + 1);
-                var theta = thetaA + (thetaB - thetaA) * frac + (rng.NextDouble() - 0.5) * 0.04;
-                var rr = r + (rng.NextDouble() - 0.5) * 90_000.0;
-                var before = stars.Count;
-                TryAddStar((long)(Math.Cos(theta) * rr), (long)(Math.Sin(theta) * rr));
-                if (stars.Count > before) placedBridges++;
+                var theta = thetaA + (thetaB - thetaA) * frac + (rng.NextDouble() - 0.5) * 0.06;
+                var rr = r + (rng.NextDouble() - 0.5) * 140_000.0;
+                if (TryAddStar((long)(Math.Cos(theta) * rr), (long)(Math.Sin(theta) * rr), minDist))
+                    placedBridges++;
             }
         }
 
-        // Редкие блуждающие одиночные звёзды-мосты в войдах
-        var strayAttempts = (sg.BridgeStars - placedBridges) * 5;
-        for (var i = 0; i < strayAttempts && placedBridges < sg.BridgeStars; i++)
+        // Редкие одиночные звёзды-мосты в глубоких войдах
+        for (var i = 0; i < (sg.BridgeStars - placedBridges) * 10 && placedBridges < sg.BridgeStars; i++)
         {
             var r = sg.CoreRadius + rng.NextDouble() * (sg.Radius - sg.CoreRadius);
-            var theta = rng.NextDouble() * Math.PI * 2;
-            var before = stars.Count;
-            TryAddStar((long)(Math.Cos(theta) * r), (long)(Math.Sin(theta) * r));
-            if (stars.Count > before) placedBridges++;
+            var theta = rng.NextDouble() * Math.PI * 2.0;
+            if (TryAddStar((long)(Math.Cos(theta) * r), (long)(Math.Sin(theta) * r), minDist))
+                placedBridges++;
         }
 
         return stars;
     }
 
-    private static double ArmAngle(int armIndex, double r, GenesisConfig.SpiralGalaxyConfig sg)
+    private static double ArmAngle(ArmProfile arm, double r, GenesisConfig.SpiralGalaxyConfig sg)
     {
-        var armOffset = armIndex * (Math.PI * 2.0 / Math.Max(1, sg.ArmCount));
-        return armOffset + sg.ArmTwist * Math.Log(1.0 + r / Math.Max(1.0, sg.CoreRadius));
+        var normR = r / Math.Max(1.0, sg.Radius);
+        var spiral = arm.BaseAngle + arm.Twist * Math.Log(1.0 + r / Math.Max(1.0, sg.CoreRadius));
+        var wave = arm.WaveAmp * Math.Sin(normR * Math.PI * arm.WaveFreq + arm.WavePhase);
+        return spiral + wave;
     }
 
     private List<WorldEntityRecord> GeneratePlanets(List<WorldEntityRecord> stars)
@@ -198,7 +259,7 @@ public sealed class EntityCoordinateGenerator
         // одного из рукавов (в 2000 ед. от неё), чтобы на старте гарантированно был контакт.
         if (planets.Count > 0)
         {
-            var targetRadius = _config.SpiralGalaxy.Radius * 4 / 10; // ~2 000 000 (средний рукав)
+            var targetRadius = _config.SpiralGalaxy.Radius * 4 / 10;
             var anchor = planets[0];
             var bestScore = long.MaxValue;
             for (var i = 0; i < planets.Count; i++)
