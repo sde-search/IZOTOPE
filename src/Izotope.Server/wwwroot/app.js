@@ -37,9 +37,9 @@ function switchTab(name) {
   if (name === 'cockpit') loadCockpit();
 }
 
-async function login() {
+async function login(silent) {
   var key = document.getElementById('apiKeyInput').value.trim();
-  if (!key) return;
+  if (!key) return false;
   try {
     var res = await fetch('/api/auth/me', { headers: { 'Authorization': 'Bearer ' + key } });
     if (!res.ok) throw new Error('Unauthorized');
@@ -56,9 +56,13 @@ async function login() {
     document.getElementById('tickPanel').style.display = 'inline-flex';
     logEntry('Авторизация: вход по ключу ' + data.keyPrefix, 'ok');
     loadCockpit();
+    return true;
   } catch {
-    logEntry('Ошибка: неверный ключ', 'err');
-    alert('Ошибка авторизации: неверный или неактивный ключ');
+    if (!silent) {
+      logEntry('Ошибка: неверный ключ', 'err');
+      alert('Ошибка авторизации: неверный или неактивный ключ');
+    }
+    return false;
   }
 }
 
@@ -76,22 +80,28 @@ function logout() {
   loadCockpit();
 }
 
+async function fetchDevKey() {
+  try {
+    var res = await fetch('/api/auth/dev-key');
+    if (res.ok) {
+      var data = await res.json();
+      if (data.apiKey) return data.apiKey;
+    }
+  } catch {}
+  return '';
+}
+
 async function initAuth() {
   var saved = localStorage.getItem('izo_api_key');
-  if (!saved) {
-    try {
-      var res = await fetch('/api/auth/dev-key');
-      if (res.ok) {
-        var data = await res.json();
-        if (data.apiKey) saved = data.apiKey;
-      }
-    } catch {
-      saved = '';
-    }
-  }
   if (saved) {
     document.getElementById('apiKeyInput').value = saved;
-    await login();
+    if (await login(true)) return;
+    localStorage.removeItem('izo_api_key');
+  }
+  var devKey = await fetchDevKey();
+  if (devKey) {
+    document.getElementById('apiKeyInput').value = devKey;
+    await login(true);
   }
 }
 
