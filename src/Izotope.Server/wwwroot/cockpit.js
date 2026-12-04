@@ -9,21 +9,25 @@ async function loadCockpit() {
 
   var glyph = null;
   var antenna = null;
+  var events = [];
   if (IZOTOPE.player && IZOTOPE.apiKey) {
     try {
       var headers = { 'Authorization': 'Bearer ' + IZOTOPE.apiKey };
-      var pair = await Promise.all([
+      var triple = await Promise.all([
         fetch('/api/glyphs/self', { headers: headers }),
         fetch('/api/antenna/status', { headers: headers }),
+        fetch('/api/events?limit=200', { headers: headers }),
       ]);
-      if (pair[0].ok) glyph = await pair[0].json();
-      if (pair[1].ok) antenna = await pair[1].json();
+      if (triple[0].ok) glyph = await triple[0].json();
+      if (triple[1].ok) antenna = await triple[1].json();
+      if (triple[2].ok) events = await triple[2].json();
     } catch (e) { /* тишина */ }
   }
 
   renderShipInfo(glyph);
   renderNavControls(glyph);
   renderAntenna(antenna);
+  renderEvents(events);
   fillResources();
   fillSlots();
 }
@@ -38,22 +42,25 @@ function renderShipInfo(glyph) {
   var transit = glyph.inTransit
     ? '<span class="status-warn">В ПУТИ</span>'
     : '<span class="status-ok">ДРЕЙФ</span>';
-  var target = glyph.targetGlyph
-    ? '<div class="panel-row"><label>Цель</label>' + glyphUnit(glyph.targetGlyph) + '</div>'
-    : '';
+  var target = '';
+  if (glyph.courseMode === 'heading' && glyph.headingDeg !== null && glyph.headingDeg !== undefined) {
+    target = '<div class="panel-row"><label>Азимут</label><span>' + formatInt(glyph.headingDeg) +
+      '° (осталось ' + formatInt(glyph.remainingHours || 0) + ' ч)</span></div>';
+  } else if (glyph.targetGlyph) {
+    target = '<div class="panel-row"><label>Цель</label>' + glyphUnit(glyph.targetGlyph, true) + '</div>';
+  }
   block.innerHTML =
-    '<div class="panel-row"><label>Сектор</label>' + glyphUnit(glyph.glyph) + '</div>' +
+    '<div class="panel-row"><label>Сектор</label>' + glyphUnit(glyph.glyph, glyph.explored) + '</div>' +
     target +
     '<div class="panel-row"><label>Ход ' + formatInt(glyph.currentTurn) + '</label>' + transit + '</div>';
 }
 
 function renderNavControls(glyph) {
-  var flyBtn = document.getElementById('flyBtn');
-  var field = document.getElementById('navGlyph');
-  if (!flyBtn || !field) return;
-  var locked = glyph && glyph.inTransit;
-  flyBtn.disabled = !!locked;
-  field.disabled = !!locked;
+  var locked = !!(glyph && glyph.inTransit);
+  ['flyBtn', 'navGlyph', 'headingBtn', 'navHeadingDeg', 'navHeadingHours'].forEach(function(id) {
+    var el = document.getElementById(id);
+    if (el) el.disabled = locked;
+  });
 }
 
 function renderAntenna(antenna) {
@@ -91,6 +98,9 @@ function buildCockpitHtml() {
     '<section class="panel"><h3><span>02 // Курс</span></h3><div class="panel-body">' +
     '<div class="input-group"><input type="text" id="navGlyph" placeholder="⟨глиф цели⟩" />' +
     '<button class="primary" id="flyBtn" onclick="navFly()">Лететь</button></div>' +
+    '<div class="input-group"><input type="number" id="navHeadingDeg" min="0" max="359" step="1" placeholder="Азимут 0–359°" style="max-width:140px;" />' +
+    '<input type="number" id="navHeadingHours" min="1" max="720" step="1" value="24" placeholder="Часы" style="max-width:90px;" />' +
+    '<button id="headingBtn" onclick="navHeading()">По азимуту</button></div>' +
     '</div></section>' +
     '<section class="panel"><h3><span>03 // Антенна</span><span id="antennaSketch" class="mono">SKETCH</span></h3><div class="panel-body">' +
     '<div id="antennaState"><p class="empty-state">Загрузка...</p></div>' +
@@ -229,10 +239,59 @@ function renderScan(data) {
   }
   list.innerHTML = contacts.map(function(c) {
     var kind = c.kind === 'unknown' ? 'неизвестно' : c.kind;
-    return '<div class="panel-row">' + glyphUnit(c.glyph) +
+    return '<div class="panel-row">' + glyphUnit(c.glyph, c.explored) +
       '<button type="button" onclick="useGlyph(this)" data-glyph="' + escapeHtml(c.glyph) + '">' + escapeHtml(kind) + '</button></div>';
   }).join('');
   logEntry('Радар: контактов ' + contacts.length + (data.exposed ? '. Ты светишься.' : '.'), 'ok');
+  refreshEventsOnly();
+}
+
+function renderEvents(events) {
+  var log = document.getElementById('logPanel');
+  if (!log) return;
+  if (!events || events.length === 0) return;
+  log.innerHTML = events.map(function(ev) {
+    var cls = ev.kind === 'arrival' ? 'ok' : (ev.kind === 'antenna' ? 'warn' : 'info');
+    return '<div class="log-entry"><span class="log-time">[' + escapeHtml(formatDateTime(ev.createdAt)) +
+      ' | Ход ' + formatInt(ev.turn) + ']</span> <span class="log-' + cls + '">' + escapeHtml(ev.message) + '</span></div>';
+  }).join('');
+}
+
+async function refreshEventsOnly() {
+  if (!IZOTOPE.apiKey) return;
+  try {
+    var res = await fetch('/api/events?limit=200', { headers: { 'Authorization': 'Bearer ' + IZOTOPE.apiKey } });
+    if (res.ok) renderEvents(await res.json());
+  } catch {}
+}
+
+async function navHeading() {
+  var degRaw = document.getElementById('navHeadingDeg').value;
+  var hrsRaw = document.getElementById('navHeadingHours').value;
+  var deg = parseInt(degRaw, 10);
+  var hrs = parseInt(hrsRaw, 10);
+  if (isNaN(deg) || deg < 0 || deg > 359) { logEntry('Азимут: введите целое число 0–359°', 'warn'); return; }
+  if (isNaN(hrs) || hrs < 1 || hrs > 720) { logEntry('Азимут: часы от 1 до 720', 'warn'); return; }
+  try {
+    var res = await fetch('/api/glyphs/heading', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + IZOTOPE.apiKey,
+        'Idempotency-Key': crypto.randomUUID(),
+      },
+      body: JSON.stringify({ headingDeg: deg, hours: hrs }),
+    });
+    var data = await res.json().catch(function() { return {}; });
+    if (!res.ok) {
+      logEntry('Азимут: ' + (data.error || res.status), res.status === 409 ? 'warn' : 'err');
+      return;
+    }
+    logEntry('Азимут ' + deg + '° на ' + hrs + ' ч принят.', 'ok');
+    loadCockpit();
+  } catch (err) {
+    logEntry('Азимут: нет связи — ' + err.message, 'err');
+  }
 }
 
 function useGlyph(button) {

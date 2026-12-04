@@ -13,9 +13,21 @@ function formatInt(n) {
   return String(n);
 }
 
-function glyphUnit(glyph) {
-  return '<span class="glyph-unit"><span class="glyph-badge">' + escapeHtml(glyph) +
-    '</span><span class="glyph-caption">один сектор</span></span>';
+function glyphUnit(glyph, explored) {
+  var cls = explored ? 'glyph-badge glyph-explored' : 'glyph-badge';
+  var cap = explored ? 'исследован' : 'один сектор';
+  return '<span class="glyph-unit"><span class="' + cls + '">' + escapeHtml(glyph) +
+    '</span><span class="glyph-caption">' + cap + '</span></span>';
+}
+
+function formatDateTime(iso) {
+  if (!iso) return '';
+  var d = new Date(iso);
+  if (isNaN(d.getTime())) return iso;
+  return d.toLocaleString('ru-RU', {
+    day: '2-digit', month: '2-digit', year: 'numeric',
+    hour: '2-digit', minute: '2-digit', second: '2-digit',
+  });
 }
 
 function escapeHtml(str) {

@@ -41,6 +41,7 @@ public static class AntennaEndpoint
             AntennaModeRequest req,
             AntennaRepository repo,
             TurnStateRepository turns,
+            PlayerEventRepository eventsRepo,
             AntennaIdempotencyMemory memory) =>
         {
             if (http.Items["Player"] is not AuthenticatedPlayer player)
@@ -59,6 +60,11 @@ public static class AntennaEndpoint
             var turn = await turns.GetCurrentTurnAsync();
             var until = turn + 1;
             await repo.SetAsync(player.ShipEntityId, req.Mode, until);
+            await eventsRepo.AppendAsync(
+                player.PlayerId,
+                turn,
+                "antenna",
+                $"Антенна переключена в режим «{req.Mode}» (перестройка до хода #{until})");
             return Remember(memory, idem, 200, Status(req.Mode, until, turn));
         });
 

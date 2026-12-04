@@ -69,7 +69,12 @@ public static class NavigationEndpoint
         });
 
         // POST /api/navigation/course
-        app.MapPost("/api/navigation/course", async (HttpContext http, CourseRequest req, NavigationRepository navRepo) =>
+        app.MapPost("/api/navigation/course", async (
+            HttpContext http,
+            CourseRequest req,
+            NavigationRepository navRepo,
+            TurnStateRepository turnRepo,
+            PlayerEventRepository eventsRepo) =>
         {
             if (http.Items["Player"] is not Models.AuthenticatedPlayer player)
                 return Results.Unauthorized();
@@ -90,6 +95,12 @@ public static class NavigationEndpoint
 
             const long defaultSpeed = 42;
             await navRepo.SetCourseAsync(player.ShipEntityId, req.TargetX, req.TargetY, defaultSpeed);
+            var turn = await turnRepo.GetCurrentTurnAsync();
+            await eventsRepo.AppendAsync(
+                player.PlayerId,
+                turn,
+                "course",
+                $"Курс по координатам: ({x}, {y}) → ({req.TargetX}, {req.TargetY}), скорость {defaultSpeed} ед/ч");
 
             return Results.Ok(new { message = "Курс проложен", targetX = req.TargetX, targetY = req.TargetY, speed = defaultSpeed });
         });

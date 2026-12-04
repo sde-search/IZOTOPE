@@ -25,8 +25,8 @@ public sealed class NavigationRepository
         await conn.OpenAsync(ct);
 
         const string sql = """
-            INSERT INTO ship_navigation (ship_entity_id, target_x, target_y, speed)
-            VALUES (@id, @tx, @ty, @sp)
+            INSERT INTO ship_navigation (ship_entity_id, target_x, target_y, speed, mode, heading_deg, remaining_hours)
+            VALUES (@id, @tx, @ty, @sp, 'target', NULL, NULL)
             ON CONFLICT (ship_entity_id) DO NOTHING
             """;
 
@@ -152,5 +152,144 @@ public sealed class NavigationRepository
 
         await using var cmd = new NpgsqlCommand("DELETE FROM ship_navigation", conn);
         await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    /// <summary>
+    /// Задаёт курс по азимуту 0..359° на заданное число часов (без кнопки «Стоп»).
+    /// </summary>
+    public async Task SetHeadingCourseAsync(
+        long shipEntityId, int headingDeg, long hours, long speed, CancellationToken ct = default)
+    {
+        var normalizedDeg = ((headingDeg % 360) + 360) % 360;
+        await using var conn = new NpgsqlConnection(_connectionString);
+        await conn.OpenAsync(ct);
+
+        const string sql = """
+            INSERT INTO ship_navigation (ship_entity_id, target_x, target_y, speed, mode, heading_deg, remaining_hours)
+            VALUES (@id, 0, 0, @sp, 'heading', @deg, @hours)
+            ON CONFLICT (ship_entity_id) DO NOTHING
+            """;
+
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("id", shipEntityId);
+        cmd.Parameters.AddWithValue("sp", speed);
+        cmd.Parameters.AddWithValue("deg", normalizedDeg);
+        cmd.Parameters.AddWithValue("hours", hours);
+
+        var rows = await cmd.ExecuteNonQueryAsync(ct);
+        if (rows == 0)
+            throw new InvalidOperationException("Ship already has an active course");
+    }
+
+    /// <summary>
+    /// Возвращает расширенный статус корабля (включая mode, heading_deg, remaining_hours).
+    /// </summary>
+    public async Task<ActiveCourseRecord?> GetFullStatusAsync(long shipEntityId, CancellationToken ct = default)
+    {
+        await using var conn = new NpgsqlConnection(_connectionString);
+        await conn.OpenAsync(ct);
+
+        const string sql = """
+            SELECT e.id, e.x, e.y, n.target_x, n.target_y, n.speed, n.mode, n.heading_deg, n.remaining_hours
+            FROM world_entities e
+            LEFT JOIN ship_navigation n ON n.ship_entity_id = e.id
+            WHERE e.id = @id
+            """;
+
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("id", shipEntityId);
+
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        if (!await reader.ReadAsync(ct))
+            return null;
+
+        var hasCourse = !reader.IsDBNull(6);
+        return new ActiveCourseRecord
+        {
+            ShipId = reader.GetInt64(0),
+            X = reader.GetInt64(1),
+            Y = reader.GetInt64(2),
+            TargetX = reader.IsDBNull(3) ? 0 : reader.GetInt64(3),
+            TargetY = reader.IsDBNull(4) ? 0 : reader.GetInt64(4),
+            Speed = reader.IsDBNull(5) ? 42 : reader.GetInt64(5),
+            Mode = hasCourse ? reader.GetString(6) : "idle",
+            HeadingDeg = reader.IsDBNull(7) ? null : reader.GetInt32(7),
+            RemainingHours = reader.IsDBNull(8) ? null : reader.GetInt64(8),
+        };
+    }
+
+    /// <summary>
+    /// Все активные курсы с режимом ('target' или 'heading').
+    /// </summary>
+    public async Task<IReadOnlyList<ActiveCourseRecord>> GetActiveCourseDetailsAsync(CancellationToken ct = default)
+    {
+        await using var conn = new NpgsqlConnection(_connectionString);
+        await conn.OpenAsync(ct);
+
+        const string sql = """
+            SELECT e.id, e.x, e.y, n.target_x, n.target_y, n.speed, n.mode, n.heading_deg, n.remaining_hours
+            FROM ship_navigation n
+            JOIN world_entities e ON e.id = n.ship_entity_id
+            """;
+
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+
+        var results = new List<ActiveCourseRecord>();
+        while (await reader.ReadAsync(ct))
+        {
+            results.Add(new ActiveCourseRecord
+            {
+                ShipId = reader.GetInt64(0),
+                X = reader.GetInt64(1),
+                Y = reader.GetInt64(2),
+                TargetX = reader.GetInt64(3),
+                TargetY = reader.GetInt64(4),
+                Speed = reader.GetInt64(5),
+                Mode = reader.GetString(6),
+                HeadingDeg = reader.IsDBNull(7) ? null : reader.GetInt32(7),
+                RemainingHours = reader.IsDBNull(8) ? null : reader.GetInt64(8),
+            });
+        }
+
+        return results;
+    }
+
+    /// <summary>
+    /// Обновляет координаты корабля и оставшиеся часы (для режима heading) или закрывает курс при прибытии.
+    /// </summary>
+    public async Task UpdateShipStepAsync(
+        long shipEntityId, long newX, long newY, bool arrived, long? nextRemainingHours, CancellationToken ct = default)
+    {
+        await using var conn = new NpgsqlConnection(_connectionString);
+        await conn.OpenAsync(ct);
+        await using var tx = await conn.BeginTransactionAsync(ct);
+
+        await using (var cmd = new NpgsqlCommand(
+            "UPDATE world_entities SET x = @x, y = @y WHERE id = @id", conn, tx))
+        {
+            cmd.Parameters.AddWithValue("x", newX);
+            cmd.Parameters.AddWithValue("y", newY);
+            cmd.Parameters.AddWithValue("id", shipEntityId);
+            await cmd.ExecuteNonQueryAsync(ct);
+        }
+
+        if (arrived)
+        {
+            await using var cmd = new NpgsqlCommand(
+                "DELETE FROM ship_navigation WHERE ship_entity_id = @id", conn, tx);
+            cmd.Parameters.AddWithValue("id", shipEntityId);
+            await cmd.ExecuteNonQueryAsync(ct);
+        }
+        else if (nextRemainingHours.HasValue)
+        {
+            await using var cmd = new NpgsqlCommand(
+                "UPDATE ship_navigation SET remaining_hours = @rem WHERE ship_entity_id = @id", conn, tx);
+            cmd.Parameters.AddWithValue("rem", nextRemainingHours.Value);
+            cmd.Parameters.AddWithValue("id", shipEntityId);
+            await cmd.ExecuteNonQueryAsync(ct);
+        }
+
+        await tx.CommitAsync(ct);
     }
 }

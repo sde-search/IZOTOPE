@@ -10,6 +10,7 @@ namespace Izotope.Server.Features.Scan;
 
 /// <summary>
 /// Радар: GET /api/scan. Координаты в ответ не попадают.
+/// Все просканированные точки фиксируются в глобальной explored_sectors и получают стабильные глифы.
 /// </summary>
 public static class ScanEndpoint
 {
@@ -21,6 +22,8 @@ public static class ScanEndpoint
             AntennaRepository antennaRepo,
             TurnStateRepository turns,
             RadarContactQuery query,
+            ExploredSectorRepository exploredRepo,
+            PlayerEventRepository eventsRepo,
             GlyphCodec codec,
             RadarOptions options) =>
         {
@@ -52,22 +55,38 @@ public static class ScanEndpoint
             var box = await query.FindInBoxAsync(
                 x, y, radius, player.ShipEntityId, options.CandidateCap);
 
-            var contacts = box
+            var heard = box
                 .Where(c => RadarSweep.Hears(x, y, c.X, c.Y, radius))
+                .ToList();
+
+            var coordsToMark = heard.Select(c => (c.X, c.Y)).ToList();
+            var newlyExplored = await exploredRepo.MarkManyExploredAsync(coordsToMark, player.PlayerId, turn);
+
+            var contacts = heard
                 .Select(c => new
                 {
-                    glyph = codec.Encode(c.X, c.Y),
+                    glyph = codec.EncodeStable(c.X, c.Y),
+                    explored = true,
                     kind = RadarSweep.ContactKind(x, y, c.X, c.Y, c.TemplateName),
                 })
                 .OrderBy(c => c.glyph, StringComparer.Ordinal)
                 .Take(options.MaxContacts)
                 .ToArray();
 
+            var identified = contacts.Where(c => c.kind != "unknown").Select(c => c.kind).ToArray();
+            var detail = identified.Length > 0 ? $", опознано: {string.Join(", ", identified)}" : "";
+            await eventsRepo.AppendAsync(
+                player.PlayerId,
+                turn,
+                "scan",
+                $"Скан (режим {mode}, радиус {radius}): найдено {contacts.Length} конт., новых исследованных: {newlyExplored}{detail}");
+
             return Results.Ok(new
             {
                 listening = true,
                 exposed = ScanListening.Exposes(mode),
                 radius,
+                newlyExplored,
                 contacts,
             });
         });

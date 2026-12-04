@@ -86,6 +86,12 @@
   word-break: break-word;
 }
 
+.glyph-badge.glyph-explored {
+  color: #8bf5c2;
+  border-color: #2f8f63;
+  background: rgba(47, 143, 99, 0.12);
+}
+
 .glyph-caption {
   font-family: var(--font-mono);
   font-size: 0.62rem;

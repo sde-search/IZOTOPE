@@ -1,4 +1,5 @@
 using Izotope.Core.Simulation;
+using Izotope.Infrastructure.Glyphs;
 using Izotope.Infrastructure.Postgres;
 using Microsoft.Extensions.Logging;
 
@@ -7,13 +8,17 @@ namespace Izotope.Server.Features.Turns;
 /// <summary>
 /// Потокобезопасный обработчик ходов.
 /// Сериализует фоновый таймер и ручные DEV-тики через SemaphoreSlim,
-/// исключая конфликты и гонки в PostgreSQL.
+/// поддерживает движение к точке ('target') и по азимуту ('heading'),
+/// фиксирует прибытие в explored_sectors и player_events.
 /// </summary>
 public sealed class TurnProcessor
 {
     private readonly SemaphoreSlim _lock = new(1, 1);
     private readonly NavigationRepository? _navRepo;
     private readonly TurnStateRepository? _turnRepo;
+    private readonly ExploredSectorRepository? _exploredRepo;
+    private readonly PlayerEventRepository? _eventsRepo;
+    private readonly GlyphCodec? _codec;
     private readonly TurnOptions _options;
     private readonly ILogger<TurnProcessor> _logger;
     private long _nextAutoTickUnixMs;
@@ -22,12 +27,18 @@ public sealed class TurnProcessor
         TurnOptions options,
         ILogger<TurnProcessor> logger,
         NavigationRepository? navRepo = null,
-        TurnStateRepository? turnRepo = null)
+        TurnStateRepository? turnRepo = null,
+        ExploredSectorRepository? exploredRepo = null,
+        PlayerEventRepository? eventsRepo = null,
+        GlyphCodec? codec = null)
     {
         _options = options;
         _logger = logger;
         _navRepo = navRepo;
         _turnRepo = turnRepo;
+        _exploredRepo = exploredRepo;
+        _eventsRepo = eventsRepo;
+        _codec = codec;
     }
 
     public void SetNextAutoTickUtc(DateTimeOffset nextUtc)
@@ -51,15 +62,43 @@ public sealed class TurnProcessor
             for (var t = 0; t < safeCount; t++)
             {
                 await _turnRepo.IncrementTurnAsync(ct);
-                var activeCourses = await _navRepo.GetActiveCoursesAsync(ct);
+                var currentTurn = await _turnRepo.GetCurrentTurnAsync(ct);
+                var activeCourses = await _navRepo.GetActiveCourseDetailsAsync(ct);
 
-                foreach (var (shipId, x, y, targetX, targetY, speed) in activeCourses)
+                foreach (var c in activeCourses)
                 {
-                    var step = NavigationMath.CalculateStep(x, y, targetX, targetY, speed);
+                    NavigationStepResult step;
+                    long? nextRemaining = null;
+
+                    if (c.Mode == "heading" && c.HeadingDeg.HasValue)
+                    {
+                        var rem = c.RemainingHours ?? 1;
+                        step = NavigationMath.CalculateHeadingStep(c.X, c.Y, c.HeadingDeg.Value, c.Speed, rem);
+                        nextRemaining = step.Arrived ? null : Math.Max(0, rem - 1);
+                    }
+                    else
+                    {
+                        step = NavigationMath.CalculateStep(c.X, c.Y, c.TargetX, c.TargetY, c.Speed);
+                    }
+
                     totalShipsMoved++;
-                    await _navRepo.UpdateShipPositionAsync(shipId, step.NewX, step.NewY, step.Arrived, ct);
+                    await _navRepo.UpdateShipStepAsync(c.ShipId, step.NewX, step.NewY, step.Arrived, nextRemaining, ct);
+
                     if (step.Arrived)
+                    {
                         totalShipsArrived++;
+                        if (_exploredRepo != null)
+                            await _exploredRepo.MarkExploredAsync(step.NewX, step.NewY, null, currentTurn, ct);
+
+                        if (_eventsRepo != null && _codec != null)
+                        {
+                            var glyph = _codec.EncodeStable(step.NewX, step.NewY);
+                            var msg = c.Mode == "heading"
+                                ? $"Полёт по азимуту {c.HeadingDeg}° завершён. Текущий сектор: {glyph}"
+                                : $"Прибытие в сектор {glyph}. Корабль перешёл в дрейф.";
+                            await _eventsRepo.AppendByShipAsync(c.ShipId, currentTurn, "arrival", msg, ct);
+                        }
+                    }
                 }
             }
 

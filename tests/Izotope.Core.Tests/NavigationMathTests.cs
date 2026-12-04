@@ -99,4 +99,30 @@ public sealed class NavigationMathTests
         Assert.False(result.Arrived);
         Assert.Equal(1, result.NewX);
     }
+
+    [Fact]
+    public void DirectionTable_cardinal_and_diagonal_vectors_are_integer_exact()
+    {
+        Assert.Equal((10_000L, 0L), DirectionTable.GetVector(0));
+        Assert.Equal((0L, 10_000L), DirectionTable.GetVector(90));
+        Assert.Equal((-10_000L, 0L), DirectionTable.GetVector(180));
+        Assert.Equal((0L, -10_000L), DirectionTable.GetVector(270));
+        Assert.Equal((7_071L, 7_071L), DirectionTable.GetVector(45));
+        Assert.Equal((10_000L, 0L), DirectionTable.GetVector(360));
+        Assert.Equal((0L, -10_000L), DirectionTable.GetVector(-90));
+    }
+
+    [Fact]
+    public void Heading_step_moves_in_integers_and_arrives_when_hours_expire()
+    {
+        var step1 = NavigationMath.CalculateHeadingStep(0, 0, 90, 42, 2);
+        Assert.False(step1.Arrived);
+        Assert.Equal(0, step1.NewX);
+        Assert.Equal(42, step1.NewY);
+
+        var step2 = NavigationMath.CalculateHeadingStep(0, 42, 90, 42, 1);
+        Assert.True(step2.Arrived);
+        Assert.Equal(0, step2.NewX);
+        Assert.Equal(84, step2.NewY);
+    }
 }

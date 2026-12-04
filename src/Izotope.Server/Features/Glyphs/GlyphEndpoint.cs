@@ -9,7 +9,8 @@ using Microsoft.AspNetCore.Routing;
 namespace Izotope.Server.Features.Glyphs;
 
 /// <summary>
-/// Глифы координат: GET /api/glyphs/self, POST /api/glyphs/course.
+/// Глифы координат и азимут:
+/// GET /api/glyphs/self, POST /api/glyphs/course, POST /api/glyphs/heading.
 /// </summary>
 public static class GlyphEndpoint
 {
@@ -21,22 +22,36 @@ public static class GlyphEndpoint
     public static IEndpointRouteBuilder MapGlyphEndpoints(this IEndpointRouteBuilder app)
     {
         app.MapGet("/api/glyphs/self", async (
-            HttpContext http, NavigationRepository navRepo, TurnStateRepository turnRepo, GlyphCodec codec) =>
+            HttpContext http,
+            NavigationRepository navRepo,
+            TurnStateRepository turnRepo,
+            ExploredSectorRepository exploredRepo,
+            GlyphCodec codec) =>
         {
             if (http.Items["Player"] is not AuthenticatedPlayer player)
                 return Results.Unauthorized();
 
-            var status = await navRepo.GetStatusAsync(player.ShipEntityId);
+            var status = await navRepo.GetFullStatusAsync(player.ShipEntityId);
             if (status == null)
                 return Results.NotFound(new { error = "Корабль не найден" });
 
-            var (x, y, targetX, targetY, _) = status.Value;
             var turn = await turnRepo.GetCurrentTurnAsync();
+            await exploredRepo.MarkExploredAsync(status.X, status.Y, player.PlayerId, turn);
+
+            var inTransit = status.Mode != "idle";
+            string? targetGlyph = status.Mode == "target"
+                ? codec.EncodeStable(status.TargetX, status.TargetY)
+                : null;
+
             return Results.Ok(new
             {
-                glyph = codec.Encode(x, y),
-                inTransit = targetX.HasValue,
-                targetGlyph = targetX.HasValue ? codec.Encode(targetX.Value, targetY!.Value) : null,
+                glyph = codec.EncodeStable(status.X, status.Y),
+                explored = true,
+                inTransit,
+                courseMode = status.Mode,
+                targetGlyph,
+                headingDeg = status.HeadingDeg,
+                remainingHours = status.RemainingHours,
                 currentTurn = turn,
             });
         });
@@ -45,6 +60,8 @@ public static class GlyphEndpoint
             HttpContext http,
             GlyphCourseRequest req,
             NavigationRepository navRepo,
+            TurnStateRepository turnRepo,
+            PlayerEventRepository eventsRepo,
             GlyphCodec codec,
             GlyphIdempotencyMemory memory) =>
         {
@@ -58,23 +75,84 @@ public static class GlyphEndpoint
             if (memory.TryGet(idem, out var status, out var body))
                 return Results.Text(body, "application/json", statusCode: status);
 
-            var statusRow = await navRepo.GetStatusAsync(player.ShipEntityId);
+            var statusRow = await navRepo.GetFullStatusAsync(player.ShipEntityId);
             if (statusRow == null)
                 return Remember(memory, idem, 404, new { error = "Корабль не найден" });
 
-            var (x, y, targetX, targetY, _) = statusRow.Value;
-            if (targetX.HasValue)
+            if (statusRow.Mode != "idle")
                 return Remember(memory, idem, 409, new { error = "Корабль уже в пути, смена курса невозможна" });
 
             if (!codec.TryDecode(req.Glyph, out var goalX, out var goalY))
                 return Remember(memory, idem, 400, new { error = "Глиф не читается" });
 
-            if (goalX == x && goalY == y)
+            if (goalX == statusRow.X && goalY == statusRow.Y)
                 return Remember(memory, idem, 400, new { error = "Цель совпадает с текущей позицией" });
 
             const long speed = 42;
             await navRepo.SetCourseAsync(player.ShipEntityId, goalX, goalY, speed);
-            return Remember(memory, idem, 200, new { message = "Курс проложен", glyph = codec.Encode(goalX, goalY), speed });
+
+            var turn = await turnRepo.GetCurrentTurnAsync();
+            var fromGlyph = codec.EncodeStable(statusRow.X, statusRow.Y);
+            var toGlyph = codec.EncodeStable(goalX, goalY);
+            await eventsRepo.AppendAsync(
+                player.PlayerId,
+                turn,
+                "course",
+                $"Курс по глифу: из {fromGlyph} → в {toGlyph} (скорость {speed} ед/ч)");
+
+            return Remember(memory, idem, 200, new { message = "Курс проложен", glyph = toGlyph, speed });
+        });
+
+        app.MapPost("/api/glyphs/heading", async (
+            HttpContext http,
+            HeadingCourseRequest req,
+            NavigationRepository navRepo,
+            TurnStateRepository turnRepo,
+            PlayerEventRepository eventsRepo,
+            GlyphCodec codec,
+            GlyphIdempotencyMemory memory) =>
+        {
+            if (http.Items["Player"] is not AuthenticatedPlayer player)
+                return Results.Unauthorized();
+
+            var idem = http.Request.Headers["Idempotency-Key"].FirstOrDefault();
+            if (string.IsNullOrWhiteSpace(idem))
+                return Results.BadRequest(new { error = "Нужен заголовок Idempotency-Key" });
+
+            if (memory.TryGet(idem, out var status, out var body))
+                return Results.Text(body, "application/json", statusCode: status);
+
+            if (req.HeadingDeg < 0 || req.HeadingDeg > 359)
+                return Remember(memory, idem, 400, new { error = "Угол должен быть от 0 до 359 градусов" });
+
+            if (req.Hours < 1 || req.Hours > 720)
+                return Remember(memory, idem, 400, new { error = "Длительность полёта: от 1 до 720 часов" });
+
+            var statusRow = await navRepo.GetFullStatusAsync(player.ShipEntityId);
+            if (statusRow == null)
+                return Remember(memory, idem, 404, new { error = "Корабль не найден" });
+
+            if (statusRow.Mode != "idle")
+                return Remember(memory, idem, 409, new { error = "Корабль уже в пути, смена курса невозможна" });
+
+            const long speed = 42;
+            await navRepo.SetHeadingCourseAsync(player.ShipEntityId, req.HeadingDeg, req.Hours, speed);
+
+            var turn = await turnRepo.GetCurrentTurnAsync();
+            var fromGlyph = codec.EncodeStable(statusRow.X, statusRow.Y);
+            await eventsRepo.AppendAsync(
+                player.PlayerId,
+                turn,
+                "course",
+                $"Курс по азимуту {req.HeadingDeg}° на {req.Hours} ч из {fromGlyph} (скорость {speed} ед/ч)");
+
+            return Remember(memory, idem, 200, new
+            {
+                message = $"Курс по азимуту {req.HeadingDeg}° на {req.Hours} ч принят",
+                headingDeg = req.HeadingDeg,
+                hours = req.Hours,
+                speed,
+            });
         });
 
         return app;

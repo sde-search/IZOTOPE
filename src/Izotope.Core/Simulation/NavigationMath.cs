@@ -93,4 +93,43 @@ public static class NavigationMath
             RemainingDistance = remaining,
         };
     }
+
+    /// <summary>
+    /// Вычисляет один целочисленный шаг движения по азимуту (0..359°) со скоростью speed.
+    /// Завершается (Arrived = true), когда истекает remainingHours.
+    /// </summary>
+    public static NavigationStepResult CalculateHeadingStep(
+        long currentX, long currentY,
+        int headingDeg,
+        long speed,
+        long remainingHours)
+    {
+        if (speed <= 0)
+            speed = 1;
+
+        var (cos, sin) = DirectionTable.GetVector(headingDeg);
+        var dx = (speed * cos) / DirectionTable.Scale;
+        var dy = (speed * sin) / DirectionTable.Scale;
+
+        // Гарантируем сдвиг хотя бы на 1 единицу по доминирующей оси при малой скорости
+        if (dx == 0 && dy == 0)
+        {
+            if (Math.Abs(cos) >= Math.Abs(sin))
+                dx = cos >= 0 ? 1 : -1;
+            else
+                dy = sin >= 0 ? 1 : -1;
+        }
+
+        var nextHours = remainingHours > 1 ? remainingHours - 1 : 0;
+        var arrived = nextHours == 0;
+        var remDist = arrived ? UInt128.Zero : new UInt128(0, (ulong)nextHours) * new UInt128(0, (ulong)speed);
+
+        return new NavigationStepResult
+        {
+            NewX = currentX + dx,
+            NewY = currentY + dy,
+            Arrived = arrived,
+            RemainingDistance = remDist,
+        };
+    }
 }

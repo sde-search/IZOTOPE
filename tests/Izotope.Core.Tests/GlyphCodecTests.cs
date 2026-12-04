@@ -56,6 +56,19 @@ public sealed class GlyphCodecTests
     }
 
     [Fact]
+    public void Stable_glyph_is_deterministic_and_decodes()
+    {
+        var codec = new GlyphCodec("izotope-dev-glyph-secret");
+        var g1 = codec.EncodeStable(-425_800, -1_954_608);
+        var g2 = codec.EncodeStable(-425_800, -1_954_608);
+
+        Assert.Equal(g1, g2);
+        Assert.True(codec.TryDecode(g1, out var x, out var y));
+        Assert.Equal(-425_800, x);
+        Assert.Equal(-1_954_608, y);
+    }
+
+    [Fact]
     public void Other_secret_cannot_read_the_glyph()
     {
         var glyph = new GlyphCodec("one").Encode(3, 4);

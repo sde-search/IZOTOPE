@@ -21,13 +21,34 @@ public sealed class GlyphCodec
         _key = SHA256.HashData(Encoding.UTF8.GetBytes(secret));
     }
 
-    public string Encode(long x, long y)
+    /// <summary>
+    /// Кодирует координаты в нестабильный глиф (случайный nonce).
+    /// </summary>
+    public string Encode(long x, long y) => EncodeInternal(x, y, deterministic: false);
+
+    /// <summary>
+    /// Кодирует координаты в стабильный (неизменный) глиф для исследованных секторов.
+    /// Одна и та же точка (x, y) всегда даёт одинаковую строку глифа, которую можно передать другому игроку.
+    /// </summary>
+    public string EncodeStable(long x, long y) => EncodeInternal(x, y, deterministic: true);
+
+    private string EncodeInternal(long x, long y, bool deterministic)
     {
         Span<byte> plain = stackalloc byte[PlainSize];
         System.Buffers.Binary.BinaryPrimitives.WriteInt64LittleEndian(plain, x);
         System.Buffers.Binary.BinaryPrimitives.WriteInt64LittleEndian(plain[8..], y);
 
-        var nonce = RandomNumberGenerator.GetBytes(NonceSize);
+        byte[] nonce;
+        if (deterministic)
+        {
+            var mac = HMACSHA256.HashData(_key, plain);
+            nonce = mac[..NonceSize];
+        }
+        else
+        {
+            nonce = RandomNumberGenerator.GetBytes(NonceSize);
+        }
+
         var cipher = new byte[PlainSize];
         var tag = new byte[TagSize];
         using var aes = new AesGcm(_key, TagSize);

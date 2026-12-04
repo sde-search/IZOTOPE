@@ -73,6 +73,31 @@ public sealed class SchemaInitializer
                 mode                TEXT   NOT NULL,
                 offline_until_turn  BIGINT NOT NULL DEFAULT 0
             );
+
+            ALTER TABLE ship_navigation ADD COLUMN IF NOT EXISTS mode TEXT NOT NULL DEFAULT 'target';
+            ALTER TABLE ship_navigation ADD COLUMN IF NOT EXISTS heading_deg INT NULL;
+            ALTER TABLE ship_navigation ADD COLUMN IF NOT EXISTS remaining_hours BIGINT NULL;
+
+            CREATE TABLE IF NOT EXISTS explored_sectors (
+                x                   BIGINT      NOT NULL,
+                y                   BIGINT      NOT NULL,
+                first_discovered_by BIGINT      NULL,
+                discovered_turn     BIGINT      NOT NULL DEFAULT 0,
+                discovered_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                PRIMARY KEY (x, y)
+            );
+
+            CREATE TABLE IF NOT EXISTS player_events (
+                id          BIGSERIAL   PRIMARY KEY,
+                player_id   BIGINT      NOT NULL,
+                turn        BIGINT      NOT NULL,
+                kind        TEXT        NOT NULL,
+                message     TEXT        NOT NULL,
+                created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_player_events_player_id
+                ON player_events (player_id, id DESC);
             """;
 
         await using var cmd = new NpgsqlCommand(sql, conn);

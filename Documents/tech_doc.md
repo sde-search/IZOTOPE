@@ -63,7 +63,7 @@ WebSockets/SSE в этом дереве нет: это будущий транс
 3.1. TigerBeetle — единственный источник правды о веществе
 
 Отвечает исключительно за учет количества материи и гарантию закона сохранения.
-Каждое вещество живёт в отдельном `LedgerId`. Четыре яруса и 58 имён — в `docs/substances.md`. В коде Альфы пока 8 прекурсоров и 9 соединений.
+Каждое вещество живёт в отдельном `LedgerId`. Четыре яруса и 58 имён — в `docs/substances.md`. `[Добавлено]` В коде реализованы все 58 веществ и 4-эпохный послойный синтез (`LayeredGenesisPlanner` + `RegionalCompositionProfile`).
 Системные счета (`BIG_BANG`, `FREE_SPACE`, `ENTROPY_SINK`) создаются для каждого `LedgerId` независимо.
 Полный реестр веществ — в `docs/substances.md`.
 
@@ -241,3 +241,27 @@ $$\text{AccountId} = (\text{UInt128})(\text{entityId}) \ll 32 \mid \text{ledgerI
 Разработка минимального веб-интерфейса на таблицах и 2D-карты.
 
 Публикация OpenAPI-спецификации и (опционально) локального опенсорсного MCP-моста для игроков.
+
+---
+
+## 7. Актуальные подсистемы сервера и БД — `[Добавлено]`
+
+### 7.1. Стабильные исследованные глифы (`GlyphCodec` + `explored_sectors`) — `[Добавлено]`
+- **`GlyphCodec.EncodeStable(x, y)`** (`Izotope.Infrastructure/Glyphs/GlyphCodec.cs`): вычисляет детерминированный 12-байтный `nonce = HMAC-SHA256(key, x || y)[0..12]` для AES-GCM. Одна и та же точка `(x, y)` всегда кодируется в идентичный неизменный глиф, который можно передать другому игроку. `TryDecode` одинаково расшифровывает стабильные и случайные глифы.
+- **Таблица `explored_sectors` (PostgreSQL):** `(x BIGINT, y BIGINT, first_discovered_by BIGINT, discovered_turn BIGINT, discovered_at TIMESTAMPTZ, PRIMARY KEY (x, y))` — единое глобальное знание Вселенной. Заполняется при сканировании (`GET /api/scan`), чтении текущей позиции (`GET /api/glyphs/self`) и прибытии корабля (`TurnProcessor`).
+
+### 7.2. Постоянный журнал событий (`player_events` + `GET /api/events`) — `[Добавлено]`
+- **Таблица `player_events` (PostgreSQL):** `(id BIGSERIAL PRIMARY KEY, player_id BIGINT, turn BIGINT, kind TEXT, message TEXT, created_at TIMESTAMPTZ)` с индексом `(player_id, id DESC)`. Хранит все события без автоудаления (курс, прибытие, антенна, сканирование и открытия) с датой, временем и ходом.
+- **API:** `GET /api/events?limit=N` (`Features/Events/EventsEndpoint.cs`).
+
+### 7.3. Целочисленная навигация по азимуту 0°–359° — `[Добавлено]`
+- **`DirectionTable` (`Izotope.Core/Simulation/DirectionTable.cs`):** предвычисленная целочисленная таблица `cos/sin` в масштабе `10 000` для `0..359°` (без `float`/`double`).
+- **`NavigationMath.CalculateHeadingStep`:** считает целочисленный шаг `(speed * cos / 10000, speed * sin / 10000)` и завершает полёт при исчерпании `remaining_hours` (кнопки «Стоп» нет).
+- **Расширение `ship_navigation`:** колонки `mode ('target' | 'heading')`, `heading_deg`, `remaining_hours`.
+- **API:** `POST /api/glyphs/heading` (`{ headingDeg, hours }`, требует `Idempotency-Key` и Bearer-токен).
+
+### 7.4. Фоновый часовой таймер и потокобезопасный `TurnProcessor` — `[Добавлено]`
+- **`TurnProcessor` (`Features/Turns/TurnProcessor.cs`):** сериализует фоновый таймер (`HourlyTurnService`) и ручные DEV-тики (`POST /api/admin/tick`) через `SemaphoreSlim(1, 1)`.
+- **`GET /api/turns/clock`:** отдаёт текущий ход, интервал и `nextTickUtc` для обратного отсчёта на фронтенде.
+- **Техническая карта и MCP:** `GET /api/world/map` + `/map.html` (Canvas-карта спиральной галактики) и локальный stdio MCP-сервер в `mcp/server.py`.
+
