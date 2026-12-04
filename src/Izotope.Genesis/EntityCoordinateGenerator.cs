@@ -1,5 +1,7 @@
+using Izotope.Core.Constants;
 using Izotope.Core.Simulation;
 using Izotope.Infrastructure.Postgres;
+using Izotope.Naming;
 
 namespace Izotope.Genesis;
 
@@ -341,15 +343,25 @@ public sealed class EntityCoordinateGenerator
         list.Add((x, y));
     }
 
-    private WorldEntityRecord Make(string tpl, string prefix, long x, long y) => new()
+    private WorldEntityRecord Make(string tpl, string prefix, long x, long y)
     {
-        Id = _nextId++,
-        TemplateName = tpl,
-        DisplayName = _nameGen.Generate(prefix, (int)_nextId),
-        X = x,
-        Y = y,
-        SlotsJson = "{}",
-    };
+        var id = _nextId++;
+        var displayName = tpl switch
+        {
+            EntityTemplates.Star => IdNameGenerator.Generate(id, NameKind.Star),
+            EntityTemplates.RockyPlanet or EntityTemplates.GasPlanet => IdNameGenerator.Generate(id, NameKind.Planet),
+            _ => _nameGen.Generate(prefix, (int)id),
+        };
+        return new WorldEntityRecord
+        {
+            Id = id,
+            TemplateName = tpl,
+            DisplayName = displayName,
+            X = x,
+            Y = y,
+            SlotsJson = "{}",
+        };
+    }
 
     private bool InBounds(long x, long y) =>
         x >= _config.World.MinX && x <= _config.World.MaxX && y >= _config.World.MinY && y <= _config.World.MaxY;

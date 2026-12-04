@@ -1,23 +1,24 @@
 namespace Izotope.Naming;
 
 /// <summary>
-/// Фонетический алфавит и белый список благозвучных пар согласных.
-/// Гарантирует читаемые, не бредовые названия без 3+ согласных подряд.
+/// Фонетический латинский алфавит и белый список благозвучных пар согласных.
+/// Гарантирует читаемые, не бредовые названия без 3+ согласных подряд и 2+ гласных подряд.
 /// </summary>
 public static class PhoneticAlphabet
 {
-    public static readonly char[] Vowels = ['а', 'е', 'и', 'о', 'у'];
+    public static readonly char[] Vowels = ['a', 'e', 'i', 'o', 'u'];
 
-    public static readonly char[] Consonants = ['б', 'в', 'г', 'д', 'ж', 'з', 'к', 'л', 'м', 'н', 'п', 'р', 'с', 'т'];
+    public static readonly char[] Consonants =
+        ['b', 'c', 'd', 'f', 'g', 'k', 'l', 'm', 'n', 'p', 'r', 's', 't', 'v', 'z'];
 
     public static readonly string[] SoftClusters =
     [
-        "бр", "вл", "вр", "гл", "гр", "др", "зв",
-        "кл", "кр", "пл", "пр", "ск", "сл", "см",
-        "сн", "сп", "ст", "тр", "фр",
+        "br", "cr", "dr", "fl", "fr", "gl", "gr",
+        "kl", "kr", "pl", "pr", "sc", "sk", "sl",
+        "sm", "sn", "sp", "st", "tr", "vr",
     ];
 
-    public static readonly char[] SoftEndings = ['н', 'р', 'л', 'с', 'т', 'м', 'к'];
+    public static readonly char[] SoftEndings = ['n', 'r', 'l', 's', 't', 'm', 'k', 'v', 'x'];
 
     public static bool IsVowel(char c)
     {

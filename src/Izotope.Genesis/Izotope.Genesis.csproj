@@ -3,6 +3,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Izotope.Core\Izotope.Core.csproj" />
     <ProjectReference Include="..\Izotope.Infrastructure\Izotope.Infrastructure.csproj" />
+    <ProjectReference Include="..\Izotope.Naming\Izotope.Naming.csproj" />
   </ItemGroup>
 
   <PropertyGroup>

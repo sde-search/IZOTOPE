@@ -43,6 +43,7 @@ public sealed class IdNameGeneratorTests
 
             foreach (var ch in word)
             {
+                Assert.True((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z'), $"Non-Latin char '{ch}' in '{word}'");
                 if (PhoneticAlphabet.IsVowel(ch))
                 {
                     vowelsInRow++;

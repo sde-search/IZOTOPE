@@ -1,6 +1,7 @@
 using Izotope.Core.Constants;
 using Izotope.Infrastructure.Postgres;
 using Izotope.Infrastructure.TigerBeetle;
+using Izotope.Naming;
 
 namespace Izotope.Genesis;
 
@@ -60,7 +61,12 @@ public sealed class WorldGenerator
             Console.WriteLine("  Phase 4: creating starter player (and persistent AI-Agent)...");
             var (raw, hash, prefix) = ApiKeyHasher.Generate();
             await _playerRepo.ClearAllAsync();
-            await _playerRepo.CreateAsync(id: 1001, displayName: "Starter", shipEntityId: ship.Id, keyHash: hash, keyPrefix: prefix);
+            await _playerRepo.CreateAsync(
+                id: 1001,
+                displayName: IdNameGenerator.Generate(1001L, NameKind.Player),
+                shipEntityId: ship.Id,
+                keyHash: hash,
+                keyPrefix: prefix);
             key = raw;
 
             if (agentShip != null && !string.IsNullOrWhiteSpace(_agentApiKey))
@@ -68,7 +74,12 @@ public sealed class WorldGenerator
                 var trimmed = _agentApiKey.Trim();
                 var agentHash = ApiKeyHasher.HashSha256Hex(trimmed);
                 var agentPrefix = trimmed.Length >= 14 ? trimmed[..14] : trimmed;
-                await _playerRepo.CreateAsync(id: 1002, displayName: "AI-Agent", shipEntityId: agentShip.Id, keyHash: agentHash, keyPrefix: agentPrefix);
+                await _playerRepo.CreateAsync(
+                    id: 1002,
+                    displayName: IdNameGenerator.Generate(1002L, NameKind.Player),
+                    shipEntityId: agentShip.Id,
+                    keyHash: agentHash,
+                    keyPrefix: agentPrefix);
             }
         }
         return new WorldGenerationResult
