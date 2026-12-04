@@ -41,6 +41,7 @@ if (!string.IsNullOrWhiteSpace(pgConnectionString))
     builder.Services.AddSingleton(new RadarContactQuery(pgConnectionString));
     builder.Services.AddSingleton(new ExploredSectorRepository(pgConnectionString));
     builder.Services.AddSingleton(new PlayerEventRepository(pgConnectionString));
+    builder.Services.AddSingleton(new SignalWaveRepository(pgConnectionString));
 }
 
 var glyphSecret = builder.Configuration["Glyphs:Secret"]
@@ -88,6 +89,7 @@ app.MapNavigationEndpoints();
 app.MapGlyphEndpoints();
 app.MapAntennaEndpoints();
 app.MapScanEndpoints();
+app.MapSignalEndpoints();
 app.MapTurnEndpoints();
 app.MapEventsEndpoints();
 

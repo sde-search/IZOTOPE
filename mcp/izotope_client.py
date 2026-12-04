@@ -174,6 +174,24 @@ class IzotopeClient:
     def clock(self) -> Any:
         return self._raw_request("GET", "/api/turns/clock", auth=False)
 
+    def send_pulse(self, angle_start: int = 0, angle_end: int = 360, idempotency_key: str | None = None) -> Any:
+        return self.request(
+            "POST",
+            "/api/scan/pulse",
+            body={"angleStart": int(angle_start), "angleEnd": int(angle_end)},
+            idempotent=True,
+            idempotency_key=idempotency_key,
+        )
+
+    def send_chat(self, message: str, angle_start: int = 0, angle_end: int = 360, idempotency_key: str | None = None) -> Any:
+        return self.request(
+            "POST",
+            "/api/scan/chat",
+            body={"angleStart": int(angle_start), "angleEnd": int(angle_end), "message": message},
+            idempotent=True,
+            idempotency_key=idempotency_key,
+        )
+
     def dev_tick(self, count: int = 1) -> Any:
         safe_count = max(1, min(24, int(count)))
         query = urllib.parse.urlencode({"count": safe_count})

@@ -18,6 +18,7 @@ public static class TurnEndpoint
         TurnOptions? options = null)
     {
         services.AddSingleton(options ?? new TurnOptions());
+        services.AddSingleton<SignalWaveTickHandler>();
         services.AddSingleton<TurnProcessor>();
         services.AddHostedService<HourlyTurnService>();
         return services;

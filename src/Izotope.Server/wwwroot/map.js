@@ -16,6 +16,7 @@ var KIND_LABELS = {
 
 var state = {
   points: [],       // [id, kind, name, x, y]
+  waves: [],        // активные волны сканера/чата
   bounds: { minX: -5000000, maxX: 5000000, minY: -5000000, maxY: 5000000 },
   speed: 42,
   ship: null,       // { x, y, targetX, targetY, isInTransit, speed, currentTurn, remainingDistance, estimatedTicks }
@@ -270,6 +271,35 @@ function draw() {
     ctx.stroke();
   }
 
+  // Активные летящие волны сканера и физического чата
+  for (var wIdx = 0; wIdx < state.waves.length; wIdx++) {
+    var wv = state.waves[wIdx];
+    var orig = worldToScreen(wv.originX, wv.originY);
+    var curPx = wv.currentRadius * state.scale;
+    var maxPx = wv.maxRadius * state.scale;
+    var isChat = wv.kind === 'chat_message';
+    var full = (wv.angleEnd - wv.angleStart) >= 360;
+    var a1 = (wv.angleStart * Math.PI) / 180;
+    var a2 = full ? (Math.PI * 2) : (wv.angleEnd * Math.PI) / 180;
+
+    if (maxPx > 2) {
+      ctx.strokeStyle = isChat ? 'rgba(196, 120, 255, 0.22)' : 'rgba(80, 210, 255, 0.20)';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([3, 4]);
+      ctx.beginPath();
+      ctx.arc(orig.x, orig.y, maxPx, full ? 0 : a1, full ? Math.PI * 2 : a2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    if (curPx > 1) {
+      ctx.strokeStyle = isChat ? 'rgba(210, 140, 255, 0.85)' : 'rgba(90, 225, 255, 0.85)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(orig.x, orig.y, curPx, full ? 0 : a1, full ? Math.PI * 2 : a2);
+      ctx.stroke();
+    }
+  }
+
   // Подсветка под курсором
   if (state.hovered) {
     var hv = worldToScreen(state.hovered[3], state.hovered[4]);
@@ -441,6 +471,10 @@ async function refreshShip() {
   }
   renderShipHud();
   renderSelection();
+  try {
+    var wRes = await fetch('/api/scan/waves');
+    if (wRes.ok) state.waves = await wRes.json();
+  } catch {}
   draw();
 }
 

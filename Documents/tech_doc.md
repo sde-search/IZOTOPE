@@ -269,5 +269,10 @@ $$\text{AccountId} = (\text{UInt128})(\text{entityId}) \ll 32 \mid \text{ledgerI
 - **`ScannerSpec` (`Izotope.Core/Simulation/ScannerSpec.cs`):** состав модуля сканера в квантах `UInt128` (`Circuit`, `QuantumLens`, `Supercond`, `Xenium`, `Signal`, `Anomaly`).
 - **`ScannerPhysics` (`Izotope.Core/Simulation/ScannerPhysics.cs`):** целочисленные формулы скорости сигнала (`BaseSpeedPermille = 1100` = `1.10×` + сублинейный `IntegerMath.Sqrt` бонус без потолка), фокусировки луча `1..360°`, квадратичной стоимости энергии импульса, `+3%` расхода при приёме с остатком в энтропию и расчёта хода возврата отражённого эха (`ComputeEchoArrivalTurn`).
 - **`WaveGeometry` (`Izotope.Core/Simulation/WaveGeometry.cs`):** целочисленная проверка попадания объекта в кольцо `(prevR, nextR]`, в направленный сектор `[α₁..α₂]` (через `DirectionTable` и векторные произведения `Int128`, включая переход через `0°/360°`) и вычисление азимута прихода сигнала (`ApproximateBearingDeg`).
+- **Серверная обработка волн и эха — `[Добавлено]`:**
+  - Таблицы PostgreSQL `signal_waves` и `pending_echoes` (`SignalWaveRepository`).
+  - `SignalWaveTickHandler` (вызывается из `TurnProcessor` на каждом часовом тике): расширяет волны на `+speed`, предупреждает корабли в режиме `receive` о чужом скане, доставляет физический чат и возвращает отражённое эхо отправителю с фиксацией в `explored_sectors` и `player_events`.
+  - API: `POST /api/scan/pulse`, `POST /api/scan/chat`, `GET /api/scan/waves` (визуализируются на `/map.html`).
+  - Расход топлива временно помечен `[STUB]`; концепция новой топливной системы (звёздный сбор вещества в TigerBeetle) — в **`Documents/fuel_system.md`**.
 - **Справочник крафтов:** `docs/crafts.md`.
 

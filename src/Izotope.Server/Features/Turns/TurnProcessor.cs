@@ -19,6 +19,7 @@ public sealed class TurnProcessor
     private readonly ExploredSectorRepository? _exploredRepo;
     private readonly PlayerEventRepository? _eventsRepo;
     private readonly GlyphCodec? _codec;
+    private readonly SignalWaveTickHandler? _waveHandler;
     private readonly TurnOptions _options;
     private readonly ILogger<TurnProcessor> _logger;
     private long _nextAutoTickUnixMs;
@@ -30,7 +31,8 @@ public sealed class TurnProcessor
         TurnStateRepository? turnRepo = null,
         ExploredSectorRepository? exploredRepo = null,
         PlayerEventRepository? eventsRepo = null,
-        GlyphCodec? codec = null)
+        GlyphCodec? codec = null,
+        SignalWaveTickHandler? waveHandler = null)
     {
         _options = options;
         _logger = logger;
@@ -39,6 +41,7 @@ public sealed class TurnProcessor
         _exploredRepo = exploredRepo;
         _eventsRepo = eventsRepo;
         _codec = codec;
+        _waveHandler = waveHandler;
     }
 
     public void SetNextAutoTickUtc(DateTimeOffset nextUtc)
@@ -100,6 +103,10 @@ public sealed class TurnProcessor
                         }
                     }
                 }
+
+                // Распространение волн сканера/чата и доставка отражённого эха
+                if (_waveHandler != null)
+                    await _waveHandler.ProcessTickAsync(currentTurn, ct);
             }
 
             var newTurn = await _turnRepo.GetCurrentTurnAsync(ct);

@@ -112,6 +112,15 @@ function buildCockpitHtml() {
     '<button data-antenna="radar-active" onclick="setAntenna(\'radar-active\')">Импульс</button>' +
     '<button onclick="scanSpace()">Сканер</button>' +
     '</div>' +
+    '<div class="input-group">' +
+    '<input type="number" id="beamStart" min="0" max="359" value="0" title="Угол начала луча" style="max-width:78px;" />' +
+    '<input type="number" id="beamEnd" min="1" max="360" value="360" title="Угол конца луча (0–360 = круг)" style="max-width:78px;" />' +
+    '<button type="button" onclick="sendScanPulse()">Луч сканера</button>' +
+    '</div>' +
+    '<div class="input-group">' +
+    '<input type="text" id="chatMsg" maxlength="280" placeholder="Сообщение в сектор луча..." />' +
+    '<button type="button" onclick="sendChatWave()">В эфир</button>' +
+    '</div>' +
     '<div class="scanner-list" id="scannerList"><p class="empty-state">Сигнатур нет. Радар ещё не слушает космос.</p></div>' +
     '</div></section>' +
     '<section class="panel"><h3><span>04 // Трюм</span></h3><div class="panel-body">' +
@@ -291,6 +300,54 @@ async function navHeading() {
     loadCockpit();
   } catch (err) {
     logEntry('Азимут: нет связи — ' + err.message, 'err');
+  }
+}
+
+async function sendScanPulse() {
+  var a1 = parseInt(document.getElementById('beamStart').value, 10);
+  var a2 = parseInt(document.getElementById('beamEnd').value, 10);
+  if (isNaN(a1) || isNaN(a2)) { logEntry('Луч: задайте углы 0–360°', 'warn'); return; }
+  try {
+    var res = await fetch('/api/scan/pulse', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + IZOTOPE.apiKey,
+        'Idempotency-Key': crypto.randomUUID(),
+      },
+      body: JSON.stringify({ angleStart: a1, angleEnd: a2 }),
+    });
+    var data = await res.json().catch(function() { return {}; });
+    if (!res.ok) { logEntry('Луч: ' + (data.error || res.status), 'err'); return; }
+    logEntry('Импульс запущен (' + a1 + '°–' + a2 + '°, дальность ' + formatInt(data.maxRadius) + ', скорость ' + data.speed + ' ед/ч).', 'ok');
+    refreshEventsOnly();
+  } catch (err) {
+    logEntry('Луч: нет связи — ' + err.message, 'err');
+  }
+}
+
+async function sendChatWave() {
+  var a1 = parseInt(document.getElementById('beamStart').value, 10);
+  var a2 = parseInt(document.getElementById('beamEnd').value, 10);
+  var msg = (document.getElementById('chatMsg').value || '').trim();
+  if (!msg) { logEntry('Эфир: введите сообщение', 'warn'); return; }
+  try {
+    var res = await fetch('/api/scan/chat', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + IZOTOPE.apiKey,
+        'Idempotency-Key': crypto.randomUUID(),
+      },
+      body: JSON.stringify({ angleStart: isNaN(a1) ? 0 : a1, angleEnd: isNaN(a2) ? 360 : a2, message: msg }),
+    });
+    var data = await res.json().catch(function() { return {}; });
+    if (!res.ok) { logEntry('Эфир: ' + (data.error || res.status), 'err'); return; }
+    document.getElementById('chatMsg').value = '';
+    logEntry('Сообщение отправлено в эфир (дальность ' + formatInt(data.maxRadius) + ', скорость ' + data.speed + ' ед/ч).', 'ok');
+    refreshEventsOnly();
+  } catch (err) {
+    logEntry('Эфир: нет связи — ' + err.message, 'err');
   }
 }
 

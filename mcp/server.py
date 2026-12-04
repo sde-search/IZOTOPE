@@ -118,6 +118,34 @@ TOOLS: list[dict[str, Any]] = [
         },
     },
     {
+        "name": "izotope_send_pulse",
+        "description": "Запустить физический сканирующий импульс (круг 0..360° или направленный луч). Волна летит каждый час, отражается от объектов и возвращает эхо.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "angle_start": {"type": "integer", "minimum": 0, "maximum": 359, "default": 0},
+                "angle_end": {"type": "integer", "minimum": 1, "maximum": 360, "default": 360},
+                "idempotency_key": {"type": "string"},
+            },
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "izotope_send_chat",
+        "description": "Отправить физическое сообщение в чат в заданный сектор (0..360° или узкий луч). Доставляется кораблям в режиме приёма по мере движения волны.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "message": {"type": "string", "minLength": 1, "maxLength": 280},
+                "angle_start": {"type": "integer", "minimum": 0, "maximum": 359, "default": 0},
+                "angle_end": {"type": "integer", "minimum": 1, "maximum": 360, "default": 360},
+                "idempotency_key": {"type": "string"},
+            },
+            "required": ["message"],
+            "additionalProperties": False,
+        },
+    },
+    {
         "name": "izotope_dev_tick",
         "description": "[DEV-ONLY] Прокрутить время на 1..24 часов. Не использовать без явного разрешения оператора!",
         "inputSchema": {
@@ -168,6 +196,10 @@ def call_tool(client: IzotopeClient, name: str, args: dict[str, Any]) -> dict[st
             result = client.set_course(str(args["glyph"]), args.get("idempotency_key"))
         elif name == "izotope_set_heading":
             result = client.set_heading(int(args["heading_deg"]), int(args.get("hours", 24)), args.get("idempotency_key"))
+        elif name == "izotope_send_pulse":
+            result = client.send_pulse(int(args.get("angle_start", 0)), int(args.get("angle_end", 360)), args.get("idempotency_key"))
+        elif name == "izotope_send_chat":
+            result = client.send_chat(str(args["message"]), int(args.get("angle_start", 0)), int(args.get("angle_end", 360)), args.get("idempotency_key"))
         elif name == "izotope_dev_tick":
             result = client.dev_tick(int(args.get("count", 1)))
         else:

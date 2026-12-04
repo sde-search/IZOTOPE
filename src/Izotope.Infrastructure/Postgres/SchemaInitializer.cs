@@ -98,6 +98,37 @@ public sealed class SchemaInitializer
 
             CREATE INDEX IF NOT EXISTS idx_player_events_player_id
                 ON player_events (player_id, id DESC);
+
+            CREATE TABLE IF NOT EXISTS signal_waves (
+                id               BIGSERIAL PRIMARY KEY,
+                sender_ship_id   BIGINT    NOT NULL,
+                sender_player_id BIGINT    NOT NULL,
+                kind             TEXT      NOT NULL,
+                origin_x         BIGINT    NOT NULL,
+                origin_y         BIGINT    NOT NULL,
+                angle_start      INT       NOT NULL,
+                angle_end        INT       NOT NULL,
+                speed            BIGINT    NOT NULL,
+                max_radius       BIGINT    NOT NULL,
+                current_radius   BIGINT    NOT NULL DEFAULT 0,
+                payload          TEXT      NOT NULL DEFAULT '',
+                created_turn     BIGINT    NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS pending_echoes (
+                id                BIGSERIAL PRIMARY KEY,
+                sender_player_id  BIGINT    NOT NULL,
+                sender_ship_id    BIGINT    NOT NULL,
+                target_entity_id  BIGINT    NOT NULL,
+                target_x          BIGINT    NOT NULL,
+                target_y          BIGINT    NOT NULL,
+                target_template   TEXT      NOT NULL,
+                hit_turn          BIGINT    NOT NULL,
+                arrival_turn      BIGINT    NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_pending_echoes_arrival
+                ON pending_echoes (arrival_turn);
             """;
 
         await using var cmd = new NpgsqlCommand(sql, conn);

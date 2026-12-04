@@ -60,6 +60,7 @@ dotnet run --project src/Izotope.Genesis
 | `Documents/world_ontology.md` | Онтология мира (сущности, шаблоны) |
 | `Documents/world_and_alpha.md` | Рамки Альфы и то, что уже есть в коде |
 | `Documents/spiral_galaxy.md` | Спиральная галактика, звёзды-мосты в войдах и 3-слойная региональная химия |
+| `Documents/fuel_system.md` | Концепция новой топливной системы (звёздный сбор вещества в TigerBeetle) |
 
 ## Структура проекта
 
