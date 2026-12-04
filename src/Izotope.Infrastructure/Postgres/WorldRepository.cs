@@ -172,4 +172,43 @@ public sealed class WorldRepository
 
         return null;
     }
+
+    /// <summary>
+    /// Возвращает все сущности мира в компактном виде для технической карты.
+    /// </summary>
+    public async Task<IReadOnlyList<WorldMapPoint>> GetAllMapPointsAsync(CancellationToken ct = default)
+    {
+        await using var conn = new NpgsqlConnection(_connectionString);
+        await conn.OpenAsync(ct);
+
+        const string sql = """
+            SELECT id, template_name, display_name, x, y
+            FROM world_entities
+            """;
+
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+
+        var results = new List<WorldMapPoint>(131_072);
+        while (await reader.ReadAsync(ct))
+        {
+            var tpl = reader.GetString(1);
+            byte kind = tpl switch
+            {
+                "Star" => 0,
+                "RockyPlanet" => 1,
+                "GasPlanet" => 2,
+                "PlayerShip" => 3,
+                _ => 255,
+            };
+            results.Add(new WorldMapPoint(
+                reader.GetInt64(0),
+                kind,
+                reader.GetString(2),
+                reader.GetInt64(3),
+                reader.GetInt64(4)));
+        }
+
+        return results;
+    }
 }

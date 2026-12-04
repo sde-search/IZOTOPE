@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>IZOTOPE — Техническая карта галактики</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Jura:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/map.css">
+</head>
+<body class="map-page">
+  <header class="map-header">
+    <div class="map-header-left">
+      <h1>Карта галактики</h1>
+      <span class="service-badge">DEV / ТЕХНИЧЕСКАЯ</span>
+      <a class="map-link" href="/">Мостик</a>
+      <a class="map-link" href="/substances.html">58 веществ</a>
+    </div>
+    <div class="map-toolbar">
+      <button type="button" onclick="focusShip()">К кораблю</button>
+      <button type="button" onclick="fitAll()">Вся галактика</button>
+      <button type="button" onclick="zoomBy(1.8)" title="Приблизить">+</button>
+      <button type="button" onclick="zoomBy(1 / 1.8)" title="Отдалить">−</button>
+      <label class="map-check"><input type="checkbox" id="chkStars" checked onchange="draw()"> Звёзды</label>
+      <label class="map-check"><input type="checkbox" id="chkRocky" checked onchange="draw()"> Каменные</label>
+      <label class="map-check"><input type="checkbox" id="chkGas" checked onchange="draw()"> Газовые</label>
+      <label class="map-check"><input type="checkbox" id="chkAlwaysPlanets" onchange="draw()"> Всегда планеты</label>
+      <span class="map-sep">|</span>
+      <span class="map-turn" id="turnBadge">Ход —</span>
+      <button type="button" class="tick-btn" onclick="mapTick(1)" title="[DEV] +1 час">+1ч</button>
+      <button type="button" class="tick-btn" onclick="mapTick(24)" title="[DEV] +24 часа">+24ч</button>
+    </div>
+  </header>
+
+  <div class="map-stage">
+    <canvas id="galaxyCanvas"></canvas>
+
+    <div id="hoverTooltip" class="map-tooltip" style="display:none;"></div>
+
+    <aside class="map-hud">
+      <div class="hud-block">
+        <div class="hud-title">Сводка</div>
+        <div id="mapStats" class="hud-text">Загрузка галактики...</div>
+        <div id="cursorCoords" class="hud-coords">X: — , Y: —</div>
+      </div>
+
+      <div class="hud-block">
+        <div class="hud-title">Корабль</div>
+        <div id="shipHud" class="hud-text">Загрузка...</div>
+      </div>
+
+      <div class="hud-block" id="selectionBlock">
+        <div class="hud-title">Выбранная цель</div>
+        <div id="selectionInfo" class="hud-text">Кликните по звезде или планете на карте.</div>
+        <div class="hud-actions" id="selectionActions" style="display:none;">
+          <button type="button" class="primary" id="plotCourseBtn" onclick="plotSelectedCourse()">Проложить курс</button>
+        </div>
+        <div id="courseMsg" class="hud-msg"></div>
+      </div>
+
+      <div class="hud-legend">
+        <span><i class="dot dot-star"></i>Звезда</span>
+        <span><i class="dot dot-rocky"></i>Каменная</span>
+        <span><i class="dot dot-gas"></i>Газовая</span>
+        <span><i class="dot dot-ship"></i>Корабль</span>
+      </div>
+    </aside>
+  </div>
+
+  <script src="/map.js"></script>
+</body>
+</html>
