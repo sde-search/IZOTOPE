@@ -28,3 +28,6 @@ Thumbs.db
 
 # dotnet tools
 *.nupkg
+# Python
+__pycache__/
+*.pyc
