@@ -25,7 +25,7 @@ public sealed class EntityCoordinateGenerator
     {
         var stars = GenerateStars();
         var planets = GeneratePlanets(stars);
-        var ship = GeneratePlayerShip(stars);
+        var ship = GeneratePlayerShip(stars, planets);
         return (stars, planets, ship);
     }
 
@@ -105,8 +105,29 @@ public sealed class EntityCoordinateGenerator
         return planets;
     }
 
-    private WorldEntityRecord GeneratePlayerShip(List<WorldEntityRecord> stars)
+    private WorldEntityRecord GeneratePlayerShip(List<WorldEntityRecord> stars, List<WorldEntityRecord> planets)
     {
+        // [STUB] Временная заглушка: спавним стартовый корабль рядом с ближайшей к (0,0) планетой
+        // (в пределах видимости сканера), чтобы на старте гарантированно был контакт.
+        if (planets.Count > 0)
+        {
+            var anchor = planets[0];
+            var bestDist = DistSq(anchor.X, anchor.Y, 0, 0);
+            for (var i = 1; i < planets.Count; i++)
+            {
+                var d = DistSq(planets[i].X, planets[i].Y, 0, 0);
+                if (d < bestDist)
+                {
+                    bestDist = d;
+                    anchor = planets[i];
+                }
+            }
+
+            var sx = Math.Clamp(anchor.X - 2_000L, _config.World.MinX, _config.World.MaxX);
+            var sy = anchor.Y;
+            return Make("PlayerShip", "SHP", sx, sy);
+        }
+
         var sc = _config.PlayerShip;
         var rng = new System.Random(_config.Seed ^ 0x9ABC);
         for (var a = 0; a < 100; a++)

@@ -46,7 +46,7 @@ var glyphSecret = builder.Configuration["Glyphs:Secret"]
 builder.Services.AddSingleton(new GlyphCodec(glyphSecret));
 builder.Services.AddSingleton(new RadarOptions
 {
-    PassiveRadius = builder.Configuration.GetValue("Radar:PassiveRadius", 4_000L),
+    PassiveRadius = builder.Configuration.GetValue("Radar:PassiveRadius", 15_000L), // [STUB] временная заглушка дальности
     MaxContacts = builder.Configuration.GetValue("Radar:MaxContacts", 24),
     CandidateCap = builder.Configuration.GetValue("Radar:CandidateCap", 2_000),
 });
