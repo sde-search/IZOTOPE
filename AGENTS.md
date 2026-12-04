@@ -56,6 +56,17 @@
 - Не рефактори код, не относящийся к текущей задаче.
 - При добавлении формул в `Izotope.Core` всегда пиши юнит-тест, проверяющий, что сумма балансов (с учетом энтропии) не изменилась.
 - **После любых изменений в архитектуре, механике, API, БД или реестре сущностей/веществ обязательно актуализируй соответствующие файлы в `docs/`, `Documents/` и `AGENTS.md` в рамках той же ветки до финального коммита. Документация не должна расходиться с кодом.**
+- При обновлении документации **дополняй** (с меткой `[Добавлено]` при необходимости), не удаляя существующие заметки и идеи без явного указания.
+
+## Актуальные подсистемы и документы (`[Добавлено]`)
+- **Вещества и крафты:** `docs/substances.md` (58 веществ, 4 яруса), `docs/crafts.md` (таблица крафтов игрока).
+- **Галактика:** `Documents/spiral_galaxy.md` — асимметричная 4-рукавная спираль, галактическое ядро с центральным «оком», звёзды-мосты в войдах, 3-слойная региональная химия (радиальный градиент, 4 поля провинций, 20 очагов редких веществ), 4-эпохный генезис (`LayeredGenesisPlanner`, `FREE_SPACE = 0`).
+- **Время и ходы:** фоновый часовой таймер `HourlyTurnService` + потокобезопасный `TurnProcessor` (`SemaphoreSlim`), `GET /api/turns/clock`; ручные тики `+1ч`/`+24ч` (`POST /api/admin/tick`) — только под DEV-флагом `Simulation:AllowManualTick`.
+- **Навигация, глифы и журнал:** стабильные глобально исследованные глифы (`GlyphCodec.EncodeStable` + `explored_sectors`), целочисленный полёт по азимуту `0°–359°` (`DirectionTable`, без кнопки «Стоп`), постоянный журнал событий `player_events` (`GET /api/events`, без автоудаления).
+- **Волны и физический чат:** `ScannerPhysics`, `WaveGeometry`, `signal_waves`, `pending_echoes` (отражённое эхо сканера, предупреждение цели `scan_alert`, физический чат `chat_in`, визуализация на `/map.html`).
+- **Топливная система:** `Documents/fuel_system.md` — `Protium (101) → Slag (216)` в трюм (`410/ч`, `+3%` при `receive`, `100` за импульс/чат, расширяемый `IFuelConsumptionModifier`), сбор `CoronaPlasma (302)` от ближайшей звезды на стоянке (`840/ч` в `silence`, `100/ч` при активной антенне), запрет одновременного `radar-active` в полёте (`GET /api/ship/fuel`).
+- **Служебные страницы и MCP:** `/map.html` (Canvas-карта), `/substances.html` (58 веществ), `mcp/` (stdio MCP-сервер, 13 инструментов, постоянный игрок `AI-Agent #1002`, ключ `.agent_api_key`, вечный лог `mcp/logs/agent_actions.jsonl`, гайд `mcp/AGENT_PLAYBOOK.md`).
+- **Идеи на будущее:** `IDEAS.md`, `Documents/cloning_and_invites.md` (Клонилки), `Documents/hourly_events_and_buffs.md` (ежечасные карточки-баффы), `Documents/plans/2026-12-04_22-13_master_roadmap_next_stages.md`.
 
 ## Правила работы с Git
 - После каждого логически завершенного шага (и только после успешного `dotnet build` и `dotnet test`) делай отдельный коммит.
@@ -68,4 +79,4 @@
   - `origin` — `git@github.com-izotope:sde-search/IZOTOPE.git` (ключ `~/.ssh/izotope_deploy`)
   - `local` — `git@gitea-izotope:enot/IZOTOPE.git` (веб `http://192.168.1.105:3030/enot/IZOTOPE.git`, ключ `~/.ssh/izotope_local`, SSH-порт 2222)
   - Команды: `git push -u origin HEAD` и `git push -u local HEAD`.
-- Не коммитить `.api_key`, приватные ключи и `.cursor/debug-*.log`.
+- Не коммитить `.api_key`, `.agent_api_key`, `mcp/logs/`, приватные ключи и `.cursor/debug-*.log`.

@@ -4,13 +4,14 @@
 
 Подробные правила игры для агента — в **`mcp/AGENT_PLAYBOOK.md`**.
 
-## Доступные инструменты (12) — `[Добавлено: физические волны и чат]`
+## Доступные инструменты (13) — `[Добавлено: топливо, волны и чат]`
 
 | Инструмент | Что делает | Эндпоинт |
 | :--- | :--- | :--- |
 | `izotope_whoami` | Профиль игрока-агента и ID его корабля | `GET /api/auth/me` |
 | `izotope_clock` | Текущий ход и обратный отсчёт до часового тика | `GET /api/turns/clock` |
-| `izotope_ship_status` | Стабильный глиф сектора, статус полёта, цель/азимут | `GET /api/glyphs/self` |
+| `izotope_ship_status` | Стабильный глиф сектора, статус полёта, цель/азимут, дистанция | `GET /api/glyphs/self` |
+| `izotope_fuel` | Баланс бака `Protium (101)`, `Slag (216)` и расход/сбор в час | `GET /api/ship/fuel` |
 | `izotope_events` | Постоянный журнал событий из БД (с датой и временем) | `GET /api/events` |
 | `izotope_antenna_status` | Режим антенны, `online`, ход окончания перестройки | `GET /api/antenna/status` |
 | `izotope_set_antenna` | Переключить режим антенны (`silence`..`radar-active`) | `POST /api/antenna/mode` |
