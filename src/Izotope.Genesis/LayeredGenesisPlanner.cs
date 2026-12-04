@@ -10,7 +10,10 @@ namespace Izotope.Genesis;
 /// </summary>
 public static class LayeredGenesisPlanner
 {
-    public static LayeredGenesisPlan Build(GenesisConfig config, IReadOnlyList<WorldEntityRecord> entities)
+    public static LayeredGenesisPlan Build(
+        GenesisConfig config,
+        IReadOnlyList<WorldEntityRecord> entities,
+        RegionalCompositionProfile? regionalProfile = null)
     {
         var shipEid = new EntityId((ulong)entities.First(e => e.TemplateName == "PlayerShip").Id);
 
@@ -18,13 +21,19 @@ public static class LayeredGenesisPlanner
         var tier2ShipRaw = new Dictionary<LedgerId, UInt128>();
         var precursorEntropy = new Dictionary<LedgerId, UInt128>();
 
-        // 1. Раскладка масс тел по шаблонам
+        // 1. Раскладка масс тел по шаблонам (или по 3-слойной региональной химии)
         foreach (var entity in entities)
         {
             var mass = config.GetEntityMass(entity.TemplateName);
             if (mass == UInt128.Zero) continue;
-            if (!EntityCompositions.ByTemplate.TryGetValue(entity.TemplateName, out var shares) || shares.Count == 0)
+
+            IReadOnlyList<(LedgerId Substance, ulong Weight)> shares;
+            if (regionalProfile != null)
+                shares = regionalProfile.GetComposition(entity.TemplateName, entity.X, entity.Y);
+            else if (!EntityCompositions.ByTemplate.TryGetValue(entity.TemplateName, out shares!))
                 continue;
+
+            if (shares.Count == 0) continue;
 
             var eid = new EntityId((ulong)entity.Id);
             var (parts, remainder) = IntegerShareDistributor.Distribute(mass, shares);

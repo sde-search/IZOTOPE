@@ -21,6 +21,7 @@ public sealed class GenesisConfig
     public StarGenerationConfig StarGeneration { get; init; } = new();
     public PlanetGenerationConfig PlanetGeneration { get; init; } = new();
     public PlayerShipConfig PlayerShip { get; init; } = new();
+    public SpiralGalaxyConfig SpiralGalaxy { get; init; } = new();
 
     /// <summary>Массы сущностей по шаблону.</summary>
     public Dictionary<string, string> EntityMasses { get; init; } = new();
@@ -102,5 +103,19 @@ public sealed class GenesisConfig
     public sealed class PlayerShipConfig
     {
         public long SpawnRadius { get; init; } = 50_000;
+    }
+
+    public sealed class SpiralGalaxyConfig
+    {
+        public long Radius { get; init; } = 5_000_000;
+        public long CoreRadius { get; init; } = 650_000;
+        public int ArmCount { get; init; } = 4;
+        public double ArmTwist { get; init; } = 3.2;
+        public long ArmWidthBase { get; init; } = 260_000;
+        public int CoreStars { get; init; } = 3_000;
+        public int ArmStars { get; init; } = 16_000;
+        public int BridgeStars { get; init; } = 600;
+        public int HotspotCount { get; init; } = 20;
+        public long ProvinceNoiseScale { get; init; } = 450_000;
     }
 }

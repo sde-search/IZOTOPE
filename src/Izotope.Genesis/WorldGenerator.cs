@@ -67,7 +67,11 @@ public sealed class WorldGenerator
 
     private async Task AllocateAsync(List<WorldEntityRecord> all)
     {
-        var plan = LayeredGenesisPlanner.Build(_config, all);
+        var sg = _config.SpiralGalaxy;
+        var hotspots = _coordGen.GenerateHotspots();
+        var profile = new Izotope.Core.Simulation.RegionalCompositionProfile(
+            _config.Seed, sg.Radius, sg.ProvinceNoiseScale, hotspots);
+        var plan = LayeredGenesisPlanner.Build(_config, all, profile);
 
         if (!await GenesisLedgerReplay.NeedsAllocationAsync(plan.PrecursorEmission, _ledger!))
             return;

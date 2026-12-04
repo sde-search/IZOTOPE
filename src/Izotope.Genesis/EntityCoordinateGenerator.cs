@@ -1,68 +1,155 @@
+using Izotope.Core.Simulation;
 using Izotope.Infrastructure.Postgres;
 
 namespace Izotope.Genesis;
 
 /// <summary>
-/// Генерация координат звёзд, планет и стартового корабля.
-/// Использует пространственный грид для звёзд и локальную проверку орбит для планет системы.
+/// Генерация координат 4-рукавной спиральной галактики:
+/// ядро, логарифмические рукава, межрукавные войды со «звёздами-мостами»,
+/// планеты на орбитах, очаги редких веществ и стартовый корабль.
 /// </summary>
 public sealed class EntityCoordinateGenerator
 {
     private readonly GenesisConfig _config;
     private readonly NameGenerator _nameGen;
-    private readonly Izotope.Core.Simulation.IntegerPerlinNoise _noise;
     private long _nextId;
 
     public EntityCoordinateGenerator(GenesisConfig config)
     {
         _config = config;
         _nameGen = new NameGenerator(config.Seed);
-        _noise = new Izotope.Core.Simulation.IntegerPerlinNoise(config.Seed);
         _nextId = (long)Izotope.Core.Constants.SystemEntityIds.FirstEntityId;
     }
 
     public (List<WorldEntityRecord> Stars, List<WorldEntityRecord> Planets, WorldEntityRecord Ship) Generate()
     {
-        var stars = GenerateStars();
+        var stars = GenerateSpiralStars();
         var planets = GeneratePlanets(stars);
         var ship = GeneratePlayerShip(stars, planets);
         return (stars, planets, ship);
     }
 
-    private List<WorldEntityRecord> GenerateStars()
+    /// <summary>
+    /// Детерминированно генерирует очаги редких веществ в разных рукавах галактики.
+    /// </summary>
+    public IReadOnlyList<RareHotspot> GenerateHotspots()
     {
-        var stars = new List<WorldEntityRecord>();
-        var w = _config.World;
-        var sc = _config.StarGeneration;
-        var nc = _config.PerlinNoise;
-        var step = sc.MinDistanceBetweenClusters;
-        var cellSize = Math.Max(1L, sc.MinDistanceBetweenStars);
-        var minDistSq = sc.MinDistanceBetweenStars * sc.MinDistanceBetweenStars;
+        var sg = _config.SpiralGalaxy;
+        var rng = new System.Random(_config.Seed ^ 0x7777);
+        var list = new List<RareHotspot>(sg.HotspotCount);
+
+        for (var i = 0; i < sg.HotspotCount; i++)
+        {
+            var arm = i % Math.Max(1, sg.ArmCount);
+            var r = sg.CoreRadius + (long)((sg.Radius - sg.CoreRadius) * (0.15 + rng.NextDouble() * 0.78));
+            var theta = ArmAngle(arm, r, sg) + (rng.NextDouble() - 0.5) * 0.25;
+            var x = (long)(Math.Cos(theta) * r);
+            var y = (long)(Math.Sin(theta) * r);
+            var radius = 150_000L + (long)(rng.NextDouble() * 110_000L);
+            byte kind = (byte)(i % 2); // 0 = QuantumRift, 1 = SupernovaScar
+            list.Add(new RareHotspot(x, y, radius, kind));
+        }
+
+        return list;
+    }
+
+    private List<WorldEntityRecord> GenerateSpiralStars()
+    {
+        var sg = _config.SpiralGalaxy;
+        var minDist = Math.Max(1L, _config.StarGeneration.MinDistanceBetweenStars);
+        var minDistSq = minDist * minDist;
         var grid = new Dictionary<(long, long), List<(long X, long Y)>>();
+        var stars = new List<WorldEntityRecord>(sg.CoreStars + sg.ArmStars + sg.BridgeStars);
         var rng = new System.Random(_config.Seed ^ 0xABCD);
 
-        for (long gx = w.MinX + step; gx < w.MaxX && stars.Count < sc.MaxStars; gx += step)
+        void TryAddStar(long x, long y)
         {
-            for (long gy = w.MinY + step; gy < w.MaxY && stars.Count < sc.MaxStars; gy += step)
+            if (!InBounds(x, y)) return;
+            if (!IsFarFromGrid(grid, x, y, minDist, minDistSq)) return;
+            stars.Add(Make("Star", "SYS", x, y));
+            AddToGrid(grid, x, y, minDist);
+        }
+
+        // 1. Галактическое ядро
+        var coreAttempts = sg.CoreStars * 4;
+        var coreCount = 0;
+        for (var i = 0; i < coreAttempts && coreCount < sg.CoreStars; i++)
+        {
+            var u = rng.NextDouble();
+            var r = sg.CoreRadius * Math.Pow(u, 0.75);
+            var theta = rng.NextDouble() * Math.PI * 2;
+            var before = stars.Count;
+            TryAddStar((long)(Math.Cos(theta) * r), (long)(Math.Sin(theta) * r));
+            if (stars.Count > before) coreCount++;
+        }
+
+        // 2. Спиральные рукава (равномерно по всем рукавам)
+        var armCount = Math.Max(1, sg.ArmCount);
+        var armAttempts = sg.ArmStars * 4;
+        var placedArms = 0;
+        for (var i = 0; i < armAttempts && placedArms < sg.ArmStars; i++)
+        {
+            var arm = placedArms % armCount;
+            var t = rng.NextDouble();
+            var r = sg.CoreRadius + (sg.Radius - sg.CoreRadius) * Math.Pow(t, 0.85);
+            var baseTheta = ArmAngle(arm, r, sg);
+
+            // Нормальное (колоколообразное) рассеяние поперёк рукава — оставляет чистые войды между рукавами
+            var spread = (rng.NextDouble() + rng.NextDouble() + rng.NextDouble() - 1.5) / 1.5;
+            var widthAtR = sg.ArmWidthBase * (0.7 + 0.6 * (r / sg.Radius));
+            var perpAngle = baseTheta + Math.PI / 2;
+
+            var x = (long)(Math.Cos(baseTheta) * r + Math.Cos(perpAngle) * spread * widthAtR);
+            var y = (long)(Math.Sin(baseTheta) * r + Math.Sin(perpAngle) * spread * widthAtR);
+
+            var before = stars.Count;
+            TryAddStar(x, y);
+            if (stars.Count > before) placedArms++;
+        }
+
+        // 3. «Звёзды-мосты» в межрукавных войдах (цепочки-перемычки + редкие одиночки)
+        var bridgeChains = Math.Max(8, armCount * 4);
+        var starsPerChain = Math.Max(10, (sg.BridgeStars * 3) / (4 * bridgeChains));
+        var placedBridges = 0;
+
+        for (var c = 0; c < bridgeChains && placedBridges < sg.BridgeStars; c++)
+        {
+            var armA = c % armCount;
+            var armB = (armA + 1) % armCount;
+            var r = sg.CoreRadius * 1.4 + (sg.Radius - sg.CoreRadius * 1.6) * ((c + 0.5) / bridgeChains);
+            var thetaA = ArmAngle(armA, r, sg);
+            var thetaB = ArmAngle(armB, r, sg);
+            if (thetaB < thetaA) thetaB += Math.PI * 2;
+
+            for (var s = 1; s <= starsPerChain && placedBridges < sg.BridgeStars; s++)
             {
-                if (_noise.GetOctaveValue(gx / nc.Scale, gy / nc.Scale, nc.Octaves, nc.Persistence) < nc.ClusterThreshold)
-                    continue;
-
-                for (var a = 0; a < sc.AttemptsPerCandidate; a++)
-                {
-                    var sx = gx + (long)(rng.NextDouble() * sc.MaxDistanceBetweenStars * 2 - sc.MaxDistanceBetweenStars);
-                    var sy = gy + (long)(rng.NextDouble() * sc.MaxDistanceBetweenStars * 2 - sc.MaxDistanceBetweenStars);
-                    if (!InBounds(sx, sy)) continue;
-                    if (!IsFarFromGrid(grid, sx, sy, cellSize, minDistSq)) continue;
-
-                    stars.Add(Make("Star", "SYS", sx, sy));
-                    AddToGrid(grid, sx, sy, cellSize);
-                    break;
-                }
+                var frac = (double)s / (starsPerChain + 1);
+                var theta = thetaA + (thetaB - thetaA) * frac + (rng.NextDouble() - 0.5) * 0.04;
+                var rr = r + (rng.NextDouble() - 0.5) * 90_000.0;
+                var before = stars.Count;
+                TryAddStar((long)(Math.Cos(theta) * rr), (long)(Math.Sin(theta) * rr));
+                if (stars.Count > before) placedBridges++;
             }
         }
 
+        // Редкие блуждающие одиночные звёзды-мосты в войдах
+        var strayAttempts = (sg.BridgeStars - placedBridges) * 5;
+        for (var i = 0; i < strayAttempts && placedBridges < sg.BridgeStars; i++)
+        {
+            var r = sg.CoreRadius + rng.NextDouble() * (sg.Radius - sg.CoreRadius);
+            var theta = rng.NextDouble() * Math.PI * 2;
+            var before = stars.Count;
+            TryAddStar((long)(Math.Cos(theta) * r), (long)(Math.Sin(theta) * r));
+            if (stars.Count > before) placedBridges++;
+        }
+
         return stars;
+    }
+
+    private static double ArmAngle(int armIndex, double r, GenesisConfig.SpiralGalaxyConfig sg)
+    {
+        var armOffset = armIndex * (Math.PI * 2.0 / Math.Max(1, sg.ArmCount));
+        return armOffset + sg.ArmTwist * Math.Log(1.0 + r / Math.Max(1.0, sg.CoreRadius));
     }
 
     private List<WorldEntityRecord> GeneratePlanets(List<WorldEntityRecord> stars)
@@ -107,19 +194,22 @@ public sealed class EntityCoordinateGenerator
 
     private WorldEntityRecord GeneratePlayerShip(List<WorldEntityRecord> stars, List<WorldEntityRecord> planets)
     {
-        // [STUB] Временная заглушка: спавним стартовый корабль рядом с ближайшей к (0,0) планетой
-        // (в пределах видимости сканера), чтобы на старте гарантированно был контакт.
+        // [STUB] Временная заглушка: спавним стартовый корабль рядом с планетой в среднем поясе
+        // одного из рукавов (в 2000 ед. от неё), чтобы на старте гарантированно был контакт.
         if (planets.Count > 0)
         {
+            var targetRadius = _config.SpiralGalaxy.Radius * 4 / 10; // ~2 000 000 (средний рукав)
             var anchor = planets[0];
-            var bestDist = DistSq(anchor.X, anchor.Y, 0, 0);
-            for (var i = 1; i < planets.Count; i++)
+            var bestScore = long.MaxValue;
+            for (var i = 0; i < planets.Count; i++)
             {
-                var d = DistSq(planets[i].X, planets[i].Y, 0, 0);
-                if (d < bestDist)
+                var p = planets[i];
+                var d = (long)Math.Sqrt(DistSq(p.X, p.Y, 0, 0));
+                var score = Math.Abs(d - targetRadius);
+                if (score < bestScore)
                 {
-                    bestDist = d;
-                    anchor = planets[i];
+                    bestScore = score;
+                    anchor = p;
                 }
             }
 
@@ -128,20 +218,6 @@ public sealed class EntityCoordinateGenerator
             return Make("PlayerShip", "SHP", sx, sy);
         }
 
-        var sc = _config.PlayerShip;
-        var rng = new System.Random(_config.Seed ^ 0x9ABC);
-        for (var a = 0; a < 100; a++)
-        {
-            var sx = (long)(rng.NextDouble() * sc.SpawnRadius * 2 - sc.SpawnRadius);
-            var sy = (long)(rng.NextDouble() * sc.SpawnRadius * 2 - sc.SpawnRadius);
-            var ok = true;
-            foreach (var s in stars)
-            {
-                if (DistSq(sx, sy, s.X, s.Y) < 5000L * 5000L) { ok = false; break; }
-            }
-            if (!ok) continue;
-            return Make("PlayerShip", "SHP", sx, sy);
-        }
         return Make("PlayerShip", "SHP", 0, 0);
     }
 
