@@ -1,0 +1,154 @@
+"""HTTP-клиент к Izotope.Server без внешних зависимостей."""
+
+from __future__ import annotations
+
+import json
+import os
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+from pathlib import Path
+from typing import Any
+
+
+class IzotopeApiError(RuntimeError):
+    """Ошибка ответа HTTP API сервера IZOTOPE."""
+
+    def __init__(self, status: int, message: str, payload: Any = None) -> None:
+        super().__init__(f"HTTP {status}: {message}")
+        self.status = status
+        self.payload = payload
+
+
+class IzotopeClient:
+    """Обёртка над игровыми эндпоинтами IZOTOPE (только глифы и действия игрока)."""
+
+    def __init__(
+        self,
+        base_url: str | None = None,
+        api_key: str | None = None,
+        timeout: float = 15.0,
+    ) -> None:
+        self.base_url = (base_url or os.environ.get("IZOTOPE_BASE_URL") or "http://127.0.0.1:7777").rstrip("/")
+        self._explicit_key = api_key or os.environ.get("IZOTOPE_API_KEY") or ""
+        self._cached_key = self._explicit_key.strip()
+        self.timeout = timeout
+
+    def _resolve_api_key(self, force_refresh: bool = False) -> str:
+        if self._cached_key and not force_refresh:
+            return self._cached_key
+
+        if self._explicit_key:
+            self._cached_key = self._explicit_key.strip()
+            return self._cached_key
+
+        # 1. Пробуем dev-key с сервера (если включён Auth:AutoLogin)
+        try:
+            data = self._raw_request("GET", "/api/auth/dev-key", auth=False)
+            if isinstance(data, dict) and data.get("apiKey"):
+                self._cached_key = str(data["apiKey"]).strip()
+                return self._cached_key
+        except IzotopeApiError:
+            pass
+
+        # 2. Фолбэк на ../.api_key в корне репозитория
+        key_file = Path(__file__).resolve().parent.parent / ".api_key"
+        if key_file.is_file():
+            key = key_file.read_text(encoding="utf-8").strip()
+            if key:
+                self._cached_key = key
+                return self._cached_key
+
+        raise IzotopeApiError(
+            401,
+            "API-ключ не найден. Задайте переменную окружения IZOTOPE_API_KEY или включите Auth:AutoLogin.",
+        )
+
+    def _raw_request(
+        self,
+        method: str,
+        path: str,
+        body: dict[str, Any] | None = None,
+        auth: bool = True,
+        idempotency_key: str | None = None,
+    ) -> Any:
+        url = f"{self.base_url}{path}"
+        headers: dict[str, str] = {"Accept": "application/json"}
+        data_bytes: bytes | None = None
+
+        if auth:
+            headers["Authorization"] = f"Bearer {self._resolve_api_key()}"
+        if idempotency_key:
+            headers["Idempotency-Key"] = idempotency_key
+        if body is not None:
+            headers["Content-Type"] = "application/json"
+            data_bytes = json.dumps(body, ensure_ascii=False).encode("utf-8")
+
+        req = urllib.request.Request(url, data=data_bytes, headers=headers, method=method)
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+                raw = resp.read().decode("utf-8")
+                return json.loads(raw) if raw else {}
+        except urllib.error.HTTPError as exc:
+            raw = exc.read().decode("utf-8", errors="replace")
+            try:
+                payload = json.loads(raw) if raw else {}
+            except json.JSONDecodeError:
+                payload = {"raw": raw}
+            msg = payload.get("error") if isinstance(payload, dict) else raw
+            raise IzotopeApiError(exc.code, str(msg or exc.reason), payload) from exc
+        except urllib.error.URLError as exc:
+            raise IzotopeApiError(0, f"Не удалось подключиться к {self.base_url}: {exc.reason}") from exc
+
+    def request(
+        self,
+        method: str,
+        path: str,
+        body: dict[str, Any] | None = None,
+        idempotent: bool = False,
+        idempotency_key: str | None = None,
+    ) -> Any:
+        idem = idempotency_key or (str(uuid.uuid4()) if idempotent else None)
+        try:
+            return self._raw_request(method, path, body=body, auth=True, idempotency_key=idem)
+        except IzotopeApiError as exc:
+            if exc.status == 401 and not self._explicit_key:
+                self._resolve_api_key(force_refresh=True)
+                return self._raw_request(method, path, body=body, auth=True, idempotency_key=idem)
+            raise
+
+    def whoami(self) -> Any:
+        return self.request("GET", "/api/auth/me")
+
+    def ship_status(self) -> Any:
+        return self.request("GET", "/api/glyphs/self")
+
+    def antenna_status(self) -> Any:
+        return self.request("GET", "/api/antenna/status")
+
+    def set_antenna(self, mode: str, idempotency_key: str | None = None) -> Any:
+        return self.request(
+            "POST",
+            "/api/antenna/mode",
+            body={"mode": mode},
+            idempotent=True,
+            idempotency_key=idempotency_key,
+        )
+
+    def scan(self) -> Any:
+        return self.request("GET", "/api/scan")
+
+    def set_course(self, glyph: str, idempotency_key: str | None = None) -> Any:
+        return self.request(
+            "POST",
+            "/api/glyphs/course",
+            body={"glyph": glyph},
+            idempotent=True,
+            idempotency_key=idempotency_key,
+        )
+
+    def dev_tick(self, count: int = 1) -> Any:
+        safe_count = max(1, min(24, int(count)))
+        query = urllib.parse.urlencode({"count": safe_count})
+        return self.request("POST", f"/api/admin/tick?{query}")
