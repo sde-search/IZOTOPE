@@ -1,3 +1,4 @@
+using Izotope.Core.Constants;
 using Izotope.Core.Simulation;
 using Izotope.Infrastructure.Glyphs;
 using Izotope.Infrastructure.Postgres;
@@ -5,12 +6,12 @@ using Izotope.Infrastructure.Postgres;
 namespace Izotope.Server.Features.Turns;
 
 /// <summary>
-/// Обработка распространяющихся волн (signal_waves) и отражённого эха (pending_echoes)
+/// Фаза 300: обработка распространяющихся волн (signal_waves) и отражённого эха (pending_echoes)
 /// на каждом часовом тике.
-/// [STUB] Расход топлива (+3% за receive и энергия transmit) отложен до Documents/fuel_system.md.
 /// </summary>
-public sealed class SignalWaveTickHandler
+public sealed class SignalWaveTickHandler : IServerTurnPhase
 {
+    public int Order => 300;
     private readonly SignalWaveRepository? _waveRepo;
     private readonly RadarContactQuery? _contactQuery;
     private readonly AntennaRepository? _antennaRepo;
@@ -33,6 +34,9 @@ public sealed class SignalWaveTickHandler
         _eventsRepo = eventsRepo;
         _codec = codec;
     }
+
+    public Task ExecuteAsync(TurnTickContext context, CancellationToken ct = default) =>
+        ProcessTickAsync(context.CurrentTurn, ct);
 
     public async Task ProcessTickAsync(long currentTurn, CancellationToken ct = default)
     {
@@ -66,7 +70,7 @@ public sealed class SignalWaveTickHandler
 
                 if (wave.Kind == "scan_pulse")
                     await HandleScanHitAsync(wave, c, currentTurn, ct);
-                else if (wave.Kind == "chat_message" && c.TemplateName == "PlayerShip")
+                else if (wave.Kind == "chat_message" && EntityTemplates.HasCapability(c.TemplateName, EntityCapabilities.CanReceiveChat))
                     await HandleChatHitAsync(wave, c, currentTurn, ct);
             }
 
@@ -92,7 +96,8 @@ public sealed class SignalWaveTickHandler
         }, ct);
 
         // Если импульс задел чужой корабль с включённым приёмом — цель узнаёт раньше возврата эха!
-        if (target.TemplateName == "PlayerShip" && await IsShipReceivingAsync(target.Id, currentTurn, ct))
+        if (EntityTemplates.HasCapability(target.TemplateName, EntityCapabilities.HasAntenna)
+            && await IsShipReceivingAsync(target.Id, currentTurn, ct))
         {
             var fromBearing = WaveGeometry.ApproximateBearingDeg(target.X, target.Y, wave.OriginX, wave.OriginY);
             if (_eventsRepo != null)

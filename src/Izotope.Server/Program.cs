@@ -10,6 +10,7 @@ using Izotope.Server.Features.Navigation;
 using Izotope.Server.Features.Scan;
 using Izotope.Server.Features.Turns;
 using Izotope.Server.Features.WorldOverview;
+using Izotope.Server.Middleware;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -43,6 +44,8 @@ if (!string.IsNullOrWhiteSpace(pgConnectionString))
     builder.Services.AddSingleton(new ExploredSectorRepository(pgConnectionString));
     builder.Services.AddSingleton(new PlayerEventRepository(pgConnectionString));
     builder.Services.AddSingleton(new SignalWaveRepository(pgConnectionString));
+    builder.Services.AddSingleton(new WorldMetadataRepository(pgConnectionString));
+    builder.Services.AddSingleton(new IdempotencyRepository(pgConnectionString));
 }
 
 var glyphSecret = builder.Configuration["Glyphs:Secret"]
@@ -73,8 +76,9 @@ var schema = app.Services.GetService<SchemaInitializer>();
 if (schema != null)
     await schema.InitializeAsync();
 
-// Auth middleware
+// Auth + persistent Idempotency middleware
 app.UseAuthMiddleware();
+app.UseMiddleware<IdempotencyMiddleware>();
 
 // Статика
 app.UseDefaultFiles();

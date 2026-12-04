@@ -18,8 +18,14 @@ public static class TurnEndpoint
         TurnOptions? options = null)
     {
         services.AddSingleton(options ?? new TurnOptions());
-        services.AddSingleton<SignalWaveTickHandler>();
         services.AddSingleton<FuelTurnHandler>();
+
+        // Авторегистрация всех реализаций IServerTurnPhase в сборке сервера
+        var phaseTypes = typeof(TurnEndpoint).Assembly.GetTypes()
+            .Where(t => t is { IsClass: true, IsAbstract: false } && typeof(IServerTurnPhase).IsAssignableFrom(t));
+        foreach (var pt in phaseTypes)
+            services.AddSingleton(typeof(IServerTurnPhase), pt);
+
         services.AddSingleton<TurnProcessor>();
         services.AddHostedService<HourlyTurnService>();
         return services;

@@ -40,9 +40,9 @@ public sealed class RegionalCompositionProfile
     {
         return templateName switch
         {
-            "Star" => BuildStar(x, y),
-            "RockyPlanet" => BuildRockyPlanet(x, y),
-            "GasPlanet" => BuildGasPlanet(x, y),
+            EntityTemplates.Star => BuildStar(x, y),
+            EntityTemplates.RockyPlanet => BuildRockyPlanet(x, y),
+            EntityTemplates.GasPlanet => BuildGasPlanet(x, y),
             _ => EntityCompositions.ByTemplate.TryGetValue(templateName, out var fallback) ? fallback : [],
         };
     }

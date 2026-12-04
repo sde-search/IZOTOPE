@@ -129,6 +129,19 @@ public sealed class SchemaInitializer
 
             CREATE INDEX IF NOT EXISTS idx_pending_echoes_arrival
                 ON pending_echoes (arrival_turn);
+
+            CREATE TABLE IF NOT EXISTS world_metadata (
+                key         TEXT        PRIMARY KEY,
+                value_json  JSONB       NOT NULL,
+                updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            );
+
+            CREATE TABLE IF NOT EXISTS idempotency_keys (
+                key            TEXT        PRIMARY KEY,
+                status_code    INT         NOT NULL,
+                response_body  TEXT        NOT NULL,
+                created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            );
             """;
 
         await using var cmd = new NpgsqlCommand(sql, conn);

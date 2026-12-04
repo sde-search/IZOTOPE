@@ -17,7 +17,6 @@ public sealed class FuelTurnHandler
     private readonly WorldRepository? _worldRepo;
     private readonly PlayerEventRepository? _eventsRepo;
     private readonly IEnumerable<IFuelConsumptionModifier> _modifiers;
-    private ulong _seq = (ulong)DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
     public FuelTurnHandler(
         IEnumerable<IFuelConsumptionModifier> modifiers,
@@ -59,15 +58,12 @@ public sealed class FuelTurnHandler
             return false;
         }
 
-        await _ledger.CreateAccountAsync(shipEid, SubstanceLedgers.Slag);
-        await _ledger.TransferBatchLinkedAsync([
-            (AccountId.From(shipEid, SubstanceLedgers.Protium),
-             AccountId.From(SystemEntityIds.SynthesisVault, SubstanceLedgers.Protium),
-             new QuantumMass(plan.FuelToBurn), NextId()),
-            (AccountId.From(SystemEntityIds.SynthesisMint, SubstanceLedgers.Slag),
-             AccountId.From(shipEid, SubstanceLedgers.Slag),
-             new QuantumMass(plan.SlagProduced), NextId()),
-        ], linked: false);
+        await _ledger.ConvertSubstanceAsync(
+            debitEntity: shipEid,
+            debitLedger: SubstanceLedgers.Protium,
+            creditEntity: shipEid,
+            creditLedger: SubstanceLedgers.Slag,
+            amount: new QuantumMass(plan.FuelToBurn));
 
         return true;
     }
@@ -100,17 +96,12 @@ public sealed class FuelTurnHandler
             var actual = starCorona.Value < harvest ? starCorona.Value : harvest;
             if (actual == UInt128.Zero) continue;
 
-            await _ledger.CreateAccountAsync(shipEid, SubstanceLedgers.Protium);
-            await _ledger.TransferBatchLinkedAsync([
-                (AccountId.From(starEid, SubstanceLedgers.CoronaPlasma),
-                 AccountId.From(SystemEntityIds.SynthesisVault, SubstanceLedgers.CoronaPlasma),
-                 new QuantumMass(actual), NextId()),
-                (AccountId.From(SystemEntityIds.SynthesisMint, SubstanceLedgers.Protium),
-                 AccountId.From(shipEid, SubstanceLedgers.Protium),
-                 new QuantumMass(actual), NextId()),
-            ], linked: false);
+            await _ledger.ConvertSubstanceAsync(
+                debitEntity: starEid,
+                debitLedger: SubstanceLedgers.CoronaPlasma,
+                creditEntity: shipEid,
+                creditLedger: SubstanceLedgers.Protium,
+                amount: new QuantumMass(actual));
         }
     }
-
-    private UInt128 NextId() => new(0x4655454C_0001UL, Interlocked.Increment(ref _seq));
 }

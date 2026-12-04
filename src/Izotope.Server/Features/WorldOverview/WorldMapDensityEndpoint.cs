@@ -30,7 +30,9 @@ public static class WorldMapDensityEndpoint
             if (!uint.TryParse(ledgerStr, out var ledgerId))
                 ledgerId = 0;
 
-            var cfg = LoadConfig();
+            var metaRepo = services.GetService<WorldMetadataRepository>();
+            var metaJson = metaRepo != null ? await metaRepo.GetAsync("genesis_config", http.RequestAborted) : null;
+            var cfg = LoadConfig(metaJson);
             var hotspots = SpiralHotspotBuilder.Build(
                 cfg.Seed, cfg.Radius, cfg.CoreRadius, cfg.ArmCount, cfg.ArmTwist, cfg.HotspotCount);
             var profile = new RegionalCompositionProfile(cfg.Seed, cfg.Radius, cfg.ProvinceScale, hotspots);
@@ -55,14 +57,9 @@ public static class WorldMapDensityEndpoint
 
             foreach (var p in points)
             {
-                var tpl = p.Kind switch
-                {
-                    0 => "Star",
-                    1 => "RockyPlanet",
-                    2 => "GasPlanet",
-                    _ => null,
-                };
-                if (tpl == null) continue;
+                var tpl = EntityTemplates.FromMapKind(p.Kind);
+                if (tpl == null || !EntityTemplates.HasCapability(tpl, EntityCapabilities.IsExtractable))
+                    continue;
 
                 var entityMass = cfg.Masses.GetValueOrDefault(tpl, UInt128.Zero);
                 if (entityMass == UInt128.Zero) continue;
@@ -141,13 +138,13 @@ public static class WorldMapDensityEndpoint
         long ProvinceScale,
         Dictionary<string, UInt128> Masses);
 
-    private static DensityConfig LoadConfig()
+    private static DensityConfig LoadConfig(string? dbConfigJson)
     {
         var masses = new Dictionary<string, UInt128>(StringComparer.Ordinal)
         {
-            ["Star"] = UInt128.Parse("2000000000000000000"),
-            ["RockyPlanet"] = UInt128.Parse("170000000000000000"),
-            ["GasPlanet"] = UInt128.Parse("350000000000000000"),
+            [EntityTemplates.Star] = UInt128.Parse("2000000000000000000"),
+            [EntityTemplates.RockyPlanet] = UInt128.Parse("170000000000000000"),
+            [EntityTemplates.GasPlanet] = UInt128.Parse("350000000000000000"),
         };
         var seed = 42;
         long radius = 5_000_000, coreRadius = 800_000, provinceScale = 450_000;
@@ -155,32 +152,41 @@ public static class WorldMapDensityEndpoint
         var armTwist = 3.0;
         var hotspotCount = 20;
 
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir != null)
+        string? jsonSource = dbConfigJson;
+        if (string.IsNullOrWhiteSpace(jsonSource))
         {
-            var path = Path.Combine(dir.FullName, "src", "Izotope.Genesis", "Data", "genesis_config.json");
-            if (File.Exists(path))
+            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            while (dir != null)
             {
-                using var doc = JsonDocument.Parse(File.ReadAllText(path));
-                var root = doc.RootElement;
-                if (root.TryGetProperty("seed", out var s)) seed = s.GetInt32();
-                if (root.TryGetProperty("spiralGalaxy", out var sg))
+                var path = Path.Combine(dir.FullName, "src", "Izotope.Genesis", "Data", "genesis_config.json");
+                if (File.Exists(path))
                 {
-                    if (sg.TryGetProperty("radius", out var v)) radius = v.GetInt64();
-                    if (sg.TryGetProperty("coreRadius", out v)) coreRadius = v.GetInt64();
-                    if (sg.TryGetProperty("armCount", out v)) armCount = v.GetInt32();
-                    if (sg.TryGetProperty("armTwist", out v)) armTwist = v.GetDouble();
-                    if (sg.TryGetProperty("hotspotCount", out v)) hotspotCount = v.GetInt32();
-                    if (sg.TryGetProperty("provinceNoiseScale", out v)) provinceScale = v.GetInt64();
+                    jsonSource = File.ReadAllText(path);
+                    break;
                 }
-                if (root.TryGetProperty("entityMasses", out var em))
-                {
-                    foreach (var prop in em.EnumerateObject())
-                        if (prop.Value.GetString() is { } txt) masses[prop.Name] = UInt128.Parse(txt);
-                }
-                break;
+                dir = dir.Parent;
             }
-            dir = dir.Parent;
+        }
+
+        if (!string.IsNullOrWhiteSpace(jsonSource))
+        {
+            using var doc = JsonDocument.Parse(jsonSource);
+            var root = doc.RootElement;
+            if (root.TryGetProperty("seed", out var s)) seed = s.GetInt32();
+            if (root.TryGetProperty("spiralGalaxy", out var sg))
+            {
+                if (sg.TryGetProperty("radius", out var v)) radius = v.GetInt64();
+                if (sg.TryGetProperty("coreRadius", out v)) coreRadius = v.GetInt64();
+                if (sg.TryGetProperty("armCount", out v)) armCount = v.GetInt32();
+                if (sg.TryGetProperty("armTwist", out v)) armTwist = v.GetDouble();
+                if (sg.TryGetProperty("hotspotCount", out v)) hotspotCount = v.GetInt32();
+                if (sg.TryGetProperty("provinceNoiseScale", out v)) provinceScale = v.GetInt64();
+            }
+            if (root.TryGetProperty("entityMasses", out var em))
+            {
+                foreach (var prop in em.EnumerateObject())
+                    if (prop.Value.GetString() is { } txt) masses[prop.Name] = UInt128.Parse(txt);
+            }
         }
 
         return new DensityConfig(seed, radius, coreRadius, armCount, armTwist, hotspotCount, provinceScale, masses);

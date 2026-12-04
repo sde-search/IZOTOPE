@@ -17,7 +17,6 @@ namespace Izotope.Server.Features.Scan;
 public static class SignalEndpoint
 {
     private const long BaseShipSpeed = 42;
-    private static ulong _pulseSeq = (ulong)DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
     public static IEndpointRouteBuilder MapSignalEndpoints(this IEndpointRouteBuilder app)
     {
@@ -121,17 +120,12 @@ public static class SignalEndpoint
             if (balance.Value < energyCost)
                 return Results.Conflict(new { error = $"Недостаточно топлива (нужно {energyCost}, в баке {balance.Value})" });
 
-            await ledger.CreateAccountAsync(shipEid, SubstanceLedgers.Slag);
-            var seq1 = Interlocked.Increment(ref _pulseSeq);
-            var seq2 = Interlocked.Increment(ref _pulseSeq);
-            await ledger.TransferBatchLinkedAsync([
-                (AccountId.From(shipEid, SubstanceLedgers.Protium),
-                 AccountId.From(SystemEntityIds.SynthesisVault, SubstanceLedgers.Protium),
-                 new QuantumMass(energyCost), new UInt128(0x50554C53_0001UL, seq1)),
-                (AccountId.From(SystemEntityIds.SynthesisMint, SubstanceLedgers.Slag),
-                 AccountId.From(shipEid, SubstanceLedgers.Slag),
-                 new QuantumMass(energyCost), new UInt128(0x50554C53_0001UL, seq2)),
-            ], linked: false);
+            await ledger.ConvertSubstanceAsync(
+                debitEntity: shipEid,
+                debitLedger: SubstanceLedgers.Protium,
+                creditEntity: shipEid,
+                creditLedger: SubstanceLedgers.Slag,
+                amount: new QuantumMass(energyCost));
         }
 
         var waveId = await waves.CreateWaveAsync(new SignalWaveRecord

@@ -1,3 +1,4 @@
+using Izotope.Core.Constants;
 using Npgsql;
 
 namespace Izotope.Infrastructure.Postgres;
@@ -193,17 +194,9 @@ public sealed class WorldRepository
         while (await reader.ReadAsync(ct))
         {
             var tpl = reader.GetString(1);
-            byte kind = tpl switch
-            {
-                "Star" => 0,
-                "RockyPlanet" => 1,
-                "GasPlanet" => 2,
-                "PlayerShip" => 3,
-                _ => 255,
-            };
             results.Add(new WorldMapPoint(
                 reader.GetInt64(0),
-                kind,
+                EntityTemplates.GetMapKind(tpl),
                 reader.GetString(2),
                 reader.GetInt64(3),
                 reader.GetInt64(4)));
@@ -220,8 +213,9 @@ public sealed class WorldRepository
         await using var conn = new NpgsqlConnection(_connectionString);
         await conn.OpenAsync(ct);
 
-        const string sql = "SELECT id, x, y FROM world_entities WHERE template_name = 'PlayerShip'";
+        const string sql = "SELECT id, x, y FROM world_entities WHERE template_name = @tpl";
         await using var cmd = new NpgsqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("tpl", EntityTemplates.PlayerShip);
         await using var reader = await cmd.ExecuteReaderAsync(ct);
 
         var list = new List<(long, long, long)>();
@@ -231,25 +225,53 @@ public sealed class WorldRepository
     }
 
     /// <summary>
-    /// Находит ID ближайшей звезды к точке (x, y) для честного списания звёздного ветра в TigerBeetle.
+    /// Находит ID ближайшей звезды к точке (x, y) с использованием индекса idx_world_entities_coords
+    /// (расширяющийся квадрат 100k → 350k → 1.2M, полный скан только в крайнем войде).
     /// </summary>
     public async Task<long?> FindNearestStarIdAsync(long x, long y, CancellationToken ct = default)
     {
         await using var conn = new NpgsqlConnection(_connectionString);
         await conn.OpenAsync(ct);
 
-        const string sql = """
+        long[] radii = [100_000L, 350_000L, 1_200_000L];
+        const string boxSql = """
             SELECT id
             FROM world_entities
-            WHERE template_name = 'Star'
+            WHERE template_name = @tpl
+              AND x BETWEEN @minX AND @maxX
+              AND y BETWEEN @minY AND @maxY
             ORDER BY ((x - @x)::numeric * (x - @x)::numeric + (y - @y)::numeric * (y - @y)::numeric) ASC
             LIMIT 1
             """;
 
-        await using var cmd = new NpgsqlCommand(sql, conn);
-        cmd.Parameters.AddWithValue("x", x);
-        cmd.Parameters.AddWithValue("y", y);
-        var res = await cmd.ExecuteScalarAsync(ct);
-        return res is long id ? id : null;
+        foreach (var r in radii)
+        {
+            await using var cmd = new NpgsqlCommand(boxSql, conn);
+            cmd.Parameters.AddWithValue("tpl", EntityTemplates.Star);
+            cmd.Parameters.AddWithValue("minX", x - r);
+            cmd.Parameters.AddWithValue("maxX", x + r);
+            cmd.Parameters.AddWithValue("minY", y - r);
+            cmd.Parameters.AddWithValue("maxY", y + r);
+            cmd.Parameters.AddWithValue("x", x);
+            cmd.Parameters.AddWithValue("y", y);
+            var res = await cmd.ExecuteScalarAsync(ct);
+            if (res is long foundId)
+                return foundId;
+        }
+
+        const string fallbackSql = """
+            SELECT id
+            FROM world_entities
+            WHERE template_name = @tpl
+            ORDER BY ((x - @x)::numeric * (x - @x)::numeric + (y - @y)::numeric * (y - @y)::numeric) ASC
+            LIMIT 1
+            """;
+
+        await using var fb = new NpgsqlCommand(fallbackSql, conn);
+        fb.Parameters.AddWithValue("tpl", EntityTemplates.Star);
+        fb.Parameters.AddWithValue("x", x);
+        fb.Parameters.AddWithValue("y", y);
+        var fbRes = await fb.ExecuteScalarAsync(ct);
+        return fbRes is long id ? id : null;
     }
 }

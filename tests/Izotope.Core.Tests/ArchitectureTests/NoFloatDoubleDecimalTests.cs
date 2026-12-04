@@ -62,7 +62,8 @@ public sealed class NoFloatDoubleDecimalTests
     {
         var violations = CoreAssembly.GetTypes()
             .SelectMany(t => t.GetMethods(BindingFlags.Public | BindingFlags.NonPublic |
-                                           BindingFlags.Instance | BindingFlags.Static))
+                                           BindingFlags.Instance | BindingFlags.Static |
+                                           BindingFlags.DeclaredOnly))
             .Where(m => m.ReturnType != typeof(void) && ForbiddenTypes.Contains(m.ReturnType))
             .Select(m => $"Method '{m.DeclaringType?.Name}.{m.Name}' returns type {m.ReturnType.Name}")
             .ToList();

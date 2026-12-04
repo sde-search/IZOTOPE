@@ -12,14 +12,14 @@ public static class EntityCompositions
     public static readonly IReadOnlyDictionary<string, IReadOnlyList<(LedgerId Substance, ulong Weight)>> ByTemplate =
         new Dictionary<string, IReadOnlyList<(LedgerId Substance, ulong Weight)>>(StringComparer.Ordinal)
         {
-            ["Star"] =
+            [EntityTemplates.Star] =
             [
                 (SubstanceLedgers.SolarCore, 60),
                 (SubstanceLedgers.CoronaPlasma, 30),
                 (SubstanceLedgers.MagnetarCrust, 5),
                 (SubstanceLedgers.DwarfAsh, 5),
             ],
-            ["RockyPlanet"] =
+            [EntityTemplates.RockyPlanet] =
             [
                 (SubstanceLedgers.BasaltRegolith, 45),
                 (SubstanceLedgers.IronVeins, 20),
@@ -28,14 +28,14 @@ public static class EntityCompositions
                 (SubstanceLedgers.FertileSilt, 10),
                 (SubstanceLedgers.Permafrost, 5),
             ],
-            ["GasPlanet"] =
+            [EntityTemplates.GasPlanet] =
             [
                 (SubstanceLedgers.CloudGas, 50),
                 (SubstanceLedgers.StormAmmonia, 25),
                 (SubstanceLedgers.MetallicHydrogen, 15),
                 (SubstanceLedgers.DeepCoreSlurry, 10),
             ],
-            ["PlayerShip"] =
+            [EntityTemplates.PlayerShip] =
             [
                 (SubstanceLedgers.Bullder, 70),
                 (SubstanceLedgers.Circuit, 20),

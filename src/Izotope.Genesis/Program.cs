@@ -25,6 +25,8 @@ var repo = new Izotope.Infrastructure.Postgres.WorldRepository(pgConn);
 var playerRepo = new Izotope.Infrastructure.Postgres.PlayerRepository(pgConn);
 var turnRepo = new Izotope.Infrastructure.Postgres.TurnStateRepository(pgConn);
 var navRepo = new Izotope.Infrastructure.Postgres.NavigationRepository(pgConn);
+var metaRepo = new Izotope.Infrastructure.Postgres.WorldMetadataRepository(pgConn);
+await metaRepo.SetAsync("genesis_config", File.ReadAllText(configPath));
 
 // TigerBeetle
 TigerBeetleLedgerService? ledger = null;

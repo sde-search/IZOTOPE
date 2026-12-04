@@ -12,10 +12,42 @@ namespace Izotope.Infrastructure.TigerBeetle;
 public sealed class TigerBeetleLedgerService : IAsyncDisposable
 {
     private readonly TB.Client _client;
+    private readonly ulong _idHighPrefix = (ulong)DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+    private ulong _idSeq;
 
     public TigerBeetleLedgerService(string address, uint clusterId = 0)
     {
         _client = new TB.Client(new UInt128(0, clusterId), [address]);
+    }
+
+    /// <summary>
+    /// Единый потокобезопасный генератор уникальных 128-битных TransferId.
+    /// </summary>
+    public UInt128 NextTransferId() => new(_idHighPrefix, Interlocked.Increment(ref _idSeq));
+
+    /// <summary>
+    /// Атомарная конвертация вещества через SYNTHESIS_VAULT / SYNTHESIS_MINT с флагом TransferFlags.Linked:
+    /// debitEntity (debitLedger) → SYNTHESIS_VAULT и SYNTHESIS_MINT → creditEntity (creditLedger).
+    /// При нехватке баланса откатывается вся цепочка целиком.
+    /// </summary>
+    public async Task ConvertSubstanceAsync(
+        EntityId debitEntity,
+        LedgerId debitLedger,
+        EntityId creditEntity,
+        LedgerId creditLedger,
+        QuantumMass amount)
+    {
+        if (amount.Value == UInt128.Zero) return;
+
+        await CreateAccountAsync(creditEntity, creditLedger);
+        await TransferBatchLinkedAsync([
+            (AccountId.From(debitEntity, debitLedger),
+             AccountId.From(SystemEntityIds.SynthesisVault, debitLedger),
+             amount, NextTransferId()),
+            (AccountId.From(SystemEntityIds.SynthesisMint, creditLedger),
+             AccountId.From(creditEntity, creditLedger),
+             amount, NextTransferId()),
+        ], linked: true);
     }
 
     /// <summary>

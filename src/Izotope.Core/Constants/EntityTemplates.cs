@@ -1,0 +1,52 @@
+namespace Izotope.Core.Constants;
+
+/// <summary>
+/// Единый реестр имён шаблонов сущностей и их возможностей.
+/// Новые типы сущностей (Station, TradeShuttle, Civilization, CloneVat) регистрируются здесь,
+/// без разбросанного хардкода строк по всему решению.
+/// </summary>
+public static class EntityTemplates
+{
+    public const string Star        = "Star";
+    public const string RockyPlanet = "RockyPlanet";
+    public const string GasPlanet   = "GasPlanet";
+    public const string PlayerShip  = "PlayerShip";
+
+    public const byte MapKindStar        = 0;
+    public const byte MapKindRockyPlanet = 1;
+    public const byte MapKindGasPlanet   = 2;
+    public const byte MapKindPlayerShip  = 3;
+    public const byte MapKindOther       = 255;
+
+    private static readonly Dictionary<string, EntityCapabilities> CapabilitiesMap = new(StringComparer.Ordinal)
+    {
+        [Star]        = EntityCapabilities.IsVisibleOnMap | EntityCapabilities.IsStarSource | EntityCapabilities.IsExtractable,
+        [RockyPlanet] = EntityCapabilities.IsVisibleOnMap | EntityCapabilities.IsExtractable,
+        [GasPlanet]   = EntityCapabilities.IsVisibleOnMap | EntityCapabilities.IsExtractable,
+        [PlayerShip]  = EntityCapabilities.IsVisibleOnMap | EntityCapabilities.CanMove | EntityCapabilities.HasAntenna | EntityCapabilities.CanReceiveChat,
+    };
+
+    public static EntityCapabilities GetCapabilities(string templateName) =>
+        CapabilitiesMap.GetValueOrDefault(templateName, EntityCapabilities.None);
+
+    public static bool HasCapability(string templateName, EntityCapabilities capability) =>
+        (GetCapabilities(templateName) & capability) == capability;
+
+    public static byte GetMapKind(string templateName) => templateName switch
+    {
+        Star        => MapKindStar,
+        RockyPlanet => MapKindRockyPlanet,
+        GasPlanet   => MapKindGasPlanet,
+        PlayerShip  => MapKindPlayerShip,
+        _           => MapKindOther,
+    };
+
+    public static string? FromMapKind(byte kind) => kind switch
+    {
+        MapKindStar        => Star,
+        MapKindRockyPlanet => RockyPlanet,
+        MapKindGasPlanet   => GasPlanet,
+        MapKindPlayerShip  => PlayerShip,
+        _                  => null,
+    };
+}
