@@ -13,13 +13,16 @@ public sealed class WorldGenerator
     private readonly WorldRepository? _repository;
     private readonly PlayerRepository? _playerRepo;
     private readonly TigerBeetleLedgerService? _ledger;
+    private readonly string? _agentApiKey;
     private readonly EntityCoordinateGenerator _coordGen;
     private ulong _transferSeq = 1;
 
     public WorldGenerator(GenesisConfig config, WorldRepository? repository = null,
-        PlayerRepository? playerRepo = null, TigerBeetleLedgerService? ledger = null)
+        PlayerRepository? playerRepo = null, TigerBeetleLedgerService? ledger = null,
+        string? agentApiKey = null)
     {
         _config = config; _repository = repository; _playerRepo = playerRepo; _ledger = ledger;
+        _agentApiKey = agentApiKey;
         _coordGen = new EntityCoordinateGenerator(config);
     }
 
@@ -28,8 +31,15 @@ public sealed class WorldGenerator
         Console.WriteLine("  Phase 1: generating coordinates...");
         var (stars, planets, ship) = _coordGen.Generate();
 
-        var all = new List<WorldEntityRecord>(stars.Count + planets.Count + 1);
+        var all = new List<WorldEntityRecord>(stars.Count + planets.Count + 2);
         all.AddRange(stars); all.AddRange(planets); all.Add(ship);
+
+        WorldEntityRecord? agentShip = null;
+        if (!string.IsNullOrWhiteSpace(_agentApiKey) && planets.Count > 0)
+        {
+            agentShip = SpawnAgentShipOpposite(ship, planets);
+            all.Add(agentShip);
+        }
 
         if (_ledger != null)
         {
@@ -47,11 +57,19 @@ public sealed class WorldGenerator
         string? key = null;
         if (_playerRepo != null)
         {
-            Console.WriteLine("  Phase 4: creating starter player...");
+            Console.WriteLine("  Phase 4: creating starter player (and persistent AI-Agent)...");
             var (raw, hash, prefix) = ApiKeyHasher.Generate();
             await _playerRepo.ClearAllAsync();
             await _playerRepo.CreateAsync(id: 1001, displayName: "Starter", shipEntityId: ship.Id, keyHash: hash, keyPrefix: prefix);
             key = raw;
+
+            if (agentShip != null && !string.IsNullOrWhiteSpace(_agentApiKey))
+            {
+                var trimmed = _agentApiKey.Trim();
+                var agentHash = ApiKeyHasher.HashSha256Hex(trimmed);
+                var agentPrefix = trimmed.Length >= 14 ? trimmed[..14] : trimmed;
+                await _playerRepo.CreateAsync(id: 1002, displayName: "AI-Agent", shipEntityId: agentShip.Id, keyHash: agentHash, keyPrefix: agentPrefix);
+            }
         }
         return new WorldGenerationResult
         {
@@ -184,4 +202,32 @@ public sealed class WorldGenerator
     /// Стабильный id перевода. Повторный Genesis с тем же миром не создаёт вторую проводку.
     /// </summary>
     private UInt128 NextTransferId() => new(0x495A4F_0001, _transferSeq++);
+
+    private WorldEntityRecord SpawnAgentShipOpposite(WorldEntityRecord starterShip, List<WorldEntityRecord> planets)
+    {
+        var tx = -starterShip.X;
+        var ty = -starterShip.Y;
+        var anchor = planets[0];
+        var best = UInt128.MaxValue;
+        for (var i = 0; i < planets.Count; i++)
+        {
+            var dx = planets[i].X - tx;
+            var dy = planets[i].Y - ty;
+            var ax = dx < 0 ? (ulong)(-dx) : (ulong)dx;
+            var ay = dy < 0 ? (ulong)(-dy) : (ulong)dy;
+            var d2 = new UInt128(0, ax) * ax + new UInt128(0, ay) * ay;
+            if (d2 < best) { best = d2; anchor = planets[i]; }
+        }
+
+        var sx = Math.Clamp(anchor.X - 2_000L, _config.World.MinX, _config.World.MaxX);
+        return new WorldEntityRecord
+        {
+            Id = starterShip.Id + 1,
+            TemplateName = "PlayerShip",
+            DisplayName = "SHP-AI01",
+            X = sx,
+            Y = anchor.Y,
+            SlotsJson = "{}",
+        };
+    }
 }

@@ -35,9 +35,24 @@ catch (Exception ex) { Console.WriteLine($"  WARNING: TB not available: {ex.Mess
 await turnRepo.ResetTurnAsync();
 await navRepo.ClearAllAsync();
 
-// Generate
+// Постоянный ключ для AI-агента (переживает перегенерацию мира; не коммитится в git)
+var repoRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+var agentKeyPath = Path.Combine(repoRoot, ".agent_api_key");
+string? agentApiKey = null;
+if (File.Exists(agentKeyPath))
+{
+    agentApiKey = File.ReadAllText(agentKeyPath).Trim();
+}
+else
+{
+    var (rawAgent, _, _) = Izotope.Infrastructure.Postgres.ApiKeyHasher.Generate();
+    agentApiKey = "izo_agent_" + rawAgent["izo_".Length..];
+    try { File.WriteAllText(agentKeyPath, agentApiKey + "\n"); } catch { }
+}
+
+// Generate (таблица player_events НЕ очищается при перегенерации)
 Console.WriteLine("\n=== World Generation ===");
-var gen = new WorldGenerator(config, repository: repo, playerRepo: playerRepo, ledger: ledger);
+var gen = new WorldGenerator(config, repository: repo, playerRepo: playerRepo, ledger: ledger, agentApiKey: agentApiKey);
 WorldGenerationResult result;
 try
 {

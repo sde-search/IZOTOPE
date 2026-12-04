@@ -31,3 +31,7 @@ Thumbs.db
 # Python
 __pycache__/
 *.pyc
+
+# Секретные ключи и вечные логи MCP-агентов (локальные)
+.agent_api_key
+mcp/logs/

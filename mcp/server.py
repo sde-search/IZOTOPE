@@ -1,27 +1,56 @@
 #!/usr/bin/env python3
-"""MCP-сервер (JSON-RPC 2.0 over stdio) для игры AI-агентов в IZOTOPE."""
+"""MCP-сервер (JSON-RPC 2.0 over stdio) для игры AI-агентов в IZOTOPE.
+Каждое действие агента дописывается в постоянный append-only лог mcp/logs/agent_actions.jsonl,
+который не удаляется при перезапуске сервера и перегенерации галактики.
+"""
 
 from __future__ import annotations
 
 import json
+import os
 import sys
+from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 
 from izotope_client import IzotopeApiError, IzotopeClient
 
 PROTOCOL_VERSION = "2024-11-05"
-SERVER_INFO = {"name": "izotope-mcp", "version": "0.1.0"}
+SERVER_INFO = {"name": "izotope-mcp", "version": "0.2.0"}
+LOG_FILE = Path(os.environ.get("IZOTOPE_MCP_LOG") or (Path(__file__).resolve().parent / "logs" / "agent_actions.jsonl"))
 
 TOOLS: list[dict[str, Any]] = [
     {
         "name": "izotope_whoami",
-        "description": "Показать профиль текущего игрока и ID его корабля.",
+        "description": "Показать профиль текущего игрока-агента и ID его корабля.",
+        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+    },
+    {
+        "name": "izotope_clock",
+        "description": "Получить состояние серверного часового таймера: текущий ход, время до следующего автоматического тика.",
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
     },
     {
         "name": "izotope_ship_status",
-        "description": "Получить статус корабля: текущий глиф сектора, статус полёта (inTransit), глиф цели и текущий ход.",
+        "description": "Получить статус корабля: стабильный глиф текущего сектора (explored), статус полёта (inTransit), режим курса (target/heading), цель/азимут и текущий ход.",
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+    },
+    {
+        "name": "izotope_events",
+        "description": "Прочитать постоянный журнал событий игрока из БД (курсы, прибытия, антенна, результаты сканирования с датой, временем и ходом).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 2000,
+                    "default": 50,
+                    "description": "Максимум последних записей.",
+                }
+            },
+            "additionalProperties": False,
+        },
     },
     {
         "name": "izotope_antenna_status",
@@ -39,10 +68,7 @@ TOOLS: list[dict[str, Any]] = [
                     "enum": ["silence", "receive", "transmit", "radar-passive", "radar-active"],
                     "description": "Режим антенны.",
                 },
-                "idempotency_key": {
-                    "type": "string",
-                    "description": "Опциональный ключ идемпотентности (генерируется автоматически, если не передан).",
-                },
+                "idempotency_key": {"type": "string", "description": "Опциональный ключ идемпотентности."},
             },
             "required": ["mode"],
             "additionalProperties": False,
@@ -50,41 +76,54 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "izotope_scan",
-        "description": "Просканировать космос вокруг корабля. Работает, если антенна онлайн в режиме приёма или радара. Возвращает глифы контактов.",
+        "description": "Просканировать космос вокруг корабля. Фиксирует найденные точки как глобально исследованные и возвращает их стабильные глифы.",
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
     },
     {
         "name": "izotope_set_course",
-        "description": "Проложить курс корабля к целевому глифу (например, из результата izotope_scan). Нельзя менять курс, пока корабль в пути.",
+        "description": "Проложить курс корабля к целевому глифу (например, из результата izotope_scan или от другого игрока). Кнопки «Стоп» нет.",
         "inputSchema": {
             "type": "object",
             "properties": {
-                "glyph": {
-                    "type": "string",
-                    "description": "Глиф целевого сектора (включая скобки ⟨...⟩ или без них).",
-                },
-                "idempotency_key": {
-                    "type": "string",
-                    "description": "Опциональный ключ идемпотентности.",
-                },
+                "glyph": {"type": "string", "description": "Глиф целевого сектора целиком (⟨...⟩)."},
+                "idempotency_key": {"type": "string", "description": "Опциональный ключ идемпотентности."},
             },
             "required": ["glyph"],
             "additionalProperties": False,
         },
     },
     {
-        "name": "izotope_dev_tick",
-        "description": "[DEV-ONLY] Прокрутить игровое время на 1..24 часов. Доступно только если на сервере включён Simulation:AllowManualTick.",
+        "name": "izotope_set_heading",
+        "description": "Проложить курс по азимуту 0..359° (точность 1°) на заданное число часов (1..720). Кнопки «Стоп» нет.",
         "inputSchema": {
             "type": "object",
             "properties": {
-                "count": {
+                "heading_deg": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 359,
+                    "description": "Угол направления от 0 до 359 градусов.",
+                },
+                "hours": {
                     "type": "integer",
                     "minimum": 1,
-                    "maximum": 24,
-                    "default": 1,
-                    "description": "Количество часовых тиков (от 1 до 24).",
-                }
+                    "maximum": 720,
+                    "default": 24,
+                    "description": "Длительность полёта в часах (1..720).",
+                },
+                "idempotency_key": {"type": "string", "description": "Опциональный ключ идемпотентности."},
+            },
+            "required": ["heading_deg"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "izotope_dev_tick",
+        "description": "[DEV-ONLY] Прокрутить время на 1..24 часов. Не использовать без явного разрешения оператора!",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "count": {"type": "integer", "minimum": 1, "maximum": 24, "default": 1}
             },
             "additionalProperties": False,
         },
@@ -92,12 +131,33 @@ TOOLS: list[dict[str, Any]] = [
 ]
 
 
+def append_audit_log(tool: str, args: dict[str, Any], is_error: bool, payload: Any) -> None:
+    """Дописывает действие агента в неубиваемый append-only JSONL-лог."""
+    try:
+        LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
+        entry = {
+            "timestampUtc": datetime.now(timezone.utc).isoformat(),
+            "tool": tool,
+            "arguments": args,
+            "isError": is_error,
+            "result": payload,
+        }
+        with LOG_FILE.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    except OSError:
+        pass
+
+
 def call_tool(client: IzotopeClient, name: str, args: dict[str, Any]) -> dict[str, Any]:
     try:
         if name == "izotope_whoami":
             result = client.whoami()
+        elif name == "izotope_clock":
+            result = client.clock()
         elif name == "izotope_ship_status":
             result = client.ship_status()
+        elif name == "izotope_events":
+            result = client.events(int(args.get("limit", 50)))
         elif name == "izotope_antenna_status":
             result = client.antenna_status()
         elif name == "izotope_set_antenna":
@@ -106,23 +166,24 @@ def call_tool(client: IzotopeClient, name: str, args: dict[str, Any]) -> dict[st
             result = client.scan()
         elif name == "izotope_set_course":
             result = client.set_course(str(args["glyph"]), args.get("idempotency_key"))
+        elif name == "izotope_set_heading":
+            result = client.set_heading(int(args["heading_deg"]), int(args.get("hours", 24)), args.get("idempotency_key"))
         elif name == "izotope_dev_tick":
             result = client.dev_tick(int(args.get("count", 1)))
         else:
-            return {
-                "content": [{"type": "text", "text": f"Неизвестный инструмент: {name}"}],
-                "isError": True,
-            }
+            msg = f"Неизвестный инструмент: {name}"
+            append_audit_log(name, args, True, msg)
+            return {"content": [{"type": "text", "text": msg}], "isError": True}
 
+        append_audit_log(name, args, False, result)
         return {
             "content": [{"type": "text", "text": json.dumps(result, ensure_ascii=False, indent=2)}],
             "isError": False,
         }
     except (IzotopeApiError, KeyError, ValueError) as exc:
-        return {
-            "content": [{"type": "text", "text": f"Ошибка: {exc}"}],
-            "isError": True,
-        }
+        msg = f"Ошибка: {exc}"
+        append_audit_log(name, args, True, msg)
+        return {"content": [{"type": "text", "text": msg}], "isError": True}
 
 
 def handle_message(client: IzotopeClient, msg: dict[str, Any]) -> dict[str, Any] | None:

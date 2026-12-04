@@ -43,7 +43,17 @@ class IzotopeClient:
             self._cached_key = self._explicit_key.strip()
             return self._cached_key
 
-        # 1. Пробуем dev-key с сервера (если включён Auth:AutoLogin)
+        repo_root = Path(__file__).resolve().parent.parent
+
+        # 1. Постоянный ключ AI-агента (отдельный игрок и корабль)
+        agent_key_file = repo_root / ".agent_api_key"
+        if agent_key_file.is_file():
+            key = agent_key_file.read_text(encoding="utf-8").strip()
+            if key:
+                self._cached_key = key
+                return self._cached_key
+
+        # 2. Фолбэк на dev-key с сервера (если включён Auth:AutoLogin)
         try:
             data = self._raw_request("GET", "/api/auth/dev-key", auth=False)
             if isinstance(data, dict) and data.get("apiKey"):
@@ -52,8 +62,8 @@ class IzotopeClient:
         except IzotopeApiError:
             pass
 
-        # 2. Фолбэк на ../.api_key в корне репозитория
-        key_file = Path(__file__).resolve().parent.parent / ".api_key"
+        # 3. Фолбэк на ../.api_key
+        key_file = repo_root / ".api_key"
         if key_file.is_file():
             key = key_file.read_text(encoding="utf-8").strip()
             if key:
@@ -62,7 +72,7 @@ class IzotopeClient:
 
         raise IzotopeApiError(
             401,
-            "API-ключ не найден. Задайте переменную окружения IZOTOPE_API_KEY или включите Auth:AutoLogin.",
+            "API-ключ не найден. Задайте IZOTOPE_API_KEY или проверьте наличие .agent_api_key.",
         )
 
     def _raw_request(
@@ -147,6 +157,22 @@ class IzotopeClient:
             idempotent=True,
             idempotency_key=idempotency_key,
         )
+
+    def set_heading(self, heading_deg: int, hours: int = 24, idempotency_key: str | None = None) -> Any:
+        return self.request(
+            "POST",
+            "/api/glyphs/heading",
+            body={"headingDeg": int(heading_deg), "hours": int(hours)},
+            idempotent=True,
+            idempotency_key=idempotency_key,
+        )
+
+    def events(self, limit: int = 100) -> Any:
+        query = urllib.parse.urlencode({"limit": max(1, min(2000, int(limit)))})
+        return self.request("GET", f"/api/events?{query}")
+
+    def clock(self) -> Any:
+        return self._raw_request("GET", "/api/turns/clock", auth=False)
 
     def dev_tick(self, count: int = 1) -> Any:
         safe_count = max(1, min(24, int(count)))
