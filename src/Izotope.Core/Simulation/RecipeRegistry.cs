@@ -52,52 +52,130 @@ public static class RecipeRegistry
     }
 
     /// <summary>
-    /// Разворачивает рецепт до прекурсоров.
-    /// Возвращает словарь: LedgerId прекурсора → общее количество.
+    /// Вычисляет точный минимальный размер партии (BatchSize) и разложение
+    /// одной партии на прекурсоры без остатка. Инвариант: сумма прекурсоров == BatchSize.
+    /// </summary>
+    public static (UInt128 BatchSize, IReadOnlyDictionary<LedgerId, UInt128> Precursors) GetExactBatch(
+        LedgerId compound)
+    {
+        var recipe = GetRecipe(compound);
+        if (recipe == null)
+        {
+            return (UInt128.One, new Dictionary<LedgerId, UInt128> { [compound] = UInt128.One });
+        }
+
+        var expandedInputs = new List<(UInt128 InputAmount, UInt128 SubBatch, IReadOnlyDictionary<LedgerId, UInt128> SubPrecursors)>(recipe.Inputs.Count);
+        UInt128 multiplier = UInt128.One;
+
+        foreach (var (sub, perUnit) in recipe.Inputs)
+        {
+            var (subBatch, subPrecursors) = GetExactBatch(sub);
+            var inputAmt = (UInt128)perUnit;
+            var need = subBatch / Gcd(inputAmt, subBatch);
+            multiplier = Lcm(multiplier, need);
+            expandedInputs.Add((inputAmt, subBatch, subPrecursors));
+        }
+
+        var batchSize = multiplier * recipe.OutputAmount;
+        var totals = new Dictionary<LedgerId, UInt128>();
+
+        foreach (var (inputAmt, subBatch, subPrecursors) in expandedInputs)
+        {
+            var subBatches = (multiplier * inputAmt) / subBatch;
+            foreach (var (prec, qty) in subPrecursors)
+            {
+                totals[prec] = totals.GetValueOrDefault(prec, UInt128.Zero) + qty * subBatches;
+            }
+        }
+
+        // Сокращаем партию на общий НОД, чтобы получить минимальный неделимый квант
+        var commonDivisor = batchSize;
+        foreach (var qty in totals.Values)
+            commonDivisor = Gcd(commonDivisor, qty);
+
+        if (commonDivisor > UInt128.One)
+        {
+            batchSize /= commonDivisor;
+            foreach (var key in totals.Keys.ToList())
+                totals[key] /= commonDivisor;
+        }
+
+        return (batchSize, totals);
+    }
+
+    /// <summary>
+    /// Строит точный план синтеза requestedAmount единиц соединения:
+    /// кратная часть идёт в SYNTHESIS_VAULT (производится ровно ProducedAmount),
+    /// неделимый остаток раскладывается по прекурсорам в ENTROPY_SINK.
+    /// </summary>
+    public static SynthesisPlan PlanSynthesis(LedgerId compound, UInt128 requestedAmount)
+    {
+        var (batchSize, perBatch) = GetExactBatch(compound);
+        var batches = requestedAmount / batchSize;
+        var produced = batches * batchSize;
+        var remainder = requestedAmount - produced;
+
+        var toVault = new Dictionary<LedgerId, UInt128>();
+        if (batches > UInt128.Zero)
+        {
+            foreach (var (prec, qty) in perBatch)
+            {
+                var amount = qty * batches;
+                if (amount > UInt128.Zero)
+                    toVault[prec] = amount;
+            }
+        }
+
+        IReadOnlyDictionary<LedgerId, UInt128> toEntropy;
+        if (remainder > UInt128.Zero)
+        {
+            var shares = perBatch
+                .OrderBy(kv => kv.Key.Value)
+                .Select(kv => (kv.Key, kv.Value))
+                .ToList();
+            toEntropy = IntegerShareDistributor.DistributeExact(remainder, shares);
+        }
+        else
+        {
+            toEntropy = new Dictionary<LedgerId, UInt128>();
+        }
+
+        return new SynthesisPlan(
+            compound,
+            requestedAmount,
+            batchSize,
+            produced,
+            remainder,
+            toVault,
+            toEntropy);
+    }
+
+    /// <summary>
+    /// Разворачивает рецепт до прекурсоров (только производимая кратная часть).
+    /// Для учёта остатков в энтропию используйте <see cref="PlanSynthesis"/>.
     /// </summary>
     public static Dictionary<LedgerId, UInt128> FlattenToPrecursors(
         LedgerId compound, UInt128 amount)
     {
-        var result = new Dictionary<LedgerId, UInt128>();
+        var plan = PlanSynthesis(compound, amount);
+        return new Dictionary<LedgerId, UInt128>(plan.PrecursorsToVault);
+    }
 
-        void AddPrecursor(LedgerId id, UInt128 qty)
+    private static UInt128 Gcd(UInt128 a, UInt128 b)
+    {
+        while (b != UInt128.Zero)
         {
-            result[id] = result.GetValueOrDefault(id, UInt128.Zero) + qty;
+            var t = a % b;
+            a = b;
+            b = t;
         }
+        return a;
+    }
 
-        var recipe = GetRecipe(compound);
-        if (recipe == null)
-        {
-            // Это уже прекурсор
-            AddPrecursor(compound, amount);
-            return result;
-        }
-
-        // Множитель: сколько раз повторить рецепт
-        // Рецепт выдаёт recipe.OutputAmount единиц за раз
-        // amount единиц продукта = (amount / recipe.OutputAmount) раз
-        // Остаток amount % OutputAmount пока не синтезируется.
-        var times = amount / recipe.OutputAmount;
-
-        foreach (var (sub, perUnit) in recipe.Inputs)
-        {
-            var total = (UInt128)perUnit * times;
-            var recipe2 = GetRecipe(sub);
-
-            if (recipe2 != null && sub.Value >= 101)
-            {
-                // Составной ингредиент — рекурсивно разворачиваем
-                var nested = FlattenToPrecursors(sub, total);
-                foreach (var (k, v) in nested)
-                    AddPrecursor(k, v);
-            }
-            else
-            {
-                AddPrecursor(sub, total);
-            }
-        }
-
-        // Остаток пока не обрабатываем (мелкие доли)
-        return result;
+    private static UInt128 Lcm(UInt128 a, UInt128 b)
+    {
+        if (a == UInt128.Zero || b == UInt128.Zero)
+            return UInt128.Zero;
+        return (a / Gcd(a, b)) * b;
     }
 }

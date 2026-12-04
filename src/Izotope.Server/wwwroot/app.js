@@ -109,6 +109,7 @@ function logEntry(msg, cls) {
 async function doTick(n) {
   try {
     var res = await fetch('/api/admin/tick?count=' + n, {
+      method: 'POST',
       headers: { 'Authorization': 'Bearer ' + IZOTOPE.apiKey },
     });
     if (!res.ok) throw new Error('HTTP ' + res.status);

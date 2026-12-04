@@ -190,11 +190,10 @@ public sealed class TigerBeetleLedgerService : IAsyncDisposable
         var ids = accountIds.Select(a => a.Value).ToArray();
         var results = await _client.LookupAccountsAsync(ids);
 
-        var dict = new Dictionary<AccountId, QuantumMass>();
-        for (var i = 0; i < results.Length && i < accountIds.Count; i++)
+        var dict = new Dictionary<AccountId, QuantumMass>(results.Length);
+        foreach (var account in results)
         {
-            var account = results[i];
-            dict[accountIds[i]] = new QuantumMass(account.CreditsPosted - account.DebitsPosted);
+            dict[new AccountId(account.Id)] = new QuantumMass(account.CreditsPosted - account.DebitsPosted);
         }
 
         return dict;

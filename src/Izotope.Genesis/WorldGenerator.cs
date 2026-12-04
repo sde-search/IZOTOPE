@@ -17,12 +17,12 @@ public sealed class WorldGenerator
     private readonly EntityCoordinateGenerator _coordGen;
     private ulong _transferSeq = 1;
 
-    private static readonly Dictionary<string, (LedgerId Compound, double)[]> EntityComp = new()
+    private static readonly Dictionary<string, (LedgerId Compound, ulong Weight)[]> EntityComp = new()
     {
-        ["Star"]       = [(SubstanceLedgers.Helios, 1.0)],
-        ["RockyPlanet"] = [(SubstanceLedgers.Lithos, 0.7), (SubstanceLedgers.Aqua, 0.2), (SubstanceLedgers.Substrate, 0.1)],
-        ["GasPlanet"]  = [(SubstanceLedgers.Nebulite, 0.6), (SubstanceLedgers.Aqua, 0.4)],
-        ["PlayerShip"] = [(SubstanceLedgers.Bullder, 0.7), (SubstanceLedgers.Circuit, 0.2), (SubstanceLedgers.Vita, 0.1)],
+        ["Star"]        = [(SubstanceLedgers.Helios, 10)],
+        ["RockyPlanet"] = [(SubstanceLedgers.Lithos, 7), (SubstanceLedgers.Aqua, 2), (SubstanceLedgers.Substrate, 1)],
+        ["GasPlanet"]   = [(SubstanceLedgers.Nebulite, 6), (SubstanceLedgers.Aqua, 4)],
+        ["PlayerShip"]  = [(SubstanceLedgers.Bullder, 7), (SubstanceLedgers.Circuit, 2), (SubstanceLedgers.Vita, 1)],
     };
 
     public WorldGenerator(GenesisConfig config, WorldRepository? repository = null,
@@ -95,46 +95,70 @@ public sealed class WorldGenerator
             foreach (var sub in SubstanceLedgers.AllPrecursors.Concat(SubstanceLedgers.AllCompounds))
                 await _ledger!.CreateAccountAsync(eid, sub);
 
-        // 4. Синтез соединений
+        // 4. Раскладка масс сущностей на соединения и учёт неделимых остатков деления
         var shipEid = new EntityId((ulong)all.First(e => e.TemplateName == "PlayerShip").Id);
+        var (allocations, splitEntropy) = PlanEntityAllocations(all);
 
+        // 5. Точный синтез соединений: кратная часть -> SYNTHESIS_VAULT/MINT, остаток -> ENTROPY_SINK
         foreach (var comp in SubstanceLedgers.AllCompounds)
         {
-            var placed = ComputeTotalNeed(all, comp);
+            var recipients = allocations.TryGetValue(comp, out var list)
+                ? list
+                : [];
+
+            UInt128 placed = UInt128.Zero;
+            foreach (var (_, amt) in recipients)
+                placed += amt;
+
             var totalNeed = AmountToSynthesize(comp, placed);
             if (totalNeed == UInt128.Zero) continue;
 
-            // Синтез: списываем прекурсоры из FREE_SPACE за массу продукта.
-            // Разворачиваем рецепт до прекурсоров и списываем прекурсоры напрямую.
-            var precursors = RecipeRegistry.FlattenToPrecursors(comp, totalNeed);
+            var plan = RecipeRegistry.PlanSynthesis(comp, totalNeed);
 
             var prep = new List<(AccountId, AccountId, QuantumMass, UInt128)>();
-            foreach (var (prec, amt) in precursors.OrderBy(p => p.Key.Value))
+            foreach (var (prec, amt) in plan.PrecursorsToVault.OrderBy(p => p.Key.Value))
             {
                 if (amt == UInt128.Zero) continue;
                 prep.Add((AccountId.From(SystemEntityIds.FreeSpace, prec),
                     AccountId.From(SystemEntityIds.SynthesisVault, prec), new QuantumMass(amt), NextTransferId()));
             }
-            // Стартовый протий уже входит в totalNeed, прекурсоры списаны выше.
+            foreach (var (prec, amt) in plan.PrecursorsToEntropy.OrderBy(p => p.Key.Value))
+            {
+                if (amt == UInt128.Zero) continue;
+                prep.Add((AccountId.From(SystemEntityIds.FreeSpace, prec),
+                    AccountId.From(SystemEntityIds.EntropySink, prec), new QuantumMass(amt), NextTransferId()));
+            }
             if (prep.Count > 0)
                 await _ledger!.TransferBatchLinkedAsync(prep, linked: false);
 
-            // Продукт: распределяем по сущностям
-            var mint = AccountId.From(SystemEntityIds.SynthesisMint, comp);
-            foreach (var entity in all)
-            {
-                var amt = GetEntityCompoundAmount(entity, comp);
-                if (amt == UInt128.Zero) continue;
-                var dst = AccountId.From(new EntityId((ulong)entity.Id), comp);
-                await _ledger!.TransferAsync(mint, dst, new QuantumMass(amt), NextTransferId());
-            }
-
+            var mintList = new List<(EntityId EntityId, UInt128 Amount)>(recipients);
             var extra = totalNeed - placed;
             if (extra > UInt128.Zero)
+                mintList.Add((shipEid, extra));
+
+            TrimRecipientsByRemainder(mintList, plan.RemainderAmount);
+
+            var mint = AccountId.From(SystemEntityIds.SynthesisMint, comp);
+            foreach (var (eid, amt) in mintList)
             {
-                var dst0 = AccountId.From(shipEid, comp);
-                await _ledger!.TransferAsync(mint, dst0, new QuantumMass(extra), NextTransferId());
+                if (amt == UInt128.Zero) continue;
+                var dst = AccountId.From(eid, comp);
+                await _ledger!.TransferAsync(mint, dst, new QuantumMass(amt), NextTransferId());
             }
+        }
+
+        // 6. Неделимые остатки раскладки массы сущностей уходят в ENTROPY_SINK
+        if (splitEntropy.Count > 0)
+        {
+            var entropyTransfers = new List<(AccountId, AccountId, QuantumMass, UInt128)>();
+            foreach (var (prec, amt) in splitEntropy.OrderBy(p => p.Key.Value))
+            {
+                if (amt == UInt128.Zero) continue;
+                entropyTransfers.Add((AccountId.From(SystemEntityIds.FreeSpace, prec),
+                    AccountId.From(SystemEntityIds.EntropySink, prec), new QuantumMass(amt), NextTransferId()));
+            }
+            if (entropyTransfers.Count > 0)
+                await _ledger!.TransferBatchLinkedAsync(entropyTransfers, linked: false);
         }
     }
 
@@ -155,21 +179,61 @@ public sealed class WorldGenerator
     /// </summary>
     private UInt128 NextTransferId() => new(0x495A4F_0001, _transferSeq++);
 
-    private UInt128 ComputeTotalNeed(List<WorldEntityRecord> all, LedgerId comp)
+    private (Dictionary<LedgerId, List<(EntityId, UInt128)>> Allocations, Dictionary<LedgerId, UInt128> SplitEntropy)
+        PlanEntityAllocations(List<WorldEntityRecord> all)
     {
-        UInt128 total = UInt128.Zero;
-        foreach (var e in all)
-            total += GetEntityCompoundAmount(e, comp);
-        return total;
+        var allocations = new Dictionary<LedgerId, List<(EntityId, UInt128)>>();
+        var splitEntropy = new Dictionary<LedgerId, UInt128>();
+
+        foreach (var entity in all)
+        {
+            var mass = _config.GetEntityMass(entity.TemplateName);
+            if (mass == UInt128.Zero) continue;
+            if (!EntityComp.TryGetValue(entity.TemplateName, out var shares) || shares.Length == 0) continue;
+
+            var eid = new EntityId((ulong)entity.Id);
+            var (parts, remainder) = IntegerShareDistributor.Distribute(mass, shares);
+
+            foreach (var (comp, amt) in parts)
+            {
+                if (amt == UInt128.Zero) continue;
+                if (!allocations.TryGetValue(comp, out var list))
+                {
+                    list = [];
+                    allocations[comp] = list;
+                }
+                list.Add((eid, amt));
+            }
+
+            if (remainder > UInt128.Zero)
+            {
+                var (_, perBatch) = RecipeRegistry.GetExactBatch(shares[0].Compound);
+                var precShares = perBatch.OrderBy(kv => kv.Key.Value).Select(kv => (kv.Key, kv.Value)).ToList();
+                var remEntropy = IntegerShareDistributor.DistributeExact(remainder, precShares);
+                foreach (var (prec, qty) in remEntropy)
+                    splitEntropy[prec] = splitEntropy.GetValueOrDefault(prec, UInt128.Zero) + qty;
+            }
+        }
+
+        return (allocations, splitEntropy);
     }
 
-    private UInt128 GetEntityCompoundAmount(WorldEntityRecord e, LedgerId comp)
+    private static void TrimRecipientsByRemainder(List<(EntityId EntityId, UInt128 Amount)> recipients, UInt128 remainder)
     {
-        var mass = _config.GetEntityMass(e.TemplateName);
-        if (mass == UInt128.Zero) return UInt128.Zero;
-        if (!EntityComp.TryGetValue(e.TemplateName, out var comps)) return UInt128.Zero;
-        foreach (var (c, f) in comps)
-            if (c == comp) return mass * new UInt128(0, (ulong)(f * 1000)) / new UInt128(0, 1000);
-        return UInt128.Zero;
+        var left = remainder;
+        for (var i = recipients.Count - 1; i >= 0 && left > UInt128.Zero; i--)
+        {
+            var (eid, amt) = recipients[i];
+            if (amt >= left)
+            {
+                recipients[i] = (eid, amt - left);
+                left = UInt128.Zero;
+            }
+            else
+            {
+                recipients[i] = (eid, UInt128.Zero);
+                left -= amt;
+            }
+        }
     }
 }

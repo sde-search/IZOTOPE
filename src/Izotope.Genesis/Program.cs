@@ -99,7 +99,7 @@ if (ledger != null)
                 vaultBacking += vaultPosted.Balance;
                 var name = SubstanceNames.PrecursorName(sub);
                 var icon = pass ? "PASS" : "FAIL";
-                Console.WriteLine($"  [{icon}] {name,-12} (Ledger {sub.Value,3}): em={emitted} fs={fsPosted.Balance} vault={vaultPosted.Balance}");
+                Console.WriteLine($"  [{icon}] {name,-12} (Ledger {sub.Value,3}): em={emitted} fs={fsPosted.Balance} vault={vaultPosted.Balance} entropy={entropyPosted.Balance}");
             }
             else
             {

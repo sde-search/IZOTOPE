@@ -69,4 +69,29 @@ public sealed class NoFloatDoubleDecimalTests
 
         Assert.Empty(violations);
     }
+
+    [Fact]
+    public void Genesis_WorldGenerator_should_not_use_floating_point_types()
+    {
+        var type = typeof(Izotope.Genesis.WorldGenerator);
+        var flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
+
+        var fieldViolations = type.GetFields(flags)
+            .Where(f => ContainsForbiddenType(f.FieldType))
+            .Select(f => $"Field '{f.Name}' uses floating-point type '{f.FieldType}'")
+            .ToList();
+
+        Assert.Empty(fieldViolations);
+    }
+
+    private static bool ContainsForbiddenType(Type type)
+    {
+        if (ForbiddenTypes.Contains(type))
+            return true;
+        if (type.IsArray)
+            return ContainsForbiddenType(type.GetElementType()!);
+        if (type.IsGenericType)
+            return type.GetGenericArguments().Any(ContainsForbiddenType);
+        return false;
+    }
 }

@@ -1,5 +1,6 @@
 using Izotope.Core.Simulation;
 using Izotope.Infrastructure.Postgres;
+using Izotope.Server.Models;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -9,6 +10,7 @@ namespace Izotope.Server.Features.Turns;
 
 /// <summary>
 /// Эндпоинт для ручного тика: POST /api/admin/tick?count=N.
+/// Требует Bearer-авторизации.
 /// </summary>
 public static class TurnEndpoint
 {
@@ -21,6 +23,9 @@ public static class TurnEndpoint
     {
         app.MapPost("/api/admin/tick", async (HttpContext http, NavigationRepository navRepo, TurnStateRepository turnRepo) =>
         {
+            if (http.Items["Player"] is not AuthenticatedPlayer)
+                return Results.Unauthorized();
+
             // Парсим count из query
             var countStr = http.Request.Query["count"].FirstOrDefault() ?? "1";
             if (!int.TryParse(countStr, out var count) || count < 1 || count > 24)
