@@ -133,6 +133,30 @@ function draw() {
 
   drawGrid(minX, maxX, minY, maxY);
 
+  // Мягкое галактическое ядро и центральное «око» (сверхмассивный центр в (0, 0))
+  var center = worldToScreen(0, 0);
+  var coreGlowR = 950000 * state.scale;
+  if (coreGlowR > 6) {
+    var grad = ctx.createRadialGradient(center.x, center.y, 0, center.x, center.y, coreGlowR);
+    grad.addColorStop(0, 'rgba(255, 224, 150, 0.28)');
+    grad.addColorStop(0.35, 'rgba(255, 175, 80, 0.10)');
+    grad.addColorStop(1, 'rgba(255, 140, 40, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(center.x, center.y, coreGlowR, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  var eyeR = 45000 * state.scale;
+  if (eyeR > 2.5) {
+    ctx.fillStyle = '#030408';
+    ctx.beginPath();
+    ctx.arc(center.x, center.y, eyeR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 200, 110, 0.6)';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+  }
+
   var starCoreR = state.scale > 0.004 ? 4.2 : (state.scale > 0.0008 ? 2.8 : 1.7);
   var starGlowR = state.scale > 0.004 ? 11.0 : (state.scale > 0.0008 ? 6.5 : 3.6);
   var planetSize = state.scale > 0.01 ? 2.6 : 1.8;
