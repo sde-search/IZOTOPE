@@ -52,9 +52,18 @@ function renderShipInfo(glyph) {
   } else if (glyph.targetGlyph) {
     target = '<div class="panel-row"><label>Цель</label>' + glyphUnit(glyph.targetGlyph, true) + '</div>';
   }
+  var distRow = '';
+  if (glyph.inTransit) {
+    var remDist = Number(glyph.remainingDistance || 0);
+    var estH = Number(glyph.estimatedHours || 0);
+    var days = (estH / 24).toFixed(1);
+    distRow = '<div class="panel-row"><label>До цели</label><span class="status-warn">' +
+      formatInt(remDist) + ' ед. (~' + formatInt(estH) + ' ч / ' + days + ' сут., ' + formatInt(glyph.speed || 42) + ' ед/ч)</span></div>';
+  }
   block.innerHTML =
     '<div class="panel-row"><label>Сектор</label>' + glyphUnit(glyph.glyph, glyph.explored) + '</div>' +
     target +
+    distRow +
     '<div class="panel-row"><label>Ход ' + formatInt(glyph.currentTurn) + '</label>' + transit + '</div>';
 }
 

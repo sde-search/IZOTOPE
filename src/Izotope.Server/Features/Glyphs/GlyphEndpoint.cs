@@ -44,6 +44,22 @@ public static class GlyphEndpoint
                 ? codec.EncodeStable(status.TargetX, status.TargetY)
                 : null;
 
+            UInt128 remainingDistance = UInt128.Zero;
+            long estimatedHours = 0;
+            var speed = status.Speed > 0 ? status.Speed : 42L;
+
+            if (status.Mode == "target")
+            {
+                remainingDistance = IntegerMath.Sqrt(WaveGeometry.DistSq(status.X, status.Y, status.TargetX, status.TargetY));
+                var remLong = (long)remainingDistance;
+                estimatedHours = (remLong + speed - 1) / speed;
+            }
+            else if (status.Mode == "heading")
+            {
+                estimatedHours = status.RemainingHours ?? 0;
+                remainingDistance = new UInt128(0, (ulong)Math.Max(0L, estimatedHours)) * (ulong)speed;
+            }
+
             return Results.Ok(new
             {
                 glyph = codec.EncodeStable(status.X, status.Y),
@@ -53,6 +69,9 @@ public static class GlyphEndpoint
                 targetGlyph,
                 headingDeg = status.HeadingDeg,
                 remainingHours = status.RemainingHours,
+                remainingDistance = remainingDistance.ToString(),
+                estimatedHours,
+                speed,
                 currentTurn = turn,
             });
         });
