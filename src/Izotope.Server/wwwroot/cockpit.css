@@ -92,6 +92,7 @@
   letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--text-dim);
+  user-select: none;
 }
 
 .panel-actions, .btn-row, .input-group {

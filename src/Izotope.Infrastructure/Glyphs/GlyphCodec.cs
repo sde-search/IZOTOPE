@@ -103,12 +103,28 @@ public sealed class GlyphCodec
     private static bool TryUnpack(string glyph, out byte[] packed)
     {
         packed = [];
-        var raw = glyph
-            .Replace("::", "", StringComparison.Ordinal)
-            .Replace(" ", "", StringComparison.Ordinal)
-            .Replace("⟨", "", StringComparison.Ordinal)
-            .Replace("⟩", "", StringComparison.Ordinal)
-            .Trim();
+        var span = glyph.AsSpan();
+        var open = span.IndexOf('⟨');
+        var close = open >= 0 ? span[(open + 1)..].IndexOf('⟩') : -1;
+        var core = close >= 0
+            ? span.Slice(open + 1, close).ToString()
+            : glyph;
+
+        var cleaned = new StringBuilder(core.Length);
+        for (var i = 0; i < core.Length; i++)
+        {
+            var c = core[i];
+            if (char.IsWhiteSpace(c) || c == '⟨' || c == '⟩')
+                continue;
+            if (c == ':' && i + 1 < core.Length && core[i + 1] == ':')
+            {
+                i++;
+                continue;
+            }
+            cleaned.Append(c);
+        }
+
+        var raw = cleaned.ToString();
         if (raw.Length == 0)
             return false;
 

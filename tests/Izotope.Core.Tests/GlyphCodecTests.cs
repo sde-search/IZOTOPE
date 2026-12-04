@@ -44,6 +44,18 @@ public sealed class GlyphCodecTests
     }
 
     [Fact]
+    public void Pasted_glyph_with_caption_and_newlines_still_decodes()
+    {
+        var codec = new GlyphCodec("izotope-dev-glyph-secret");
+        var glyph = codec.Encode(-31_437, 6_569);
+        var pasted = $"  {glyph.Replace(" ", "\n\t")}\nодин сектор  ";
+
+        Assert.True(codec.TryDecode(pasted, out var x, out var y));
+        Assert.Equal(-31_437, x);
+        Assert.Equal(6_569, y);
+    }
+
+    [Fact]
     public void Other_secret_cannot_read_the_glyph()
     {
         var glyph = new GlyphCodec("one").Encode(3, 4);
