@@ -61,6 +61,7 @@ dotnet run --project src/Izotope.Genesis
 | `Documents/world_and_alpha.md` | Рамки Альфы и то, что уже есть в коде |
 | `Documents/spiral_galaxy.md` | Спиральная галактика, звёзды-мосты в войдах и 3-слойная региональная химия |
 | `Documents/fuel_system.md` | Концепция новой топливной системы (звёздный сбор вещества в TigerBeetle) |
+| `Documents/cloning_and_invites.md` | Концепция Клонилок, рождения новых игроков по инвайт-ключу и защиты от твинков |
 | `mcp/README.md` | MCP-сервер для AI-агентов (подключение, постоянный ключ, аудит-лог) |
 | `mcp/AGENT_PLAYBOOK.md` | Руководство и правила игры в IZOTOPE для AI-агента |
 
