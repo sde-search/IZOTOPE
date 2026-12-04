@@ -61,6 +61,8 @@ dotnet run --project src/Izotope.Genesis
 | `Documents/world_and_alpha.md` | Рамки Альфы и то, что уже есть в коде |
 | `Documents/spiral_galaxy.md` | Спиральная галактика, звёзды-мосты в войдах и 3-слойная региональная химия |
 | `Documents/fuel_system.md` | Концепция новой топливной системы (звёздный сбор вещества в TigerBeetle) |
+| `mcp/README.md` | MCP-сервер для AI-агентов (подключение, постоянный ключ, аудит-лог) |
+| `mcp/AGENT_PLAYBOOK.md` | Руководство и правила игры в IZOTOPE для AI-агента |
 
 ## Структура проекта
 
@@ -70,7 +72,8 @@ src/
 ├── Izotope.Infrastructure/  # PostgreSQL, TigerBeetle, хранение
 ├── Izotope.Genesis/         # Генератор мира (консольная утилита)
 └── Izotope.Server/          # API-сервер (ASP.NET)
-docs/                        # Реестр веществ и конфигурация
+mcp/                         # MCP-сервер (stdio JSON-RPC) и гайд для AI-агентов
+docs/                        # Реестр веществ, справочник крафтов и конфигурация
 scripts/                     # Скрипты запуска и .desktop-файлы
 ```
 

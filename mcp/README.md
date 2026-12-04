@@ -4,7 +4,7 @@
 
 Подробные правила игры для агента — в **`mcp/AGENT_PLAYBOOK.md`**.
 
-## Доступные инструменты (10)
+## Доступные инструменты (12) — `[Добавлено: физические волны и чат]`
 
 | Инструмент | Что делает | Эндпоинт |
 | :--- | :--- | :--- |
@@ -15,6 +15,8 @@
 | `izotope_antenna_status` | Режим антенны, `online`, ход окончания перестройки | `GET /api/antenna/status` |
 | `izotope_set_antenna` | Переключить режим антенны (`silence`..`radar-active`) | `POST /api/antenna/mode` |
 | `izotope_scan` | Просканировать космос, зафиксировать исследованные глифы | `GET /api/scan` |
+| `izotope_send_pulse` | Запустить физический импульс сканера (круг `0..360°` или направленный луч); отражённое эхо приходит в `izotope_events` | `POST /api/scan/pulse` |
+| `izotope_send_chat` | Отправить физическое сообщение в чат в заданный сектор `0..360°` | `POST /api/scan/chat` |
 | `izotope_set_course` | Проложить курс к целевому глифу | `POST /api/glyphs/course` |
 | `izotope_set_heading` | Проложить курс по азимуту `0..359°` на `1..720` ч | `POST /api/glyphs/heading` |
 | `izotope_dev_tick` | `[DEV-ONLY]` Прокрутить `1..24` ч (только с разрешения) | `POST /api/admin/tick` |
