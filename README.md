@@ -52,6 +52,7 @@ dotnet run --project src/Izotope.Genesis
 | Файл | Содержание |
 |------|-----------|
 | `docs/substances.md` | Единственный реестр 58 веществ, четыре яруса |
+| `docs/crafts.md` | Справочник крафтов и устройств игрока (материалы + комментарии) |
 | `Documents/plans/` | Планы работы. Новые планы пишутся сюда |
 | `Documents/description.md` | Концепция игры |
 | `Documents/materials.md` | Концепция элементов и сборки |

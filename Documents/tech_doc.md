@@ -265,3 +265,9 @@ $$\text{AccountId} = (\text{UInt128})(\text{entityId}) \ll 32 \mid \text{ledgerI
 - **`GET /api/turns/clock`:** отдаёт текущий ход, интервал и `nextTickUtc` для обратного отсчёта на фронтенде.
 - **Техническая карта и MCP:** `GET /api/world/map` + `/map.html` (Canvas-карта спиральной галактики) и локальный stdio MCP-сервер в `mcp/server.py`.
 
+### 7.5. Ядро физики сканирования и распространения волн (`Izotope.Core`) — `[Добавлено]`
+- **`ScannerSpec` (`Izotope.Core/Simulation/ScannerSpec.cs`):** состав модуля сканера в квантах `UInt128` (`Circuit`, `QuantumLens`, `Supercond`, `Xenium`, `Signal`, `Anomaly`).
+- **`ScannerPhysics` (`Izotope.Core/Simulation/ScannerPhysics.cs`):** целочисленные формулы скорости сигнала (`BaseSpeedPermille = 1100` = `1.10×` + сублинейный `IntegerMath.Sqrt` бонус без потолка), фокусировки луча `1..360°`, квадратичной стоимости энергии импульса, `+3%` расхода при приёме с остатком в энтропию и расчёта хода возврата отражённого эха (`ComputeEchoArrivalTurn`).
+- **`WaveGeometry` (`Izotope.Core/Simulation/WaveGeometry.cs`):** целочисленная проверка попадания объекта в кольцо `(prevR, nextR]`, в направленный сектор `[α₁..α₂]` (через `DirectionTable` и векторные произведения `Int128`, включая переход через `0°/360°`) и вычисление азимута прихода сигнала (`ApproximateBearingDeg`).
+- **Справочник крафтов:** `docs/crafts.md`.
+
