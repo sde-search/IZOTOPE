@@ -1,95 +1,186 @@
 /**
- * IZOTOPE — вкладка «Мостик корабля».
+ * IZOTOPE — вкладка «Мостик корабля» (чистый, понятный статус корабля, дистанции, топлива и антенны).
  */
+
+var COCKPIT = {
+  glyph: null,
+  antenna: null,
+  fuel: null,
+  events: [],
+  scan: null,
+};
 
 async function loadCockpit() {
   var el = document.getElementById('cockpitContent');
   if (!el) return;
-  el.innerHTML = buildCockpitHtml();
-
-  var glyph = null;
-  var antenna = null;
-  var events = [];
-  var fuel = null;
-  if (IZOTOPE.player && IZOTOPE.apiKey) {
-    try {
-      var headers = { 'Authorization': 'Bearer ' + IZOTOPE.apiKey };
-      var quad = await Promise.all([
-        fetch('/api/glyphs/self', { headers: headers }),
-        fetch('/api/antenna/status', { headers: headers }),
-        fetch('/api/events?limit=200', { headers: headers }),
-        fetch('/api/ship/fuel', { headers: headers }),
-      ]);
-      if (quad[0].ok) glyph = await quad[0].json();
-      if (quad[1].ok) antenna = await quad[1].json();
-      if (quad[2].ok) events = await quad[2].json();
-      if (quad[3].ok) fuel = await quad[3].json();
-    } catch (e) { /* тишина */ }
+  if (!document.getElementById('shipBanner')) {
+    el.innerHTML = buildCockpitHtml();
   }
 
-  renderShipInfo(glyph);
-  renderNavControls(glyph);
-  renderAntenna(antenna);
-  renderEvents(events);
-  fillResources(fuel);
-  fillSlots();
-}
-
-function renderShipInfo(glyph) {
-  var block = document.getElementById('shipInfo');
-  if (!block) return;
-  if (!glyph) {
-    block.innerHTML = '<p class="empty-state">Нет ключа. Корабль молчит.</p>';
+  if (!IZOTOPE.player || !IZOTOPE.apiKey) {
+    renderDisconnected();
     return;
   }
-  var transit = glyph.inTransit
-    ? '<span class="status-warn">В ПУТИ</span>'
-    : '<span class="status-ok">ДРЕЙФ</span>';
-  var target = '';
-  if (glyph.courseMode === 'heading' && glyph.headingDeg !== null && glyph.headingDeg !== undefined) {
-    target = '<div class="panel-row"><label>Азимут</label><span>' + formatInt(glyph.headingDeg) +
-      '° (осталось ' + formatInt(glyph.remainingHours || 0) + ' ч)</span></div>';
-  } else if (glyph.targetGlyph) {
-    target = '<div class="panel-row"><label>Цель</label>' + glyphUnit(glyph.targetGlyph, true) + '</div>';
+
+  try {
+    var headers = { 'Authorization': 'Bearer ' + IZOTOPE.apiKey };
+    var quad = await Promise.all([
+      fetch('/api/glyphs/self', { headers: headers }),
+      fetch('/api/antenna/status', { headers: headers }),
+      fetch('/api/events?limit=200', { headers: headers }),
+      fetch('/api/ship/fuel', { headers: headers }),
+    ]);
+    if (quad[0].ok) COCKPIT.glyph = await quad[0].json();
+    if (quad[1].ok) COCKPIT.antenna = await quad[1].json();
+    if (quad[2].ok) COCKPIT.events = await quad[2].json();
+    if (quad[3].ok) COCKPIT.fuel = await quad[3].json();
+  } catch (e) {
+    setFeedback('navFeedback', 'Нет связи с сервером: ' + e.message, 'err');
   }
-  var distRow = '';
-  if (glyph.inTransit) {
-    var remDist = Number(glyph.remainingDistance || 0);
-    var estH = Number(glyph.estimatedHours || 0);
-    var days = (estH / 24).toFixed(1);
-    distRow = '<div class="panel-row"><label>До цели</label><span class="status-warn">' +
-      formatInt(remDist) + ' ед. (~' + formatInt(estH) + ' ч / ' + days + ' сут., ' + formatInt(glyph.speed || 42) + ' ед/ч)</span></div>';
-  }
-  block.innerHTML =
-    '<div class="panel-row"><label>Сектор</label>' + glyphUnit(glyph.glyph, glyph.explored) + '</div>' +
-    target +
-    distRow +
-    '<div class="panel-row"><label>Ход ' + formatInt(glyph.currentTurn) + '</label>' + transit + '</div>';
+
+  renderBanner();
+  renderShipInfo();
+  renderNavControls();
+  renderAntenna();
+  renderEvents();
+  fillResources();
 }
 
-function renderNavControls(glyph) {
-  var locked = !!(glyph && glyph.inTransit);
+function renderDisconnected() {
+  var banner = document.getElementById('shipBanner');
+  if (banner) banner.innerHTML = '<span class="banner-pill pill-idle">НЕТ АВТОРИЗАЦИИ</span> <span>Введите ключ API вверху страницы.</span>';
+  var info = document.getElementById('shipInfo');
+  if (info) info.innerHTML = '<p class="empty-state">Нет ключа. Корабль молчит.</p>';
+}
+
+function renderBanner() {
+  var banner = document.getElementById('shipBanner');
+  if (!banner || !COCKPIT.glyph) return;
+  var g = COCKPIT.glyph;
+  var f = COCKPIT.fuel;
+  var a = COCKPIT.antenna;
+
+  var statusPill = g.inTransit
+    ? '<span class="banner-pill pill-fly">В ПОЛЁТЕ</span>'
+    : '<span class="banner-pill pill-idle">В ДРЕЙФЕ</span>';
+
+  var distText = '— (стоит на месте)';
+  if (g.inTransit) {
+    var rem = Number(g.remainingDistance || 0);
+    var estH = Number(g.estimatedHours || 0);
+    var days = (estH / 24).toFixed(1);
+    distText = '<strong>' + formatInt(rem) + ' ед.</strong> (~' + formatInt(estH) + ' ч / ' + days + ' сут.)';
+  }
+
+  var fuelText = '—';
+  if (f) {
+    var rate = f.inTransit
+      ? '−' + formatInt(Number(f.burnPerHour)) + '/ч'
+      : (Number(f.harvestPerHour) > 0 ? '+' + formatInt(Number(f.harvestPerHour)) + '/ч' : 'полный');
+    fuelText = '<strong>' + formatInt(Number(f.protium)) + '</strong> / ' + formatInt(Number(f.tankCapacity)) + ' (' + rate + ')';
+  }
+
+  var antText = a
+    ? escapeHtml(antennaLabel(a.mode)) + ' · ' + (a.online ? '<span class="status-ok">ONLINE</span>' : '<span class="status-warn">перестройка до #' + formatInt(a.offlineUntilTurn) + '</span>')
+    : '—';
+
+  banner.innerHTML =
+    '<div class="banner-item">' + statusPill + '<span class="banner-turn">Ход #' + formatInt(g.currentTurn) + '</span></div>' +
+    '<div class="banner-item"><label>До цели:</label><span>' + distText + '</span></div>' +
+    '<div class="banner-item"><label>Топливо:</label><span>' + fuelText + '</span></div>' +
+    '<div class="banner-item"><label>Антенна:</label><span>' + antText + '</span></div>';
+}
+
+function renderShipInfo() {
+  var block = document.getElementById('shipInfo');
+  if (!block || !COCKPIT.glyph) return;
+  var g = COCKPIT.glyph;
+  var target = '';
+  if (g.courseMode === 'heading' && g.headingDeg !== null && g.headingDeg !== undefined) {
+    target = '<div class="panel-row"><label>Курс (азимут)</label><span class="status-warn">' +
+      formatInt(g.headingDeg) + '° · осталось ' + formatInt(g.remainingHours || 0) + ' ч</span></div>';
+  } else if (g.targetGlyph) {
+    target = '<div class="panel-row"><label>Цель</label>' + glyphUnit(g.targetGlyph, true) + '</div>';
+  }
+
+  var distRow = g.inTransit
+    ? '<div class="panel-row"><label>До цели</label><span class="big-metric">' +
+        formatInt(Number(g.remainingDistance || 0)) + ' ед.</span></div>' +
+      '<div class="panel-row"><label>Время в пути</label><span>~' +
+        formatInt(Number(g.estimatedHours || 0)) + ' ч (' + (Number(g.estimatedHours || 0) / 24).toFixed(1) + ' сут.) · ' +
+        formatInt(g.speed || 42) + ' ед/ч</span></div>'
+    : '<div class="panel-row"><label>Движение</label><span class="status-ok">Стоит в дрейфе</span></div>';
+
+  block.innerHTML =
+    '<div class="panel-row"><label>Текущий сектор</label>' + glyphUnit(g.glyph, g.explored) + '</div>' +
+    target + distRow;
+}
+
+function renderNavControls() {
+  var locked = !!(COCKPIT.glyph && COCKPIT.glyph.inTransit);
   ['flyBtn', 'navGlyph', 'headingBtn', 'navHeadingDeg', 'navHeadingHours'].forEach(function(id) {
     var el = document.getElementById(id);
     if (el) el.disabled = locked;
   });
+  var lockNotice = document.getElementById('navLockNotice');
+  if (lockNotice) {
+    lockNotice.style.display = locked ? 'block' : 'none';
+  }
 }
 
-function renderAntenna(antenna) {
+function renderAntenna() {
   var block = document.getElementById('antennaState');
+  var a = COCKPIT.antenna;
+  var inTransit = !!(COCKPIT.glyph && COCKPIT.glyph.inTransit);
   if (!block) return;
-  if (!antenna) {
+  if (!a) {
     block.innerHTML = '<p class="empty-state">Контур не отвечает</p>';
     return;
   }
-  var lamp = antenna.online
+
+  var lamp = a.online
     ? '<span class="lamp-on">ONLINE</span>'
-    : '<span class="lamp-off">OFFLINE</span>';
+    : '<span class="lamp-off">ПЕРЕСТРОЙКА (до хода #' + formatInt(a.offlineUntilTurn) + ')</span>';
+
+  var canScan = a.online && (a.mode === 'receive' || a.mode === 'radar-passive' || a.mode === 'radar-active');
+  var canTransmit = a.online && (a.mode === 'transmit' || a.mode === 'radar-active');
+  var hint = !a.online
+    ? 'Ждите 1 ход (или нажмите +1ч), пока антенна перестраивается.'
+    : (canTransmit
+        ? 'Можно запускать луч сканера и отправлять сообщения в эфир.'
+        : (canScan ? 'Можно нажать «Сканер» или слушать входящие сигналы.' : 'Режим молчания: максимальный сбор топлива (+840/ч на стоянке).'));
+
   block.innerHTML =
-    '<div class="panel-row"><label>Режим</label><span>' + escapeHtml(antennaLabel(antenna.mode)) + '</span></div>' +
+    '<div class="panel-row"><label>Режим</label><strong>' + escapeHtml(antennaLabel(a.mode)) + '</strong></div>' +
     '<div class="panel-row"><label>Контур</label>' + lamp + '</div>' +
-    '<div class="panel-row"><label>До хода</label><span>' + formatInt(antenna.offlineUntilTurn) + '</span></div>' +
-    '<div class="panel-row"><label>Дальность</label><span id="antennaRange">4000</span></div>';
+    '<div class="panel-row"><label>Дальность (круг)</label><span id="antennaRange">15 000 ед.</span></div>' +
+    '<p class="hint-line">' + escapeHtml(hint) + '</p>';
+
+  // Подсветка активного режима и блокировка дуплекса (radar-active) в полёте
+  document.querySelectorAll('[data-antenna]').forEach(function(btn) {
+    var m = btn.getAttribute('data-antenna');
+    btn.classList.toggle('btn-active', m === a.mode);
+    if (m === 'radar-active') {
+      btn.disabled = inTransit;
+      btn.title = inTransit ? 'Одновременный приём + передача доступны только на стоянке' : 'Одновременно приём и передача';
+    }
+  });
+
+  var scanBtn = document.getElementById('scanBtn');
+  if (scanBtn) {
+    scanBtn.disabled = !canScan;
+    scanBtn.title = canScan ? 'Просканировать ближний радиус' : 'Нужен ONLINE и режим Приём / Радар';
+  }
+  var pulseBtn = document.getElementById('pulseBtn');
+  var chatBtn = document.getElementById('chatBtn');
+  if (pulseBtn) {
+    pulseBtn.disabled = !canTransmit;
+    pulseBtn.title = canTransmit ? 'Запустить физический луч сканера (−100 протия)' : 'Нужен ONLINE и режим Передача или Импульс';
+  }
+  if (chatBtn) {
+    chatBtn.disabled = !canTransmit;
+    chatBtn.title = canTransmit ? 'Отправить сообщение волной (−100 протия)' : 'Нужен ONLINE и режим Передача или Импульс';
+  }
 }
 
 function antennaLabel(mode) {
@@ -97,108 +188,149 @@ function antennaLabel(mode) {
     silence: 'Молчание',
     receive: 'Приём',
     transmit: 'Передача',
-    'radar-passive': 'Радар, пассив',
-    'radar-active': 'Радар, актив',
+    'radar-passive': 'Радар (пассив)',
+    'radar-active': 'Импульс (приём+передача)',
   };
   return names[mode] || mode;
 }
 
-function buildCockpitHtml() {
-  return '' +
-    '<div class="cockpit-grid">' +
-    '<section class="panel"><h3><span>01 // Сектор</span></h3><div class="panel-body" id="shipInfo"><p class="empty-state">Загрузка...</p></div></section>' +
-    '<section class="panel"><h3><span>02 // Курс</span></h3><div class="panel-body">' +
-    '<div class="input-group"><input type="text" id="navGlyph" placeholder="⟨глиф цели⟩" />' +
-    '<button class="primary" id="flyBtn" onclick="navFly()">Лететь</button></div>' +
-    '<div class="input-group"><input type="number" id="navHeadingDeg" min="0" max="359" step="1" placeholder="Азимут 0–359°" style="max-width:140px;" />' +
-    '<input type="number" id="navHeadingHours" min="1" max="720" step="1" value="24" placeholder="Часы" style="max-width:90px;" />' +
-    '<button id="headingBtn" onclick="navHeading()">По азимуту</button></div>' +
-    '</div></section>' +
-    '<section class="panel"><h3><span>03 // Антенна</span><span id="antennaSketch" class="mono">SKETCH</span></h3><div class="panel-body">' +
-    '<div id="antennaState"><p class="empty-state">Загрузка...</p></div>' +
-    '<div class="panel-actions">' +
-    '<button data-antenna="silence" onclick="setAntenna(\'silence\')">Молчание</button>' +
-    '<button data-antenna="receive" onclick="setAntenna(\'receive\')">Приём</button>' +
-    '<button data-antenna="transmit" onclick="setAntenna(\'transmit\')">Передача</button>' +
-    '<button data-antenna="radar-passive" onclick="setAntenna(\'radar-passive\')">Радар пассив</button>' +
-    '<button data-antenna="radar-active" onclick="setAntenna(\'radar-active\')">Импульс</button>' +
-    '<button onclick="scanSpace()">Сканер</button>' +
-    '</div>' +
-    '<div class="input-group">' +
-    '<input type="number" id="beamStart" min="0" max="359" value="0" title="Угол начала луча" style="max-width:78px;" />' +
-    '<input type="number" id="beamEnd" min="1" max="360" value="360" title="Угол конца луча (0–360 = круг)" style="max-width:78px;" />' +
-    '<button type="button" onclick="sendScanPulse()">Луч сканера</button>' +
-    '</div>' +
-    '<div class="input-group">' +
-    '<input type="text" id="chatMsg" maxlength="280" placeholder="Сообщение в сектор луча..." />' +
-    '<button type="button" onclick="sendChatWave()">В эфир</button>' +
-    '</div>' +
-    '<div class="scanner-list" id="scannerList"><p class="empty-state">Сигнатур нет. Радар ещё не слушает космос.</p></div>' +
-    '</div></section>' +
-    '<section class="panel"><h3><span>04 // Трюм</span></h3><div class="panel-body">' +
-    '<div id="resourcesBlock"></div>' +
-    '<div class="panel-actions"><button onclick="logEntry(\'Копка топлива мертва. Альфа.\', \'info\')">Копить топливо</button></div>' +
-    '<div id="slotsBlock"></div>' +
-    '</div></section>' +
-    '</div>' +
-    '<section class="panel"><h3><span>05 // Журнал</span></h3>' +
-    '<div class="log-panel" id="logPanel">' +
-    '<div class="log-entry"><span class="log-time">[' + timestamp() + ']</span><span class="log-ok">Контур поднят. Вокруг никого.</span></div>' +
-    '</div></section>';
-}
-
-function fillResources(fuel) {
+function fillResources() {
   var block = document.getElementById('resourcesBlock');
   if (!block) return;
-  var protText = 'бак не опрошен';
-  var slagText = '0';
-  var flowText = '';
-  if (fuel) {
-    protText = formatInt(Number(fuel.protium)) + ' / ' + formatInt(Number(fuel.tankCapacity));
-    slagText = formatInt(Number(fuel.slag));
-    if (fuel.inTransit && Number(fuel.burnPerHour) > 0)
-      flowText = ' (−' + formatInt(Number(fuel.burnPerHour)) + '/ч)';
-    else if (!fuel.inTransit && Number(fuel.harvestPerHour) > 0)
-      flowText = ' (+' + formatInt(Number(fuel.harvestPerHour)) + '/ч)';
+  var f = COCKPIT.fuel;
+  if (!f) {
+    block.innerHTML = '<p class="empty-state">Нет данных о баке.</p>';
+    return;
   }
+  var prot = Number(f.protium || 0);
+  var cap = Math.max(1, Number(f.tankCapacity || 10000));
+  var pct = Math.min(100, Math.round((prot / cap) * 100));
+  var slag = Number(f.slag || 0);
+  var flow = f.inTransit
+    ? '<span class="status-warn">Расход −' + formatInt(Number(f.burnPerHour)) + ' / ч</span>'
+    : (Number(f.harvestPerHour) > 0
+        ? '<span class="status-ok">Сбор +' + formatInt(Number(f.harvestPerHour)) + ' / ч (от ближайшей звезды)</span>'
+        : '<span class="status-ok">Бак полон</span>');
+
   block.innerHTML =
-    '<div class="panel-row"><label>Протий (101)</label><span>' + escapeHtml(protText + flowText) + '</span></div>' +
-    '<div class="panel-row"><label>Шлак (216)</label><span>' + escapeHtml(slagText) + '</span></div>' +
-    '<div class="panel-row"><label>Экипаж</label><span>1 / 1</span></div>' +
-    '<div class="panel-row"><label>Еда / Вода</label><span>не считается</span></div>';
+    '<div class="panel-row"><label>Протий (101)</label><strong>' + formatInt(prot) + ' / ' + formatInt(cap) + ' (' + pct + '%)</strong></div>' +
+    '<div class="fuel-bar"><div class="fuel-bar-fill" style="width:' + pct + '%"></div></div>' +
+    '<div class="panel-row"><label>Поток топлива</label>' + flow + '</div>' +
+    '<div class="panel-row"><label>Шлак в трюме (216)</label><span>' + formatInt(slag) + '</span></div>';
+
+  var silentBtn = document.getElementById('fastChargeBtn');
+  if (silentBtn) {
+    var canFastCharge = !f.inTransit && prot < cap && f.antennaMode !== 'silence';
+    silentBtn.style.display = canFastCharge ? 'inline-block' : 'none';
+  }
 }
 
-function fillSlots() {
-  var block = document.getElementById('slotsBlock');
-  if (!block) return;
-  var slots = ['Корпус', 'Двигатель', 'Приёмник', 'Передатчик'];
-  block.innerHTML = '<div class="slots-grid">' +
-    slots.map(function(s) { return '<span class="slot-badge"><span class="slot-name">' + s + '</span></span>'; }).join('') +
-    '</div>';
+function renderEvents() {
+  var log = document.getElementById('logPanel');
+  if (!log) return;
+  var events = COCKPIT.events || [];
+  if (events.length === 0) {
+    log.innerHTML = '<div class="log-entry"><span class="log-info">Событий пока нет.</span></div>';
+    return;
+  }
+  log.innerHTML = events.map(function(ev) {
+    var cls = (ev.kind === 'arrival' || ev.kind === 'echo') ? 'ok'
+      : (ev.kind === 'fuel_empty' || ev.kind === 'scan_alert') ? 'err'
+      : (ev.kind === 'antenna' ? 'warn' : 'info');
+    return '<div class="log-entry"><span class="log-time">[' + escapeHtml(formatDateTime(ev.createdAt)) +
+      ' | Ход #' + formatInt(ev.turn) + ']</span> <span class="log-' + cls + '">' + escapeHtml(ev.message) + '</span></div>';
+  }).join('');
+}
+
+function setFeedback(id, text, cls) {
+  var el = document.getElementById(id);
+  if (!el) return;
+  el.textContent = text;
+  el.className = 'action-feedback ' + (cls || 'info');
+}
+
+function buildCockpitHtml() {
+  return '' +
+    '<div id="shipBanner" class="ship-banner">Загрузка статуса корабля...</div>' +
+    '<div class="cockpit-grid">' +
+    '<section class="panel"><h3><span>01 // Статус и сектор</span><a class="panel-link" href="/map.html">Карта →</a></h3>' +
+      '<div class="panel-body" id="shipInfo"><p class="empty-state">Загрузка...</p></div></section>' +
+    '<section class="panel"><h3><span>02 // Курс</span></h3><div class="panel-body">' +
+      '<div id="navLockNotice" class="lock-notice" style="display:none;">Корабль в полёте — новый курс заблокирован до прибытия или исчерпания топлива.</div>' +
+      '<div class="input-group"><input type="text" id="navGlyph" placeholder="⟨глиф цели⟩" />' +
+      '<button class="primary" id="flyBtn" onclick="navFly()">Лететь</button></div>' +
+      '<div class="input-group"><input type="number" id="navHeadingDeg" min="0" max="359" step="1" placeholder="Азимут 0–359°" style="max-width:140px;" />' +
+      '<input type="number" id="navHeadingHours" min="1" max="720" step="1" value="24" placeholder="Часы" style="max-width:90px;" />' +
+      '<button id="headingBtn" onclick="navHeading()">По азимуту</button></div>' +
+      '<div id="navFeedback" class="action-feedback"></div>' +
+    '</div></section>' +
+    '<section class="panel"><h3><span>03 // Антенна и связь</span></h3><div class="panel-body">' +
+      '<div id="antennaState"><p class="empty-state">Загрузка...</p></div>' +
+      '<div class="panel-actions">' +
+        '<button data-antenna="silence" onclick="setAntenna(\'silence\')">Молчание</button>' +
+        '<button data-antenna="receive" onclick="setAntenna(\'receive\')">Приём</button>' +
+        '<button data-antenna="transmit" onclick="setAntenna(\'transmit\')">Передача</button>' +
+        '<button data-antenna="radar-passive" onclick="setAntenna(\'radar-passive\')">Радар</button>' +
+        '<button data-antenna="radar-active" onclick="setAntenna(\'radar-active\')">Импульс</button>' +
+        '<button id="scanBtn" class="primary" onclick="scanSpace()">Сканер</button>' +
+      '</div>' +
+      '<div class="input-group">' +
+        '<input type="number" id="beamStart" min="0" max="359" value="0" title="Угол начала луча" style="max-width:78px;" />' +
+        '<input type="number" id="beamEnd" min="1" max="360" value="360" title="Угол конца луча (0–360 = круг)" style="max-width:78px;" />' +
+        '<button type="button" id="pulseBtn" onclick="sendScanPulse()">Луч сканера</button>' +
+      '</div>' +
+      '<div class="input-group">' +
+        '<input type="text" id="chatMsg" maxlength="280" placeholder="Сообщение в сектор луча (SOS и т.д.)..." />' +
+        '<button type="button" id="chatBtn" onclick="sendChatWave()">В эфир</button>' +
+      '</div>' +
+      '<div id="antennaFeedback" class="action-feedback"></div>' +
+      '<div class="scanner-list" id="scannerList"><p class="empty-state">Нажмите «Сканер» для ближнего обзора или «Луч сканера» для дальнего импульса.</p></div>' +
+    '</div></section>' +
+    '<section class="panel"><h3><span>04 // Топливо и трюм</span></h3><div class="panel-body">' +
+      '<div id="resourcesBlock"></div>' +
+      '<div class="panel-actions"><button id="fastChargeBtn" style="display:none;" onclick="setAntenna(\'silence\')">Перейти в Молчание (быстрый сбор +840/ч)</button></div>' +
+    '</div></section>' +
+    '</div>' +
+    '<section class="panel"><h3><span>05 // Постоянный журнал событий</span></h3>' +
+      '<div class="log-panel" id="logPanel"><div class="log-entry"><span class="log-info">Загрузка журнала...</span></div></div>' +
+    '</section>';
 }
 
 async function navFly() {
   var glyph = document.getElementById('navGlyph').value.trim();
-  if (!glyph) { logEntry('Курс: глиф пуст', 'warn'); return; }
+  if (!glyph) { setFeedback('navFeedback', 'Вставьте глиф цели целиком.', 'warn'); return; }
   try {
     var res = await fetch('/api/glyphs/course', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer ' + IZOTOPE.apiKey,
-        'Idempotency-Key': crypto.randomUUID(),
-      },
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + IZOTOPE.apiKey, 'Idempotency-Key': crypto.randomUUID() },
       body: JSON.stringify({ glyph: glyph }),
     });
     var data = await res.json().catch(function() { return {}; });
-    if (!res.ok) {
-      logEntry('Курс: ' + (data.error || res.status), res.status === 409 ? 'warn' : 'err');
-      return;
-    }
-    logEntry('Курс принят. Сектор цели скрыт глифом.', 'ok');
-    loadCockpit();
+    if (!res.ok) { setFeedback('navFeedback', data.error || ('Ошибка HTTP ' + res.status), 'err'); return; }
+    setFeedback('navFeedback', 'Курс проложен! Корабль в полёте.', 'ok');
+    await loadCockpit();
   } catch (err) {
-    logEntry('Курс: нет связи — ' + err.message, 'err');
+    setFeedback('navFeedback', 'Нет связи: ' + err.message, 'err');
+  }
+}
+
+async function navHeading() {
+  var deg = parseInt(document.getElementById('navHeadingDeg').value, 10);
+  var hrs = parseInt(document.getElementById('navHeadingHours').value, 10);
+  if (isNaN(deg) || deg < 0 || deg > 359) { setFeedback('navFeedback', 'Введите угол от 0 до 359°.', 'warn'); return; }
+  if (isNaN(hrs) || hrs < 1 || hrs > 720) { setFeedback('navFeedback', 'Введите часы от 1 до 720.', 'warn'); return; }
+  try {
+    var res = await fetch('/api/glyphs/heading', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + IZOTOPE.apiKey, 'Idempotency-Key': crypto.randomUUID() },
+      body: JSON.stringify({ headingDeg: deg, hours: hrs }),
+    });
+    var data = await res.json().catch(function() { return {}; });
+    if (!res.ok) { setFeedback('navFeedback', data.error || ('Ошибка HTTP ' + res.status), 'err'); return; }
+    setFeedback('navFeedback', 'Взят курс ' + deg + '° на ' + hrs + ' ч.', 'ok');
+    await loadCockpit();
+  } catch (err) {
+    setFeedback('navFeedback', 'Нет связи: ' + err.message, 'err');
   }
 }
 
@@ -206,146 +338,67 @@ async function setAntenna(mode) {
   try {
     var res = await fetch('/api/antenna/mode', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer ' + IZOTOPE.apiKey,
-        'Idempotency-Key': crypto.randomUUID(),
-      },
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + IZOTOPE.apiKey, 'Idempotency-Key': crypto.randomUUID() },
       body: JSON.stringify({ mode: mode }),
     });
     var data = await res.json().catch(function() { return {}; });
-    if (!res.ok) {
-      logEntry('Антенна: ' + (data.error || res.status), 'err');
-      return;
-    }
-    logEntry('Антенна ушла на перестройку. Контур мёртв до следующего хода.', 'warn');
-    loadCockpit();
+    if (!res.ok) { setFeedback('antennaFeedback', data.error || ('Ошибка HTTP ' + res.status), 'err'); return; }
+    setFeedback('antennaFeedback', 'Режим «' + antennaLabel(mode) + '» задан. Перестройка 1 ход (до #' + data.offlineUntilTurn + ').', 'warn');
+    await loadCockpit();
   } catch (err) {
-    logEntry('Антенна: нет связи — ' + err.message, 'err');
+    setFeedback('antennaFeedback', 'Нет связи: ' + err.message, 'err');
   }
 }
 
-function scanSpace() {
-  loadScan();
-}
-
-async function loadScan() {
+async function scanSpace() {
   var list = document.getElementById('scannerList');
-  if (!list) return;
-  if (!IZOTOPE.apiKey) {
-    list.innerHTML = '<p class="empty-state">Нет ключа. Слушать нечем.</p>';
-    return;
-  }
-  list.innerHTML = '<p class="empty-state">Слушаю...</p>';
+  if (!list || !IZOTOPE.apiKey) return;
+  list.innerHTML = '<p class="empty-state">Сканирую...</p>';
   try {
-    var res = await fetch('/api/scan', {
-      headers: { 'Authorization': 'Bearer ' + IZOTOPE.apiKey },
-    });
+    var res = await fetch('/api/scan', { headers: { 'Authorization': 'Bearer ' + IZOTOPE.apiKey } });
     var data = await res.json().catch(function() { return {}; });
-    if (!res.ok) {
-      list.innerHTML = '<p class="empty-state">' + escapeHtml(data.error || 'Радар молчит') + '</p>';
+    if (!res.ok) { setFeedback('antennaFeedback', data.error || 'Ошибка сканера', 'err'); return; }
+    var range = document.getElementById('antennaRange');
+    if (range) range.textContent = formatInt(data.radius) + ' ед.';
+    if (!data.listening) {
+      list.innerHTML = '<p class="empty-state">Контур не слушает. Нужны Приём/Радар и статус ONLINE.</p>';
+      setFeedback('antennaFeedback', 'Радар не слушает (перестройка или неподходящий режим).', 'warn');
       return;
     }
-    renderScan(data);
-  } catch (err) {
-    list.innerHTML = '<p class="empty-state">Нет связи</p>';
-    logEntry('Радар: нет связи — ' + err.message, 'err');
-  }
-}
-
-function renderScan(data) {
-  var list = document.getElementById('scannerList');
-  var range = document.getElementById('antennaRange');
-  if (range) range.textContent = formatInt(data.radius);
-  if (!list) return;
-  if (!data.listening) {
-    list.innerHTML = '<p class="empty-state">Контур не слушает. Нужны приём или радар, и не во время перестройки.</p>';
-    logEntry(data.exposed ? 'Ты светишься, но сам не слышишь.' : 'Радар молчит.', 'info');
-    return;
-  }
-  var contacts = data.contacts || [];
-  if (contacts.length === 0) {
-    list.innerHTML = '<p class="empty-state">Пусто. В этом радиусе никого.</p>';
-    logEntry('Радар: тишина.', 'info');
-    return;
-  }
-  list.innerHTML = contacts.map(function(c) {
-    var kind = c.kind === 'unknown' ? 'неизвестно' : c.kind;
-    return '<div class="panel-row">' + glyphUnit(c.glyph, c.explored) +
-      '<button type="button" onclick="useGlyph(this)" data-glyph="' + escapeHtml(c.glyph) + '">' + escapeHtml(kind) + '</button></div>';
-  }).join('');
-  logEntry('Радар: контактов ' + contacts.length + (data.exposed ? '. Ты светишься.' : '.'), 'ok');
-  refreshEventsOnly();
-}
-
-function renderEvents(events) {
-  var log = document.getElementById('logPanel');
-  if (!log) return;
-  if (!events || events.length === 0) return;
-  log.innerHTML = events.map(function(ev) {
-    var cls = ev.kind === 'arrival' ? 'ok' : (ev.kind === 'antenna' ? 'warn' : 'info');
-    return '<div class="log-entry"><span class="log-time">[' + escapeHtml(formatDateTime(ev.createdAt)) +
-      ' | Ход ' + formatInt(ev.turn) + ']</span> <span class="log-' + cls + '">' + escapeHtml(ev.message) + '</span></div>';
-  }).join('');
-}
-
-async function refreshEventsOnly() {
-  if (!IZOTOPE.apiKey) return;
-  try {
-    var res = await fetch('/api/events?limit=200', { headers: { 'Authorization': 'Bearer ' + IZOTOPE.apiKey } });
-    if (res.ok) renderEvents(await res.json());
-  } catch {}
-}
-
-async function navHeading() {
-  var degRaw = document.getElementById('navHeadingDeg').value;
-  var hrsRaw = document.getElementById('navHeadingHours').value;
-  var deg = parseInt(degRaw, 10);
-  var hrs = parseInt(hrsRaw, 10);
-  if (isNaN(deg) || deg < 0 || deg > 359) { logEntry('Азимут: введите целое число 0–359°', 'warn'); return; }
-  if (isNaN(hrs) || hrs < 1 || hrs > 720) { logEntry('Азимут: часы от 1 до 720', 'warn'); return; }
-  try {
-    var res = await fetch('/api/glyphs/heading', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer ' + IZOTOPE.apiKey,
-        'Idempotency-Key': crypto.randomUUID(),
-      },
-      body: JSON.stringify({ headingDeg: deg, hours: hrs }),
-    });
-    var data = await res.json().catch(function() { return {}; });
-    if (!res.ok) {
-      logEntry('Азимут: ' + (data.error || res.status), res.status === 409 ? 'warn' : 'err');
-      return;
+    var contacts = data.contacts || [];
+    if (contacts.length === 0) {
+      list.innerHTML = '<p class="empty-state">В радиусе ' + formatInt(data.radius) + ' ед. контактов нет.</p>';
+      setFeedback('antennaFeedback', 'Ближний скан: пусто.', 'info');
+    } else {
+      list.innerHTML = contacts.map(function(c) {
+        var kind = c.kind === 'unknown' ? 'подставить цель' : c.kind;
+        return '<div class="panel-row">' + glyphUnit(c.glyph, c.explored) +
+          '<button type="button" onclick="useGlyph(this)" data-glyph="' + escapeHtml(c.glyph) + '">' + escapeHtml(kind) + '</button></div>';
+      }).join('');
+      setFeedback('antennaFeedback', 'Найдено контактов: ' + contacts.length + ' (новых открытий: ' + (data.newlyExplored || 0) + ').', 'ok');
     }
-    logEntry('Азимут ' + deg + '° на ' + hrs + ' ч принят.', 'ok');
-    loadCockpit();
+    await loadCockpit();
   } catch (err) {
-    logEntry('Азимут: нет связи — ' + err.message, 'err');
+    setFeedback('antennaFeedback', 'Нет связи: ' + err.message, 'err');
   }
 }
 
 async function sendScanPulse() {
   var a1 = parseInt(document.getElementById('beamStart').value, 10);
   var a2 = parseInt(document.getElementById('beamEnd').value, 10);
-  if (isNaN(a1) || isNaN(a2)) { logEntry('Луч: задайте углы 0–360°', 'warn'); return; }
+  if (isNaN(a1) || isNaN(a2)) { setFeedback('antennaFeedback', 'Задайте углы 0–360°.', 'warn'); return; }
   try {
     var res = await fetch('/api/scan/pulse', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer ' + IZOTOPE.apiKey,
-        'Idempotency-Key': crypto.randomUUID(),
-      },
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + IZOTOPE.apiKey, 'Idempotency-Key': crypto.randomUUID() },
       body: JSON.stringify({ angleStart: a1, angleEnd: a2 }),
     });
     var data = await res.json().catch(function() { return {}; });
-    if (!res.ok) { logEntry('Луч: ' + (data.error || res.status), 'err'); return; }
-    logEntry('Импульс запущен (' + a1 + '°–' + a2 + '°, дальность ' + formatInt(data.maxRadius) + ', скорость ' + data.speed + ' ед/ч).', 'ok');
-    refreshEventsOnly();
+    if (!res.ok) { setFeedback('antennaFeedback', data.error || ('Ошибка HTTP ' + res.status), 'err'); return; }
+    setFeedback('antennaFeedback', 'Луч сканера запущен (' + a1 + '°–' + a2 + '°, дальность ' + formatInt(data.maxRadius) + ' ед., ' + data.speed + ' ед/ч). Эхо придёт в журнал.', 'ok');
+    await loadCockpit();
   } catch (err) {
-    logEntry('Луч: нет связи — ' + err.message, 'err');
+    setFeedback('antennaFeedback', 'Нет связи: ' + err.message, 'err');
   }
 }
 
@@ -353,30 +406,34 @@ async function sendChatWave() {
   var a1 = parseInt(document.getElementById('beamStart').value, 10);
   var a2 = parseInt(document.getElementById('beamEnd').value, 10);
   var msg = (document.getElementById('chatMsg').value || '').trim();
-  if (!msg) { logEntry('Эфир: введите сообщение', 'warn'); return; }
+  if (!msg) { setFeedback('antennaFeedback', 'Введите текст сообщения.', 'warn'); return; }
   try {
     var res = await fetch('/api/scan/chat', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer ' + IZOTOPE.apiKey,
-        'Idempotency-Key': crypto.randomUUID(),
-      },
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + IZOTOPE.apiKey, 'Idempotency-Key': crypto.randomUUID() },
       body: JSON.stringify({ angleStart: isNaN(a1) ? 0 : a1, angleEnd: isNaN(a2) ? 360 : a2, message: msg }),
     });
     var data = await res.json().catch(function() { return {}; });
-    if (!res.ok) { logEntry('Эфир: ' + (data.error || res.status), 'err'); return; }
+    if (!res.ok) { setFeedback('antennaFeedback', data.error || ('Ошибка HTTP ' + res.status), 'err'); return; }
     document.getElementById('chatMsg').value = '';
-    logEntry('Сообщение отправлено в эфир (дальность ' + formatInt(data.maxRadius) + ', скорость ' + data.speed + ' ед/ч).', 'ok');
-    refreshEventsOnly();
+    setFeedback('antennaFeedback', 'Сообщение отправлено волной (' + formatInt(data.maxRadius) + ' ед., ' + data.speed + ' ед/ч).', 'ok');
+    await loadCockpit();
   } catch (err) {
-    logEntry('Эфир: нет связи — ' + err.message, 'err');
+    setFeedback('antennaFeedback', 'Нет связи: ' + err.message, 'err');
   }
 }
 
 function useGlyph(button) {
   var field = document.getElementById('navGlyph');
-  if (!field || field.disabled) return;
+  if (!field) return;
   field.value = button.getAttribute('data-glyph') || '';
-  logEntry('Глиф контакта подставлен в курс.', 'info');
+  setFeedback('navFeedback', 'Глиф цели подставлен. Нажмите «Лететь».', 'info');
 }
+
+// Автообновление мостика при возврате на вкладку (например, после прокладки курса на /map.html)
+window.addEventListener('focus', function() {
+  if (IZOTOPE.apiKey) loadCockpit();
+});
+document.addEventListener('visibilitychange', function() {
+  if (!document.hidden && IZOTOPE.apiKey) loadCockpit();
+});
