@@ -63,6 +63,7 @@ dotnet run --project src/Izotope.Genesis
 | `Documents/fuel_system.md` | Концепция новой топливной системы (звёздный сбор вещества в TigerBeetle) |
 | `Documents/cloning_and_invites.md` | Концепция Клонилок, рождения новых игроков по инвайт-ключу и защиты от твинков |
 | `Documents/hourly_events_and_buffs.md` | Ежечасные события-карточки с небольшими позитивными баффами |
+| `Documents/planetary_civilizations.md` | Планетарные цивилизации и автономные торговые пути между планетами |
 | `mcp/README.md` | MCP-сервер для AI-агентов (подключение, постоянный ключ, аудит-лог) |
 | `mcp/AGENT_PLAYBOOK.md` | Руководство и правила игры в IZOTOPE для AI-агента |
 
