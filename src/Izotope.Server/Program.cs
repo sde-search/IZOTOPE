@@ -55,8 +55,12 @@ builder.Services.AddSingleton<AntennaIdempotencyMemory>();
 
 builder.Services.AddAuth();
 builder.Services.AddNavigation();
-builder.Services.AddTurns(
-    allowManualTick: builder.Configuration.GetValue("Simulation:AllowManualTick", true));
+builder.Services.AddTurns(new TurnOptions
+{
+    AutoTickEnabled = builder.Configuration.GetValue("Simulation:AutoTickEnabled", true),
+    TickIntervalSeconds = builder.Configuration.GetValue("Simulation:TickIntervalSeconds", 3600),
+    AllowManualTick = builder.Configuration.GetValue("Simulation:AllowManualTick", true),
+});
 
 var app = builder.Build();
 

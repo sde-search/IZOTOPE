@@ -444,7 +444,55 @@ async function mapTick(n) {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + state.apiKey },
   });
-  if (res.ok) await refreshShip();
+  if (res.ok) {
+    await refreshShip();
+    await syncMapClock(false);
+  }
+}
+
+var mapClock = { nextMs: 0, enabled: false, turn: null, syncing: false };
+
+function fmtClock(sec) {
+  var s = Math.max(0, Math.floor(sec));
+  var h = Math.floor(s / 3600);
+  var m = Math.floor((s % 3600) / 60);
+  var r = s % 60;
+  var mm = (m < 10 ? '0' : '') + m;
+  var rr = (r < 10 ? '0' : '') + r;
+  return h > 0 ? (h + ':' + mm + ':' + rr) : (mm + ':' + rr);
+}
+
+function renderMapClock() {
+  var el = document.getElementById('mapClock');
+  if (!el) return;
+  if (!mapClock.enabled || !mapClock.nextMs) { el.textContent = '⏱ выкл'; return; }
+  var left = Math.ceil((mapClock.nextMs - Date.now()) / 1000);
+  if (left <= 0) {
+    el.textContent = '⏱ 00:00';
+    if (!mapClock.syncing) syncMapClock(true);
+    return;
+  }
+  el.textContent = '⏱ ' + fmtClock(left);
+}
+
+async function syncMapClock(refreshOnChange) {
+  mapClock.syncing = true;
+  try {
+    var res = await fetch('/api/turns/clock');
+    if (!res.ok) return;
+    var d = await res.json();
+    var prev = mapClock.turn;
+    mapClock.turn = d.currentTurn;
+    mapClock.enabled = !!d.autoTickEnabled;
+    mapClock.nextMs = d.nextTickUtc ? Date.parse(d.nextTickUtc) : 0;
+    renderMapClock();
+    if (refreshOnChange && prev !== null && d.currentTurn !== prev) {
+      await refreshShip();
+    }
+  } catch {}
+  finally {
+    mapClock.syncing = false;
+  }
 }
 
 canvas.addEventListener('wheel', function(e) {
@@ -526,6 +574,9 @@ async function init() {
     'Звёзд: ' + fmt(stars) + '<br>Каменных: ' + fmt(rocky) + '<br>Газовых: ' + fmt(gas);
 
   await refreshShip();
+  await syncMapClock(false);
+  setInterval(renderMapClock, 1000);
+  setInterval(function() { syncMapClock(true); }, 30000);
   if (state.ship) focusShip();
   else fitAll();
 }

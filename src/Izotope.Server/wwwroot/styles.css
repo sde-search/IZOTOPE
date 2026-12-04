@@ -228,3 +228,13 @@ tr:last-child td { border-bottom: none; }
 }
 
 .service-note a { color: var(--accent-amber); }
+
+.header-clock {
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  color: var(--accent-ok);
+  padding: 0.25rem 0.55rem;
+  border: 1px solid var(--border-dim);
+  background: var(--bg-elevated);
+  letter-spacing: 0.04em;
+}

@@ -126,12 +126,64 @@ async function doTick(n) {
     var data = await res.json();
     logEntry('Тик: +' + data.ticksProcessed + ' ч. Ход #' + data.currentTurn + ', перемещено кораблей: ' + data.shipsMoved + ', прибыло: ' + data.shipsArrived, 'ok');
     loadCockpit();
+    syncServerClock();
   } catch (err) {
     logEntry('Ошибка тика: ' + err.message, 'err');
+  }
+}
+
+var _clockState = { nextMs: 0, enabled: false, turn: null, syncing: false };
+
+function formatClock(sec) {
+  var s = Math.max(0, Math.floor(sec));
+  var h = Math.floor(s / 3600);
+  var m = Math.floor((s % 3600) / 60);
+  var r = s % 60;
+  var mm = (m < 10 ? '0' : '') + m;
+  var rr = (r < 10 ? '0' : '') + r;
+  return h > 0 ? (h + ':' + mm + ':' + rr) : (mm + ':' + rr);
+}
+
+function renderServerClock() {
+  var el = document.getElementById('serverClock');
+  if (!el) return;
+  if (!_clockState.enabled || !_clockState.nextMs) {
+    el.textContent = _clockState.turn !== null ? ('Ход ' + formatInt(_clockState.turn)) : '⏱ выкл';
+    return;
+  }
+  var leftSec = Math.ceil((_clockState.nextMs - Date.now()) / 1000);
+  if (leftSec <= 0) {
+    el.textContent = '⏱ 00:00';
+    if (!_clockState.syncing) syncServerClock(true);
+    return;
+  }
+  el.textContent = '⏱ ' + formatClock(leftSec);
+}
+
+async function syncServerClock(refreshOnChange) {
+  _clockState.syncing = true;
+  try {
+    var res = await fetch('/api/turns/clock');
+    if (!res.ok) return;
+    var data = await res.json();
+    var prevTurn = _clockState.turn;
+    _clockState.turn = data.currentTurn;
+    _clockState.enabled = !!data.autoTickEnabled;
+    _clockState.nextMs = data.nextTickUtc ? Date.parse(data.nextTickUtc) : 0;
+    renderServerClock();
+    if (refreshOnChange && prevTurn !== null && data.currentTurn !== prevTurn) {
+      loadCockpit();
+    }
+  } catch {}
+  finally {
+    _clockState.syncing = false;
   }
 }
 
 document.addEventListener('DOMContentLoaded', function() {
   initAuth();
   loadCockpit();
+  syncServerClock(false);
+  setInterval(renderServerClock, 1000);
+  setInterval(function() { syncServerClock(true); }, 30000);
 });

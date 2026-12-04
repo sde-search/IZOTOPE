@@ -18,9 +18,10 @@
         <button class="tab active" data-tab="cockpit" onclick="switchTab('cockpit')">Мостик корабля</button>
         <button class="tab" data-tab="overview" onclick="switchTab('overview')">Обзор мира</button>
       </nav>
+      <div class="header-clock" id="serverClock" title="Время до следующего автоматического часового тика">⏱ --:--</div>
       <div class="header-ticks" id="tickPanel" style="display:none;">
-        <button class="tick-btn" onclick="doTick(1)" title="+1 час">+1ч</button>
-        <button class="tick-btn" onclick="doTick(24)" title="+24 часа (сутки)">+24ч</button>
+        <button class="tick-btn" onclick="doTick(1)" title="[DEV] +1 час">+1ч</button>
+        <button class="tick-btn" onclick="doTick(24)" title="[DEV] +24 часа (сутки)">+24ч</button>
       </div>
     </div>
     <div class="header-right">
