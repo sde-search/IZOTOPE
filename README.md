@@ -54,6 +54,7 @@ dotnet run --project src/Izotope.Genesis
 | `docs/substances.md` | Единственный реестр 58 веществ, четыре яруса |
 | `docs/crafts.md` | Справочник крафтов и устройств игрока (материалы + комментарии) |
 | `docs/system_requirements.md` | Минимальные и рекомендуемые требования к железу и ОС сервера |
+| `docs/fault_tolerance.md` | Отчёт по отказоустойчивости (сеть, транзакции, питание, идемпотентность) |
 | `Documents/plans/` | Планы работы. Новые планы пишутся сюда |
 | `Documents/description.md` | Концепция игры |
 | `Documents/materials.md` | Концепция элементов и сборки |

@@ -29,24 +29,33 @@ public sealed class TigerBeetleLedgerService : IAsyncDisposable
     /// Атомарная конвертация вещества через SYNTHESIS_VAULT / SYNTHESIS_MINT с флагом TransferFlags.Linked:
     /// debitEntity (debitLedger) → SYNTHESIS_VAULT и SYNTHESIS_MINT → creditEntity (creditLedger).
     /// При нехватке баланса откатывается вся цепочка целиком.
+    /// При передаче idempotencyKey формирует детерминированные TransferId, защищая от двойного списания при повторах.
     /// </summary>
     public async Task ConvertSubstanceAsync(
         EntityId debitEntity,
         LedgerId debitLedger,
         EntityId creditEntity,
         LedgerId creditLedger,
-        QuantumMass amount)
+        QuantumMass amount,
+        string? idempotencyKey = null)
     {
         if (amount.Value == UInt128.Zero) return;
+
+        var debitTransferId = string.IsNullOrWhiteSpace(idempotencyKey)
+            ? NextTransferId()
+            : DeterministicTransferId.FromKey(idempotencyKey, 0);
+        var creditTransferId = string.IsNullOrWhiteSpace(idempotencyKey)
+            ? NextTransferId()
+            : DeterministicTransferId.FromKey(idempotencyKey, 1);
 
         await CreateAccountAsync(creditEntity, creditLedger);
         await TransferBatchLinkedAsync([
             (AccountId.From(debitEntity, debitLedger),
              AccountId.From(SystemEntityIds.SynthesisVault, debitLedger),
-             amount, NextTransferId()),
+             amount, debitTransferId),
             (AccountId.From(SystemEntityIds.SynthesisMint, creditLedger),
              AccountId.From(creditEntity, creditLedger),
-             amount, NextTransferId()),
+             amount, creditTransferId),
         ], linked: true);
     }
 

@@ -3,6 +3,7 @@ services:
     image: postgres:17
     container_name: izotope-postgres
     restart: unless-stopped
+    stop_grace_period: 30s
     shm_size: 256mb
     ports:
       - "5432:5432"
@@ -22,6 +23,7 @@ services:
     image: ghcr.io/tigerbeetle/tigerbeetle:latest
     container_name: izotope-tigerbeetle
     restart: unless-stopped
+    stop_grace_period: 30s
     ports:
       - "3000:3000"
     volumes:

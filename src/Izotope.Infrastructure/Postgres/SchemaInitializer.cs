@@ -57,6 +57,8 @@ public sealed class SchemaInitializer
                 current_turn    BIGINT NOT NULL DEFAULT 0
             );
 
+            ALTER TABLE world_state ADD COLUMN IF NOT EXISTS next_tick_utc TIMESTAMPTZ NULL;
+
             INSERT INTO world_state (id, current_turn)
             VALUES (1, 0)
             ON CONFLICT (id) DO NOTHING;
@@ -138,10 +140,13 @@ public sealed class SchemaInitializer
 
             CREATE TABLE IF NOT EXISTS idempotency_keys (
                 key            TEXT        PRIMARY KEY,
+                status         TEXT        NOT NULL DEFAULT 'completed',
                 status_code    INT         NOT NULL,
                 response_body  TEXT        NOT NULL,
                 created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
             );
+
+            ALTER TABLE idempotency_keys ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'completed';
             """;
 
         await using var cmd = new NpgsqlCommand(sql, conn);

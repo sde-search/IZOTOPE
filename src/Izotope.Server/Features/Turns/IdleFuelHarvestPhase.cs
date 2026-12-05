@@ -17,6 +17,6 @@ public sealed class IdleFuelHarvestPhase : IServerTurnPhase
     public async Task ExecuteAsync(TurnTickContext context, CancellationToken ct = default)
     {
         if (_fuelHandler != null)
-            await _fuelHandler.ProcessIdleHarvestAsync(context.MovedShipIds, ct);
+            await _fuelHandler.ProcessIdleHarvestAsync(context.MovedShipIds, context.CurrentTurn, ct);
     }
 }

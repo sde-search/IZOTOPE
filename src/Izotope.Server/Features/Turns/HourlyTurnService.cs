@@ -1,3 +1,4 @@
+using Izotope.Infrastructure.Postgres;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
@@ -5,22 +6,26 @@ namespace Izotope.Server.Features.Turns;
 
 /// <summary>
 /// Фоновый серверный таймер ходов (по умолчанию 1 тик = 1 реальный час).
-/// Работает через TurnProcessor (SemaphoreSlim) и не конфликтует с ручными DEV-тиками.
+/// Восстанавливает расписание из PostgreSQL (world_state.next_tick_utc) после рестарта
+/// и не обрывает уже начатый тик при штатной остановке (SIGTERM).
 /// </summary>
 public sealed class HourlyTurnService : BackgroundService
 {
     private readonly TurnProcessor _processor;
     private readonly TurnOptions _options;
     private readonly ILogger<HourlyTurnService> _logger;
+    private readonly TurnStateRepository? _turnRepo;
 
     public HourlyTurnService(
         TurnProcessor processor,
         TurnOptions options,
-        ILogger<HourlyTurnService> logger)
+        ILogger<HourlyTurnService> logger,
+        TurnStateRepository? turnRepo = null)
     {
         _processor = processor;
         _options = options;
         _logger = logger;
+        _turnRepo = turnRepo;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -33,23 +38,32 @@ public sealed class HourlyTurnService : BackgroundService
 
         var intervalSec = Math.Max(10, _options.TickIntervalSeconds);
         var interval = TimeSpan.FromSeconds(intervalSec);
-        _logger.LogInformation("Auto turn timer started: interval={IntervalSeconds}s", intervalSec);
+        var nextTickUtc = await ResolveInitialNextTickAsync(interval, stoppingToken);
 
-        using var timer = new PeriodicTimer(interval);
-        _processor.SetNextAutoTickUtc(DateTimeOffset.UtcNow.Add(interval));
+        _processor.SetNextAutoTickUtc(nextTickUtc);
+        _logger.LogInformation(
+            "Auto turn timer started: interval={IntervalSeconds}s, nextTickUtc={NextTickUtc:O}",
+            intervalSec, nextTickUtc);
 
         try
         {
-            while (await timer.WaitForNextTickAsync(stoppingToken))
+            while (!stoppingToken.IsCancellationRequested)
             {
-                _processor.SetNextAutoTickUtc(DateTimeOffset.UtcNow.Add(interval));
+                var delay = nextTickUtc - DateTimeOffset.UtcNow;
+                if (delay > TimeSpan.Zero)
+                    await Task.Delay(delay, stoppingToken);
+
+                if (stoppingToken.IsCancellationRequested)
+                    break;
+
+                nextTickUtc = DateTimeOffset.UtcNow.Add(interval);
+                _processor.SetNextAutoTickUtc(nextTickUtc);
+                await SaveNextTickSafeAsync(nextTickUtc);
+
                 try
                 {
-                    await _processor.ProcessTicksAsync(1, "auto-timer", stoppingToken);
-                }
-                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-                {
-                    break;
+                    // Передаём CancellationToken.None, чтобы SIGTERM не оборвал уже начатый тик на середине
+                    await _processor.ProcessTicksAsync(1, "auto-timer", CancellationToken.None);
                 }
                 catch (Exception ex)
                 {
@@ -59,7 +73,41 @@ public sealed class HourlyTurnService : BackgroundService
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
-            // Штатная остановка сервера
+            // Штатная остановка сервера между тиками
+        }
+    }
+
+    private async Task<DateTimeOffset> ResolveInitialNextTickAsync(TimeSpan interval, CancellationToken ct)
+    {
+        if (_turnRepo != null)
+        {
+            try
+            {
+                var saved = await _turnRepo.GetNextTickUtcAsync(ct);
+                if (saved.HasValue)
+                    return saved.Value;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Failed to read next_tick_utc from database; using fresh interval.");
+            }
+        }
+
+        var fresh = DateTimeOffset.UtcNow.Add(interval);
+        await SaveNextTickSafeAsync(fresh);
+        return fresh;
+    }
+
+    private async Task SaveNextTickSafeAsync(DateTimeOffset nextTickUtc)
+    {
+        if (_turnRepo == null) return;
+        try
+        {
+            await _turnRepo.SetNextTickUtcAsync(nextTickUtc, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to persist next_tick_utc={NextTickUtc:O}", nextTickUtc);
         }
     }
 }

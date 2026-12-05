@@ -58,12 +58,14 @@ public sealed class FuelTurnHandler
             return false;
         }
 
+        var opKey = DeterministicTransferId.BuildTurnOperationKey(currentTurn, 100, shipEid, "flight-burn");
         await _ledger.ConvertSubstanceAsync(
             debitEntity: shipEid,
             debitLedger: SubstanceLedgers.Protium,
             creditEntity: shipEid,
             creditLedger: SubstanceLedgers.Slag,
-            amount: new QuantumMass(plan.FuelToBurn));
+            amount: new QuantumMass(plan.FuelToBurn),
+            idempotencyKey: opKey);
 
         return true;
     }
@@ -71,7 +73,10 @@ public sealed class FuelTurnHandler
     /// <summary>
     /// Накопление топлива на стоянке (со счёта ближайшей звезды в TigerBeetle).
     /// </summary>
-    public async Task ProcessIdleHarvestAsync(HashSet<long> movingShipIds, CancellationToken ct = default)
+    public async Task ProcessIdleHarvestAsync(
+        HashSet<long> movingShipIds,
+        long currentTurn,
+        CancellationToken ct = default)
     {
         if (_ledger == null || _worldRepo == null) return;
 
@@ -96,12 +101,14 @@ public sealed class FuelTurnHandler
             var actual = starCorona.Value < harvest ? starCorona.Value : harvest;
             if (actual == UInt128.Zero) continue;
 
+            var opKey = DeterministicTransferId.BuildTurnOperationKey(currentTurn, 200, shipEid, "idle-harvest");
             await _ledger.ConvertSubstanceAsync(
                 debitEntity: starEid,
                 debitLedger: SubstanceLedgers.CoronaPlasma,
                 creditEntity: shipEid,
                 creditLedger: SubstanceLedgers.Protium,
-                amount: new QuantumMass(actual));
+                amount: new QuantumMass(actual),
+                idempotencyKey: opKey);
         }
     }
 }

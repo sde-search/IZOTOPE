@@ -125,7 +125,8 @@ public static class SignalEndpoint
                 debitLedger: SubstanceLedgers.Protium,
                 creditEntity: shipEid,
                 creditLedger: SubstanceLedgers.Slag,
-                amount: new QuantumMass(energyCost));
+                amount: new QuantumMass(energyCost),
+                idempotencyKey: $"signal:{kind}:{player.PlayerId}:{idem.Trim()}");
         }
 
         var waveId = await waves.CreateWaveAsync(new SignalWaveRecord
