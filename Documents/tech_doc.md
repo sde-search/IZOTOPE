@@ -280,3 +280,8 @@ $$\text{AccountId} = (\text{UInt128})(\text{entityId}) \ll 32 \mid \text{ledgerI
 - **`Izotope.Core`:** `FuelPhysics`, `FuelBurnPlan`, расширяемый конвейер `IFuelConsumptionModifier`.
 - **`Izotope.Server`:** `FuelTurnHandler` (списание `Protium 101 → Slag 216` в трюм в полёте, автостоп в дрейф при пустом баке, сбор `CoronaPlasma 302` с ближайшей звезды → `Protium 101` на стоянке), `GET /api/ship/fuel`, запрет одновременного `radar-active` в полёте (`AntennaEndpoint`), списание топлива за импульс/чат (`SignalEndpoint`).
 
+### 7.7. Ядро чертежей, рекурсивных слотов и характеристик материалов (`Izotope.Core/Blueprints/`) — `[Добавлено]`
+- **`MaterialTraits` + `MaterialTraitRegistry`:** целочисленный вектор из 8 свойств (`0..1000`) для всех 58 веществ (Ярусы 1–3 вычисляются детерминированно из прекурсоров через `RecipeRegistry.GetExactBatch`).
+- **`BlueprintDefinition` / `BlueprintRegistry` / `SlotNode` / `BlueprintValidator`:** рекурсивные материальные и модульные слоты (лимит глубины `<= 4`), валидация и `FlattenTotalMaterials` для сверки с TigerBeetle.
+- **`EntityStatsCalculator` + `IEntityStatContributor`:** расширяемый конвейер расчёта `MaxSpeed`, `TankCapacity`, `ScannerSpec`, `FuelDeltaPermille`, `ShieldRating` и `BioSupportRating` (`MassAndPropulsionContributor`, `TankCapacityContributor`, `ScannerSpecContributor`, `FuelEfficiencyContributor`).
+
