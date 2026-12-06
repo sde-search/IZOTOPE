@@ -85,6 +85,7 @@ function renderBanner() {
     : '—';
 
   banner.innerHTML =
+    portraitImg(null, 48) +
     '<div class="banner-item">' + statusPill + '<span class="banner-turn">Ход #' + formatInt(g.currentTurn) + '</span></div>' +
     '<div class="banner-item"><label>До цели:</label><span>' + distText + '</span></div>' +
     '<div class="banner-item"><label>Топливо:</label><span>' + fuelText + '</span></div>' +
@@ -213,10 +214,10 @@ function fillResources() {
         : '<span class="status-ok">Бак полон</span>');
 
   block.innerHTML =
-    '<div class="panel-row"><label>Протий (101)</label><strong>' + formatInt(prot) + ' / ' + formatInt(cap) + ' (' + pct + '%)</strong></div>' +
+    '<div class="panel-row">' + substanceIconImg(101, 16) + ' <label>Протий (101)</label><strong>' + formatInt(prot) + ' / ' + formatInt(cap) + ' (' + pct + '%)</strong></div>' +
     '<div class="fuel-bar"><div class="fuel-bar-fill" style="width:' + pct + '%"></div></div>' +
     '<div class="panel-row"><label>Поток топлива</label>' + flow + '</div>' +
-    '<div class="panel-row"><label>Шлак в трюме (216)</label><span>' + formatInt(slag) + '</span></div>';
+    '<div class="panel-row">' + substanceIconImg(216, 16) + ' <label>Шлак в трюме (216)</label><span>' + formatInt(slag) + '</span></div>';
 
   var silentBtn = document.getElementById('fastChargeBtn');
   if (silentBtn) {
@@ -372,7 +373,10 @@ async function scanSpace() {
     } else {
       list.innerHTML = contacts.map(function(c) {
         var kind = c.kind === 'unknown' ? 'подставить цель' : c.kind;
-        return '<div class="panel-row">' + glyphUnit(c.glyph, c.explored) +
+        var iconId = c.entityId || 0;
+        return '<div class="panel-row">' +
+          iconImg(iconId, 16) + ' ' +
+          glyphUnit(c.glyph, c.explored) +
           '<button type="button" onclick="useGlyph(this)" data-glyph="' + escapeHtml(c.glyph) + '">' + escapeHtml(kind) + '</button></div>';
       }).join('');
       setFeedback('antennaFeedback', 'Найдено контактов: ' + contacts.length + ' (новых открытий: ' + (data.newlyExplored || 0) + ').', 'ok');

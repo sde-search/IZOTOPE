@@ -24,12 +24,12 @@ function renderSubstanceRows(rows) {
     var mark = row.tier !== 'tier0'
       ? '<span class="status-warn">синтез</span>'
       : (row.balanced ? '<span class="status-ok">сходится</span>' : '<span class="status-danger">дисбаланс</span>');
-    // Отделяем префикс от названия (первые 2 символа — юникод-символ префикса)
     var prefix = renderTierIcon(row.tier);
     var nameOnly = row.name.length > 2 ? row.name.substring(2) : row.name;
-    return '<tr><td>' + escapeHtml(row.ledgerId) + '</td><td>' + prefix + ' ' + escapeHtml(nameOnly) + '</td><td>' +
-      formatInt(row.created) + '</td><td>' + formatInt(row.free) + '</td><td>' + formatInt(row.vault) +
-      '</td><td>' + formatInt(row.entropy) + '</td><td>' + mark + '</td></tr>';
+    return '<tr><td>' + escapeHtml(row.ledgerId) + '</td>' +
+      '<td>' + substanceIconImg(row.ledgerId, 16) + ' ' + prefix + ' ' + escapeHtml(nameOnly) + '</td>' +
+      '<td>' + formatInt(row.created) + '</td><td>' + formatInt(row.free) + '</td><td>' +
+      formatInt(row.vault) + '</td><td>' + formatInt(row.entropy) + '</td><td>' + mark + '</td></tr>';
   }).join('');
   return '<table><thead><tr><th>Ledger</th><th>Вещество</th><th>Создано</th><th>Свободно</th><th>Сейф</th><th>Энтропия</th><th>Баланс</th></tr></thead><tbody>' +
     body + '</tbody></table>';
@@ -38,8 +38,9 @@ function renderSubstanceRows(rows) {
 function renderBodySummary(rows) {
   if (!rows.length) return '<p class="empty-state">Нет данных по телам и средам.</p>';
   var body = rows.map(function(row) {
-    return '<tr><td>' + escapeHtml(row.bodyKind) + '</td><td>' + escapeHtml(row.ledgerId) + '</td><td>' +
-      escapeHtml(row.substanceName) + '</td><td>' + formatInt(row.amount) + '</td></tr>';
+    return '<tr><td>' + escapeHtml(row.bodyKind) + '</td><td>' + escapeHtml(row.ledgerId) + '</td>' +
+      '<td>' + substanceIconImg(row.ledgerId, 16) + ' ' + escapeHtml(row.substanceName) + '</td><td>' +
+      formatInt(row.amount) + '</td></tr>';
   }).join('');
   return '<table><thead><tr><th>Вид тела / среды</th><th>Ledger</th><th>Конгломерат / материал</th><th>Квантов</th></tr></thead><tbody>' +
     body + '</tbody></table>';

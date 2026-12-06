@@ -1,6 +1,37 @@
 var allBlueprints = [];
 var selectedBpId = null;
 
+function iconIdForBlueprint(bp) {
+  switch (bp.resultTemplate) {
+    case 'PlayerShip': return -1001;
+    case 'Star': return -301;
+    case 'RockyPlanet': case 'GasPlanet': case 'Planet': return -305;
+    case 'Container': return -1500;
+    case 'Probe': return -1501;
+    case 'Drone': return -1502;
+    case 'Debris': return -318;
+    case 'ShipModule':
+      switch (bp.category) {
+        case 'Hull': return -201;
+        case 'Engine': return -208;
+        case 'Scanner': return -202;
+        case 'Tank': return -213;
+        case 'LifeSupport': return -205;
+        case 'CargoBay': return -1500;
+        default: return -202;
+      }
+    case 'CelestialLayer':
+      switch (bp.category) {
+        case 'StarCore': return -301;
+        case 'StarShell': return -302;
+        case 'PlanetCore': return -305;
+        case 'PlanetShell': return -311;
+        default: return -301;
+      }
+    default: return 0;
+  }
+}
+
 function escapeHtml(str) {
   if (str == null) return '';
   var d = document.createElement('div');
@@ -54,8 +85,10 @@ function renderBlueprint(bp) {
       '<table><thead><tr><th>Слот</th><th>Тип</th><th>Обязательность</th></tr></thead><tbody>' + rows + '</tbody></table>';
   }
 
+  var bpIconId = iconIdForBlueprint(bp);
   return '<div class="bp-card" id="bp-' + escapeHtml(bp.blueprintId) + '">' +
     '<div class="bp-header" onclick="toggleSlots(\'' + escapeHtml(bp.blueprintId) + '\')">' +
+    iconImg(bpIconId, 16) + ' ' +
     '<span class="bp-id">' + escapeHtml(bp.blueprintId) + '</span>' +
     '<span class="bp-category">' + escapeHtml(bp.category) + '</span>' +
     '<span class="bp-template">→ ' + escapeHtml(bp.resultTemplate) + '</span>' +

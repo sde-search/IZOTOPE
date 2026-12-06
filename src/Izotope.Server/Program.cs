@@ -6,6 +6,7 @@ using Izotope.Server.Features.Auth;
 using Izotope.Server.Features.Blueprints;
 using Izotope.Server.Features.Events;
 using Izotope.Server.Features.Fuel;
+using Izotope.Server.Features.Icons;
 using Izotope.Server.Features.Glyphs;
 using Izotope.Server.Features.Navigation;
 using Izotope.Server.Features.Scan;
@@ -105,5 +106,6 @@ app.MapTurnEndpoints();
 app.MapEventsEndpoints();
 app.MapFuelEndpoints();
 app.MapBlueprintEndpoints();
+app.MapIconsEndpoints();
 
 app.Run();

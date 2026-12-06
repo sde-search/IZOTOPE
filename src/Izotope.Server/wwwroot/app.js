@@ -36,6 +36,27 @@ function escapeHtml(str) {
   return d.innerHTML;
 }
 
+// ======= Иконки и портреты =======
+
+function iconImg(entityId, size, className) {
+  size = size || 16;
+  return '<img src="/api/icon/' + entityId + '" width="' + size + '" height="' + size +
+    '" class="game-icon ' + (className || '') + '" loading="lazy" alt="">';
+}
+
+function substanceIconImg(ledgerId, size) {
+  size = size || 32;
+  return '<img src="/api/icons/substance/' + ledgerId + '" width="' + size + '" height="' + size +
+    '" class="game-icon" loading="lazy" alt="">';
+}
+
+function portraitImg(playerId, size) {
+  size = size || 64;
+  var path = playerId ? '/api/player/' + playerId + '/portrait' : '/api/player/portrait';
+  return '<img src="' + path + '" width="' + size + '" height="' + size +
+    '" class="portrait-icon" loading="lazy" alt="">';
+}
+
 function timestamp() {
   return new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 }

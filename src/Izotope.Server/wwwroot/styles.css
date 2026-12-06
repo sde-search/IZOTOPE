@@ -219,6 +219,25 @@ tr:last-child td { border-bottom: none; }
 .status-warn { color: var(--accent-amber); }
 .status-danger { color: var(--accent-danger); }
 
+.game-icon {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  vertical-align: middle;
+  border-radius: 2px;
+  flex-shrink: 0;
+  display: inline-block;
+}
+
+.portrait-icon {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  border-radius: 50%;
+  border: 1px solid var(--border-bright);
+  vertical-align: middle;
+  flex-shrink: 0;
+  display: inline-block;
+}
+
 .service-note {
   font-family: var(--font-mono);
   font-size: 0.72rem;
