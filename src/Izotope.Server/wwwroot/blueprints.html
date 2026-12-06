@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>IZOTOPE — Каталог чертежей (blueprints)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Jura:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+  <style>
+    .bp-count { font-family: var(--font-mono); font-size: 0.78rem; color: var(--text-dim); margin-bottom: 0.6rem; }
+    .bp-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-dim);
+      margin-bottom: 0.5rem;
+      padding: 0.7rem 1rem;
+    }
+    .bp-card:hover { border-color: var(--border-bright); }
+    .bp-header {
+      display: flex; align-items: center; gap: 0.7rem; flex-wrap: wrap;
+      cursor: pointer;
+    }
+    .bp-id {
+      font-family: var(--font-mono);
+      color: var(--accent-amber);
+      font-size: 0.88rem;
+      font-weight: 600;
+    }
+    .bp-category {
+      font-size: 0.72rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      border: 1px solid var(--border-dim);
+      padding: 0.15rem 0.4rem;
+    }
+    .bp-template {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--text-dim);
+    }
+    .bp-toggle {
+      margin-left: auto;
+      color: var(--text-dim);
+      font-size: 0.7rem;
+    }
+    .bp-slots {
+      margin-top: 0.5rem;
+      display: none;
+    }
+    .bp-slots.open { display: block; }
+    .bp-slots table { width: 100%; margin: 0; }
+    .bp-slots th { font-size: 0.7rem; }
+    .bp-slots td { font-size: 0.75rem; padding: 0.3rem 0.6rem; }
+    .slot-mat { color: var(--accent-ok); }
+    .slot-mod { color: var(--accent-amber); }
+    .slot-req { color: var(--accent-danger); }
+    .slot-opt { color: var(--text-dim); }
+    .allowed-list { font-family: var(--font-mono); font-size: 0.68rem; color: var(--text-dim); }
+    .filter-bar {
+      display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.7rem;
+      align-items: center;
+    }
+    .filter-bar select, .filter-bar input {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-dim);
+      color: var(--text-main);
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      padding: 0.35rem 0.55rem;
+    }
+    .filter-bar input { width: 14rem; }
+    .filter-bar select:focus, .filter-bar input:focus { border-color: var(--accent-amber); outline: none; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-left">
+      <h1>Каталог чертежей</h1>
+      <span class="service-badge">DEV / ТЕХНИЧЕСКАЯ</span>
+      <a class="map-link" href="/">Мостик</a>
+      <a class="map-link" href="/map.html">Карта галактики</a>
+      <a class="map-link" href="/substances.html">58 веществ</a>
+      <a class="map-link" href="/blueprints.html">Чертежи</a>
+      <span class="header-clock" id="serverClock" title="Время сервера">⏱ --:--</span>
+    </div>
+  </header>
+  <main>
+    <p id="countInfo" class="bp-count">Загрузка...</p>
+    <div class="filter-bar">
+      <select id="filterCategory" onchange="applyFilters()">
+        <option value="">Все категории</option>
+      </select>
+      <select id="filterKind" onchange="applyFilters()">
+        <option value="">Все типы слотов</option>
+        <option value="material">Только material</option>
+        <option value="module">Только module</option>
+      </select>
+      <input type="text" id="filterSearch" placeholder="Поиск по ID или категории..." oninput="applyFilters()">
+    </div>
+    <div id="blueprintList"></div>
+  </main>
+  <footer>
+    <span id="footerInfo"></span>
+  </footer>
+  <script src="/blueprints.js"></script>
+</body>
+</html>
