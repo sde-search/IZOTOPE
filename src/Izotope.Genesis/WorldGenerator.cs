@@ -42,10 +42,19 @@ public sealed class WorldGenerator
             all.Add(agentShip);
         }
 
+        var sg = _config.SpiralGalaxy;
+        var hotspots = _coordGen.GenerateHotspots();
+        var profile = new Izotope.Core.Simulation.RegionalCompositionProfile(
+            _config.Seed, sg.Radius, sg.ProvinceNoiseScale, hotspots);
+        var plan = LayeredGenesisPlanner.Build(_config, all, profile);
+
+        Console.WriteLine($"  Phase 1.5: populating blueprints for {all.Count} entities...");
+        all = GenesisSlotPopulator.Populate(all, plan);
+
         if (_ledger != null)
         {
             Console.WriteLine($"  Phase 2: 4-epoch synthesis for {all.Count} entities via TigerBeetle...");
-            await AllocateAsync(all);
+            await AllocateAsync(plan);
         }
 
         if (_repository != null)
@@ -94,14 +103,8 @@ public sealed class WorldGenerator
         };
     }
 
-    private async Task AllocateAsync(List<WorldEntityRecord> all)
+    private async Task AllocateAsync(LayeredGenesisPlan plan)
     {
-        var sg = _config.SpiralGalaxy;
-        var hotspots = _coordGen.GenerateHotspots();
-        var profile = new Izotope.Core.Simulation.RegionalCompositionProfile(
-            _config.Seed, sg.Radius, sg.ProvinceNoiseScale, hotspots);
-        var plan = LayeredGenesisPlanner.Build(_config, all, profile);
-
         if (!await GenesisLedgerReplay.NeedsAllocationAsync(plan.PrecursorEmission, _ledger!))
             return;
 

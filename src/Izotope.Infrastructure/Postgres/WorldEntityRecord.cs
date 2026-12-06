@@ -12,4 +12,5 @@ public sealed class WorldEntityRecord
     public long X { get; init; }
     public long Y { get; init; }
     public string SlotsJson { get; init; } = "{}";
+    public long? ParentEntityId { get; init; }
 }

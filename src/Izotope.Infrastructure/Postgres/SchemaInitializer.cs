@@ -147,6 +147,19 @@ public sealed class SchemaInitializer
             );
 
             ALTER TABLE idempotency_keys ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'completed';
+
+            ALTER TABLE world_entities ADD COLUMN IF NOT EXISTS parent_entity_id BIGINT NULL;
+
+            CREATE INDEX IF NOT EXISTS idx_world_entities_parent
+                ON world_entities (parent_entity_id)
+                WHERE parent_entity_id IS NOT NULL;
+
+            CREATE TABLE IF NOT EXISTS turn_phase_log (
+                turn          BIGINT      NOT NULL,
+                phase_order   INT         NOT NULL,
+                completed_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                PRIMARY KEY (turn, phase_order)
+            );
             """;
 
         await using var cmd = new NpgsqlCommand(sql, conn);

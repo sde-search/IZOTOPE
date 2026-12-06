@@ -274,4 +274,57 @@ public sealed class WorldRepository
         var fbRes = await fb.ExecuteScalarAsync(ct);
         return fbRes is long id ? id : null;
     }
+
+    /// <summary>
+    /// Возвращает сущность по ID вместе с деревом слотов (slots::text) и parent_entity_id.
+    /// </summary>
+    public async Task<WorldEntityRecord?> GetEntityWithSlotsAsync(long entityId, CancellationToken ct = default)
+    {
+        await using var conn = new NpgsqlConnection(_connectionString);
+        await conn.OpenAsync(ct);
+
+        const string sql = """
+            SELECT id, template_name, display_name, x, y, slots::text, parent_entity_id
+            FROM world_entities
+            WHERE id = @id
+            """;
+
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("id", entityId);
+
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        if (!await reader.ReadAsync(ct))
+            return null;
+
+        return new WorldEntityRecord
+        {
+            Id = reader.GetInt64(0),
+            TemplateName = reader.GetString(1),
+            DisplayName = reader.GetString(2),
+            X = reader.GetInt64(3),
+            Y = reader.GetInt64(4),
+            SlotsJson = reader.GetString(5),
+            ParentEntityId = reader.IsDBNull(6) ? null : reader.GetInt64(6),
+        };
+    }
+
+    /// <summary>
+    /// Атомарно обновляет дерево слотов (JSONB) у сущности.
+    /// </summary>
+    public async Task UpdateSlotsAsync(long entityId, string slotsJson, CancellationToken ct = default)
+    {
+        await using var conn = new NpgsqlConnection(_connectionString);
+        await conn.OpenAsync(ct);
+
+        const string sql = """
+            UPDATE world_entities
+            SET slots = @slots::jsonb
+            WHERE id = @id
+            """;
+
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("id", entityId);
+        cmd.Parameters.AddWithValue("slots", slotsJson);
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
 }

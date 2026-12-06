@@ -178,6 +178,8 @@ public sealed class BlueprintRegistry
             ],
         });
 
+        CelestialBlueprintCatalog.RegisterAll(reg);
+
         return reg;
     }
 }
