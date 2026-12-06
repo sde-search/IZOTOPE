@@ -1,0 +1,1172 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IZOTOPE — 32×32 Chimera &amp; Anomaly Portrait Engine</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Jura:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-void: #050506;
+      --bg-panel: #0f0c0d;
+      --bg-elevated: #171213;
+      --border-dim: #2b2324;
+      --border-bright: #4d3f40;
+      --text-main: #f0efe2;
+      --text-muted: #8a8178;
+      --accent-amber: #d48c46;
+      --accent-green: #6e9c76;
+      --accent-red: #b84a4a;
+      --font-ui: 'Jura', sans-serif;
+      --font-mono: 'JetBrains Mono', monospace;
+      --icon-scale: 2;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background-color: var(--bg-void);
+      background-image:
+        radial-gradient(circle at 50% 0%, #1d1516 0%, var(--bg-void) 60%),
+        linear-gradient(rgba(240, 239, 226, 0.02) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(240, 239, 226, 0.02) 1px, transparent 1px);
+      background-size: 100% 100%, 32px 32px, 32px 32px;
+      color: var(--text-main);
+      font-family: var(--font-ui);
+      padding: 28px 20px 60px;
+      line-height: 1.45;
+    }
+
+    .container {
+      max-width: 1220px;
+      margin: 0 auto;
+      display: grid;
+      gap: 24px;
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      flex-wrap: wrap;
+      gap: 16px;
+      border-bottom: 1px solid var(--border-dim);
+      padding-bottom: 16px;
+    }
+
+    .title {
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: 0.24em;
+      text-transform: uppercase;
+    }
+
+    .subtitle {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 4px;
+    }
+
+    .scale-controls {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .btn {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      padding: 6px 12px;
+      background: var(--bg-panel);
+      color: var(--text-main);
+      border: 1px solid var(--border-bright);
+      cursor: pointer;
+      text-transform: uppercase;
+    }
+
+    .btn:hover { border-color: var(--text-main); }
+
+    .btn.active {
+      background: var(--text-main);
+      color: var(--bg-void);
+      border-color: var(--text-main);
+      font-weight: 600;
+    }
+
+    .btn-accent {
+      border-color: var(--accent-amber);
+      color: var(--accent-amber);
+    }
+    .btn-accent:hover {
+      background: var(--accent-amber);
+      color: var(--bg-void);
+    }
+
+    .window {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-dim);
+      clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%);
+    }
+
+    .window-header {
+      background: var(--bg-elevated);
+      border-bottom: 1px solid var(--border-dim);
+      padding: 10px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 13px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .window-body { padding: 18px; }
+
+    /* Палитра 256 цветов */
+    .palette-bar {
+      display: grid;
+      grid-template-columns: 240px 1fr;
+      gap: 18px;
+      align-items: start;
+    }
+
+    @media (max-width: 760px) {
+      .palette-bar { grid-template-columns: 1fr; }
+    }
+
+    .palette-info {
+      background: var(--bg-void);
+      border: 1px solid var(--border-dim);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+    }
+
+    .swatch-active-row { display: flex; align-items: center; gap: 10px; }
+    .swatch-big { width: 36px; height: 36px; border: 1px solid var(--border-bright); flex-shrink: 0; }
+    .palette-actions { display: flex; gap: 8px; }
+    .palette-actions .btn { flex: 1; padding: 5px 8px; font-size: 11px; }
+
+    .palette-grid {
+      display: grid;
+      grid-template-columns: repeat(32, 1fr);
+      gap: 2px;
+      background: var(--bg-void);
+      border: 1px solid var(--border-dim);
+      padding: 6px;
+    }
+
+    @media (max-width: 900px) {
+      .palette-grid { grid-template-columns: repeat(16, 1fr); }
+    }
+
+    .swatch {
+      aspect-ratio: 1 / 1;
+      cursor: pointer;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      transition: transform 0.08s;
+    }
+    .swatch:hover { transform: scale(1.35); z-index: 2; border-color: #ffffff; }
+    .swatch.selected { outline: 2px solid #f0efe2; outline-offset: -1px; z-index: 1; }
+
+    /* Конструктор */
+    .builder-grid {
+      display: grid;
+      grid-template-columns: 270px 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+
+    @media (max-width: 760px) {
+      .builder-grid { grid-template-columns: 1fr; }
+    }
+
+    .preview-box {
+      background: var(--bg-void);
+      border: 1px solid var(--border-dim);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .preview-row { display: flex; align-items: flex-end; gap: 16px; }
+    .preview-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    canvas.pixel {
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      border: 1px solid #2b2324;
+    }
+
+    .controls-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 12px;
+    }
+
+    .field label {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      margin-bottom: 4px;
+    }
+
+    select, input[type="number"] {
+      width: 100%;
+      background: var(--bg-void);
+      color: var(--text-main);
+      border: 1px solid var(--border-bright);
+      padding: 7px 8px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      outline: none;
+    }
+
+    .registry-bar {
+      margin-top: 14px;
+      background: var(--bg-void);
+      border: 1px solid var(--border-dim);
+      padding: 12px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+    }
+
+    .fp-label { color: var(--text-muted); }
+    .fp-value { color: var(--accent-amber); word-break: break-all; }
+    .reg-status { font-weight: 600; font-family: var(--font-mono); font-size: 11px; text-align: center; }
+    .reg-status.ok { color: var(--accent-green); }
+    .reg-status.err { color: var(--accent-red); }
+
+    .json-out {
+      margin-top: 12px;
+      background: var(--bg-void);
+      border: 1px solid var(--border-dim);
+      padding: 10px 12px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: #c7bfb6;
+      overflow-x: auto;
+      white-space: pre;
+    }
+
+    /* Галереи */
+    .tier-title {
+      font-size: 14px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--accent-amber);
+      margin-bottom: 12px;
+      border-left: 3px solid var(--accent-amber);
+      padding-left: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .icon-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+      gap: 10px;
+      margin-bottom: 24px;
+    }
+
+    .icon-grid:last-child { margin-bottom: 0; }
+
+    .card {
+      background: var(--bg-void);
+      border: 1px solid var(--border-dim);
+      padding: 10px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      cursor: pointer;
+      transition: border-color 0.15s;
+    }
+
+    .card:hover { border-color: var(--accent-amber); }
+
+    .card-canvas {
+      width: calc(32px * var(--icon-scale));
+      height: calc(32px * var(--icon-scale));
+      flex-shrink: 0;
+    }
+
+    .card-info { min-width: 0; }
+    .card-id { font-family: var(--font-mono); font-size: 10px; color: var(--text-muted); }
+    .card-name { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .card-en { font-family: var(--font-mono); font-size: 10px; color: var(--text-muted); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <div class="title">IZOTOPE // CHIMERA &amp; ANOMALY ENGINE</div>
+        <div class="subtitle">32×32 HYBRID GENERATOR // BEASTS, BIRDS, FISH, XENOMORPHS &amp; 4 ANOMALY CLASSES</div>
+      </div>
+      <div class="scale-controls">
+        <span>МАСШТАБ ГАЛЕРЕИ:</span>
+        <button class="btn" onclick="setScale(1, this)">1× (32px)</button>
+        <button class="btn active" onclick="setScale(2, this)">2× (64px)</button>
+        <button class="btn" onclick="setScale(3, this)">3× (96px)</button>
+      </div>
+    </header>
+
+    <!-- 00: Фон 256 цветов -->
+    <section class="window">
+      <div class="window-header">
+        <span>00 // Фон портрета — палитра 256 цветов (xterm-256)</span>
+        <span style="font-family: var(--font-mono)">INDEX 0..255</span>
+      </div>
+      <div class="window-body">
+        <div class="palette-bar">
+          <div class="palette-info">
+            <div class="swatch-active-row">
+              <div id="activeSwatch" class="swatch-big"></div>
+              <div>
+                <div id="activeBgIndex" style="color: var(--text-main); font-weight: 600;">INDEX #233</div>
+                <div id="activeBgHex" style="color: var(--text-muted);">#121212</div>
+              </div>
+            </div>
+            <div class="palette-actions">
+              <button class="btn" onclick="selectBg(233)">Сброс (#233)</button>
+              <button class="btn" onclick="selectBg(Math.floor(Math.random() * 256))">Случайный</button>
+            </div>
+          </div>
+          <div id="paletteGrid" class="palette-grid"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 01: Конструктор химер и существ -->
+    <section class="window">
+      <div class="window-header">
+        <span>01 // Гибридный био-конструктор (Вид А + Вид Б)</span>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button class="btn btn-accent" onclick="randomizeCurrent('any')">Случайный гибрид</button>
+          <button class="btn" onclick="randomizeCurrent('fauna')">Фауна-химера</button>
+          <button class="btn" onclick="randomizeCurrent('anomaly')">Чистая аномалия</button>
+        </div>
+      </div>
+      <div class="window-body">
+        <div class="builder-grid">
+          <div class="preview-box">
+            <div class="preview-row">
+              <div class="preview-item">
+                <canvas id="pPreview4x" width="32" height="32" class="pixel" style="width:128px;height:128px"></canvas>
+                <span>4× (128px)</span>
+              </div>
+              <div class="preview-item">
+                <canvas id="pPreview1x" width="32" height="32" class="pixel" style="width:32px;height:32px"></canvas>
+                <span>1× (32px)</span>
+              </div>
+            </div>
+            <button class="btn btn-accent" style="width:100%" onclick="tryRegisterPortrait()">Зарегистрировать портрет</button>
+            <div id="regStatus" class="reg-status"></div>
+          </div>
+
+          <div>
+            <div class="controls-grid">
+              <div class="field">
+                <label>Вид А (основа)</label>
+                <select id="pArchA"></select>
+              </div>
+              <div class="field">
+                <label>Вид Б (гибрид / примесь)</label>
+                <select id="pArchB"></select>
+              </div>
+              <div class="field">
+                <label>Режим смешивания А+Б</label>
+                <select id="pMix">
+                  <option value="union" selected>Слияние (слои химеры)</option>
+                  <option value="split_h">Верх (А) / Низ (Б)</option>
+                  <option value="split_v">Лево (А) / Право (Б)</option>
+                  <option value="xor">Разлом (XOR-аномалия)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Глаза / Сенсоры</label>
+                <select id="pEyes">
+                  <option value="two">Пара глаз</option>
+                  <option value="visor">Визор / Щель</option>
+                  <option value="cyclops">Моноглаз / Ядро</option>
+                  <option value="cluster" selected>Рой глаз (4–7 шт.)</option>
+                  <option value="floating">Парящие вне тела</option>
+                  <option value="none">Безликий / Слепой</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Рот / Морда / Клюв</label>
+                <select id="pMouth">
+                  <option value="none">Нет / Гладкий</option>
+                  <option value="beak" selected>Клюв (птичий)</option>
+                  <option value="snout">Пасть / Клыки зверя</option>
+                  <option value="gills">Жабры / Усики рыбы</option>
+                  <option value="grid">Вокодер / Решётка</option>
+                  <option value="mandibles">Жвалы / Хелицеры</option>
+                  <option value="maw">Раскрытая пасть</option>
+                  <option value="tentacles">Щупальца</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Отростки / Обвес</label>
+                <select id="pAppendage">
+                  <option value="none">Нет</option>
+                  <option value="ears">Звериные уши</option>
+                  <option value="wings">Крылья / Перья</option>
+                  <option value="fins" selected>Плавники / Гребень</option>
+                  <option value="horns">Рога / Антенны</option>
+                  <option value="halo">Орбитальный нимб</option>
+                  <option value="spikes">Шипы / Лучи</option>
+                  <option value="spores">Парящие споры</option>
+                  <option value="collar">Воротник скафандра</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Симметрия / Мутация</label>
+                <select id="pSymmetry">
+                  <option value="mirror" selected>Зеркальная</option>
+                  <option value="asym">Асимметричная мутация</option>
+                  <option value="glitch">Квантовый распад (глитч)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Тело (прекурсор А)</label>
+                <select id="pPrimary"></select>
+              </div>
+              <div class="field">
+                <label>Глаза / Энергия</label>
+                <select id="pAccent"></select>
+              </div>
+              <div class="field">
+                <label>Примесь / Деталь Б</label>
+                <select id="pDetail"></select>
+              </div>
+              <div class="field">
+                <label>Seed ДНК (1..9999)</label>
+                <input id="pSeed" type="number" value="412" min="1" max="9999" />
+              </div>
+            </div>
+
+            <div class="registry-bar">
+              <div>
+                <div class="fp-label">КАНОНИЧЕСКИЙ КЛЮЧ:</div>
+                <div id="canonicalKey" class="fp-value"></div>
+              </div>
+              <div>
+                <div class="fp-label">SHA-256 FINGERPRINT:</div>
+                <div id="fingerprintOut" class="fp-value"></div>
+              </div>
+            </div>
+            <div class="json-out" id="jsonOut"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 02: Галерея видов и гибридов -->
+    <section class="window">
+      <div class="window-header">
+        <span>02 // Каталог фауны, аномалий и гибридов (клик — загрузить в конструктор)</span>
+        <span style="font-family: var(--font-mono)">CLICK TO EDIT</span>
+      </div>
+      <div class="window-body">
+        <div class="tier-title"><span>Чистые виды и базовые гибриды</span></div>
+        <div class="icon-grid" id="presetGallery"></div>
+
+        <div class="tier-title">
+          <span>Инкубатор химер (12 случайных скрещиваний)</span>
+          <button class="btn btn-accent" onclick="rollIncubator()">Скрестить новых 12 существ</button>
+        </div>
+        <div class="icon-grid" id="randomGallery"></div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    function buildPalette256() {
+      const pal = [
+        '#000000','#800000','#008000','#808000','#000080','#800080','#008080','#c0c0c0',
+        '#808080','#ff0000','#00ff00','#ffff00','#0000ff','#ff00ff','#00ffff','#ffffff'
+      ];
+      const steps = [0, 95, 135, 175, 215, 255];
+      const hex = n => n.toString(16).padStart(2, '0');
+      for (let r = 0; r < 6; r++)
+        for (let g = 0; g < 6; g++)
+          for (let b = 0; b < 6; b++)
+            pal.push(`#${hex(steps[r])}${hex(steps[g])}${hex(steps[b])}`);
+      for (let i = 0; i < 24; i++) {
+        const v = 8 + i * 10;
+        pal.push(`#${hex(v)}${hex(v)}${hex(v)}`);
+      }
+      return pal;
+    }
+
+    const PALETTE_256 = buildPalette256();
+    let currentBgIndex = 233;
+    const registeredFingerprints = new Set();
+
+    const ARCHETYPES = [
+      { id: 'beast',       ru: 'Зверь / Хищник',         group: 'fauna' },
+      { id: 'avian',       ru: 'Птица / Пернатый',       group: 'fauna' },
+      { id: 'fish',        ru: 'Рыба / Глубоководный',   group: 'fauna' },
+      { id: 'humanoid',    ru: 'Гуманоид / Пилот',       group: 'sci' },
+      { id: 'cyborg',      ru: 'Киборг / Конструкт',     group: 'sci' },
+      { id: 'insectoid',   ru: 'Инсектоид / Рой',        group: 'xeno' },
+      { id: 'cephalopod',  ru: 'Цефалопод / Спрут',      group: 'xeno' },
+      { id: 'crystalline', ru: 'Кристаллоид / Минерал',  group: 'xeno' },
+      { id: 'eldritch',    ru: 'Аномалия: Сгусток',      group: 'anomaly' },
+      { id: 'void_eye',    ru: 'Аномалия: Око Бездны',   group: 'anomaly' },
+      { id: 'swarm',       ru: 'Аномалия: Рой частиц',   group: 'anomaly' },
+      { id: 'parasite',    ru: 'Аномалия: Симбионт',     group: 'anomaly' }
+    ];
+
+    const PRECURSORS = {
+      anchor:   { ru: 'Опора',    en: 'Anchor',   color: '#8f9aa3', light: '#c8d1d9', dark: '#3c434a' },
+      flow:     { ru: 'Поток',    en: 'Flow',     color: '#4ea8b8', light: '#99dce8', dark: '#1e4852' },
+      bond:     { ru: 'Связь',    en: 'Bond',     color: '#6e9c76', light: '#a8d4b0', dark: '#2a4530' },
+      boundary: { ru: 'Граница',  en: 'Boundary', color: '#5b73b8', light: '#9cb0eb', dark: '#243159' },
+      impulse:  { ru: 'Импульс',  en: 'Impulse',  color: '#d48c46', light: '#ffd08a', dark: '#5e3917' },
+      decay:    { ru: 'Распад',   en: 'Decay',    color: '#b84a4a', light: '#eb8d8d', dark: '#521d1d' },
+      signal:   { ru: 'Сигнал',   en: 'Signal',   color: '#f0efe2', light: '#ffffff', dark: '#66635a' },
+      anomaly:  { ru: 'Аномалия', en: 'Anomaly',  color: '#a364c4', light: '#dda8fa', dark: '#462459' }
+    };
+    const PRECURSOR_KEYS = Object.keys(PRECURSORS);
+
+    function mulberry32(a) {
+      return function() {
+        let t = a += 0x6D2B79F5;
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    async function sha256Hex(str) {
+      if (window.crypto && crypto.subtle) {
+        const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+        return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+      }
+      let h = 2166136261;
+      for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+      return (h >>> 0).toString(16).padStart(16, '0');
+    }
+
+    function px(ctx, x, y, c) {
+      x = Math.floor(x); y = Math.floor(y);
+      if (x < 0 || x >= 32 || y < 0 || y >= 32) return;
+      ctx.fillStyle = c;
+      ctx.fillRect(x, y, 1, 1);
+    }
+
+    function pxSym(ctx, x, y, c) { px(ctx, x, y, c); px(ctx, 31 - x, y, c); }
+
+    /* ================= ГЕНЕРАЦИЯ МАСКИ ОДНОГО ВИДА ================= */
+    function buildArchetypeMask(arch, rand, isSym) {
+      const m = Array.from({ length: 32 }, () => new Uint8Array(32));
+      const setM = (x, y, v, mirror = true) => {
+        x = Math.floor(x); y = Math.floor(y);
+        if (x >= 0 && x < 32 && y >= 0 && y < 32) m[y][x] = v;
+        if (mirror) {
+          const mx = 31 - x;
+          if (mx >= 0 && mx < 32 && y >= 0 && y < 32) m[y][mx] = v;
+        }
+      };
+
+      if (arch === 'beast') {
+        // Широкие мохнатые плечи / грива
+        for (let y = 21; y < 32; y++) {
+          const w = Math.min(13, 6 + (y - 20) * 1.1 + ((y % 2) ? 1 : 0));
+          for (let x = 16 - w; x <= 15; x++) setM(x, y, (x < 16 - w + 2 || y > 26) ? 2 : 1, true);
+        }
+        // Голова с широкими скулами и вытянутой мордой
+        for (let y = 7; y <= 22; y++) {
+          const halfW = y < 13 ? 7.5 : (y < 18 ? 8.5 - (y - 13) * 0.5 : 6 - (y - 18) * 0.8);
+          for (let x = 16 - halfW; x <= 15; x++) setM(x, y, (y > 16 && x > 12) ? 2 : 1, true);
+        }
+        // Треугольные уши сверху
+        for (let i = 0; i < 6; i++) {
+          for (let x = 8; x <= 12 - Math.floor(i * 0.7); x++) setM(x, 8 - i, x === 8 ? 2 : 1, true);
+        }
+      } else if (arch === 'avian') {
+        // Оперенные плечи
+        for (let y = 22; y < 32; y++) {
+          const w = 5 + (y - 22) * 1.1;
+          for (let x = 16 - w; x <= 15; x++) setM(x, y, (x + y) % 3 === 0 ? 2 : 1, true);
+        }
+        // Изящная птичья голова + шея
+        for (let y = 6; y <= 22; y++) {
+          const r = y < 16 ? Math.hypot((15.5 - 15.5), (y - 11.5)) : 0;
+          const halfW = y < 17 ? Math.sqrt(Math.max(0, 38 - (y - 11.5) * (y - 11.5))) : 3.8;
+          for (let x = 16 - halfW; x <= 15; x++) setM(x, y, 1, true);
+        }
+        // Хохолок перьев на макушке
+        for (let i = 0; i < 4; i++) {
+          setM(15 - i, 5 - (i % 2), 2, true);
+          setM(14 - i, 4, 2, true);
+        }
+      } else if (arch === 'fish') {
+        // Обтекаемая рыбья голова / тело + боковые жаберные плавники
+        for (let y = 6; y <= 28; y++) {
+          const ny = (y - 16) / 11;
+          const halfW = Math.max(0, Math.sqrt(Math.max(0, 1 - ny * ny)) * 9.5);
+          for (let x = 16 - halfW; x <= 15; x++) {
+            const isScale = (x + y) % 4 === 0 && y > 10 && y < 24;
+            setM(x, y, isScale ? 2 : 1, true);
+          }
+        }
+        // Боковые плавники-веера
+        for (let y = 13; y <= 21; y++) {
+          const finW = 3 - Math.abs(y - 17) * 0.6;
+          for (let dx = 0; dx < finW; dx++) setM(6 - dx, y, 2, true);
+        }
+        // Верхний спинной гребень
+        for (let i = 0; i < 4; i++) setM(15, 5 - i, 2, true);
+      } else if (arch === 'humanoid') {
+        for (let y = 22; y < 32; y++) {
+          const w = Math.min(12, 4 + (y - 21) * 1.3);
+          for (let x = 16 - w; x <= 15; x++) setM(x, y, y > 24 ? 2 : 1, true);
+        }
+        for (let y = 5; y <= 22; y++)
+          for (let x = 8; x <= 15; x++)
+            if (Math.hypot((x - 15.5) / 6.2, (y - 13.5) / 7.8) <= 1.0) setM(x, y, 1, true);
+      } else if (arch === 'cyborg') {
+        for (let y = 23; y < 32; y++)
+          for (let x = 16 - (y < 26 ? 11 : 13); x <= 15; x++) setM(x, y, 2, true);
+        for (let y = 5; y <= 22; y++) {
+          const cut = (y < 8 ? 8 - y : (y > 19 ? y - 19 : 0));
+          for (let x = 8 + cut; x <= 15; x++) setM(x, y, (y === 6 || x === 8 + cut) ? 2 : 1, true);
+        }
+      } else if (arch === 'insectoid') {
+        for (let y = 22; y < 32; y++) {
+          const w = 5 + Math.sin((y - 22) * 0.5) * 4;
+          for (let x = 16 - w; x <= 15; x++) setM(x, y, y % 3 === 0 ? 2 : 1, true);
+        }
+        for (let y = 5; y <= 22; y++) {
+          const p = (y - 5) / 17;
+          const hw = p < 0.35 ? 3 + p * 16 : 9 - (p - 0.35) * 9.5;
+          for (let x = 16 - hw; x <= 15; x++) setM(x, y, p < 0.25 ? 2 : 1, true);
+        }
+      } else if (arch === 'cephalopod') {
+        for (let y = 3; y <= 19; y++)
+          for (let x = 6; x <= 15; x++)
+            if (Math.hypot((x - 15.5) / 8.2, (y - 11) / 7.5) <= 1.0) setM(x, y, (y < 8 && (x + y) % 3 === 0) ? 2 : 1, true);
+        for (let t = 0; t < 3; t++) {
+          const bx = 9 + t * 2.5, ph = rand() * 6;
+          for (let y = 18; y < 31; y++) {
+            const w = Math.sin((y - 18) * 0.45 + ph) * 1.8;
+            setM(bx + w, y, y % 2 === 0 ? 1 : 2, true);
+            setM(bx + w + 1, y, 1, true);
+          }
+        }
+      } else if (arch === 'crystalline') {
+        const shards = 3 + Math.floor(rand() * 3);
+        for (let i = 0; i < shards; i++) {
+          const sx = 10 + rand() * 5.5, sy = 6 + rand() * 14, rx = 2.5 + rand() * 3.5, ry = 4 + rand() * 6;
+          for (let y = 2; y < 30; y++)
+            for (let x = 4; x <= 15; x++)
+              if (Math.abs(x - sx) / rx + Math.abs(y - sy) / ry <= 1.0) setM(x, y, i % 2 === 0 ? 1 : 2, true);
+        }
+      } else if (arch === 'void_eye') {
+        // Аномалия: Сакральная геометрия (ромб/пирамида + парящие кольца с пустотой внутри)
+        for (let y = 4; y <= 27; y++) {
+          for (let x = 4; x <= 27; x++) {
+            const dManh = Math.abs(x - 15.5) + Math.abs(y - 15.5);
+            const dEuc = Math.hypot(x - 15.5, y - 15.5);
+            if (dManh <= 11 && dManh >= 7.5) setM(x, y, 1, false);
+            if (Math.abs(dEuc - 12.5) < 1.0 && ((x + y) % 2 === 0)) setM(x, y, 2, false);
+            if (dEuc <= 4.2) setM(x, y, 2, false);
+          }
+        }
+      } else if (arch === 'swarm') {
+        // Аномалия: Рой несвязных микро-кластеров
+        const clusters = 14 + Math.floor(rand() * 10);
+        for (let i = 0; i < clusters; i++) {
+          const cx = isSym ? (6 + rand() * 9.5) : (4 + rand() * 24);
+          const cy = 4 + rand() * 24;
+          const sz = 1 + Math.floor(rand() * 2.5);
+          for (let dy = 0; dy < sz; dy++)
+            for (let dx = 0; dx < sz; dx++)
+              setM(cx + dx, cy + dy, i % 3 === 0 ? 2 : 1, isSym);
+        }
+      } else if (arch === 'parasite') {
+        // Аномалия: Ветвящийся симбионт / корни
+        const branches = 5 + Math.floor(rand() * 4);
+        for (let b = 0; b < branches; b++) {
+          let bx = 15.5, by = 16;
+          let ang = (b / branches) * Math.PI * 2 + rand() * 0.5;
+          for (let step = 0; step < 13; step++) {
+            bx += Math.cos(ang) * 1.1;
+            by += Math.sin(ang) * 1.1;
+            ang += (rand() - 0.5) * 0.65;
+            setM(bx, by, step > 7 ? 2 : 1, isSym);
+            if (step < 5) setM(bx + 1, by, 1, isSym);
+          }
+        }
+      } else {
+        // ELDRITCH: Сгусток + щупальца
+        const blobs = 4 + Math.floor(rand() * 4);
+        for (let i = 0; i < blobs; i++) {
+          const bx = isSym ? (9 + rand() * 6.5) : (7 + rand() * 18);
+          const by = 6 + rand() * 18, rx = 2.2 + rand() * 4.5, ry = 2.2 + rand() * 5.5;
+          const useD = rand() > 0.5;
+          for (let y = 3; y < 29; y++)
+            for (let x = 3; x < 29; x++) {
+              const dist = useD ? (Math.abs(x - bx) / rx + Math.abs(y - by) / ry) : Math.hypot((x - bx) / rx, (y - by) / ry);
+              if (dist <= 1.0) setM(x, y, i % 3 === 0 ? 2 : 1, isSym);
+            }
+        }
+      }
+      return m;
+    }
+
+    /* ================= ОСНОВНОЙ РЕНДЕР ПОРТРЕТА ================= */
+    function renderPortrait(canvas, d) {
+      const ctx = canvas.getContext('2d');
+      ctx.imageSmoothingEnabled = false;
+      ctx.fillStyle = PALETTE_256[d.bgIndex ?? currentBgIndex];
+      ctx.fillRect(0, 0, 32, 32);
+
+      const p = PRECURSORS[d.primary];
+      const a = PRECURSORS[d.accent];
+      const s = PRECURSORS[d.detail];
+      const rand = mulberry32((d.seed || 1) * 7919 + d.archA.length * 131 + d.archB.length * 37);
+      const isSym = d.symmetry === 'mirror';
+
+      // Задний слой обвеса (крылья / плавники / нимб / шипы)
+      if (d.appendage === 'wings') {
+        for (let i = 0; i < 6; i++) {
+          for (let y = 10 + i * 2; y <= 24 - i; y++) {
+            pxSym(ctx, 2 + i, y, (y + i) % 2 === 0 ? s.light : s.color);
+          }
+        }
+      } else if (d.appendage === 'fins') {
+        for (let i = 0; i < 5; i++) {
+          pxSym(ctx, 4 + i, 12 - i, a.color);
+          pxSym(ctx, 3 + i, 14 - i, s.light);
+          pxSym(ctx, 4 + i, 16 - i, s.dark);
+        }
+        // Спинной гребень сверху
+        for (let y = 2; y <= 6; y++) px(ctx, 15, y, y % 2 === 0 ? a.light : s.color);
+      } else if (d.appendage === 'halo') {
+        for (let y = 0; y < 32; y++)
+          for (let x = 0; x < 32; x++)
+            if (Math.abs(Math.hypot((x - 15.5) / 12.5, (y - 14.5) / 11.5) - 1.0) < 0.085)
+              px(ctx, x, y, (x + y) % 3 === 0 ? a.light : a.dark);
+      } else if (d.appendage === 'spikes') {
+        for (let i = 0; i < 6; i++) {
+          const ang = (i / 6) * Math.PI * 2 + rand() * 0.4;
+          for (let r = 8; r < 14; r++)
+            px(ctx, 15.5 + Math.cos(ang) * r, 14.5 + Math.sin(ang) * r, r > 11 ? a.color : s.dark);
+        }
+      }
+
+      // Построение и смешивание масок Вида А и Вида Б
+      const maskA = buildArchetypeMask(d.archA, rand, isSym);
+      const maskB = d.archB !== 'none' ? buildArchetypeMask(d.archB, rand, isSym) : null;
+      const mask = Array.from({ length: 32 }, () => new Uint8Array(32));
+
+      for (let y = 0; y < 32; y++) {
+        for (let x = 0; x < 32; x++) {
+          const va = maskA[y][x];
+          const vb = maskB ? maskB[y][x] : 0;
+          if (!maskB) {
+            mask[y][x] = va;
+          } else if (d.mix === 'union') {
+            // Вид Б проступает как вторичная ткань/химера (значение 2)
+            mask[y][x] = va ? (vb && (x + y) % 3 === 0 ? 2 : va) : (vb ? 2 : 0);
+          } else if (d.mix === 'split_h') {
+            mask[y][x] = y < 17 ? va : (vb ? 2 : 0);
+          } else if (d.mix === 'split_v') {
+            mask[y][x] = x < 16 ? va : (vb ? 2 : 0);
+          } else if (d.mix === 'xor') {
+            if (va && !vb) mask[y][x] = 1;
+            else if (!va && vb) mask[y][x] = 2;
+            else mask[y][x] = 0;
+          }
+        }
+      }
+
+      // Асимметричная мутация
+      if (d.symmetry === 'asym') {
+        const mx = rand() > 0.5 ? 7 + rand() * 4 : 20 + rand() * 4;
+        const my = 7 + rand() * 10;
+        for (let dy = -2; dy <= 2; dy++)
+          for (let dx = -2; dx <= 2; dx++)
+            if (Math.hypot(dx, dy) <= 2.2) {
+              const tx = Math.floor(mx + dx), ty = Math.floor(my + dy);
+              if (tx >= 0 && tx < 32 && ty >= 0 && ty < 32) mask[ty][tx] = 2;
+            }
+      }
+
+      // Отрисовка тела с 3-тоновым объёмом
+      for (let y = 0; y < 32; y++) {
+        for (let x = 0; x < 32; x++) {
+          const v = mask[y][x];
+          if (!v) continue;
+          const pal = v === 2 ? s : p;
+          const isEdge = (x === 0 || y === 0 || x === 31 || y === 31 ||
+            !mask[y - 1]?.[x] || !mask[y + 1]?.[x] || !mask[y]?.[x - 1] || !mask[y]?.[x + 1]);
+          const light = (15 - x) * 0.06 + (13 - y) * 0.06;
+          let col = pal.color;
+          if (isEdge) col = pal.dark;
+          else if (light > 0.35) col = pal.light;
+          else if (light < -0.35) col = pal.dark;
+          else if (rand() < 0.07) col = pal.dark;
+          px(ctx, x, y, col);
+        }
+      }
+
+      // Глаза / Сенсоры
+      const eyeY = d.archA === 'fish' ? 12 : 13;
+      if (d.eyes === 'two') {
+        pxSym(ctx, 11, eyeY, '#050506'); pxSym(ctx, 12, eyeY, a.light); pxSym(ctx, 13, eyeY, a.color);
+        pxSym(ctx, 12, eyeY + 1, a.dark);
+      } else if (d.eyes === 'visor') {
+        for (let x = 10; x <= 21; x++) {
+          px(ctx, x, eyeY - 1, '#050506');
+          px(ctx, x, eyeY, (x === 12 || x === 13) ? a.light : a.color);
+          px(ctx, x, eyeY + 1, a.dark);
+        }
+      } else if (d.eyes === 'cyclops') {
+        for (let dy = -1; dy <= 1; dy++)
+          for (let dx = -1; dx <= 1; dx++)
+            px(ctx, 15 + dx, eyeY + dy, (dx === 0 && dy === 0) ? a.light : a.color);
+        px(ctx, 16, eyeY, a.light);
+      } else if (d.eyes === 'cluster') {
+        const count = 5 + Math.floor(rand() * 3);
+        for (let i = 0; i < count; i++) {
+          const ex = 10 + Math.floor(rand() * 12), ey = 8 + Math.floor(rand() * 10);
+          px(ctx, ex, ey - 1, a.dark);
+          px(ctx, ex, ey, i % 2 === 0 ? a.light : a.color);
+        }
+      } else if (d.eyes === 'floating') {
+        [[5, 9], [26, 9], [7, 20], [24, 20], [15, 4]].forEach(([ex, ey], i) => {
+          px(ctx, ex - 1, ey, a.dark); px(ctx, ex + 1, ey, a.dark);
+          px(ctx, ex, ey, i === 4 ? a.light : a.color);
+        });
+      }
+
+      // Рот / Клюв / Морда / Жабры
+      const mY = 17;
+      if (d.mouth === 'beak') {
+        // Птичий клюв клином вниз
+        for (let x = 14; x <= 17; x++) px(ctx, x, mY - 1, a.light);
+        for (let x = 13; x <= 18; x++) px(ctx, x, mY, a.color);
+        for (let x = 14; x <= 17; x++) px(ctx, x, mY + 1, a.color);
+        px(ctx, 15, mY + 2, a.dark); px(ctx, 16, mY + 2, a.dark);
+      } else if (d.mouth === 'snout') {
+        // Звериный нос и клыки
+        px(ctx, 15, mY - 1, '#050506'); px(ctx, 16, mY - 1, '#050506');
+        for (let x = 12; x <= 19; x++) px(ctx, x, mY + 1, '#050506');
+        pxSym(ctx, 13, mY + 2, '#f0efe2'); // клыки
+        pxSym(ctx, 14, mY + 1, '#f0efe2');
+      } else if (d.mouth === 'gills') {
+        // Рыбьи жаберные щели по бокам + усики
+        for (let i = 0; i < 3; i++) {
+          pxSym(ctx, 9, mY - 1 + i * 2, '#050506');
+          pxSym(ctx, 10, mY - 1 + i * 2, a.dark);
+        }
+        pxSym(ctx, 13, mY + 1, a.light); pxSym(ctx, 12, mY + 2, a.color);
+      } else if (d.mouth === 'grid') {
+        for (let x = 12; x <= 19; x++) {
+          px(ctx, x, mY + 1, x % 2 === 0 ? '#050506' : s.light);
+          px(ctx, x, mY + 2, x % 2 === 0 ? s.dark : '#050506');
+        }
+      } else if (d.mouth === 'mandibles') {
+        pxSym(ctx, 12, mY + 1, s.light); pxSym(ctx, 11, mY + 2, s.color);
+        pxSym(ctx, 12, mY + 3, s.light); pxSym(ctx, 13, mY + 3, a.color);
+      } else if (d.mouth === 'maw') {
+        for (let x = 12; x <= 19; x++) {
+          px(ctx, x, mY + 1, '#050506');
+          px(ctx, x, mY + 2, x % 2 === 0 ? '#f0efe2' : '#050506');
+          px(ctx, x, mY + 3, '#050506');
+        }
+      } else if (d.mouth === 'tentacles') {
+        for (let i = 0; i < 3; i++)
+          for (let dy = 0; dy < 5; dy++)
+            px(ctx, 13 + i * 2 + ((dy + i) % 2), mY + 1 + dy, dy === 4 ? a.color : p.light);
+      }
+
+      // Передний слой обвеса (уши / рога / воротник / споры)
+      if (d.appendage === 'ears') {
+        for (let i = 0; i < 5; i++) {
+          pxSym(ctx, 9 + Math.floor(i * 0.4), 7 - i, p.light);
+          pxSym(ctx, 10 + Math.floor(i * 0.4), 7 - i, a.dark);
+        }
+      } else if (d.appendage === 'horns') {
+        for (let i = 0; i < 5; i++) {
+          pxSym(ctx, 11 - i, 7 - i, i > 2 ? a.light : s.color);
+          pxSym(ctx, 12 - i, 7 - i, s.dark);
+        }
+      } else if (d.appendage === 'collar') {
+        for (let x = 7; x <= 24; x++) {
+          px(ctx, x, 23, s.light);
+          px(ctx, x, 24, x % 3 === 0 ? a.color : s.dark);
+        }
+      } else if (d.appendage === 'spores') {
+        for (let i = 0; i < 10; i++) {
+          const sx = 2 + Math.floor(rand() * 28), sy = 2 + Math.floor(rand() * 28);
+          if (!mask[sy][sx]) px(ctx, sx, sy, i % 2 === 0 ? a.light : a.color);
+        }
+      }
+
+      // Глитч
+      if (d.symmetry === 'glitch') {
+        const img = ctx.getImageData(0, 0, 32, 32);
+        const out = ctx.createImageData(32, 32);
+        out.data.set(img.data);
+        for (let sIdx = 0; sIdx < 4; sIdx++) {
+          const gy = 4 + Math.floor(rand() * 24);
+          const shift = (rand() > 0.5 ? 1 : -1) * (1 + Math.floor(rand() * 3));
+          for (let x = 0; x < 32; x++) {
+            const srcX = (x - shift + 32) % 32;
+            const dst = (gy * 32 + x) * 4, src = (gy * 32 + srcX) * 4;
+            out.data[dst] = img.data[src]; out.data[dst + 1] = img.data[src + 1];
+            out.data[dst + 2] = img.data[src + 2]; out.data[dst + 3] = 255;
+          }
+        }
+        ctx.putImageData(out, 0, 0);
+      }
+    }
+
+    /* ================= ПРЕСЕТЫ И UI ================= */
+    const PRESETS = [
+      { name: 'Звёздный Волк', en: 'Beast', archA: 'beast', archB: 'none', mix: 'union', eyes: 'two', mouth: 'snout', appendage: 'ears', symmetry: 'mirror', primary: 'anchor', accent: 'impulse', detail: 'decay', seed: 101 },
+      { name: 'Коршун-Навигатор', en: 'Avian', archA: 'avian', archB: 'none', mix: 'union', eyes: 'two', mouth: 'beak', appendage: 'wings', symmetry: 'mirror', primary: 'signal', accent: 'impulse', detail: 'boundary', seed: 202 },
+      { name: 'Глубинный Скат', en: 'Fish', archA: 'fish', archB: 'none', mix: 'union', eyes: 'two', mouth: 'gills', appendage: 'fins', symmetry: 'mirror', primary: 'flow', accent: 'signal', detail: 'boundary', seed: 303 },
+      { name: 'Птице-Рыба', en: 'Avian + Fish', archA: 'avian', archB: 'fish', mix: 'union', eyes: 'cluster', mouth: 'beak', appendage: 'fins', symmetry: 'mirror', primary: 'flow', accent: 'impulse', detail: 'bond', seed: 412 },
+      { name: 'Зверь-Киборг', en: 'Beast + Cyborg', archA: 'beast', archB: 'cyborg', mix: 'split_v', eyes: 'visor', mouth: 'snout', appendage: 'collar', symmetry: 'mirror', primary: 'decay', accent: 'signal', detail: 'anchor', seed: 505 },
+      { name: 'Око Бездны', en: 'Void Eye', archA: 'void_eye', archB: 'none', mix: 'union', eyes: 'cyclops', mouth: 'none', appendage: 'halo', symmetry: 'mirror', primary: 'anomaly', accent: 'signal', detail: 'boundary', seed: 606 },
+      { name: 'Живой Рой', en: 'Swarm', archA: 'swarm', archB: 'eldritch', mix: 'union', eyes: 'floating', mouth: 'none', appendage: 'spores', symmetry: 'glitch', primary: 'impulse', accent: 'signal', detail: 'decay', seed: 707 },
+      { name: 'Корневой Симбионт', en: 'Parasite + Fish', archA: 'parasite', archB: 'fish', mix: 'xor', eyes: 'cluster', mouth: 'tentacles', appendage: 'spikes', symmetry: 'asym', primary: 'bond', accent: 'anomaly', detail: 'flow', seed: 808 }
+    ];
+
+    const archASel = document.getElementById('pArchA');
+    const archBSel = document.getElementById('pArchB');
+    archBSel.add(new Option('— Нет (чистый вид) —', 'none'));
+    ARCHETYPES.forEach(a => {
+      archASel.add(new Option(a.ru, a.id));
+      archBSel.add(new Option(a.ru, a.id));
+    });
+    archASel.value = 'avian';
+    archBSel.value = 'fish';
+
+    ['pPrimary', 'pAccent', 'pDetail'].forEach(id => {
+      const sel = document.getElementById(id);
+      Object.entries(PRECURSORS).forEach(([k, v]) => sel.add(new Option(`${v.ru} (${v.en})`, k)));
+    });
+    document.getElementById('pPrimary').value = 'flow';
+    document.getElementById('pAccent').value = 'impulse';
+    document.getElementById('pDetail').value = 'bond';
+
+    const paletteGrid = document.getElementById('paletteGrid');
+    const swatchEls = [];
+    PALETTE_256.forEach((hex, idx) => {
+      const el = document.createElement('div');
+      el.className = 'swatch';
+      el.style.backgroundColor = hex;
+      el.title = `#${idx} (${hex})`;
+      el.onclick = () => selectBg(idx);
+      paletteGrid.appendChild(el);
+      swatchEls.push(el);
+    });
+
+    let currentFp = '';
+    const presetItems = [];
+    let randomItems = [];
+
+    function getBuilderDesc() {
+      return {
+        archA: archASel.value,
+        archB: archBSel.value,
+        mix: document.getElementById('pMix').value,
+        eyes: document.getElementById('pEyes').value,
+        mouth: document.getElementById('pMouth').value,
+        appendage: document.getElementById('pAppendage').value,
+        symmetry: document.getElementById('pSymmetry').value,
+        primary: document.getElementById('pPrimary').value,
+        accent: document.getElementById('pAccent').value,
+        detail: document.getElementById('pDetail').value,
+        seed: Number(document.getElementById('pSeed').value) || 1,
+        bgIndex: currentBgIndex
+      };
+    }
+
+    function loadIntoBuilder(d) {
+      archASel.value = d.archA;
+      archBSel.value = d.archB;
+      document.getElementById('pMix').value = d.mix;
+      document.getElementById('pEyes').value = d.eyes;
+      document.getElementById('pMouth').value = d.mouth;
+      document.getElementById('pAppendage').value = d.appendage;
+      document.getElementById('pSymmetry').value = d.symmetry;
+      document.getElementById('pPrimary').value = d.primary;
+      document.getElementById('pAccent').value = d.accent;
+      document.getElementById('pDetail').value = d.detail;
+      document.getElementById('pSeed').value = d.seed;
+      updateBuilder();
+    }
+
+    async function updateBuilder() {
+      const d = getBuilderDesc();
+      renderPortrait(document.getElementById('pPreview4x'), d);
+      renderPortrait(document.getElementById('pPreview1x'), d);
+      document.getElementById('jsonOut').textContent = JSON.stringify(d, null, 2);
+
+      const canonical = `bio|v2|${d.archA}+${d.archB}:${d.mix}|${d.eyes}|${d.mouth}|${d.appendage}|${d.symmetry}|${d.primary}|${d.accent}|${d.detail}|${d.seed}|${d.bgIndex}`;
+      document.getElementById('canonicalKey').textContent = canonical;
+      currentFp = await sha256Hex(canonical);
+      document.getElementById('fingerprintOut').textContent = currentFp.slice(0, 24) + '…';
+
+      const st = document.getElementById('regStatus');
+      if (registeredFingerprints.has(currentFp)) {
+        st.textContent = 'ЗАНЯТО В РЕЕСТРЕ (409)';
+        st.className = 'reg-status err';
+      } else {
+        st.textContent = 'СВОБОДНО';
+        st.className = 'reg-status ok';
+      }
+    }
+
+    function tryRegisterPortrait() {
+      const st = document.getElementById('regStatus');
+      if (registeredFingerprints.has(currentFp)) {
+        st.textContent = '409 CONFLICT: ПОРТРЕТ УЖЕ ЗАНЯТ';
+        st.className = 'reg-status err';
+      } else {
+        registeredFingerprints.add(currentFp);
+        st.textContent = `201 CREATED (В РЕЕСТРЕ: ${registeredFingerprints.size})`;
+        st.className = 'reg-status ok';
+      }
+    }
+
+    const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+
+    function makeRandomBeing(mode = 'any') {
+      const allIds = ARCHETYPES.map(a => a.id);
+      const faunaIds = ARCHETYPES.filter(a => a.group === 'fauna').map(a => a.id);
+      const anomIds = ARCHETYPES.filter(a => a.group === 'anomaly').map(a => a.id);
+
+      let archA = pick(allIds);
+      let archB = pick(allIds);
+      if (mode === 'fauna') { archA = pick(faunaIds); archB = pick([...faunaIds, ...allIds]); }
+      if (mode === 'anomaly') { archA = pick(anomIds); archB = pick([...anomIds, 'none']); }
+
+      return {
+        archA,
+        archB,
+        mix: pick(['union', 'split_h', 'split_v', 'xor']),
+        eyes: pick(['two', 'visor', 'cyclops', 'cluster', 'floating', 'none']),
+        mouth: pick(['none', 'beak', 'snout', 'gills', 'grid', 'mandibles', 'maw', 'tentacles']),
+        appendage: pick(['none', 'ears', 'wings', 'fins', 'horns', 'halo', 'spikes', 'spores', 'collar']),
+        symmetry: pick(['mirror', 'mirror', 'asym', 'glitch']),
+        primary: pick(PRECURSOR_KEYS),
+        accent: pick(PRECURSOR_KEYS),
+        detail: pick(PRECURSOR_KEYS),
+        seed: 1 + Math.floor(Math.random() * 9998)
+      };
+    }
+
+    function randomizeCurrent(mode) { loadIntoBuilder(makeRandomBeing(mode)); }
+
+    ['pArchA','pArchB','pMix','pEyes','pMouth','pAppendage','pSymmetry','pPrimary','pAccent','pDetail','pSeed'].forEach(id =>
+      document.getElementById(id).addEventListener('input', updateBuilder)
+    );
+
+    const presetGal = document.getElementById('presetGallery');
+    PRESETS.forEach(pr => {
+      const card = document.createElement('div');
+      card.className = 'card';
+      const cvs = document.createElement('canvas');
+      cvs.width = 32; cvs.height = 32;
+      cvs.className = 'pixel card-canvas';
+      const info = document.createElement('div');
+      info.className = 'card-info';
+      info.innerHTML = `<div class="card-id">${pr.archA}${pr.archB !== 'none' ? ' + ' + pr.archB : ''}</div><div class="card-name">${pr.name}</div><div class="card-en">${pr.en}</div>`;
+      card.appendChild(cvs); card.appendChild(info);
+      card.onclick = () => loadIntoBuilder(pr);
+      presetGal.appendChild(card);
+      presetItems.push({ cvs, d: pr });
+    });
+
+    const CHIMERA_NAMES = ['Химера','Мутант','Гибрид','Тварь','Эхо','Ксено','Синтез','Спора','Особь','Аномал','Фантом','Реликт'];
+    function rollIncubator() {
+      const rg = document.getElementById('randomGallery');
+      rg.innerHTML = '';
+      randomItems = [];
+      for (let i = 0; i < 12; i++) {
+        const mode = i < 4 ? 'fauna' : (i < 8 ? 'anomaly' : 'any');
+        const d = makeRandomBeing(mode);
+        const card = document.createElement('div');
+        card.className = 'card';
+        const cvs = document.createElement('canvas');
+        cvs.width = 32; cvs.height = 32;
+        cvs.className = 'pixel card-canvas';
+        const info = document.createElement('div');
+        info.className = 'card-info';
+        info.innerHTML = `<div class="card-id">${d.archA} + ${d.archB}</div><div class="card-name">${CHIMERA_NAMES[i]}-${d.seed}</div><div class="card-en">${d.mix} / ${d.mouth}</div>`;
+        card.appendChild(cvs); card.appendChild(info);
+        card.onclick = () => loadIntoBuilder(d);
+        rg.appendChild(card);
+        randomItems.push({ cvs, d });
+        renderPortrait(cvs, { ...d, bgIndex: currentBgIndex });
+      }
+    }
+
+    function selectBg(idx) {
+      swatchEls[currentBgIndex]?.classList.remove('selected');
+      currentBgIndex = idx;
+      swatchEls[currentBgIndex]?.classList.add('selected');
+      const hex = PALETTE_256[currentBgIndex];
+      document.getElementById('activeSwatch').style.backgroundColor = hex;
+      document.getElementById('activeBgIndex').textContent = `INDEX #${currentBgIndex}`;
+      document.getElementById('activeBgHex').textContent = hex.toUpperCase();
+
+      updateBuilder();
+      presetItems.forEach(({ cvs, d }) => renderPortrait(cvs, { ...d, bgIndex: currentBgIndex }));
+      randomItems.forEach(({ cvs, d }) => renderPortrait(cvs, { ...d, bgIndex: currentBgIndex }));
+    }
+
+    function setScale(s, btn) {
+      document.documentElement.style.setProperty('--icon-scale', s);
+      document.querySelectorAll('.scale-controls .btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+    }
+
+    rollIncubator();
+    selectBg(233);
+  </script>
+</body>
+</html>

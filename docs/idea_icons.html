@@ -1,0 +1,1250 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IZOTOPE — 32×32 Icon Engine (Objects, Celestials & 58 Substances)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Jura:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-void: #050506;
+      --bg-panel: #0f0c0d;
+      --bg-elevated: #171213;
+      --border-dim: #2b2324;
+      --border-bright: #4d3f40;
+      --text-main: #f0efe2;
+      --text-muted: #8a8178;
+      --accent-amber: #d48c46;
+      --accent-green: #6e9c76;
+      --accent-red: #b84a4a;
+      --font-ui: 'Jura', sans-serif;
+      --font-mono: 'JetBrains Mono', monospace;
+      --icon-scale: 2;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background-color: var(--bg-void);
+      background-image:
+        radial-gradient(circle at 50% 0%, #1d1516 0%, var(--bg-void) 60%),
+        linear-gradient(rgba(240, 239, 226, 0.02) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(240, 239, 226, 0.02) 1px, transparent 1px);
+      background-size: 100% 100%, 32px 32px, 32px 32px;
+      color: var(--text-main);
+      font-family: var(--font-ui);
+      padding: 28px 20px 60px;
+      line-height: 1.45;
+    }
+
+    .container {
+      max-width: 1220px;
+      margin: 0 auto;
+      display: grid;
+      gap: 24px;
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      flex-wrap: wrap;
+      gap: 16px;
+      border-bottom: 1px solid var(--border-dim);
+      padding-bottom: 16px;
+    }
+
+    .title {
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: 0.24em;
+      text-transform: uppercase;
+    }
+
+    .subtitle {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 4px;
+    }
+
+    .scale-controls {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .btn {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      padding: 6px 12px;
+      background: var(--bg-panel);
+      color: var(--text-main);
+      border: 1px solid var(--border-bright);
+      cursor: pointer;
+      text-transform: uppercase;
+    }
+
+    .btn:hover { border-color: var(--text-main); }
+
+    .btn.active {
+      background: var(--text-main);
+      color: var(--bg-void);
+      border-color: var(--text-main);
+      font-weight: 600;
+    }
+
+    .btn-accent {
+      border-color: var(--accent-amber);
+      color: var(--accent-amber);
+    }
+    .btn-accent:hover {
+      background: var(--accent-amber);
+      color: var(--bg-void);
+    }
+
+    .window {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-dim);
+      clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%);
+    }
+
+    .window-header {
+      background: var(--bg-elevated);
+      border-bottom: 1px solid var(--border-dim);
+      padding: 10px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 13px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .window-body { padding: 18px; }
+
+    /* Палитра 256 цветов */
+    .palette-bar {
+      display: grid;
+      grid-template-columns: 240px 1fr;
+      gap: 18px;
+      align-items: start;
+    }
+
+    @media (max-width: 760px) {
+      .palette-bar { grid-template-columns: 1fr; }
+    }
+
+    .palette-info {
+      background: var(--bg-void);
+      border: 1px solid var(--border-dim);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+    }
+
+    .swatch-active-row { display: flex; align-items: center; gap: 10px; }
+    .swatch-big { width: 36px; height: 36px; border: 1px solid var(--border-bright); flex-shrink: 0; }
+    .palette-actions { display: flex; gap: 8px; }
+    .palette-actions .btn { flex: 1; padding: 5px 8px; font-size: 11px; }
+
+    .palette-grid {
+      display: grid;
+      grid-template-columns: repeat(32, 1fr);
+      gap: 2px;
+      background: var(--bg-void);
+      border: 1px solid var(--border-dim);
+      padding: 6px;
+    }
+
+    @media (max-width: 900px) {
+      .palette-grid { grid-template-columns: repeat(16, 1fr); }
+    }
+
+    .swatch {
+      aspect-ratio: 1 / 1;
+      cursor: pointer;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      transition: transform 0.08s;
+    }
+    .swatch:hover { transform: scale(1.35); z-index: 2; border-color: #ffffff; }
+    .swatch.selected { outline: 2px solid #f0efe2; outline-offset: -1px; z-index: 1; }
+
+    /* Конструкторы */
+    .builder-grid {
+      display: grid;
+      grid-template-columns: 260px 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+
+    @media (max-width: 760px) {
+      .builder-grid { grid-template-columns: 1fr; }
+    }
+
+    .preview-box {
+      background: var(--bg-void);
+      border: 1px solid var(--border-dim);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .preview-row { display: flex; align-items: flex-end; gap: 16px; }
+    .preview-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    canvas.pixel {
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      border: 1px solid #2b2324;
+    }
+
+    canvas.pixel.round-icon {
+      border-radius: 50%;
+      border-color: var(--border-bright);
+    }
+
+    .controls-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+    }
+
+    .field label {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      margin-bottom: 4px;
+    }
+
+    select, input[type="number"] {
+      width: 100%;
+      background: var(--bg-void);
+      color: var(--text-main);
+      border: 1px solid var(--border-bright);
+      padding: 7px 8px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      outline: none;
+    }
+
+    .registry-bar {
+      margin-top: 14px;
+      background: var(--bg-void);
+      border: 1px solid var(--border-dim);
+      padding: 12px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+    }
+
+    .fp-label { color: var(--text-muted); }
+    .fp-value { color: var(--accent-amber); word-break: break-all; }
+    .reg-status { font-weight: 600; }
+    .reg-status.ok { color: var(--accent-green); }
+    .reg-status.err { color: var(--accent-red); }
+
+    .json-out {
+      margin-top: 12px;
+      background: var(--bg-void);
+      border: 1px solid var(--border-dim);
+      padding: 10px 12px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: #c7bfb6;
+      overflow-x: auto;
+      white-space: pre;
+    }
+
+    /* Галереи */
+    .tier-section { margin-bottom: 24px; }
+    .tier-section:last-child { margin-bottom: 0; }
+
+    .tier-title {
+      font-size: 14px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--accent-amber);
+      margin-bottom: 12px;
+      border-left: 3px solid var(--accent-amber);
+      padding-left: 10px;
+    }
+
+    .icon-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+      gap: 10px;
+    }
+
+    .card {
+      background: var(--bg-void);
+      border: 1px solid var(--border-dim);
+      padding: 10px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      transition: border-color 0.15s;
+    }
+
+    .card.clickable { cursor: pointer; }
+    .card:hover { border-color: var(--border-bright); }
+
+    .card-canvas {
+      width: calc(32px * var(--icon-scale));
+      height: calc(32px * var(--icon-scale));
+      flex-shrink: 0;
+    }
+
+    .card-info { min-width: 0; }
+    .card-id { font-family: var(--font-mono); font-size: 10px; color: var(--text-muted); }
+    .card-name { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .card-en { font-family: var(--font-mono); font-size: 10px; color: var(--text-muted); }
+
+    /* Протокол уникальности */
+    .spec-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 16px;
+    }
+
+    .spec-card {
+      background: var(--bg-void);
+      border: 1px solid var(--border-dim);
+      padding: 14px 16px;
+    }
+
+    .spec-card h3 {
+      font-size: 13px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--accent-amber);
+      margin-bottom: 8px;
+    }
+
+    .spec-card p, .spec-card li { font-size: 13px; color: #c7bfb6; margin-bottom: 6px; }
+    .spec-card ul { padding-left: 16px; }
+
+    .code-inline {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-dim);
+      padding: 1px 5px;
+      color: var(--text-main);
+    }
+
+    .sql-block {
+      margin-top: 16px;
+      background: var(--bg-void);
+      border: 1px solid var(--border-dim);
+      border-left: 3px solid var(--accent-amber);
+      padding: 12px 14px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: #d8d4c8;
+      overflow-x: auto;
+      white-space: pre;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <div class="title">IZOTOPE // ICON ENGINE</div>
+        <div class="subtitle">32×32 PIXEL COMPOSITE // OBJECTS + ROUND CELESTIALS + 58 SUBSTANCES</div>
+      </div>
+      <div class="scale-controls">
+        <span>МАСШТАБ ГАЛЕРЕЙ:</span>
+        <button class="btn" onclick="setScale(1, this)">1× (32px)</button>
+        <button class="btn active" onclick="setScale(2, this)">2× (64px)</button>
+        <button class="btn" onclick="setScale(3, this)">3× (96px)</button>
+      </div>
+    </header>
+
+    <!-- 00: Выбор цвета фона из 256 вариантов -->
+    <section class="window">
+      <div class="window-header">
+        <span>00 // Фон иконки — палитра 256 цветов (xterm-256)</span>
+        <span style="font-family: var(--font-mono)">INDEX 0..255</span>
+      </div>
+      <div class="window-body">
+        <div class="palette-bar">
+          <div class="palette-info">
+            <div class="swatch-active-row">
+              <div id="activeSwatch" class="swatch-big"></div>
+              <div>
+                <div id="activeBgIndex" style="color: var(--text-main); font-weight: 600;">INDEX #232</div>
+                <div id="activeBgHex" style="color: var(--text-muted);">#080808</div>
+              </div>
+            </div>
+            <div class="palette-actions">
+              <button class="btn" onclick="selectBg(232)">Сброс (#232)</button>
+              <button class="btn" onclick="selectBg(Math.floor(Math.random() * 256))">Случайный</button>
+            </div>
+          </div>
+          <div id="paletteGrid" class="palette-grid"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 01: Конструктор кораблей и модулей -->
+    <section class="window">
+      <div class="window-header">
+        <span>01 // 4-слойный конструктор объектов (корабли, станции, модули)</span>
+        <span style="font-family: var(--font-mono)">SQUARE COMPOSITE</span>
+      </div>
+      <div class="window-body">
+        <div class="builder-grid">
+          <div class="preview-box">
+            <div class="preview-row">
+              <div class="preview-item">
+                <canvas id="preview3x" width="32" height="32" class="pixel" style="width:96px;height:96px"></canvas>
+                <span>3× (96px)</span>
+              </div>
+              <div class="preview-item">
+                <canvas id="preview1x" width="32" height="32" class="pixel" style="width:32px;height:32px"></canvas>
+                <span>1× (32px)</span>
+              </div>
+            </div>
+            <button class="btn btn-accent" style="width:100%" onclick="tryRegister('obj')">Зарегистрировать объект</button>
+            <div id="regStatusObj" class="reg-status" style="font-family:var(--font-mono);font-size:11px;text-align:center;"></div>
+          </div>
+
+          <div>
+            <div class="controls-grid">
+              <div class="field">
+                <label>Слой 1: Базовый силуэт</label>
+                <select id="bBase">
+                  <option value="ship">Корабль (ship)</option>
+                  <option value="station">Станция (station)</option>
+                  <option value="cracker">Расщепитель (cracker)</option>
+                  <option value="radar">Антенна/Радар (radar)</option>
+                  <option value="unknown_relic">Новый объект (фолбэк по хешу)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Слой 2: Осн. прекурсор</label>
+                <select id="bPrimary"></select>
+              </div>
+              <div class="field">
+                <label>Слой 2: Акцент</label>
+                <select id="bAccent"></select>
+              </div>
+              <div class="field">
+                <label>Угол ↖ Ярус / Класс</label>
+                <select id="bTier">
+                  <option value="0">T0 (Космомаг)</option>
+                  <option value="1">T1 (Первичный)</option>
+                  <option value="2" selected>T2 (Промышленный)</option>
+                  <option value="3">T3 (Природный)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Угол ↗ Режим работы</label>
+                <select id="bMode">
+                  <option value="none">Нет</option>
+                  <option value="working" selected>В работе (зелёный)</option>
+                  <option value="reconfig">Перенастройка 1ч (янтарь)</option>
+                  <option value="radar_on">Радар активен (сигнал)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Угол ↙ Свойство</label>
+                <select id="bHazard">
+                  <option value="none">Нет</option>
+                  <option value="radiation" selected>Фонит Decay (красный)</option>
+                  <option value="shielded">Экранирован (синий)</option>
+                  <option value="anomaly">Аномалия (фиолет)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Угол ↘ Принадлежность</label>
+                <select id="bOwner">
+                  <option value="none">Нейтральный</option>
+                  <option value="ally" selected>Свой</option>
+                  <option value="hostile">Чужой / Угроза</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="registry-bar">
+              <div>
+                <div class="fp-label">КАНОНИЧЕСКИЙ КЛЮЧ:</div>
+                <div id="canonicalKeyObj" class="fp-value"></div>
+              </div>
+              <div>
+                <div class="fp-label">SHA-256 FINGERPRINT:</div>
+                <div id="fingerprintOutObj" class="fp-value"></div>
+              </div>
+            </div>
+            <div class="json-out" id="jsonOutObj"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 02: Конструктор звёзд и планет (Круглый вид) -->
+    <section class="window">
+      <div class="window-header">
+        <span>02 // Небесные тела — конструктор звёзд и планет (круглые иконки)</span>
+        <span style="font-family: var(--font-mono)">ROUND CELESTIAL ENGINE</span>
+      </div>
+      <div class="window-body">
+        <div class="builder-grid" style="margin-bottom: 24px;">
+          <div class="preview-box">
+            <div class="preview-row">
+              <div class="preview-item">
+                <canvas id="celPreview3x" width="32" height="32" class="pixel round-icon" style="width:96px;height:96px"></canvas>
+                <span>3× (96px)</span>
+              </div>
+              <div class="preview-item">
+                <canvas id="celPreview1x" width="32" height="32" class="pixel round-icon" style="width:32px;height:32px"></canvas>
+                <span>1× (32px)</span>
+              </div>
+            </div>
+            <button class="btn btn-accent" style="width:100%" onclick="tryRegister('cel')">Зарегистрировать тело</button>
+            <div id="regStatusCel" class="reg-status" style="font-family:var(--font-mono);font-size:11px;text-align:center;"></div>
+          </div>
+
+          <div>
+            <div class="controls-grid">
+              <div class="field">
+                <label>Класс тела</label>
+                <select id="cKind">
+                  <option value="star">Звезда (star)</option>
+                  <option value="rocky">Каменистая планета (rocky)</option>
+                  <option value="gas" selected>Газовый гигант (gas)</option>
+                  <option value="anomaly">Аномалия / Сингулярность</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Осн. прекурсор (тело)</label>
+                <select id="cPrimary"></select>
+              </div>
+              <div class="field">
+                <label>Акцент (полосы / корона)</label>
+                <select id="cAccent"></select>
+              </div>
+              <div class="field">
+                <label>Радиус сферы</label>
+                <select id="cRadius">
+                  <option value="7">Малый (7 px)</option>
+                  <option value="9" selected>Средний (9 px)</option>
+                  <option value="11">Крупный (11 px)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Рельеф / Поверхность</label>
+                <select id="cPattern">
+                  <option value="bands" selected>Атмосферные полосы</option>
+                  <option value="craters">Кратеры</option>
+                  <option value="continents">Материки / Пятна</option>
+                  <option value="flares">Звёздные вспышки</option>
+                  <option value="smooth">Гладкая сфера</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Кольца</label>
+                <select id="cRings">
+                  <option value="none">Нет</option>
+                  <option value="thin" selected>Тонкое кольцо</option>
+                  <option value="wide">Широкие кольца</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Атмосфера / Корона</label>
+                <select id="cGlow">
+                  <option value="none">Нет</option>
+                  <option value="subtle" selected>Тонкий ореол</option>
+                  <option value="strong">Мощная корона</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Форма иконки</label>
+                <select id="cShape">
+                  <option value="round" selected>Круглая иконка (○)</option>
+                  <option value="square">Квадратный слот (□)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Seed рельефа</label>
+                <input id="cSeed" type="number" value="42" min="1" max="9999" />
+              </div>
+            </div>
+
+            <div class="registry-bar">
+              <div>
+                <div class="fp-label">КАНОНИЧЕСКИЙ КЛЮЧ:</div>
+                <div id="canonicalKeyCel" class="fp-value"></div>
+              </div>
+              <div>
+                <div class="fp-label">SHA-256 FINGERPRINT:</div>
+                <div id="fingerprintOutCel" class="fp-value"></div>
+              </div>
+            </div>
+            <div class="json-out" id="jsonOutCel"></div>
+          </div>
+        </div>
+
+        <div class="tier-title">Галерея пресетов звёзд и планет (клик — загрузить в конструктор)</div>
+        <div class="icon-grid" id="celestialGallery"></div>
+      </div>
+    </section>
+
+    <!-- 03: Галерея всех 58 веществ -->
+    <section class="window">
+      <div class="window-header">
+        <span>03 // Реестр всех 58 веществ (Ярус = форма рамки, Прекурсоры = цвет)</span>
+        <span style="font-family: var(--font-mono)">LEDGER 1..322</span>
+      </div>
+      <div class="window-body" id="gallery"></div>
+    </section>
+
+    <!-- 04: Система глобальной уникальности иконок -->
+    <section class="window">
+      <div class="window-header">
+        <span>04 // Протокол глобальной уникальности иконок (Anti-Duplicate Registry)</span>
+        <span style="font-family: var(--font-mono)">SERVER-AUTHORITATIVE</span>
+      </div>
+      <div class="window-body">
+        <div class="spec-grid">
+          <div class="spec-card">
+            <h3>1. Канонизация (Canonical Payload)</h3>
+            <p>Перед сохранением сервер отбрасывает временные игровые состояния (<span class="code-inline">mode</span>, <span class="code-inline">hazard</span>, <span class="code-inline">owner</span>) и собирает жёсткую каноническую строку:</p>
+            <p><span class="code-inline">obj|v1|base|tier|primary|accent|bgIndex</span></p>
+            <p><span class="code-inline">cel|v1|kind|radius|primary|accent|pattern|rings|glow|seed|bgIndex</span></p>
+          </div>
+
+          <div class="spec-card">
+            <h3>2. Отпечаток и замок в PostgreSQL</h3>
+            <p>Сервер вычисляет <span class="code-inline">SHA-256</span> от канонической строки и вставляет запись в <span class="code-inline">icon_registry</span> с первичным ключом по этому хешу.</p>
+            <ul>
+              <li>При одновременном запросе PostgreSQL атомарно пропустит первого игрока.</li>
+              <li>Второй получит <span class="code-inline">409 Conflict (ICON_ALREADY_TAKEN)</span>.</li>
+            </ul>
+          </div>
+
+          <div class="spec-card">
+            <h3>3. Защита от «почти клонов»</h3>
+            <p>Соседние цвета фона (<span class="code-inline">#232</span> и <span class="code-inline">#233</span>) дадут разные SHA-256, но выглядят одинаково.</p>
+            <ul>
+              <li><strong>Квантование фона:</strong> 256 цветов группируются в 16–32 визуальных кластера (<span class="code-inline">visual_bucket</span>).</li>
+              <li><strong>Для ручного рисования:</strong> проверяется дистанция Хэмминга (минимум 5% отличающихся пикселей).</li>
+            </ul>
+          </div>
+
+          <div class="spec-card">
+            <h3>4. Владение и системный резерв</h3>
+            <ul>
+              <li><strong>Стоимость регистрации:</strong> создание уникальной эмблемы списывает <span class="code-inline">Signal</span> или <span class="code-inline">Circuit</span> — защита от спама.</li>
+              <li><strong>Системный резерв:</strong> 58 веществ и все сгенерированные в <span class="code-inline">Genesis</span> звёзды/планеты резервируются сервером.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="sql-block">-- Схема реестра уникальных иконок в PostgreSQL
+CREATE TABLE icon_registry (
+    fingerprint      CHAR(64)    PRIMARY KEY,          -- SHA-256 от канонического описания
+    visual_bucket    CHAR(32)    NOT NULL,             -- Кластер защиты от "почти клонов"
+    owner_player_id  BIGINT      NULL REFERENCES players(id), -- NULL = системная иконка (вещества / звёзды)
+    entity_id        BIGINT      NULL,                 -- Привязка к кораблю / планете / чертежу
+    canonical_key    TEXT        NOT NULL,
+    descriptor_json  JSONB       NOT NULL,
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT uq_icon_visual_bucket UNIQUE (visual_bucket)
+);</div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    function buildPalette256() {
+      const pal = [
+        '#000000','#800000','#008000','#808000','#000080','#800080','#008080','#c0c0c0',
+        '#808080','#ff0000','#00ff00','#ffff00','#0000ff','#ff00ff','#00ffff','#ffffff'
+      ];
+      const steps = [0, 95, 135, 175, 215, 255];
+      const hex = n => n.toString(16).padStart(2, '0');
+      for (let r = 0; r < 6; r++)
+        for (let g = 0; g < 6; g++)
+          for (let b = 0; b < 6; b++)
+            pal.push(`#${hex(steps[r])}${hex(steps[g])}${hex(steps[b])}`);
+      for (let i = 0; i < 24; i++) {
+        const v = 8 + i * 10;
+        pal.push(`#${hex(v)}${hex(v)}${hex(v)}`);
+      }
+      return pal;
+    }
+
+    const PALETTE_256 = buildPalette256();
+    let currentBgIndex = 232;
+    const registeredFingerprints = new Set();
+
+    const PRECURSORS = {
+      anchor:   { id: 1, ru: 'Опора',    en: 'Anchor',   color: '#8f9aa3', light: '#c8d1d9', dark: '#3c434a' },
+      flow:     { id: 2, ru: 'Поток',    en: 'Flow',     color: '#4ea8b8', light: '#99dce8', dark: '#1e4852' },
+      bond:     { id: 3, ru: 'Связь',    en: 'Bond',     color: '#6e9c76', light: '#a8d4b0', dark: '#2a4530' },
+      boundary: { id: 4, ru: 'Граница',  en: 'Boundary', color: '#5b73b8', light: '#9cb0eb', dark: '#243159' },
+      impulse:  { id: 5, ru: 'Импульс',  en: 'Impulse',  color: '#d48c46', light: '#ffd08a', dark: '#5e3917' },
+      decay:    { id: 6, ru: 'Распад',   en: 'Decay',    color: '#b84a4a', light: '#eb8d8d', dark: '#521d1d' },
+      signal:   { id: 7, ru: 'Сигнал',   en: 'Signal',   color: '#f0efe2', light: '#ffffff', dark: '#66635a' },
+      anomaly:  { id: 8, ru: 'Аномалия', en: 'Anomaly',  color: '#a364c4', light: '#dda8fa', dark: '#462459' }
+    };
+
+    const SUBSTANCES = [
+      [1,'Опора','Anchor',0,'anchor','anchor'],[2,'Поток','Flow',0,'flow','flow'],
+      [3,'Связь','Bond',0,'bond','bond'],[4,'Граница','Boundary',0,'boundary','boundary'],
+      [5,'Импульс','Impulse',0,'impulse','impulse'],[6,'Распад','Decay',0,'decay','decay'],
+      [7,'Сигнал','Signal',0,'signal','signal'],[8,'Аномалия','Anomaly',0,'anomaly','anomaly'],
+      [101,'Протий','Protium',1,'impulse','flow'],[102,'Аква','Aqua',1,'flow','bond'],
+      [103,'Феррум','Ferrum',1,'anchor','boundary'],[104,'Силиций','Silicium',1,'anchor','signal'],
+      [105,'Карбон','Carbon',1,'bond','anchor'],[106,'Небулит','Nebulite',1,'flow','decay'],
+      [107,'Плазмит','Plasmite',1,'impulse','signal'],[108,'Изотоп','Isotope',1,'decay','anchor'],
+      [109,'Эгида','Aegis',1,'boundary','signal'],[110,'Катализатор','Catalyst',1,'bond','impulse'],
+      [111,'Криоген','Cryogen',1,'flow','boundary'],[112,'Ксениум','Xenium',1,'anomaly','signal'],
+      [201,'Булдер','Bullder',2,'anchor','boundary'],[202,'Контур','Circuit',2,'signal','impulse'],
+      [203,'Литос','Lithos',2,'anchor','decay'],[204,'Субстрат','Substrate',2,'bond','flow'],
+      [205,'Вита','Vita',2,'bond','decay'],[206,'Гелиос','Helios',2,'impulse','decay'],
+      [207,'Полимер','Polymer',2,'bond','boundary'],[208,'Сверхпроводник','Supercond',2,'flow','anomaly'],
+      [209,'Рад-ядро','RadCore',2,'decay','impulse'],[210,'Аэрогель','AeroGel',2,'flow','boundary'],
+      [211,'Биогель','BioGel',2,'flow','bond'],[212,'Синтез-газ','SynthGas',2,'flow','impulse'],
+      [213,'Бронеплита','ArmorPlate',2,'boundary','anchor'],[214,'Квантовая линза','QuantumLens',2,'signal','anomaly'],
+      [215,'Гипертопливо','HyperFuel',2,'impulse','anomaly'],[216,'Шлак','Slag',2,'decay','anchor'],
+      [301,'Звёздное ядро','SolarCore',3,'impulse','decay'],[302,'Корональная плазма','CoronaPlasma',3,'impulse','flow'],
+      [303,'Магнетаровая корка','MagnetarCrust',3,'impulse','boundary'],[304,'Пепел карлика','DwarfAsh',3,'anchor','decay'],
+      [305,'Базальтовый реголит','BasaltRegolith',3,'anchor','flow'],[306,'Железная жила','IronVeins',3,'anchor','boundary'],
+      [307,'Силикатный песок','SilicateSand',3,'anchor','signal'],[308,'Радиоактивный сланец','RadShale',3,'decay','anchor'],
+      [309,'Плодородный ил','FertileSilt',3,'bond','flow'],[310,'Вечная мерзлота','Permafrost',3,'flow','boundary'],
+      [311,'Облачный газ','CloudGas',3,'flow','impulse'],[312,'Штормовой аммиак','StormAmmonia',3,'flow','bond'],
+      [313,'Металлический водород','MetallicHydrogen',3,'impulse','anomaly'],[314,'Глубинный шлам','DeepCoreSlurry',3,'anchor','decay'],
+      [315,'Хондрит','Chondrite',3,'anchor','signal'],[316,'Кометный лёд','CometIce',3,'flow','bond'],
+      [317,'Межзвёздная пыль','VoidDust',3,'signal','anchor'],[318,'Орбитальный лом','DerelictScrap',3,'anchor','boundary'],
+      [319,'Ксенокристалл','XenoCrystal',3,'anomaly','signal'],[320,'Споровый янтарь','SporeAmber',3,'bond','impulse'],
+      [321,'Тахионный конденсат','TachyonCondensate',3,'anomaly','impulse'],[322,'Осколок энтропии','EntropyShard',3,'decay','anomaly']
+    ];
+
+    const CELESTIAL_PRESETS = [
+      { name: 'Жёлтая звезда', en: 'Solar Star', kind: 'star', radius: 9, primary: 'impulse', accent: 'signal', pattern: 'flares', rings: 'none', glow: 'strong', seed: 11 },
+      { name: 'Голубой гигант', en: 'Blue Giant', kind: 'star', radius: 11, primary: 'flow', accent: 'signal', pattern: 'flares', rings: 'none', glow: 'strong', seed: 23 },
+      { name: 'Красный карлик', en: 'Red Dwarf', kind: 'star', radius: 7, primary: 'decay', accent: 'impulse', pattern: 'flares', rings: 'none', glow: 'subtle', seed: 37 },
+      { name: 'Магнетар', en: 'Magnetar', kind: 'star', radius: 7, primary: 'boundary', accent: 'anomaly', pattern: 'flares', rings: 'thin', glow: 'strong', seed: 55 },
+      { name: 'Базальтовая', en: 'Basalt World', kind: 'rocky', radius: 9, primary: 'anchor', accent: 'decay', pattern: 'craters', rings: 'none', glow: 'none', seed: 101 },
+      { name: 'Железный мир', en: 'Iron Planet', kind: 'rocky', radius: 9, primary: 'anchor', accent: 'boundary', pattern: 'craters', rings: 'thin', glow: 'none', seed: 204 },
+      { name: 'Биосфера', en: 'Vita Planet', kind: 'rocky', radius: 9, primary: 'flow', accent: 'bond', pattern: 'continents', rings: 'none', glow: 'subtle', seed: 309 },
+      { name: 'Радиоактивная', en: 'Rad Shale', kind: 'rocky', radius: 9, primary: 'decay', accent: 'impulse', pattern: 'continents', rings: 'none', glow: 'subtle', seed: 404 },
+      { name: 'Вечная мерзлота', en: 'Permafrost', kind: 'rocky', radius: 9, primary: 'signal', accent: 'flow', pattern: 'craters', rings: 'none', glow: 'subtle', seed: 512 },
+      { name: 'Газовый гигант', en: 'Cloud Giant', kind: 'gas', radius: 11, primary: 'flow', accent: 'impulse', pattern: 'bands', rings: 'wide', glow: 'subtle', seed: 42 },
+      { name: 'Штормовой гигант', en: 'Storm Giant', kind: 'gas', radius: 11, primary: 'impulse', accent: 'decay', pattern: 'bands', rings: 'thin', glow: 'subtle', seed: 77 },
+      { name: 'Сингулярность', en: 'Anomaly Core', kind: 'anomaly', radius: 8, primary: 'anomaly', accent: 'signal', pattern: 'smooth', rings: 'wide', glow: 'strong', seed: 999 }
+    ];
+
+    function px(ctx, x, y, c) { ctx.fillStyle = c; ctx.fillRect(x, y, 1, 1); }
+    function hline(ctx, x1, x2, y, c) { ctx.fillStyle = c; ctx.fillRect(x1, y, x2 - x1 + 1, 1); }
+    function vline(ctx, x, y1, y2, c) { ctx.fillStyle = c; ctx.fillRect(x, y1, 1, y2 - y1 + 1); }
+
+    function hashNum(n) {
+      let x = (n ^ 0x45d9f3b) * 0x45d9f3b;
+      x = ((x >> 16) ^ x) * 0x45d9f3b;
+      return (x >> 16) ^ x;
+    }
+
+    function hashStr(str) {
+      let h = 2166136261;
+      for (let i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return h >>> 0;
+    }
+
+    async function sha256Hex(str) {
+      if (window.crypto && crypto.subtle) {
+        const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+        return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+      }
+      return hashStr(str).toString(16).padStart(8, '0') + hashStr(str + '_s').toString(16).padStart(8, '0');
+    }
+
+    function fillBg(ctx) {
+      ctx.fillStyle = PALETTE_256[currentBgIndex];
+      ctx.fillRect(0, 0, 32, 32);
+    }
+
+    /* ================= РЕНДЕР НЕБЕСНЫХ ТЕЛ (32x32) ================= */
+    function renderCelestial(canvas, c) {
+      const ctx = canvas.getContext('2d');
+      ctx.imageSmoothingEnabled = false;
+      fillBg(ctx);
+
+      const p = PRECURSORS[c.primary];
+      const a = PRECURSORS[c.accent];
+      const cx = 15.5, cy = 15.5;
+      const r = c.radius;
+      const seed = c.seed || 42;
+
+      // 1. Корона / Атмосфера (за телом)
+      if (c.glow !== 'none') {
+        const glowR = c.glow === 'strong' ? r + 3.2 : r + 1.5;
+        for (let y = 0; y < 32; y++) {
+          for (let x = 0; x < 32; x++) {
+            const d = Math.hypot(x - cx, y - cy);
+            if (d > r && d <= glowR) {
+              if (c.glow === 'strong' && ((x + y) % 2 === 0 || d <= r + 1.4)) {
+                px(ctx, x, y, d <= r + 1.4 ? p.color : p.dark);
+              } else if (c.glow === 'subtle' && (x + y) % 2 === 0) {
+                px(ctx, x, y, p.dark);
+              }
+            }
+          }
+        }
+      }
+
+      // 2. Вспышки / лучи для звёзд
+      if (c.pattern === 'flares') {
+        const len = Math.min(15, r + 4);
+        for (let i = r; i <= len; i++) {
+          const col = i === r ? a.light : p.color;
+          px(ctx, 15, 15 - i, col); px(ctx, 16, 15 - i, col);
+          px(ctx, 15, 16 + i, col); px(ctx, 16, 16 + i, col);
+          px(ctx, 15 - i, 15, col); px(ctx, 15 - i, 16, col);
+          px(ctx, 16 + i, 15, col); px(ctx, 16 + i, 16, col);
+        }
+      }
+
+      // Функция рисования колец (isFront = true/false)
+      function drawRings(isFront) {
+        if (c.rings === 'none') return;
+        const rx = Math.min(15, r + (c.rings === 'wide' ? 5 : 4));
+        const ry = Math.max(3, Math.round(r * 0.36));
+        const thickness = c.rings === 'wide' ? 2.2 : 1.1;
+        for (let y = 0; y < 32; y++) {
+          for (let x = 0; x < 32; x++) {
+            // Наклон кольца ~20 градусов
+            const dx = x - cx;
+            const dy = y - cy;
+            const rotX = dx * 0.94 + dy * 0.34;
+            const rotY = -dx * 0.34 + dy * 0.94;
+            const ell = Math.hypot(rotX / rx, rotY / ry);
+            if (Math.abs(ell - 1.0) <= thickness / rx) {
+              if ((isFront && rotY >= 0) || (!isFront && rotY < 0)) {
+                px(ctx, x, y, Math.abs(ell - 1.0) < 0.06 ? a.light : a.color);
+              }
+            }
+          }
+        }
+      }
+
+      // 3. Задняя часть колец
+      drawRings(false);
+
+      // 4. Сфера небесного тела
+      for (let y = 0; y < 32; y++) {
+        for (let x = 0; x < 32; x++) {
+          const dx = x - cx;
+          const dy = y - cy;
+          const d = Math.hypot(dx, dy);
+          if (d <= r) {
+            if (c.kind === 'anomaly') {
+              // Чёрная дыра / сингулярность с аккреционным краем
+              if (d < r * 0.58) px(ctx, x, y, '#050506');
+              else if (d < r * 0.82) px(ctx, x, y, p.dark);
+              else px(ctx, x, y, a.light);
+              continue;
+            }
+
+            if (c.kind === 'star') {
+              // Звезда светится из центра
+              const n = (hashNum((x * 31 + y * 17 + seed) | 0) & 7);
+              if (d < r * 0.45) px(ctx, x, y, a.light);
+              else if (d < r * 0.8) px(ctx, x, y, n === 0 ? a.light : p.light);
+              else px(ctx, x, y, p.color);
+              continue;
+            }
+
+            // Планеты: 3-тоновое направленное освещение (свет сверху-слева)
+            const light = (-dx - dy) / (r * 1.45);
+            let col = light > 0.32 ? p.light : (light < -0.25 ? p.dark : p.color);
+
+            if (c.pattern === 'bands') {
+              const band = Math.floor((y + (seed % 5)) / 2) % 3;
+              if (band === 1) col = light < -0.25 ? a.dark : a.color;
+              if (band === 2 && light > 0.2) col = a.light;
+            } else if (c.pattern === 'craters') {
+              const h = hashNum((Math.floor(x / 2) * 73 + Math.floor(y / 2) * 151 + seed) | 0);
+              if ((h & 15) === 0 && d < r - 1.2) col = p.dark;
+              else if ((h & 31) === 1 && d < r - 1.5) col = a.color;
+            } else if (c.pattern === 'continents') {
+              const nx = Math.floor(x / 3), ny = Math.floor(y / 3);
+              const h = hashNum((nx * 97 + ny * 53 + seed) | 0);
+              if ((h & 3) === 0) col = light < -0.25 ? a.dark : a.color;
+            }
+
+            px(ctx, x, y, col);
+          }
+        }
+      }
+
+      // 5. Передняя часть колец
+      drawRings(true);
+    }
+
+    /* ================= РЕНДЕР ВЕЩЕСТВ И ОБЪЕКТОВ ================= */
+    function drawTierFrame(ctx, tier, pCol, dCol) {
+      if (tier === 0) {
+        px(ctx, 2, 2, dCol); px(ctx, 3, 2, dCol); px(ctx, 2, 3, dCol);
+        px(ctx, 29, 2, dCol); px(ctx, 28, 2, dCol); px(ctx, 29, 3, dCol);
+        px(ctx, 2, 29, dCol); px(ctx, 3, 29, dCol); px(ctx, 2, 28, dCol);
+        px(ctx, 29, 29, dCol); px(ctx, 28, 29, dCol); px(ctx, 29, 28, dCol);
+      } else if (tier === 1) {
+        hline(ctx, 10, 21, 3, dCol); hline(ctx, 10, 21, 28, dCol);
+        vline(ctx, 3, 10, 21, dCol); vline(ctx, 28, 10, 21, dCol);
+        for (let i = 0; i < 7; i++) {
+          px(ctx, 3 + i, 10 - i, pCol); px(ctx, 28 - i, 10 - i, pCol);
+          px(ctx, 3 + i, 21 + i, pCol); px(ctx, 28 - i, 21 + i, pCol);
+        }
+      } else if (tier === 2) {
+        hline(ctx, 3, 23, 3, pCol); hline(ctx, 3, 28, 28, dCol);
+        vline(ctx, 3, 3, 28, dCol); vline(ctx, 28, 8, 28, dCol);
+        for (let i = 0; i <= 5; i++) px(ctx, 23 + i, 3 + i, pCol);
+      } else {
+        const pts = [[6,4],[14,3],[23,5],[27,11],[28,20],[23,27],[12,28],[5,24],[4,13]];
+        for (let i = 0; i < pts.length; i++) {
+          const [x1, y1] = pts[i], [x2, y2] = pts[(i + 1) % pts.length];
+          const steps = Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1));
+          for (let s = 0; s <= steps; s++) {
+            px(ctx, Math.round(x1 + (x2 - x1) * (s / steps)), Math.round(y1 + (y2 - y1) * (s / steps)), i % 2 === 0 ? dCol : pCol);
+          }
+        }
+      }
+    }
+
+    function drawSubstanceGlyph(ctx, id, tier, pCol, aCol) {
+      const h = hashNum(id * 37 + tier * 13);
+      for (let y = 0; y < 10; y++) {
+        for (let x = 0; x < 5; x++) {
+          const bit = (h >> ((y * 5 + x) % 28)) & 1;
+          const dist = Math.abs(x - 4) + Math.abs(y - 4.5);
+          if (bit && dist < (tier === 0 ? 7.5 : 6.5)) {
+            const col = ((x + y + id) % 4 === 0) ? aCol : pCol;
+            px(ctx, 11 + x, 11 + y, col);
+            px(ctx, 20 - x, 11 + y, col);
+          }
+        }
+      }
+      px(ctx, 15, 15, aCol); px(ctx, 16, 15, aCol);
+      px(ctx, 15, 16, aCol); px(ctx, 16, 16, aCol);
+      for (let t = 0; t < tier; t++) px(ctx, 25 - t * 2, 25, '#f0efe2');
+    }
+
+    function renderSubstanceIcon(canvas, sub) {
+      const [id, , , tier, pKey, aKey] = sub;
+      const ctx = canvas.getContext('2d');
+      ctx.imageSmoothingEnabled = false;
+      fillBg(ctx);
+      const p = PRECURSORS[pKey], a = PRECURSORS[aKey];
+      drawTierFrame(ctx, tier, p.color, p.dark);
+      drawSubstanceGlyph(ctx, id, tier, p.color, a.color);
+    }
+
+    const OBJECT_SHAPES = {
+      ship: [
+        '......11......','.....1221.....','.....1221.....','....112211....',
+        '....111111....','...11122111...','..1111111111..','.111111111111.',
+        '.11..1111..11.','.1...1221...1.','.....1111.....','....2....2....'
+      ],
+      station: [
+        '.....1111.....','....122221....','....111111....','..11..11..11..',
+        '.121111111121.','.111122221111.','.121111111121.','..11..11..11..',
+        '....111111....','....122221....','.....1111.....'
+      ],
+      cracker: [
+        '..1111111111..','.1221....1221.','.121.2..2.121.','.11..1221..11.',
+        '.11.121121.11.','.11..1221..11.','.121.2..2.121.','.1221....1221.',
+        '..1111111111..'
+      ],
+      radar: [
+        '........22....','......22..2...','.....2..22....','...11.........',
+        '..1211........','.122211.......','.1122211......','..111221......',
+        '....1111......','.....11.......','...111111.....'
+      ]
+    };
+
+    function renderObjectComposite(canvas, desc) {
+      const ctx = canvas.getContext('2d');
+      ctx.imageSmoothingEnabled = false;
+      fillBg(ctx);
+
+      const p = PRECURSORS[desc.primary], a = PRECURSORS[desc.accent];
+      drawTierFrame(ctx, desc.tier, p.color, p.dark);
+
+      const shape = OBJECT_SHAPES[desc.base];
+      if (shape) {
+        const oy = Math.floor((32 - shape.length) / 2);
+        const ox = Math.floor((32 - shape[0].length) / 2);
+        for (let y = 0; y < shape.length; y++)
+          for (let x = 0; x < shape[y].length; x++) {
+            if (shape[y][x] === '1') px(ctx, ox + x, oy + y, p.color);
+            if (shape[y][x] === '2') px(ctx, ox + x, oy + y, a.color);
+          }
+      } else {
+        drawSubstanceGlyph(ctx, hashStr(desc.base) % 999, desc.tier, p.color, a.color);
+      }
+
+      for (let i = 0; i <= desc.tier; i++) px(ctx, 2 + i * 2, 2, '#f0efe2');
+
+      if (desc.mode === 'working') { ctx.fillStyle = '#6e9c76'; ctx.fillRect(26, 2, 4, 4); }
+      else if (desc.mode === 'reconfig') { ctx.fillStyle = '#d48c46'; ctx.fillRect(26, 2, 4, 4); px(ctx, 27, 3, '#050506'); }
+      else if (desc.mode === 'radar_on') {
+        px(ctx, 29, 2, '#f0efe2'); px(ctx, 27, 2, '#f0efe2');
+        px(ctx, 29, 4, '#f0efe2'); px(ctx, 26, 4, '#f0efe2');
+      }
+
+      if (desc.hazard === 'radiation') {
+        px(ctx, 3, 26, '#b84a4a'); px(ctx, 5, 26, '#b84a4a');
+        px(ctx, 4, 27, '#d48c46'); px(ctx, 4, 28, '#b84a4a');
+      } else if (desc.hazard === 'shielded') {
+        hline(ctx, 2, 6, 26, '#5b73b8'); vline(ctx, 2, 26, 28, '#5b73b8');
+        vline(ctx, 6, 26, 28, '#5b73b8'); px(ctx, 4, 29, '#5b73b8');
+      } else if (desc.hazard === 'anomaly') {
+        px(ctx, 4, 25, '#a364c4'); px(ctx, 4, 29, '#a364c4');
+        px(ctx, 2, 27, '#a364c4'); px(ctx, 6, 27, '#a364c4'); px(ctx, 4, 27, '#f0efe2');
+      }
+
+      if (desc.owner === 'ally') { hline(ctx, 26, 29, 29, '#6e9c76'); vline(ctx, 29, 26, 29, '#6e9c76'); }
+      else if (desc.owner === 'hostile') { hline(ctx, 26, 29, 29, '#b84a4a'); vline(ctx, 29, 26, 29, '#b84a4a'); }
+    }
+
+    /* ================= ИНИЦИАЛИЗАЦИЯ UI ================= */
+    const paletteGrid = document.getElementById('paletteGrid');
+    const swatchEls = [];
+    PALETTE_256.forEach((hex, idx) => {
+      const el = document.createElement('div');
+      el.className = 'swatch';
+      el.style.backgroundColor = hex;
+      el.title = `#${idx} (${hex})`;
+      el.onclick = () => selectBg(idx);
+      paletteGrid.appendChild(el);
+      swatchEls.push(el);
+    });
+
+    const galleryItems = [];
+    const celestialGalleryItems = [];
+
+    function fillPrecursorSelects(ids) {
+      ids.forEach(id => {
+        const sel = document.getElementById(id);
+        Object.entries(PRECURSORS).forEach(([k, v]) => sel.add(new Option(`${v.ru} (${v.en})`, k)));
+      });
+    }
+    fillPrecursorSelects(['bPrimary', 'bAccent', 'cPrimary', 'cAccent']);
+    document.getElementById('bPrimary').value = 'decay';
+    document.getElementById('bAccent').value = 'impulse';
+    document.getElementById('cPrimary').value = 'flow';
+    document.getElementById('cAccent').value = 'impulse';
+
+    const currentFp = { obj: '', cel: '' };
+
+    async function updateObjBuilder() {
+      const desc = {
+        base: document.getElementById('bBase').value,
+        tier: Number(document.getElementById('bTier').value),
+        primary: document.getElementById('bPrimary').value,
+        accent: document.getElementById('bAccent').value,
+        bgIndex: currentBgIndex,
+        mode: document.getElementById('bMode').value,
+        hazard: document.getElementById('bHazard').value,
+        owner: document.getElementById('bOwner').value
+      };
+      renderObjectComposite(document.getElementById('preview3x'), desc);
+      renderObjectComposite(document.getElementById('preview1x'), desc);
+      document.getElementById('jsonOutObj').textContent = JSON.stringify(desc, null, 2);
+
+      const canonical = `obj|v1|${desc.base}|${desc.tier}|${desc.primary}|${desc.accent}|${desc.bgIndex}`;
+      document.getElementById('canonicalKeyObj').textContent = canonical;
+      currentFp.obj = await sha256Hex(canonical);
+      document.getElementById('fingerprintOutObj').textContent = currentFp.obj.slice(0, 24) + '…';
+      refreshRegStatus('obj');
+    }
+
+    async function updateCelBuilder() {
+      const desc = {
+        kind: document.getElementById('cKind').value,
+        radius: Number(document.getElementById('cRadius').value),
+        primary: document.getElementById('cPrimary').value,
+        accent: document.getElementById('cAccent').value,
+        pattern: document.getElementById('cPattern').value,
+        rings: document.getElementById('cRings').value,
+        glow: document.getElementById('cGlow').value,
+        shape: document.getElementById('cShape').value,
+        seed: Number(document.getElementById('cSeed').value) || 1,
+        bgIndex: currentBgIndex
+      };
+
+      const isRound = desc.shape === 'round';
+      ['celPreview3x', 'celPreview1x'].forEach(id => {
+        const cvs = document.getElementById(id);
+        cvs.classList.toggle('round-icon', isRound);
+        renderCelestial(cvs, desc);
+      });
+      document.getElementById('jsonOutCel').textContent = JSON.stringify(desc, null, 2);
+
+      const canonical = `cel|v1|${desc.kind}|${desc.radius}|${desc.primary}|${desc.accent}|${desc.pattern}|${desc.rings}|${desc.glow}|${desc.seed}|${desc.bgIndex}`;
+      document.getElementById('canonicalKeyCel').textContent = canonical;
+      currentFp.cel = await sha256Hex(canonical);
+      document.getElementById('fingerprintOutCel').textContent = currentFp.cel.slice(0, 24) + '…';
+      refreshRegStatus('cel');
+    }
+
+    function refreshRegStatus(type) {
+      const st = document.getElementById(type === 'obj' ? 'regStatusObj' : 'regStatusCel');
+      if (registeredFingerprints.has(currentFp[type])) {
+        st.textContent = 'ЗАНЯТО В РЕЕСТРЕ (409)';
+        st.className = 'reg-status err';
+      } else {
+        st.textContent = 'СВОБОДНО';
+        st.className = 'reg-status ok';
+      }
+    }
+
+    function tryRegister(type) {
+      const st = document.getElementById(type === 'obj' ? 'regStatusObj' : 'regStatusCel');
+      if (registeredFingerprints.has(currentFp[type])) {
+        st.textContent = '409 CONFLICT: ИКОНКА УЖЕ СУЩЕСТВУЕТ';
+        st.className = 'reg-status err';
+      } else {
+        registeredFingerprints.add(currentFp[type]);
+        st.textContent = `201 CREATED (В РЕЕСТРЕ: ${registeredFingerprints.size})`;
+        st.className = 'reg-status ok';
+      }
+    }
+
+    ['bBase','bPrimary','bAccent','bTier','bMode','bHazard','bOwner'].forEach(id =>
+      document.getElementById(id).addEventListener('change', updateObjBuilder)
+    );
+    ['cKind','cPrimary','cAccent','cRadius','cPattern','cRings','cGlow','cShape','cSeed'].forEach(id =>
+      document.getElementById(id).addEventListener('input', updateCelBuilder)
+    );
+
+    // Галерея пресетов звёзд и планет
+    const celGal = document.getElementById('celestialGallery');
+    CELESTIAL_PRESETS.forEach(preset => {
+      const card = document.createElement('div');
+      card.className = 'card clickable';
+      card.title = 'Нажмите, чтобы загрузить в конструктор';
+      const cvs = document.createElement('canvas');
+      cvs.width = 32; cvs.height = 32;
+      cvs.className = 'pixel round-icon card-canvas';
+
+      const info = document.createElement('div');
+      info.className = 'card-info';
+      info.innerHTML = `
+        <div class="card-id">${preset.kind.toUpperCase()} // R=${preset.radius}</div>
+        <div class="card-name">${preset.name}</div>
+        <div class="card-en">${preset.en}</div>
+      `;
+      card.appendChild(cvs);
+      card.appendChild(info);
+      card.onclick = () => {
+        document.getElementById('cKind').value = preset.kind;
+        document.getElementById('cRadius').value = preset.radius;
+        document.getElementById('cPrimary').value = preset.primary;
+        document.getElementById('cAccent').value = preset.accent;
+        document.getElementById('cPattern').value = preset.pattern;
+        document.getElementById('cRings').value = preset.rings;
+        document.getElementById('cGlow').value = preset.glow;
+        document.getElementById('cSeed').value = preset.seed;
+        updateCelBuilder();
+      };
+      celGal.appendChild(card);
+      celestialGalleryItems.push({ cvs, preset });
+    });
+
+    // Галерея 58 веществ
+    const TIER_NAMES = [
+      'Ярус 0 — 8 прекурсоров (без рамки, чистая геометрия)',
+      'Ярус 1 — 12 первичных соединений (ромб / шестиугольник)',
+      'Ярус 2 — 16 промышленных материалов (контейнер со срезом)',
+      'Ярус 3 — 22 природных конгломерата (ломаная порода)'
+    ];
+
+    const gallery = document.getElementById('gallery');
+    for (let t = 0; t <= 3; t++) {
+      const sec = document.createElement('div');
+      sec.className = 'tier-section';
+      sec.innerHTML = `<div class="tier-title">${TIER_NAMES[t]}</div><div class="icon-grid"></div>`;
+      const grid = sec.querySelector('.icon-grid');
+
+      SUBSTANCES.filter(s => s[3] === t).forEach(sub => {
+        const card = document.createElement('div');
+        card.className = 'card';
+        const cvs = document.createElement('canvas');
+        cvs.width = 32; cvs.height = 32;
+        cvs.className = 'pixel card-canvas';
+
+        const info = document.createElement('div');
+        info.className = 'card-info';
+        info.innerHTML = `
+          <div class="card-id">LEDGER #${sub[0]}</div>
+          <div class="card-name">${sub[1]}</div>
+          <div class="card-en">${sub[2]}</div>
+        `;
+        card.appendChild(cvs);
+        card.appendChild(info);
+        grid.appendChild(card);
+        galleryItems.push({ cvs, sub });
+      });
+      gallery.appendChild(sec);
+    }
+
+    function selectBg(idx) {
+      swatchEls[currentBgIndex]?.classList.remove('selected');
+      currentBgIndex = idx;
+      swatchEls[currentBgIndex]?.classList.add('selected');
+
+      const hex = PALETTE_256[currentBgIndex];
+      document.getElementById('activeSwatch').style.backgroundColor = hex;
+      document.getElementById('activeBgIndex').textContent = `INDEX #${currentBgIndex}`;
+      document.getElementById('activeBgHex').textContent = hex.toUpperCase();
+
+      updateObjBuilder();
+      updateCelBuilder();
+      celestialGalleryItems.forEach(({ cvs, preset }) => renderCelestial(cvs, preset));
+      galleryItems.forEach(({ cvs, sub }) => renderSubstanceIcon(cvs, sub));
+    }
+
+    function setScale(s, btn) {
+      document.documentElement.style.setProperty('--icon-scale', s);
+      document.querySelectorAll('.scale-controls .btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+    }
+
+    selectBg(232);
+  </script>
+</body>
+</html>
