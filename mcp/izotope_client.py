@@ -199,3 +199,13 @@ class IzotopeClient:
         safe_count = max(1, min(24, int(count)))
         query = urllib.parse.urlencode({"count": safe_count})
         return self.request("POST", f"/api/admin/tick?{query}")
+
+    # --- Blueprint API (чертежи и ТТХ корабля) ---
+
+    def blueprints_catalog(self) -> Any:
+        """GET /api/blueprints — каталог всех чертежей (корабли, модули, звёзды, планеты)."""
+        return self._raw_request("GET", "/api/blueprints", auth=False)
+
+    def ship_blueprint(self) -> Any:
+        """GET /api/ship/blueprint — дерево слотов корабля + вычисленные ТТХ (MaxSpeed, TankCapacity, ScannerSpec)."""
+        return self.request("GET", "/api/ship/blueprint")

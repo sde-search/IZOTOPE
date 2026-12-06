@@ -16,7 +16,7 @@ from typing import Any
 from izotope_client import IzotopeApiError, IzotopeClient
 
 PROTOCOL_VERSION = "2024-11-05"
-SERVER_INFO = {"name": "izotope-mcp", "version": "0.2.0"}
+SERVER_INFO = {"name": "izotope-mcp", "version": "0.3.0"}
 LOG_FILE = Path(os.environ.get("IZOTOPE_MCP_LOG") or (Path(__file__).resolve().parent / "logs" / "agent_actions.jsonl"))
 
 TOOLS: list[dict[str, Any]] = [
@@ -161,6 +161,16 @@ TOOLS: list[dict[str, Any]] = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "izotope_blueprints_catalog",
+        "description": "Показать каталог всех доступных чертежей: корабли, модули (двигатель, сканер, бак, корпус, жизнеобеспечение), звёзды, планеты. Для каждого чертежа указаны категория, результат и список слотов (тип, обязательность, допустимые вещества).",
+        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+    },
+    {
+        "name": "izotope_ship_blueprint",
+        "description": "Показать текущее дерево слотов корабля и вычисленные ТТХ: MaxSpeed (реальная скорость из материалов двигателя и массы корпуса), TankCapacity (ёмкость бака), ScannerSpec (массы каждого компонента сканера), ShieldRating, BioSupportRating, FuelDeltaPermille.",
+        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+    },
 ]
 
 
@@ -209,6 +219,10 @@ def call_tool(client: IzotopeClient, name: str, args: dict[str, Any]) -> dict[st
             result = client.send_chat(str(args["message"]), int(args.get("angle_start", 0)), int(args.get("angle_end", 360)), args.get("idempotency_key"))
         elif name == "izotope_dev_tick":
             result = client.dev_tick(int(args.get("count", 1)))
+        elif name == "izotope_blueprints_catalog":
+            result = client.blueprints_catalog()
+        elif name == "izotope_ship_blueprint":
+            result = client.ship_blueprint()
         else:
             msg = f"Неизвестный инструмент: {name}"
             append_audit_log(name, args, True, msg)
