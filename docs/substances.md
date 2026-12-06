@@ -11,97 +11,97 @@
 
 ---
 
-## Ярус 0 — 8 прекурсоров (`LedgerId 1..8`)
+## ⬡ Ярус 0 — 8 прекурсоров (`LedgerId 1..8`)
 
 Фундамент мира, уровень «Космомага». Единственные вещества, эмитируемые при `BIG_BANG`.
 
 | `LedgerId` | Название (RU / EN) | Роль |
 | :--- | :--- | :--- |
-| `1` | **Опора** (`Anchor`) | Масса, плотность, каркас |
-| `2` | **Поток** (`Flow`) | Газы, жидкости, перенос |
-| `3` | **Связь** (`Bond`) | Химические узы, органика |
-| `4` | **Граница** (`Boundary`) | Защита, изоляция, экраны |
-| `5` | **Импульс** (`Impulse`) | Энергия, тяга, термояд |
-| `6` | **Распад** (`Decay`) | Радиация, энтропия, расщепление |
-| `7` | **Сигнал** (`Signal`) | Свет, волны, проводимость |
-| `8` | **Аномалия** (`Anomaly`) | Квантовая экзотика, редкость |
+| `1` | **Опора** (`⬡Anchor`) | Масса, плотность, каркас |
+| `2` | **Поток** (`⬡Flow`) | Газы, жидкости, перенос |
+| `3` | **Связь** (`⬡Bond`) | Химические узы, органика |
+| `4` | **Граница** (`⬡Boundary`) | Защита, изоляция, экраны |
+| `5` | **Импульс** (`⬡Impulse`) | Энергия, тяга, термояд |
+| `6` | **Распад** (`⬡Decay`) | Радиация, энтропия, расщепление |
+| `7` | **Сигнал** (`⬡Signal`) | Свет, волны, проводимость |
+| `8` | **Аномалия** (`⬡Anomaly`) | Квантовая экзотика, редкость |
 
 ---
 
-## Ярус 1 — 12 первичных соединений (`LedgerId 101..112`)
+## ▫ Ярус 1 — 12 первичных соединений (`LedgerId 101..112`)
 
 Базовая космохимия. Открываются **Расщепителем 3-го уровня** (или синтезируются из Яруса 0). Все рецепты: сумма входов = `10`.
 
 | `LedgerId` | Название (RU / EN) | Рецепт (из Яруса 0 → 10) | Роль |
 | :--- | :--- | :--- | :--- |
-| `101` | **Протий** (`Protium`) | `7 Impulse + 3 Flow` | Базовое топливо |
-| `102` | **Аква** (`Aqua`) | `7 Flow + 3 Bond` | Жидкость, растворитель |
-| `103` | **Феррум** (`Ferrum`) | `7 Anchor + 3 Boundary` | Тяжёлый металл |
-| `104` | **Силиций** (`Silicium`) | `6 Anchor + 4 Signal` | Полупроводник, оптика |
-| `105` | **Карбон** (`Carbon`) | `5 Bond + 5 Anchor` | Органика, полимеры |
-| `106` | **Небулит** (`Nebulite`) | `8 Flow + 2 Decay` | Атмосферный газ |
-| `107` | **Плазмит** (`Plasmite`) | `6 Impulse + 3 Signal + 1 Decay` | Звёздная энергия |
-| `108` | **Изотоп** (`Isotope`) | `6 Decay + 4 Anchor` | Радиоактивное ядро |
-| `109` | **Эгида** (`Aegis`) | `6 Boundary + 4 Signal` | Защитный экран |
-| `110` | **Катализатор** (`Catalyst`) | `5 Bond + 3 Impulse + 2 Signal` | Ускоритель реакций |
-| `111` | **Криоген** (`Cryogen`) | `6 Flow + 4 Boundary` | Хладагент |
-| `112` | **Ксениум** (`Xenium`) | `5 Anomaly + 3 Signal + 2 Decay` | Квантовая материя |
+| `101` | **Протий** (`▫Protium`) | `7 ⬡Impulse + 3 ⬡Flow` | Базовое топливо |
+| `102` | **Аква** (`▫Aqua`) | `7 ⬡Flow + 3 ⬡Bond` | Жидкость, растворитель |
+| `103` | **Феррум** (`▫Ferrum`) | `7 ⬡Anchor + 3 ⬡Boundary` | Тяжёлый металл |
+| `104` | **Силиций** (`▫Silicium`) | `6 ⬡Anchor + 4 ⬡Signal` | Полупроводник, оптика |
+| `105` | **Карбон** (`▫Carbon`) | `5 ⬡Bond + 5 ⬡Anchor` | Органика, полимеры |
+| `106` | **Небулит** (`▫Nebulite`) | `8 ⬡Flow + 2 ⬡Decay` | Атмосферный газ |
+| `107` | **Плазмит** (`▫Plasmite`) | `6 ⬡Impulse + 3 ⬡Signal + 1 ⬡Decay` | Звёздная энергия |
+| `108` | **Изотоп** (`▫Isotope`) | `6 ⬡Decay + 4 ⬡Anchor` | Радиоактивное ядро |
+| `109` | **Эгида** (`▫Aegis`) | `6 ⬡Boundary + 4 ⬡Signal` | Защитный экран |
+| `110` | **Катализатор** (`▫Catalyst`) | `5 ⬡Bond + 3 ⬡Impulse + 2 ⬡Signal` | Ускоритель реакций |
+| `111` | **Криоген** (`▫Cryogen`) | `6 ⬡Flow + 4 ⬡Boundary` | Хладагент |
+| `112` | **Ксениум** (`▫Xenium`) | `5 ⬡Anomaly + 3 ⬡Signal + 2 ⬡Decay` | Квантовая материя |
 
 ---
 
-## Ярус 2 — 16 промышленных материалов (`LedgerId 201..216`)
+## ◻ Ярус 2 — 16 промышленных материалов (`LedgerId 201..216`)
 
 Рабочие материалы для постройки кораблей, модулей и станций. Добываются **Расщепителем 1-го уровня** из природных конгломератов. Все рецепты: сумма входов = `10`.
 
 | `LedgerId` | Название (RU / EN) | Рецепт (из Яруса 1 → 10) | Назначение |
 | :--- | :--- | :--- | :--- |
-| `201` | **Булдер** (`Bullder`) | `6 Ferrum + 3 Aegis + 1 Carbon` | Корпуса кораблей и станций |
-| `202` | **Контур** (`Circuit`) | `5 Silicium + 3 Catalyst + 2 Plasmite` | Модули, антенны, логика |
-| `203` | **Литос** (`Lithos`) | `6 Ferrum + 3 Silicium + 1 Isotope` | Базовая скальная порода |
-| `204` | **Субстрат** (`Substrate`) | `4 Carbon + 4 Aqua + 2 Silicium` | Плодородная почва |
-| `205` | **Вита** (`Vita`) | `4 Carbon + 3 Aqua + 2 Catalyst + 1 Isotope` | Биомасса, экипаж |
-| `206` | **Гелиос** (`Helios`) | `5 Plasmite + 3 Protium + 2 Isotope` | Звёздная плазма |
-| `207` | **Полимер** (`Polymer`) | `6 Carbon + 4 Cryogen` | Обшивка, уплотнители |
-| `208` | **Сверхпроводник** (`Supercond`) | `4 Silicium + 4 Cryogen + 2 Xenium` | Катушки, реакторы |
-| `209` | **Рад-ядро** (`RadCore`) | `6 Isotope + 3 Plasmite + 1 Aegis` | Питание расщепителей |
-| `210` | **Аэрогель** (`AeroGel`) | `5 Nebulite + 3 Aegis + 2 Silicium` | Термоизоляция |
-| `211` | **Биогель** (`BioGel`) | `5 Aqua + 3 Carbon + 2 Catalyst` | Жизнеобеспечение |
-| `212` | **Синтез-газ** (`SynthGas`) | `6 Nebulite + 4 Protium` | Промышленная атмосфера |
-| `213` | **Бронеплита** (`ArmorPlate`) | `5 Ferrum + 4 Aegis + 1 Xenium` | Тяжёлая броня |
-| `214` | **Квантовая линза** (`QuantumLens`) | `5 Silicium + 3 Xenium + 2 Aegis` | Радары и оптика |
-| `215` | **Гипертопливо** (`HyperFuel`) | `6 Protium + 3 Plasmite + 1 Xenium` | Дальние перелёты |
-| `216` | **Шлак** (`Slag`) | `10 Protium` *(инертная отработка)* | Выхлоп двигателей; не рождается в `BIG_BANG` |
+| `201` | **Булдер** (`◻Bullder`) | `6 ▫Ferrum + 3 ▫Aegis + 1 ▫Carbon` | Корпуса кораблей и станций |
+| `202` | **Контур** (`◻Circuit`) | `5 ▫Silicium + 3 ▫Catalyst + 2 ▫Plasmite` | Модули, антенны, логика |
+| `203` | **Литос** (`◻Lithos`) | `6 ▫Ferrum + 3 ▫Silicium + 1 ▫Isotope` | Базовая скальная порода |
+| `204` | **Субстрат** (`◻Substrate`) | `4 ▫Carbon + 4 ▫Aqua + 2 ▫Silicium` | Плодородная почва |
+| `205` | **Вита** (`◻Vita`) | `4 ▫Carbon + 3 ▫Aqua + 2 ▫Catalyst + 1 ▫Isotope` | Биомасса, экипаж |
+| `206` | **Гелиос** (`◻Helios`) | `5 ▫Plasmite + 3 ▫Protium + 2 ▫Isotope` | Звёздная плазма |
+| `207` | **Полимер** (`◻Polymer`) | `6 ▫Carbon + 4 ▫Cryogen` | Обшивка, уплотнители |
+| `208` | **Сверхпроводник** (`◻Supercond`) | `4 ▫Silicium + 4 ▫Cryogen + 2 ▫Xenium` | Катушки, реакторы |
+| `209` | **Рад-ядро** (`◻RadCore`) | `6 ▫Isotope + 3 ▫Plasmite + 1 ▫Aegis` | Питание расщепителей |
+| `210` | **Аэрогель** (`◻AeroGel`) | `5 ▫Nebulite + 3 ▫Aegis + 2 ▫Silicium` | Термоизоляция |
+| `211` | **Биогель** (`◻BioGel`) | `5 ▫Aqua + 3 ▫Carbon + 2 ▫Catalyst` | Жизнеобеспечение |
+| `212` | **Синтез-газ** (`◻SynthGas`) | `6 ▫Nebulite + 4 ▫Protium` | Промышленная атмосфера |
+| `213` | **Бронеплита** (`◻ArmorPlate`) | `5 ▫Ferrum + 4 ▫Aegis + 1 ▫Xenium` | Тяжёлая броня |
+| `214` | **Квантовая линза** (`◻QuantumLens`) | `5 ▫Silicium + 3 ▫Xenium + 2 ▫Aegis` | Радары и оптика |
+| `215` | **Гипертопливо** (`◻HyperFuel`) | `6 ▫Protium + 3 ▫Plasmite + 1 ▫Xenium` | Дальние перелёты |
+| `216` | **Шлак** (`◻Slag`) | `10 ▫Protium` *(инертная отработка)* | Выхлоп двигателей; не рождается в `BIG_BANG` |
 
 ---
 
-## Ярус 3 — 22 природных конгломерата (`LedgerId 301..322`)
+## ◆ Ярус 3 — 22 природных конгломерата (`LedgerId 301..322`)
 
 То, из чего реально собран космос при генерации. Все рецепты: сумма входов = `100`.
 
 | `LedgerId` | Название (RU / EN) | Среда | Рецепт (из Яруса 2 → 100) |
 | :--- | :--- | :--- | :--- |
-| `301` | **Звёздное ядро** (`SolarCore`) | Звезда | `70 Helios + 20 RadCore + 10 Supercond` |
-| `302` | **Корональная плазма** (`CoronaPlasma`) | Звезда | `80 Helios + 20 SynthGas` |
-| `303` | **Магнетаровая корка** (`MagnetarCrust`) | Звезда | `50 Helios + 30 ArmorPlate + 20 QuantumLens` |
-| `304` | **Пепел карлика** (`DwarfAsh`) | Звезда | `60 Lithos + 25 RadCore + 15 Helios` |
-| `305` | **Базальтовый реголит** (`BasaltRegolith`) | Камен. планета | `70 Lithos + 20 Bullder + 10 AeroGel` |
-| `306` | **Железная жила** (`IronVeins`) | Камен. планета | `50 Lithos + 40 Bullder + 10 ArmorPlate` |
-| `307` | **Силикатный песок** (`SilicateSand`) | Камен. планета | `60 Lithos + 30 Circuit + 10 QuantumLens` |
-| `308` | **Радиоактивный сланец** (`RadShale`) | Камен. планета | `60 Lithos + 30 RadCore + 10 Supercond` |
-| `309` | **Плодородный ил** (`FertileSilt`) | Камен. планета | `60 Substrate + 25 BioGel + 15 Vita` |
-| `310` | **Вечная мерзлота** (`Permafrost`) | Камен. планета | `50 Substrate + 30 Polymer + 20 AeroGel` |
-| `311` | **Облачный газ** (`CloudGas`) | Газовый гигант | `70 SynthGas + 30 AeroGel` |
-| `312` | **Штормовой аммиак** (`StormAmmonia`) | Газовый гигант | `50 SynthGas + 30 Polymer + 20 BioGel` |
-| `313` | **Металлический водород** (`MetallicHydrogen`) | Газовый гигант | `50 HyperFuel + 30 Supercond + 20 SynthGas` |
-| `314` | **Глубинный шлам** (`DeepCoreSlurry`) | Газовый гигант | `40 Lithos + 40 SynthGas + 20 RadCore` |
-| `315` | **Хондрит** (`Chondrite`) | Астероиды | `60 Lithos + 25 Bullder + 15 Circuit` |
-| `316` | **Кометный лёд** (`CometIce`) | Кометы | `50 BioGel + 30 Polymer + 20 SynthGas` |
-| `317` | **Межзвёздная пыль** (`VoidDust`) | Космос | `50 AeroGel + 30 Lithos + 20 QuantumLens` |
-| `318` | **Орбитальный лом** (`DerelictScrap`) | Обломки | `50 Bullder + 30 Circuit + 20 ArmorPlate` |
-| `319` | **Ксенокристалл** (`XenoCrystal`) | Аномалия | `40 QuantumLens + 40 Supercond + 20 RadCore` |
-| `320` | **Споровый янтарь** (`SporeAmber`) | Аномалия | `50 Vita + 30 Polymer + 20 BioGel` |
-| `321` | **Тахионный конденсат** (`TachyonCondensate`) | Аномалия | `50 HyperFuel + 30 QuantumLens + 20 Supercond` |
-| `322` | **Осколок энтропии** (`EntropyShard`) | Аномалия | `50 RadCore + 30 ArmorPlate + 20 HyperFuel` |
+| `301` | **Звёздное ядро** (`◆SolarCore`) | Звезда | `70 ◻Helios + 20 ◻RadCore + 10 ◻Supercond` |
+| `302` | **Корональная плазма** (`◆CoronaPlasma`) | Звезда | `80 ◻Helios + 20 ◻SynthGas` |
+| `303` | **Магнетаровая корка** (`◆MagnetarCrust`) | Звезда | `50 ◻Helios + 30 ◻ArmorPlate + 20 ◻QuantumLens` |
+| `304` | **Пепел карлика** (`◆DwarfAsh`) | Звезда | `60 ◻Lithos + 25 ◻RadCore + 15 ◻Helios` |
+| `305` | **Базальтовый реголит** (`◆BasaltRegolith`) | Камен. планета | `70 ◻Lithos + 20 ◻Bullder + 10 ◻AeroGel` |
+| `306` | **Железная жила** (`◆IronVeins`) | Камен. планета | `50 ◻Lithos + 40 ◻Bullder + 10 ◻ArmorPlate` |
+| `307` | **Силикатный песок** (`◆SilicateSand`) | Камен. планета | `60 ◻Lithos + 30 ◻Circuit + 10 ◻QuantumLens` |
+| `308` | **Радиоактивный сланец** (`◆RadShale`) | Камен. планета | `60 ◻Lithos + 30 ◻RadCore + 10 ◻Supercond` |
+| `309` | **Плодородный ил** (`◆FertileSilt`) | Камен. планета | `60 ◻Substrate + 25 ◻BioGel + 15 ◻Vita` |
+| `310` | **Вечная мерзлота** (`◆Permafrost`) | Камен. планета | `50 ◻Substrate + 30 ◻Polymer + 20 ◻AeroGel` |
+| `311` | **Облачный газ** (`◆CloudGas`) | Газовый гигант | `70 ◻SynthGas + 30 ◻AeroGel` |
+| `312` | **Штормовой аммиак** (`◆StormAmmonia`) | Газовый гигант | `50 ◻SynthGas + 30 ◻Polymer + 20 ◻BioGel` |
+| `313` | **Металлический водород** (`◆MetallicHydrogen`) | Газовый гигант | `50 ◻HyperFuel + 30 ◻Supercond + 20 ◻SynthGas` |
+| `314` | **Глубинный шлам** (`◆DeepCoreSlurry`) | Газовый гигант | `40 ◻Lithos + 40 ◻SynthGas + 20 ◻RadCore` |
+| `315` | **Хондрит** (`◆Chondrite`) | Астероиды | `60 ◻Lithos + 25 ◻Bullder + 15 ◻Circuit` |
+| `316` | **Кометный лёд** (`◆CometIce`) | Кометы | `50 ◻BioGel + 30 ◻Polymer + 20 ◻SynthGas` |
+| `317` | **Межзвёздная пыль** (`◆VoidDust`) | Космос | `50 ◻AeroGel + 30 ◻Lithos + 20 ◻QuantumLens` |
+| `318` | **Орбитальный лом** (`◆DerelictScrap`) | Обломки | `50 ◻Bullder + 30 ◻Circuit + 20 ◻ArmorPlate` |
+| `319` | **Ксенокристалл** (`◆XenoCrystal`) | Аномалия | `40 ◻QuantumLens + 40 ◻Supercond + 20 ◻RadCore` |
+| `320` | **Споровый янтарь** (`◆SporeAmber`) | Аномалия | `50 ◻Vita + 30 ◻Polymer + 20 ◻BioGel` |
+| `321` | **Тахионный конденсат** (`◆TachyonCondensate`) | Аномалия | `50 ◻HyperFuel + 30 ◻QuantumLens + 20 ◻Supercond` |
+| `322` | **Осколок энтропии** (`◆EntropyShard`) | Аномалия | `50 ◻RadCore + 30 ◻ArmorPlate + 20 ◻HyperFuel` |
 
 ---
 
@@ -115,10 +115,10 @@
 
 | Объект | Базовый состав (пример распределения) | Базовая масса |
 | :--- | :--- | :--- |
-| **Звезда** (`Star`) | `SolarCore(301)`: 60%, `CoronaPlasma(302)`: 30%, `MagnetarCrust(303)` / `DwarfAsh(304)`: 10% | `2 000 000 000 000 000 000` |
-| **Каменистая планета** (`RockyPlanet`) | `BasaltRegolith(305)`: 45%, `IronVeins(306)`: 20%, `SilicateSand(307)`: 15%, `RadShale(308)`: 5%, `FertileSilt(309)`: 10%, `Permafrost(310)`: 5% | `170 000 000 000 000 000` |
-| **Газовая планета** (`GasPlanet`) | `CloudGas(311)`: 50%, `StormAmmonia(312)`: 25%, `MetallicHydrogen(313)`: 15%, `DeepCoreSlurry(314)`: 10% | `350 000 000 000 000 000` |
-| **Корабль игрока** (`PlayerShip`) | `Bullder(201)` корпус + `Circuit(202)` модули + `Vita(205)` экипаж + `Protium(101)` топливо | `5 000 000` |
+| **Звезда** (`Star`) | `◆SolarCore(301)`: 60%, `◆CoronaPlasma(302)`: 30%, `◆MagnetarCrust(303)` / `◆DwarfAsh(304)`: 10% | `2 000 000 000 000 000 000` |
+| **Каменистая планета** (`RockyPlanet`) | `◆BasaltRegolith(305)`: 45%, `◆IronVeins(306)`: 20%, `◆SilicateSand(307)`: 15%, `◆RadShale(308)`: 5%, `◆FertileSilt(309)`: 10%, `◆Permafrost(310)`: 5% | `170 000 000 000 000 000` |
+| **Газовая планета** (`GasPlanet`) | `◆CloudGas(311)`: 50%, `◆StormAmmonia(312)`: 25%, `◆MetallicHydrogen(313)`: 15%, `◆DeepCoreSlurry(314)`: 10% | `350 000 000 000 000 000` |
+| **Корабль игрока** (`PlayerShip`) | `◻Bullder(201)` корпус + `◻Circuit(202)` модули + `◻Vita(205)` экипаж + `▫Protium(101)` топливо | `5 000 000` |
 
 ---
 

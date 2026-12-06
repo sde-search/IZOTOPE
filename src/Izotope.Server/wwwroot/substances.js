@@ -10,13 +10,24 @@ function escapeHtml(str) {
   return d.innerHTML;
 }
 
+function renderTierIcon(tier) {
+  if (tier === 'tier0') return '<span style="color:#d48c46;" title="Прекурсор (T0)">⬡</span>';
+  if (tier === 'tier1') return '<span style="color:#6e9c76;" title="Первичное соединение (T1)">▫</span>';
+  if (tier === 'tier2') return '<span style="color:#4d9dc9;" title="Промышленный материал (T2)">◻</span>';
+  if (tier === 'tier3') return '<span style="color:#9b6bc0;" title="Природный конгломерат (T3)">◆</span>';
+  return '';
+}
+
 function renderSubstanceRows(rows) {
   if (!rows.length) return '<p class="empty-state">Нет проводок.</p>';
   var body = rows.map(function(row) {
     var mark = row.tier !== 'tier0'
       ? '<span class="status-warn">синтез</span>'
       : (row.balanced ? '<span class="status-ok">сходится</span>' : '<span class="status-danger">дисбаланс</span>');
-    return '<tr><td>' + escapeHtml(row.ledgerId) + '</td><td>' + escapeHtml(row.name) + '</td><td>' +
+    // Отделяем префикс от названия (первые 2 символа — юникод-символ префикса)
+    var prefix = renderTierIcon(row.tier);
+    var nameOnly = row.name.length > 2 ? row.name.substring(2) : row.name;
+    return '<tr><td>' + escapeHtml(row.ledgerId) + '</td><td>' + prefix + ' ' + escapeHtml(nameOnly) + '</td><td>' +
       formatInt(row.created) + '</td><td>' + formatInt(row.free) + '</td><td>' + formatInt(row.vault) +
       '</td><td>' + formatInt(row.entropy) + '</td><td>' + mark + '</td></tr>';
   }).join('');
@@ -50,10 +61,10 @@ async function loadLedger() {
 
     el.innerHTML =
       '<h2>Сводка по видам тел и сред</h2>' + renderBodySummary(bodies) +
-      '<h2>Ярус 0 — Прекурсоры (1..8)</h2>' + renderSubstanceRows(t0) +
-      '<h2>Ярус 1 — Первичные соединения (101..112)</h2>' + renderSubstanceRows(t1) +
-      '<h2>Ярус 2 — Промышленные материалы (201..216)</h2>' + renderSubstanceRows(t2) +
-      '<h2>Ярус 3 — Природные конгломераты (301..322)</h2>' + renderSubstanceRows(t3);
+      '<h2><span style="color:#d48c46;">⬡</span> Ярус 0 — Прекурсоры (1..8)</h2>' + renderSubstanceRows(t0) +
+      '<h2><span style="color:#6e9c76;">▫</span> Ярус 1 — Первичные соединения (101..112)</h2>' + renderSubstanceRows(t1) +
+      '<h2><span style="color:#4d9dc9;">◻</span> Ярус 2 — Промышленные материалы (201..216)</h2>' + renderSubstanceRows(t2) +
+      '<h2><span style="color:#9b6bc0;">◆</span> Ярус 3 — Природные конгломераты (301..322)</h2>' + renderSubstanceRows(t3);
   } catch (err) {
     el.innerHTML = '<p class="empty-state">Ошибка: ' + escapeHtml(err.message) + '</p>';
   }
