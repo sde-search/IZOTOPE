@@ -1,6 +1,7 @@
 using Izotope.Core.Constants;
 using Izotope.Core.Simulation;
 using Izotope.Infrastructure.Postgres;
+using Izotope.Server.Services;
 using Izotope.Server.Models;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -23,7 +24,12 @@ public static class NavigationEndpoint
     public static IEndpointRouteBuilder MapNavigationEndpoints(this IEndpointRouteBuilder app)
     {
         // GET /api/navigation/status
-        app.MapGet("/api/navigation/status", async (HttpContext http, NavigationRepository navRepo, TurnStateRepository turnRepo) =>
+        app.MapGet("/api/navigation/status", async (
+            HttpContext http,
+            NavigationRepository navRepo,
+            TurnStateRepository turnRepo,
+            ShipStatsProvider shipStats,
+            CancellationToken ct) =>
         {
             if (http.Items["Player"] is not Models.AuthenticatedPlayer player)
                 return Results.Unauthorized();
@@ -34,10 +40,12 @@ public static class NavigationEndpoint
 
             var (x, y, targetX, targetY, speed) = status.Value;
             var currentTurn = await turnRepo.GetCurrentTurnAsync();
+            var stats = await shipStats.GetShipStatsAsync(player.ShipEntityId, ct);
 
             var inTransit = targetX.HasValue;
             long remainingDist = 0;
             long estimatedTicks = 0;
+            var sp = speed ?? stats.MaxSpeed;
 
             if (inTransit)
             {
@@ -49,7 +57,6 @@ public static class NavigationEndpoint
                            + new UInt128(0, dyAbs) * new UInt128(0, dyAbs);
                 var distance = IntegerMath.Sqrt(distSq);
                 remainingDist = (long)(distance & UInt64.MaxValue);
-                var sp = speed ?? 42;
                 estimatedTicks = sp > 0 ? (remainingDist + sp - 1) / sp : 0;
             }
 
@@ -61,7 +68,7 @@ public static class NavigationEndpoint
                 IsInTransit = inTransit,
                 TargetX = targetX,
                 TargetY = targetY,
-                Speed = speed ?? 42,
+                Speed = sp,
                 RemainingDistance = new QuantumMass(new UInt128(0, (ulong)remainingDist)),
                 EstimatedTicks = estimatedTicks,
                 CurrentTurn = currentTurn,
@@ -74,7 +81,9 @@ public static class NavigationEndpoint
             CourseRequest req,
             NavigationRepository navRepo,
             TurnStateRepository turnRepo,
-            PlayerEventRepository eventsRepo) =>
+            PlayerEventRepository eventsRepo,
+            ShipStatsProvider shipStats,
+            CancellationToken ct) =>
         {
             if (http.Items["Player"] is not Models.AuthenticatedPlayer player)
                 return Results.Unauthorized();
@@ -93,7 +102,8 @@ public static class NavigationEndpoint
             if (req.TargetX == x && req.TargetY == y)
                 return Results.BadRequest(new { error = "Цель совпадает с текущей позицией" });
 
-            const long defaultSpeed = 42;
+            var stats = await shipStats.GetShipStatsAsync(player.ShipEntityId, ct);
+            var defaultSpeed = stats.MaxSpeed;
             await navRepo.SetCourseAsync(player.ShipEntityId, req.TargetX, req.TargetY, defaultSpeed);
             var turn = await turnRepo.GetCurrentTurnAsync();
             await eventsRepo.AppendAsync(

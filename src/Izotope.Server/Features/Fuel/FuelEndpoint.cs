@@ -2,6 +2,7 @@ using Izotope.Core.Constants;
 using Izotope.Core.Simulation;
 using Izotope.Infrastructure.Postgres;
 using Izotope.Infrastructure.TigerBeetle;
+using Izotope.Server.Services;
 using Izotope.Server.Models;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -22,6 +23,7 @@ public static class FuelEndpoint
             NavigationRepository navRepo,
             AntennaRepository antennaRepo,
             IServiceProvider services,
+            ShipStatsProvider shipStats,
             CancellationToken ct) =>
         {
             if (http.Items["Player"] is not AuthenticatedPlayer player)
@@ -44,7 +46,8 @@ public static class FuelEndpoint
             var status = await navRepo.GetFullStatusAsync(player.ShipEntityId, ct);
             var inTransit = status != null && status.Mode != "idle";
             var (antennaMode, _) = await antennaRepo.GetAsync(player.ShipEntityId, ct);
-            var tankCap = new UInt128(0, FuelPhysics.DefaultTankCapacity);
+            var stats = await shipStats.GetShipStatsAsync(player.ShipEntityId, ct);
+            var tankCap = stats.TankCapacity;
             var modifiers = services.GetServices<IFuelConsumptionModifier>();
 
             var burnPerHour = inTransit

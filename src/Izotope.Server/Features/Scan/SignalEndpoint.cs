@@ -2,6 +2,7 @@ using Izotope.Core.Constants;
 using Izotope.Core.Simulation;
 using Izotope.Infrastructure.Postgres;
 using Izotope.Infrastructure.TigerBeetle;
+using Izotope.Server.Services;
 using Izotope.Server.Models;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -13,11 +14,10 @@ namespace Izotope.Server.Features.Scan;
 /// <summary>
 /// Физические волны: POST /api/scan/pulse, POST /api/scan/chat, GET /api/scan/waves.
 /// Списывает реальный Protium (101) → Slag (216) в TigerBeetle за запуск импульса/чата.
+/// Характеристики сканера (ScannerSpec) и скорость корабля берутся из дерева слотов.
 /// </summary>
 public static class SignalEndpoint
 {
-    private const long BaseShipSpeed = 42;
-
     public static IEndpointRouteBuilder MapSignalEndpoints(this IEndpointRouteBuilder app)
     {
         app.MapPost("/api/scan/pulse", async (
@@ -28,11 +28,13 @@ public static class SignalEndpoint
             TurnStateRepository turns,
             SignalWaveRepository waves,
             PlayerEventRepository eventsRepo,
-            RadarOptions options) =>
+            RadarOptions options,
+            ShipStatsProvider shipStats,
+            CancellationToken ct) =>
         {
             return await LaunchWaveAsync(
                 http, req, "scan_pulse",
-                navRepo, antennaRepo, turns, waves, eventsRepo, options);
+                navRepo, antennaRepo, turns, waves, eventsRepo, options, shipStats, ct);
         });
 
         app.MapPost("/api/scan/chat", async (
@@ -43,7 +45,9 @@ public static class SignalEndpoint
             TurnStateRepository turns,
             SignalWaveRepository waves,
             PlayerEventRepository eventsRepo,
-            RadarOptions options) =>
+            RadarOptions options,
+            ShipStatsProvider shipStats,
+            CancellationToken ct) =>
         {
             if (string.IsNullOrWhiteSpace(req.Message))
                 return Results.BadRequest(new { error = "Текст сообщения пуст" });
@@ -52,7 +56,7 @@ public static class SignalEndpoint
 
             return await LaunchWaveAsync(
                 http, req, "chat_message",
-                navRepo, antennaRepo, turns, waves, eventsRepo, options);
+                navRepo, antennaRepo, turns, waves, eventsRepo, options, shipStats, ct);
         });
 
         app.MapGet("/api/scan/waves", async (SignalWaveRepository waves, CancellationToken ct) =>
@@ -84,7 +88,9 @@ public static class SignalEndpoint
         TurnStateRepository turns,
         SignalWaveRepository waves,
         PlayerEventRepository eventsRepo,
-        RadarOptions options)
+        RadarOptions options,
+        ShipStatsProvider shipStats,
+        CancellationToken ct)
     {
         if (http.Items["Player"] is not AuthenticatedPlayer player)
             return Results.Unauthorized();
@@ -107,8 +113,10 @@ public static class SignalEndpoint
             return Results.Conflict(new { error = "Для передачи нужен режим антенны «Передача» или «Импульс»" });
 
         var width = WaveGeometry.SectorWidth(req.AngleStart, req.AngleEnd);
-        var spec = ScannerSpec.Basic; // [STUB] состав сканера будет читаться из TigerBeetle/slots корабля
-        var speed = ScannerPhysics.ComputeSignalSpeed(BaseShipSpeed, spec);
+        var stats = await shipStats.GetShipStatsAsync(player.ShipEntityId, ct);
+        var spec = stats.ScannerSpec;
+        var baseShipSpeed = stats.MaxSpeed;
+        var speed = ScannerPhysics.ComputeSignalSpeed(baseShipSpeed, spec);
         var maxRange = ScannerPhysics.ComputeBeamRange(spec, width, options.PassiveRadius);
         var energyCost = ScannerPhysics.ComputePulseEnergyCost(spec, new UInt128(0, FuelPhysics.BasePulseFuelCost));
 

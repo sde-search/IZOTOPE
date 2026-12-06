@@ -2,6 +2,7 @@ using System.Text.Json;
 using Izotope.Core.Simulation;
 using Izotope.Infrastructure.Glyphs;
 using Izotope.Infrastructure.Postgres;
+using Izotope.Server.Services;
 using Izotope.Server.Models;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -27,7 +28,9 @@ public static class GlyphEndpoint
             NavigationRepository navRepo,
             TurnStateRepository turnRepo,
             ExploredSectorRepository exploredRepo,
-            GlyphCodec codec) =>
+            GlyphCodec codec,
+            ShipStatsProvider shipStats,
+            CancellationToken ct) =>
         {
             if (http.Items["Player"] is not AuthenticatedPlayer player)
                 return Results.Unauthorized();
@@ -44,9 +47,11 @@ public static class GlyphEndpoint
                 ? codec.EncodeStable(status.TargetX, status.TargetY)
                 : null;
 
+            var stats = await shipStats.GetShipStatsAsync(player.ShipEntityId, ct);
+            var speed = status.Speed > 0 ? status.Speed : stats.MaxSpeed;
+
             UInt128 remainingDistance = UInt128.Zero;
             long estimatedHours = 0;
-            var speed = status.Speed > 0 ? status.Speed : 42L;
 
             if (status.Mode == "target")
             {

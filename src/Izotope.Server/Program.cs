@@ -3,6 +3,7 @@ using Izotope.Infrastructure.Postgres;
 using Izotope.Server.DI;
 using Izotope.Server.Features.Antenna;
 using Izotope.Server.Features.Auth;
+using Izotope.Server.Features.Blueprints;
 using Izotope.Server.Features.Events;
 using Izotope.Server.Features.Fuel;
 using Izotope.Server.Features.Glyphs;
@@ -11,6 +12,7 @@ using Izotope.Server.Features.Scan;
 using Izotope.Server.Features.Turns;
 using Izotope.Server.Features.WorldOverview;
 using Izotope.Server.Middleware;
+using Izotope.Server.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -46,6 +48,9 @@ if (!string.IsNullOrWhiteSpace(pgConnectionString))
     builder.Services.AddSingleton(new SignalWaveRepository(pgConnectionString));
     builder.Services.AddSingleton(new WorldMetadataRepository(pgConnectionString));
     builder.Services.AddSingleton(new IdempotencyRepository(pgConnectionString));
+    builder.Services.AddSingleton(new WorldRepository(pgConnectionString));
+    builder.Services.AddSingleton(new ShipStatsProvider(
+        new WorldRepository(pgConnectionString)));
 }
 
 var glyphSecret = builder.Configuration["Glyphs:Secret"]
@@ -99,5 +104,6 @@ app.MapSignalEndpoints();
 app.MapTurnEndpoints();
 app.MapEventsEndpoints();
 app.MapFuelEndpoints();
+app.MapBlueprintEndpoints();
 
 app.Run();
