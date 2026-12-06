@@ -1,8 +1,8 @@
 # Система свободно плавающих объектов (зонды, контейнеры, мусор, дроны)
 
 **Дата:** 2026-12-06  
-**Основание:** `Documents/plans/2026-12-06_12-34_container_inventory_and_transfer_system.md`, `EntityTemplates.cs`, `RadarSweep.cs`, `NavigationMath.cs`  
-**Принцип:** любой контейнер, зонд, дрон или обломок может быть брошен в космосе как самостоятельная сущность. Она видна всем игрокам в сканере, может быть подобрана, уничтожена, или даже модифицирована (установлен двигатель).
+**Основание:** `Documents/plans/2026-12-06_12-34_container_inventory_and_transfer_system.md`, `EntityTemplates.cs`, `RadarSweep.cs`, `NavigationMath.cs`, `CelestialBlueprintCatalog.cs`  
+**Принцип:** любой контейнер, зонд, дрон или обломок — **полноценная сущность по чертежу** (как звезда, планета или корабль). Без чертежа объект не может быть создан — сервер не знает, какие слоты у него должны быть и какие вещества в них допустимы. Все FFO регистрируются в `BlueprintRegistry` в той же манере, что `bp_star_basic` и `bp_planet_basic`.
 
 ---
 
@@ -37,24 +37,30 @@ world_entities:
 
 Создаётся игроком через `POST /api/container/create` и отстыковывается через `/undock`.
 
-| Слот | Тип | Назначение |
-|:-----|:----|:-----------|
-| `shell` | material | Оболочка (любой Tier 2 с `Density` > 0) |
-| `cargo` | material | Содержимое (любое вещество любого яруса) |
+**Корневой чертёж:** `bp_container_standard` (Category: `Container`, ResultTemplate: `Container`).
 
-**Чертежи:** `bp_container_standard` (уже в плане).
+**Структура слотов:**
+
+```
+bp_container_standard
+  └── shell (material): 201◻Bullder / 207◻Polymer / 213◻ArmorPlate
+  └── cargo (material): любое вещество (опционально)
+```
 
 ### 2.2. Probe — исследовательский зонд
 
 Лёгкий, без двигателя, только сканер. Создаётся через `POST /api/probe/launch`.
 
-| Слот | Тип | Назначение |
-|:-----|:----|:-----------|
-| `chassis` | material | Корпус (минимум массы, любое Tier 2) |
-| `antenna` | material | Антенна (влияет на радиус сканирования) |
-| `battery` | material | Батарея (определяет время жизни зонда) |
+**Корневой чертёж:** `bp_probe_basic` (Category: `Probe`, ResultTemplate: `Probe`).
 
-**Чертежи:** `bp_probe_basic`.
+**Структура слотов:**
+
+```
+bp_probe_basic
+  └── chassis (material): 201◻Bullder / 207◻Polymer
+  └── antenna (material): 202◻Circuit / 214◻QuantumLens (опц.)
+  └── battery (material): 205◻Vita / 211◻BioGel
+```
 
 Зонд:
 - Не имеет двигателя — после запуска остаётся на месте
@@ -64,16 +70,22 @@ world_entities:
 
 ### 2.3. Drone — автономный дрон с двигателем
 
-Полноценный мини-корабль (может лететь к глифу).
+Полноценный мини-корабль (может лететь к глифу). Использует существующие модули (`bp_engine_protium`, `bp_tank_standard`) как вложенные чертежи.
 
-| Слот | Тип | Назначение |
-|:-----|:----|:-----------|
-| `chassis` | material | Корпус |
-| `engine` | module | Двигатель (чертёж `bp_engine_protium` или `bp_engine_mini`) |
-| `cargo` | material | Грузовой отсек (опционально) |
-| `computer` | material | Процессор (навигация, логика) |
+**Корневой чертёж:** `bp_drone_courier` (Category: `Drone`, ResultTemplate: `Drone`).
 
-**Чертежи:** `bp_drone_courier` (только груз), `bp_drone_scout` (только сканер).
+**Структура слотов:**
+
+```
+bp_drone_courier
+  └── chassis (material): 201◻Bullder
+  └── engine (module): bp_engine_protium (категория Engine)
+  └── cargo (material): любое вещество (обязательный)
+  └── tank (module): bp_tank_standard (категория Tank)
+  └── computer (material): 202◻Circuit
+```
+
+Дополнительный чертёж `bp_drone_scout` (Category: `Drone`, без груза, со сканером).
 
 Дрон:
 - Может двигаться по курсу как корабль (через `NavigationRepository`)
@@ -83,61 +95,143 @@ world_entities:
 
 ### 2.4. Debris — обломки
 
-Автоматически появляются при уничтожении FFO или корабля (если не реализована полноценная гибель — переход в `DerelictScrap`).
+Автоматически появляются при уничтожении FFO или корабля (переход в `DerelictScrap`).
+
+**Корневой чертёж:** `bp_debris_standard` (Category: `Debris`, ResultTemplate: `Debris`).
+
+**Структура слотов:**
+
+```
+bp_debris_standard
+  └── remnants (material): любое вещество (единственный слот, содержит всё, что осталось)
+```
 
 - Не имеют двигателя
 - Видны всем
-- Можно расщепить на месте (получить `◻DerelictScrap(318)`)
-- Со временем (24h) растворяются в среду (списываются в `ENTROPY_SINK`)
+- Можно расщепить на месте: `POST /api/ffo/{id}/scrap` → переводит содержимое remnants в счёт игрока как `◻DerelictScrap(318)` + остатки исходных веществ
+- Со временем (24 часа) растворяются в среду (списываются в `ENTROPY_SINK` с сохранением закона сохранения)
 
 ---
 
-## 3. Чертёжная база
+## 3. Чертёжная база (определения в BlueprintRegistry)
+
+Все FFO-чертежи добавляются в `BlueprintRegistry.CreateDefault()` в том же стиле, что `CelestialBlueprintCatalog`:
 
 ### 3.1. `bp_container_standard` — базовый контейнер
 
-```json
+```csharp
+reg.Register(new BlueprintDefinition
 {
-  "blueprintId": "bp_container_standard",
-  "category": "Container",
-  "resultTemplate": "Container",
-  "slots": [
-    { "slotId": "shell", "kind": "material", "allowedLedgers": [201, 207, 213], "minMass": "10000", "maxMass": "1000000", "required": true },
-    { "slotId": "cargo", "kind": "material", "allowedLedgers": [], "minMass": "0", "maxMass": null, "required": false }
-  ]
-}
+    BlueprintId = "bp_container_standard",
+    Category = "Container",
+    ResultTemplate = EntityTemplates.Container,
+    Slots =
+    [
+        new()
+        {
+            SlotId = "shell", Kind = SlotKind.Material, Required = true,
+            AllowedLedgers = [SubstanceLedgers.Bullder, SubstanceLedgers.Polymer, SubstanceLedgers.ArmorPlate],
+            MinMass = 10_000, MaxMass = 1_000_000,
+        },
+        new()
+        {
+            SlotId = "cargo", Kind = SlotKind.Material, Required = false,
+            AllowedLedgers = [], MinMass = 0, MaxMass = UInt128.MaxValue,
+        },
+    ],
+});
 ```
 
 ### 3.2. `bp_probe_basic` — исследовательский зонд
 
-```json
+```csharp
+reg.Register(new BlueprintDefinition
 {
-  "blueprintId": "bp_probe_basic",
-  "category": "Probe",
-  "resultTemplate": "Probe",
-  "slots": [
-    { "slotId": "chassis", "kind": "material", "allowedLedgers": [201, 207], "minMass": "1000", "maxMass": "50000", "required": true },
-    { "slotId": "antenna", "kind": "material", "allowedLedgers": [202, 214], "minMass": "0", "maxMass": "20000", "required": false },
-    { "slotId": "battery", "kind": "material", "allowedLedgers": [205, 211], "minMass": "1000", "maxMass": "100000", "required": true }
-  ]
-}
+    BlueprintId = "bp_probe_basic",
+    Category = "Probe",
+    ResultTemplate = EntityTemplates.Probe,
+    Slots =
+    [
+        new()
+        {
+            SlotId = "chassis", Kind = SlotKind.Material, Required = true,
+            AllowedLedgers = [SubstanceLedgers.Bullder, SubstanceLedgers.Polymer],
+            MinMass = 1_000, MaxMass = 50_000,
+        },
+        new()
+        {
+            SlotId = "antenna", Kind = SlotKind.Material, Required = false,
+            AllowedLedgers = [SubstanceLedgers.Circuit, SubstanceLedgers.QuantumLens],
+            MinMass = 0, MaxMass = 20_000,
+        },
+        new()
+        {
+            SlotId = "battery", Kind = SlotKind.Material, Required = true,
+            AllowedLedgers = [SubstanceLedgers.Vita, SubstanceLedgers.BioGel],
+            MinMass = 1_000, MaxMass = 100_000,
+        },
+    ],
+});
 ```
 
 ### 3.3. `bp_drone_courier` — грузовой дрон
 
-```json
+```csharp
+reg.Register(new BlueprintDefinition
 {
-  "blueprintId": "bp_drone_courier",
-  "category": "Drone",
-  "resultTemplate": "Drone",
-  "slots": [
-    { "slotId": "chassis", "kind": "material", "allowedLedgers": [201], "minMass": "5000", "maxMass": "100000", "required": true },
-    { "slotId": "engine", "kind": "module", "acceptsCategory": "Engine", "required": true },
-    { "slotId": "cargo", "kind": "material", "allowedLedgers": [], "minMass": "0", "maxMass": null, "required": true },
-    { "slotId": "tank", "kind": "module", "acceptsCategory": "Tank", "required": true },
-    { "slotId": "computer", "kind": "material", "allowedLedgers": [202], "minMass": "1000", "maxMass": "10000", "required": true }
-  ]
-}
+    BlueprintId = "bp_drone_courier",
+    Category = "Drone",
+    ResultTemplate = EntityTemplates.Drone,
+    Slots =
+    [
+        new()
+        {
+            SlotId = "chassis", Kind = SlotKind.Material, Required = true,
+            AllowedLedgers = [SubstanceLedgers.Bullder],
+            MinMass = 5_000, MaxMass = 100_000,
+        },
+        new()
+        {
+            SlotId = "engine", Kind = SlotKind.Module, Required = true,
+            AcceptsCategory = "Engine",
+        },
+        new()
+        {
+            SlotId = "cargo", Kind = SlotKind.Material, Required = true,
+            AllowedLedgers = [], MinMass = 0, MaxMass = UInt128.MaxValue,
+        },
+        new()
+        {
+            SlotId = "tank", Kind = SlotKind.Module, Required = true,
+            AcceptsCategory = "Tank",
+        },
+        new()
+        {
+            SlotId = "computer", Kind = SlotKind.Material, Required = true,
+            AllowedLedgers = [SubstanceLedgers.Circuit],
+            MinMass = 1_000, MaxMass = 10_000,
+        },
+    ],
+});
+```
+
+### 3.4. `bp_debris_standard` — обломки
+
+```csharp
+reg.Register(new BlueprintDefinition
+{
+    BlueprintId = "bp_debris_standard",
+    Category = "Debris",
+    ResultTemplate = EntityTemplates.Debris,
+    Slots =
+    [
+        new()
+        {
+            SlotId = "remnants", Kind = SlotKind.Material, Required = true,
+            AllowedLedgers = [], MinMass = 0, MaxMass = UInt128.MaxValue,
+        },
+    ],
+});
 ```
 
 ---
@@ -331,7 +425,7 @@ public static readonly EntityId DebrisSink = new(21);
 | Шаг | Что | Файлы |
 |:----|:----|:------|
 | **1** | EntityTemplates: `Container`, `Probe`, `Drone`, `Debris` + MapKind + Capabilities | `EntityTemplates.cs` |
-| **2** | Чертежи: `bp_container_standard`, `bp_probe_basic`, `bp_drone_courier` | `BlueprintRegistry.cs` |
+| **2** | FfoBlueprintCatalog.cs: 4 корневых чертежа (Container/Probe/Drone/Debris) + регистрация в BlueprintRegistry.CreateDefault() | Новый файл `Core/Blueprints/` |
 | **3** | RadarContactQuery: расширить SQL на FFO | `RadarContactQuery.cs` |
 | **4** | RadarSweep.ContactKind: добавить FFO | `RadarSweep.cs` |
 | **5** | Features/Container/ContainerEndpoint.cs: create/load/unload/dock/undock | Новый файл |
