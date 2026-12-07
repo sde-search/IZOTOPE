@@ -25,6 +25,10 @@ public sealed class MaterialTraitRegistry
         [SubstanceLedgers.Anomaly]  = new(Density: 100,  Conductivity: 650,  ThermalResistance: 400, Shielding: 300,  EnergyOutput: 400,  QuantumFactor: 1000, BioCompatibility: 50,   DecayPower: 350),
     };
 
+    /// <summary>Расчётные характеристики без правок редактора.</summary>
+    public static MaterialTraitRegistry Baseline { get; } = new();
+
+    /// <summary>Живой реестр: расчёт плюс правки из файла игры.</summary>
     public static MaterialTraitRegistry Default { get; } = new();
 
     public MaterialTraitRegistry()

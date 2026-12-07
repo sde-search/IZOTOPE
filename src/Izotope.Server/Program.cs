@@ -7,6 +7,7 @@ using Izotope.Server.Features.Blueprints;
 using Izotope.Server.Features.Events;
 using Izotope.Server.Features.Fuel;
 using Izotope.Server.Features.Icons;
+using Izotope.Server.Features.Materials;
 using Izotope.Server.Features.Glyphs;
 using Izotope.Server.Features.Navigation;
 using Izotope.Server.Features.Scan;
@@ -68,6 +69,10 @@ builder.Services.AddSingleton(new RadarOptions
 });
 builder.Services.AddSingleton<GlyphIdempotencyMemory>();
 builder.Services.AddSingleton<AntennaIdempotencyMemory>();
+var traitFile = Path.Combine(builder.Environment.ContentRootPath, "Data", "material_traits.json");
+var traitStore = new MaterialTraitFileStore(traitFile);
+traitStore.LoadAndApply(Izotope.Core.Blueprints.MaterialTraitRegistry.Default);
+builder.Services.AddSingleton(traitStore);
 
 builder.Services.AddAuth();
 builder.Services.AddNavigation();
@@ -109,6 +114,7 @@ app.MapEventsEndpoints();
 app.MapFuelEndpoints();
 app.MapBlueprintEndpoints();
 app.MapCustomBlueprintEndpoints();
+app.MapMaterialTraitEndpoints();
 app.MapIconsEndpoints();
 
 app.Run();

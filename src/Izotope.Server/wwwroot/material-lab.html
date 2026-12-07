@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>IZOTOPE — Редактор веществ</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Jura:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/material-lab.css">
+</head>
+<body class="mat-page">
+  <header class="mat-header">
+    <div class="mat-brand">
+      <h1>Редактор веществ</h1>
+      <a href="/">Мостик</a>
+      <a href="/map.html">Карта</a>
+      <a href="/substances.html">Баланс 58</a>
+      <a href="/blueprint-lab.html">Чертежи</a>
+      <a href="/blueprints.html">Каталог</a>
+    </div>
+    <div class="note" style="margin:0">58 веществ. Новые не добавляются. Правки пишутся в файл игры.</div>
+  </header>
+  <div class="workspace">
+    <aside class="list-pane" id="listPane"></aside>
+    <section class="tree-pane">
+      <div class="panel-title" id="treeTitle">Состав</div>
+      <p class="note">Дерево рецепта до прекурсоров. Количество в рецепте не меняется. Клик по узлу открывает его характеристики.</p>
+      <ul class="tree" id="tree"></ul>
+      <div id="precursors"></div>
+    </section>
+    <aside class="edit-pane">
+      <div id="editTitle">Выберите вещество</div>
+      <p class="note">Восемь характеристик, которые вещество отдаёт объекту. Серым показано расчётное значение из текущего кода. «Из состава» подставляет целочисленное среднее прямого рецепта.</p>
+      <form id="editForm"></form>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px;">
+        <button class="accent" type="button" onclick="saveTraits()">Сохранить в файл</button>
+        <button type="button" onclick="fillFromRecipe()">Из состава</button>
+        <button type="button" onclick="resetTraits()">Сбросить к расчётным</button>
+      </div>
+      <div class="status" id="status"></div>
+    </aside>
+  </div>
+  <script src="/material-lab.js"></script>
+</body>
+</html>
