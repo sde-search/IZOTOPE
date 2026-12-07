@@ -289,4 +289,5 @@ $$\text{AccountId} = (\text{UInt128})(\text{entityId}) \ll 32 \mid \text{ledgerI
 - `[Добавлено 2026-12-07]` Редактор `/material-lab.html`: 58 веществ, дерево рецепта, правка вектора `MaterialTraits` (0..1000) в файл `Data/material_traits.json`. Рецепты не редактируются. Расчётные значения остаются в `MaterialTraitRegistry.Baseline`.
 - `[Добавлено 2026-12-07]` Лаборатория `/blueprint-lab.html`: граф слотов с одним разрешённым веществом и без количества хранится в `custom_blueprints` и публикуется в каталог `GET /api/blueprints` (`source: lab`). Макет конструктора — `docs/izotope-blueprints.html`.
 - `[Добавлено 2026-12-07]` Связка: `BlueprintGraphRules.SumTraits` берёт живой `MaterialTraitRegistry.Default`. `BlueprintObjectStats` переносит этот профиль на объект без массы. `ShipStatsProvider` оставляет расчёт по массе, если кванты в слотах уже лежат.
+- `[Добавлено 2026-12-07]` Гайд чтения осей: `Documents/trait_guide.md`. Новое свойство объекта — формула из восьми чисел. Срок стены, сбор/расщепление и такт станка в гайде; в код они ещё не перенесены.
 
