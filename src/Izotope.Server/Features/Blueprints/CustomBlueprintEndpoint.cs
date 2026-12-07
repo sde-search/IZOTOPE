@@ -73,6 +73,28 @@ public static class CustomBlueprintEndpoint
             return Results.Ok(ToPayload(row.BlueprintId, row.Category, graph));
         });
 
+        app.MapPost("/api/dev/blueprints/preview", (
+            LabBlueprintRequest req,
+            HttpContext http) =>
+        {
+            if (string.IsNullOrWhiteSpace(http.Request.Headers["Idempotency-Key"]))
+                return Results.BadRequest(new { error = "Нужен заголовок Idempotency-Key" });
+
+            var graph = new BlueprintGraph
+            {
+                Name = string.IsNullOrWhiteSpace(req.Name) ? "Просмотр" : req.Name,
+                Nodes = req.Nodes ?? [],
+                Links = req.Links ?? [],
+            };
+            var category = string.IsNullOrWhiteSpace(req.Category) ? "Custom" : req.Category.Trim();
+            var errors = BlueprintGraphRules.Validate(graph, category);
+            if (errors.Count > 0)
+                return Results.BadRequest(new { error = errors[0], errors });
+
+            var profile = ProfileOf(graph);
+            return Results.Ok(new { traits = profile.Traits, objectStats = profile.Stats });
+        });
+
         app.MapPut("/api/dev/blueprints", async (
             LabBlueprintRequest req,
             HttpContext http,
@@ -137,7 +159,7 @@ public static class CustomBlueprintEndpoint
 
     private static object ToPayload(string id, string category, BlueprintGraph graph)
     {
-        var sum = BlueprintGraphRules.SumTraits(graph, MaterialTraitRegistry.Default);
+        var profile = ProfileOf(graph);
         return new
         {
             blueprintId = id,
@@ -146,19 +168,26 @@ public static class CustomBlueprintEndpoint
             resultTemplate = BlueprintGraphRules.TemplateFor(category),
             nodes = graph.Nodes,
             links = graph.Links,
-            traits = new
-            {
-                slotCount = sum.SlotCount,
-                linkCount = sum.LinkCount,
-                density = sum.Density,
-                conductivity = sum.Conductivity,
-                thermalResistance = sum.ThermalResistance,
-                shielding = sum.Shielding,
-                energyOutput = sum.EnergyOutput,
-                quantumFactor = sum.QuantumFactor,
-                bioCompatibility = sum.BioCompatibility,
-                decayPower = sum.DecayPower,
-            },
+            traits = profile.Traits,
+            objectStats = profile.Stats,
         };
+    }
+
+    private static (object Traits, EntityComputedStatsDto Stats) ProfileOf(BlueprintGraph graph)
+    {
+        var sum = BlueprintGraphRules.SumTraits(graph, MaterialTraitRegistry.Default);
+        return (new
+        {
+            slotCount = sum.SlotCount,
+            linkCount = sum.LinkCount,
+            density = sum.Density,
+            conductivity = sum.Conductivity,
+            thermalResistance = sum.ThermalResistance,
+            shielding = sum.Shielding,
+            energyOutput = sum.EnergyOutput,
+            quantumFactor = sum.QuantumFactor,
+            bioCompatibility = sum.BioCompatibility,
+            decayPower = sum.DecayPower,
+        }, EntityComputedStatsDto.From(BlueprintObjectStats.FromTraitSum(sum)));
     }
 }

@@ -248,12 +248,52 @@ function renderInspector() {
   document.getElementById('nSubstance').value = String(node.ledgerId);
 }
 
+var previewTimer = 0;
+
 function renderSummary() {
   document.getElementById('bpTopology').textContent = state.nodes.length + ' слотов / ' + state.links.length + ' связей';
   var sum = sumTraits();
   document.getElementById('totalStats').innerHTML = TRAIT_ROWS.map(function(row) {
     return '<div class="stat-row"><span>' + row[1] + '</span><span>' + sum[row[0]] + '</span></div>';
   }).join('');
+  clearTimeout(previewTimer);
+  previewTimer = setTimeout(refreshObjectStats, 200);
+}
+
+function renderObjectStats(stats) {
+  var box = document.getElementById('objectStats');
+  if (!stats) { box.innerHTML = ''; return; }
+  box.innerHTML =
+    '<div class="stat-row"><span>Скорость объекта</span><span>' + stats.maxSpeed + ' ед/ч</span></div>' +
+    '<div class="stat-row"><span>Щит</span><span>' + stats.shieldRating + '</span></div>' +
+    '<div class="stat-row"><span>Жизнеобеспечение</span><span>' + stats.bioSupportRating + '</span></div>' +
+    '<div class="stat-row"><span>Расход топлива</span><span>' + stats.fuelDeltaPermille + '‰</span></div>' +
+    '<div class="stat-row"><span>Бак</span><span>' + stats.tankCapacity + '</span></div>';
+}
+
+async function refreshObjectStats() {
+  if (!state.nodes.length) { renderObjectStats(null); return; }
+  var body = {
+    name: document.getElementById('bpName').value.trim() || 'Просмотр',
+    category: document.getElementById('bpCategory').value,
+    nodes: state.nodes.map(function(n) {
+      return { id: n.id, label: n.label, ledgerId: n.ledgerId, x: n.x, y: n.y };
+    }),
+    links: state.links
+  };
+  try {
+    var res = await fetch('/api/dev/blueprints/preview', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Idempotency-Key': crypto.randomUUID ? crypto.randomUUID() : String(Date.now())
+      },
+      body: JSON.stringify(body)
+    });
+    if (!res.ok) return;
+    var data = await res.json();
+    renderObjectStats(data.objectStats);
+  } catch (err) {}
 }
 
 async function saveBlueprint() {

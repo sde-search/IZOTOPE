@@ -86,6 +86,31 @@ public static class BlueprintGraphRules
         };
     }
 
+    public static BlueprintTraitSum FromMaterialSlots(BlueprintDefinition definition, MaterialTraitRegistry traits)
+    {
+        long density = 0, conductivity = 0, thermal = 0, shielding = 0;
+        long energy = 0, quantum = 0, bio = 0, decay = 0;
+        var count = 0;
+
+        foreach (var slot in definition.Slots)
+        {
+            if (slot.Kind != SlotKind.Material || slot.AllowedLedgers.Count != 1)
+                continue;
+            var t = traits.GetTraits(slot.AllowedLedgers[0]);
+            density += t.Density;
+            conductivity += t.Conductivity;
+            thermal += t.ThermalResistance;
+            shielding += t.Shielding;
+            energy += t.EnergyOutput;
+            quantum += t.QuantumFactor;
+            bio += t.BioCompatibility;
+            decay += t.DecayPower;
+            count++;
+        }
+
+        return new BlueprintTraitSum(count, 0, density, conductivity, thermal, shielding, energy, quantum, bio, decay);
+    }
+
     public static BlueprintTraitSum SumTraits(BlueprintGraph graph, MaterialTraitRegistry traits)
     {
         long density = 0, conductivity = 0, thermal = 0, shielding = 0;

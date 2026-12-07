@@ -52,9 +52,10 @@ if (!string.IsNullOrWhiteSpace(pgConnectionString))
     builder.Services.AddSingleton(new WorldMetadataRepository(pgConnectionString));
     builder.Services.AddSingleton(new IdempotencyRepository(pgConnectionString));
     builder.Services.AddSingleton(new WorldRepository(pgConnectionString));
-    builder.Services.AddSingleton(new CustomBlueprintRepository(pgConnectionString));
+    var customBlueprints = new CustomBlueprintRepository(pgConnectionString);
+    builder.Services.AddSingleton(customBlueprints);
     builder.Services.AddSingleton(new ShipStatsProvider(
-        new WorldRepository(pgConnectionString)));
+        new WorldRepository(pgConnectionString), customBlueprints));
 }
 
 var glyphSecret = builder.Configuration["Glyphs:Secret"]
