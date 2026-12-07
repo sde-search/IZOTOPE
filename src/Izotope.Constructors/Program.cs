@@ -1,4 +1,5 @@
 using Izotope.Core.Blueprints;
+using Izotope.Core.Simulation;
 using Izotope.Server.Features.Blueprints;
 using Izotope.Server.Features.Materials;
 using Izotope.Server.Features.Properties;
@@ -20,11 +21,17 @@ builder.Services.AddSingleton(traitStore);
 builder.Services.AddSingleton(new PropertyFileStore(Path.Combine(root, "Data", "game_properties.json")));
 builder.Services.AddSingleton(new LabBlueprintFileStore(Path.Combine(root, "Data", "lab_blueprints.json")));
 
+var recipeFile = Path.Combine(root, "Data", "recipe_overrides.json");
+var recipeStore = new RecipeFileStore(recipeFile);
+recipeStore.LoadAndApply();
+builder.Services.AddSingleton(recipeStore);
+
 var app = builder.Build();
 app.UseDefaultFiles();
 app.UseStaticFiles();
 app.MapGet("/", () => Results.Redirect("/constructors.html"));
 app.MapMaterialTraitEndpoints();
+app.MapRecipeEndpoints();
 app.MapPropertyEndpoints();
 app.MapCustomBlueprintEndpoints();
 app.Run();

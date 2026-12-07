@@ -8,8 +8,11 @@ namespace Izotope.Core.Simulation;
 /// </summary>
 public static class RecipeRegistry
 {
-    /// <summary>Все рецепты Ярусов 1–3, индексированные по LedgerId продукта.</summary>
-    private static readonly Dictionary<LedgerId, SynthesisRecipe> Recipes = BuildRegistry();
+    /// <summary>Все рецепты Ярусов 1–3, индексированные по LedgerId продукта (расчётные из кода).</summary>
+    private static readonly Dictionary<LedgerId, SynthesisRecipe> BaseRecipes = BuildRegistry();
+
+    /// <summary>Переопределённые рецепты (из файла игры).</summary>
+    private static readonly Dictionary<LedgerId, SynthesisRecipe> OverrideRecipes = new();
 
     private static Dictionary<LedgerId, SynthesisRecipe> BuildRegistry()
     {
@@ -21,10 +24,37 @@ public static class RecipeRegistry
 
     /// <summary>
     /// Возвращает рецепт для соединения, или null если это прекурсор.
+    /// Сначала проверяет переопределения из файла, затем базовые рецепты.
     /// </summary>
     public static SynthesisRecipe? GetRecipe(LedgerId ledgerId)
     {
-        return Recipes.TryGetValue(ledgerId, out var recipe) ? recipe : null;
+        if (OverrideRecipes.TryGetValue(ledgerId, out var overridden))
+            return overridden;
+        return BaseRecipes.TryGetValue(ledgerId, out var recipe) ? recipe : null;
+    }
+
+    /// <summary>
+    /// Устанавливает переопределение рецепта для вещества.
+    /// </summary>
+    public static void SetOverride(LedgerId product, List<(LedgerId Substance, ulong Amount)> inputs, ulong outputAmount)
+    {
+        OverrideRecipes[product] = new SynthesisRecipe(product, inputs, outputAmount);
+    }
+
+    /// <summary>
+    /// Удаляет переопределение рецепта, возвращая расчётный из кода.
+    /// </summary>
+    public static void RemoveOverride(LedgerId product)
+    {
+        OverrideRecipes.Remove(product);
+    }
+
+    /// <summary>
+    /// Проверяет, есть ли переопределение рецепта для вещества.
+    /// </summary>
+    public static bool HasOverride(LedgerId product)
+    {
+        return OverrideRecipes.ContainsKey(product);
     }
 
     /// <summary>

@@ -78,6 +78,7 @@ public static class MaterialTraitEndpoint
             name = SubstanceNames.CompoundName(id),
             tier,
             overridden = store?.IsOverridden(id.Value) ?? false,
+            recipeOverridden = RecipeRegistry.HasOverride(id),
             traits = Body(live),
             baseline = Body(baseline),
             outputAmount = recipe == null ? (ulong?)null : recipe.OutputAmount,

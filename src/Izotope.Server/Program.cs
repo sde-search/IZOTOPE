@@ -17,6 +17,7 @@ using Izotope.Server.Features.Turns;
 using Izotope.Server.Features.WorldOverview;
 using Izotope.Server.Middleware;
 using Izotope.Server.Services;
+using Izotope.Core.Simulation;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -81,6 +82,11 @@ builder.Services.AddSingleton(traitStore);
 var propertyFile = Path.Combine(builder.Environment.ContentRootPath, "Data", "game_properties.json");
 builder.Services.AddSingleton(new PropertyFileStore(propertyFile));
 
+var recipeFile = Path.Combine(builder.Environment.ContentRootPath, "Data", "recipe_overrides.json");
+var recipeStore = new RecipeFileStore(recipeFile);
+recipeStore.LoadAndApply();
+builder.Services.AddSingleton(recipeStore);
+
 builder.Services.AddAuth();
 builder.Services.AddNavigation();
 builder.Services.AddTurns(new TurnOptions
@@ -127,6 +133,7 @@ app.MapCargoEndpoints();
 app.MapBlueprintEndpoints();
 app.MapCustomBlueprintEndpoints();
 app.MapMaterialTraitEndpoints();
+app.MapRecipeEndpoints();
 app.MapPropertyEndpoints();
 app.MapIconsEndpoints();
 

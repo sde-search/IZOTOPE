@@ -43,7 +43,11 @@ public sealed class MaterialTraitRegistry
     public void Override(LedgerId ledgerId, MaterialTraits traits) =>
         _traits[ledgerId] = traits;
 
-    private static MaterialTraits ComputeFromPrecursors(LedgerId substance)
+    /// <summary>
+    /// Вычисляет характеристики из текущего рецепта (с учётом переопределений RecipeRegistry).
+    /// Публичный статический метод для вызова из RecipeFileStore.
+    /// </summary>
+    public static MaterialTraits ComputeFromPrecursorsStatic(LedgerId substance)
     {
         if (BasePrecursorTraits.TryGetValue(substance, out var direct))
             return direct;
@@ -76,5 +80,10 @@ public sealed class MaterialTraitRegistry
             QuantumFactor:     (long)(quant / batch),
             BioCompatibility:  (long)(bio / batch),
             DecayPower:        (long)(decay / batch));
+    }
+
+    private static MaterialTraits ComputeFromPrecursors(LedgerId substance)
+    {
+        return ComputeFromPrecursorsStatic(substance);
     }
 }

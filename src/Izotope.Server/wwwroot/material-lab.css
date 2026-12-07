@@ -72,6 +72,7 @@ body.mat-page {
 }
 .mat-item img { image-rendering: pixelated; }
 .dot-edit { width: 6px; height: 6px; border-radius: 50%; background: var(--accent-amber); display: inline-block; }
+.dot-recipe { width: 6px; height: 6px; border-radius: 50%; background: var(--accent-green); display: inline-block; margin-left: 4px; }
 
 .tree { list-style: none; }
 .tree ul { list-style: none; margin-left: 18px; border-left: 1px solid var(--border-bright); padding-left: 12px; }
@@ -80,8 +81,96 @@ body.mat-page {
 .tree .amt { color: var(--accent-amber); font-family: var(--font-mono); }
 
 .note { font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); line-height: 1.45; margin-bottom: 8px; }
-.field { display: grid; grid-template-columns: 1fr 88px; gap: 8px; align-items: center; margin-bottom: 8px; }
-.field label { font-size: 13px; }
-.field small { grid-column: 1 / -1; color: var(--text-muted); font-family: var(--font-mono); font-size: 10px; }
+.field { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; align-items: center; margin-bottom: 6px; }
+.field .label-wrap { grid-column: 1; display: flex; align-items: center; gap: 4px; }
+.field label { font-size: 12px; cursor: pointer; }
+.field .slider-row { grid-column: 2; display: flex; align-items: center; gap: 6px; }
+.field small { grid-column: 1 / -1; color: var(--text-muted); font-family: var(--font-mono); font-size: 10px; margin-top: 2px; }
+
+/* Стилизация ползунков */
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  background: transparent;
+  border-radius: 3px;
+  outline: none;
+  margin: 0;
+  cursor: pointer;
+  flex-shrink: 1;
+  min-width: 40px;
+}
+
+/* Трек (WebKit / Blink) */
+input[type="range"]::-webkit-slider-runnable-track {
+  width: 100%;
+  height: 6px;
+  background: var(--border-dim);
+  border-radius: 3px;
+}
+
+/* Трек (Firefox) */
+input[type="range"]::-moz-range-track {
+  width: 100%;
+  height: 6px;
+  background: var(--border-dim);
+  border-radius: 3px;
+}
+
+/* Бегунок (WebKit / Blink) */
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--accent-amber);
+  border: 1px solid var(--border-bright);
+  cursor: pointer;
+  margin-top: -4px;
+}
+
+/* Бегунок (Firefox) */
+input[type="range"]::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--accent-amber);
+  border: 1px solid var(--border-bright);
+  cursor: pointer;
+}
+
+/* Фокус / hover */
+input[type="range"]:hover::-webkit-slider-thumb {
+  border-color: var(--accent-amber);
+  box-shadow: 0 0 6px var(--accent-amber);
+}
+input[type="range"]:hover::-moz-range-thumb {
+  border-color: var(--accent-amber);
+  box-shadow: 0 0 6px var(--accent-amber);
+}
+
+.slider-val {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--accent-amber);
+  min-width: 32px;
+  text-align: right;
+  flex-shrink: 0;
+}
+.total-budget {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--accent-amber);
+}
+.total-budget.over { color: var(--accent-red); }
+
 .prec-row { display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: 12px; padding: 3px 0; }
 .status { font-family: var(--font-mono); font-size: 11px; color: var(--accent-green); margin-top: 8px; }
+
+/* Секция рецепта */
+.recipe-section { border-top: 2px solid var(--border-bright); margin-top: 16px; padding-top: 10px; }
+.recipe-title { font-family: var(--font-mono); font-size: 12px; font-weight: 700; color: var(--accent-green); text-transform: uppercase; margin-bottom: 8px; }
+.recipe-overridden { color: var(--accent-green); font-weight: 400; }
