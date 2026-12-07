@@ -44,8 +44,7 @@ function recipeBudget(tier) {
 var _recipeSliderMuting = false; // предохранитель для ползунков рецепта
 
 function titleOf(id) {
-  var row = byId[id];
-  return (RU[id] || (row && row.name) || ('#' + id)) + ' · ' + (row ? row.name : id);
+  return RU[id] || byId[id]?.name || ('#' + id);
 }
 
 function setStatus(text) {
@@ -105,28 +104,49 @@ function renderForm() {
   document.getElementById('editTitle').textContent = row ? titleOf(selectedId) : 'Выберите вещество';
   if (!row) { form.innerHTML = ''; return; }
 
+  var isPrecursor = row.tier === 0;
+  var totalBudget = isPrecursor ? TOTAL_BUDGET : 0;
+
   form.innerHTML = FIELDS.map(function(field) {
     var val = row.traits[field[0]];
     var baseline = row.baseline[field[0]];
-    return '<div class="field">' +
-      '<div class="label-wrap"><label for="f_' + field[0] + '">' + field[1] + '</label></div>' +
-      '<div class="slider-row">' +
-      '<input id="f_' + field[0] + '" type="range" min="0" max="' + TOTAL_BUDGET + '" value="' + val +
-      '" oninput="onSliderChange(\'' + field[0] + '\')">' +
-      '<span class="slider-val" id="d_' + field[0] + '">' + val + '</span>' +
-      '</div>' +
-      (baseline !== val
-        ? '<small>расчёт: ' + baseline + '</small>'
-        : '<small>расчётное</small>') +
-      '</div>';
+    var isOverridden = val !== baseline;
+
+    if (isPrecursor) {
+      // Прекурсоры — редактируемые ползунки
+      return '<div class="field">' +
+        '<div class="label-wrap"><label for="f_' + field[0] + '">' + field[1] + '</label></div>' +
+        '<div class="slider-row">' +
+        '<input id="f_' + field[0] + '" type="range" min="0" max="' + TOTAL_BUDGET + '" value="' + val +
+        '" oninput="onSliderChange(\'' + field[0] + '\')">' +
+        '<span class="slider-val" id="d_' + field[0] + '">' + val + '</span>' +
+        '</div>' +
+        (isOverridden
+          ? '<small>расчёт: ' + baseline + '</small>'
+          : '<small>расчётное</small>') +
+        '</div>';
+    } else {
+      // Соединения — read-only, вычисляются из состава
+      return '<div class="field field-ro">' +
+        '<div class="label-wrap"><label>' + field[1] + '</label></div>' +
+        '<div class="slider-row">' +
+        '<span class="slider-val" style="color:var(--text-muted)">' + val + '</span>' +
+        '</div>' +
+        (isOverridden
+          ? '<small>было: ' + baseline + '</small>'
+          : '<small>из состава</small>') +
+        '</div>';
+    }
   }).join('') +
-  '<div class="field" style="border-top:1px solid var(--border-dim);padding-top:6px;margin-top:4px">' +
-    '<div class="label-wrap"><label>Бюджет</label></div>' +
-    '<div class="slider-row"><span class="total-budget" id="totalDisplay">1000</span><span class="slider-val">/ 1000</span></div>' +
-  '</div>' +
+  (isPrecursor
+    ? '<div class="field" style="border-top:1px solid var(--border-dim);padding-top:6px;margin-top:4px">' +
+      '<div class="label-wrap"><label>Бюджет</label></div>' +
+      '<div class="slider-row"><span class="total-budget" id="totalDisplay">1000</span><span class="slider-val">/ 1000</span></div>' +
+    '</div>'
+    : '') +
   renderRecipeEditor(row);
 
-  updateTotal();
+  if (isPrecursor) updateTotal();
 }
 
 function updateTotal() {
@@ -217,6 +237,10 @@ function readForm() {
 
 function fillFromRecipe() {
   var row = byId[selectedId];
+  if (row.tier !== 0) {
+    setStatus('Характеристики соединений вычисляются из состава автоматически.');
+    return;
+  }
   if (!row || !row.inputs || !row.inputs.length) {
     setStatus('У прекурсора нет состава. Характеристики задаются напрямую.');
     return;
@@ -446,6 +470,11 @@ async function resetRecipe() {
 }
 
 async function saveTraits() {
+  var row = byId[selectedId];
+  if (row.tier !== 0) {
+    setStatus('Характеристики соединений не редактируются — они вычисляются из состава. Меняйте рецепт.');
+    return;
+  }
   var body = readForm();
   var res = await fetch('/api/dev/materials/' + selectedId, {
     method: 'PUT',
@@ -467,6 +496,11 @@ async function saveTraits() {
 }
 
 async function resetTraits() {
+  var row = byId[selectedId];
+  if (row.tier !== 0) {
+    setStatus('У соединений нет отдельных traits для сброса — они вычисляются из рецепта.');
+    return;
+  }
   var res = await fetch('/api/dev/materials/' + selectedId, {
     method: 'DELETE',
     headers: { 'Idempotency-Key': crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) }

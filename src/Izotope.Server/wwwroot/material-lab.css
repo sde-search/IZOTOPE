@@ -85,6 +85,7 @@ body.mat-page {
 .field .label-wrap { grid-column: 1; display: flex; align-items: center; gap: 4px; }
 .field label { font-size: 12px; cursor: pointer; }
 .field .slider-row { grid-column: 2; display: flex; align-items: center; gap: 6px; }
+.field.field-ro .slider-row { justify-content: flex-end; }
 .field small { grid-column: 1 / -1; color: var(--text-muted); font-family: var(--font-mono); font-size: 10px; margin-top: 2px; }
 
 /* Стилизация ползунков */
