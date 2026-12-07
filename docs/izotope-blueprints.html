@@ -1,0 +1,925 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IZOTOPE — Technical Blueprint Constructor</title>
+  <!-- Рабочий инструмент: /blueprint-lab.html на сервере. Этот файл — исходный макет. -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Jura:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-void: #050506;
+      --bg-panel: #0f0c0d;
+      --bg-elevated: #171213;
+      --border-dim: #2b2324;
+      --border-bright: #4d3f40;
+      --text-main: #f0efe2;
+      --text-muted: #8a8178;
+      --accent-amber: #d48c46;
+      --accent-green: #6e9c76;
+      --accent-red: #b84a4a;
+      --accent-cyan: #4ea8b8;
+      --font-ui: 'Jura', sans-serif;
+      --font-mono: 'JetBrains Mono', monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg-void);
+      color: var(--text-main);
+      font-family: var(--font-ui);
+      height: 100vh;
+      display: grid;
+      grid-template-rows: 58px 1fr;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    /* Верхняя панель */
+    header {
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border-dim);
+      padding: 0 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+    }
+
+    .brand-title {
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+    }
+
+    .brand-sub {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .toolbar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 7px 12px;
+      background: var(--bg-elevated);
+      color: var(--text-main);
+      border: 1px solid var(--border-bright);
+      cursor: pointer;
+      text-transform: uppercase;
+      transition: border-color 0.12s, background 0.12s;
+    }
+
+    .btn:hover { border-color: var(--text-main); }
+    .btn.active { background: var(--accent-amber); color: var(--bg-void); border-color: var(--accent-amber); font-weight: 600; }
+    .btn-accent { border-color: var(--accent-amber); color: var(--accent-amber); }
+    .btn-accent:hover { background: var(--accent-amber); color: var(--bg-void); }
+    .btn-danger { border-color: var(--accent-red); color: var(--accent-red); }
+    .btn-danger:hover { background: var(--accent-red); color: var(--bg-void); }
+
+    input[type="text"], input[type="number"], select {
+      background: var(--bg-void);
+      color: var(--text-main);
+      border: 1px solid var(--border-bright);
+      padding: 6px 8px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      outline: none;
+    }
+
+    input:focus, select:focus { border-color: var(--accent-amber); }
+
+    /* Рабочая область */
+    .workspace {
+      display: grid;
+      grid-template-columns: 1fr 360px;
+      height: 100%;
+      overflow: hidden;
+    }
+
+    /* Холст чертежа */
+    .canvas-wrap {
+      position: relative;
+      overflow: hidden;
+      background-color: var(--bg-void);
+      background-image:
+        linear-gradient(rgba(240, 239, 226, 0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(240, 239, 226, 0.03) 1px, transparent 1px),
+        linear-gradient(rgba(240, 239, 226, 0.06) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(240, 239, 226, 0.06) 1px, transparent 1px);
+      background-size: 24px 24px, 24px 24px, 120px 120px, 120px 120px;
+      cursor: grab;
+    }
+
+    .canvas-wrap:active { cursor: grabbing; }
+
+    .world-layer {
+      position: absolute;
+      inset: 0;
+      transform-origin: 0 0;
+    }
+
+    svg.links-layer {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+      pointer-events: none;
+    }
+
+    .empty-hint {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      pointer-events: none;
+      text-align: center;
+    }
+
+    .empty-hint p {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-muted);
+      max-width: 360px;
+    }
+
+    .empty-hint .btn { pointer-events: auto; }
+
+    .status-pill {
+      position: absolute;
+      left: 14px;
+      bottom: 14px;
+      background: rgba(15, 12, 13, 0.92);
+      border: 1px solid var(--border-dim);
+      padding: 6px 10px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-muted);
+      pointer-events: none;
+    }
+
+    /* Узел-компонент (квадрат) */
+    .node {
+      position: absolute;
+      width: 116px;
+      height: 116px;
+      background: var(--bg-panel);
+      border: 2px solid var(--border-bright);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 9px;
+      cursor: move;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
+      transition: box-shadow 0.12s;
+    }
+
+    .node.selected {
+      border-color: var(--accent-amber) !important;
+      box-shadow: 0 0 0 2px rgba(212, 140, 70, 0.25), 0 8px 24px rgba(0, 0, 0, 0.7);
+    }
+
+    .node-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-family: var(--font-mono);
+      font-size: 9px;
+      color: var(--text-muted);
+    }
+
+    .node-tier {
+      padding: 1px 4px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-dim);
+      color: var(--text-main);
+    }
+
+    .node-body {
+      text-align: center;
+    }
+
+    .node-mat {
+      font-size: 12px;
+      font-weight: 700;
+      line-height: 1.15;
+      word-break: break-word;
+    }
+
+    .node-mass {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--text-muted);
+      margin-top: 3px;
+    }
+
+    .node-foot {
+      font-family: var(--font-mono);
+      font-size: 9px;
+      text-align: center;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* 4 угловых слота связи */
+    .corner {
+      position: absolute;
+      width: 16px;
+      height: 16px;
+      background: var(--bg-void);
+      border: 1px solid var(--border-bright);
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      line-height: 14px;
+      text-align: center;
+      cursor: pointer;
+      z-index: 3;
+      transition: transform 0.1s, border-color 0.1s, background 0.1s;
+    }
+
+    .corner:hover {
+      transform: scale(1.25);
+      border-color: var(--accent-amber);
+      color: var(--accent-amber);
+    }
+
+    .corner.used {
+      background: var(--accent-amber);
+      border-color: var(--accent-amber);
+      color: var(--bg-void);
+      font-weight: 700;
+    }
+
+    .corner.pending {
+      background: var(--accent-cyan);
+      border-color: #ffffff;
+      color: var(--bg-void);
+      transform: scale(1.3);
+    }
+
+    .corner[data-corner="tl"] { top: -8px; left: -8px; }
+    .corner[data-corner="tr"] { top: -8px; right: -8px; }
+    .corner[data-corner="bl"] { bottom: -8px; left: -8px; }
+    .corner[data-corner="br"] { bottom: -8px; right: -8px; }
+
+    /* Правая панель (Инспектор + Итоговые статы + Сохранённые) */
+    aside {
+      background: var(--bg-panel);
+      border-left: 1px solid var(--border-dim);
+      overflow-y: auto;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .panel-box {
+      background: var(--bg-void);
+      border: 1px solid var(--border-dim);
+      padding: 12px;
+    }
+
+    .panel-title {
+      font-size: 12px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--accent-amber);
+      margin-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .field { margin-bottom: 10px; }
+    .field:last-child { margin-bottom: 0; }
+    .field label {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      margin-bottom: 4px;
+    }
+    .field input, .field select { width: 100%; }
+
+    .stat-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 4px 0;
+      border-bottom: 1px dashed #1f1a1b;
+      font-family: var(--font-mono);
+      font-size: 11px;
+    }
+    .stat-row:last-child { border-bottom: none; }
+    .stat-k { color: var(--text-muted); }
+    .stat-v { color: var(--text-main); font-weight: 600; }
+
+    .saved-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 160px;
+      overflow-y: auto;
+    }
+
+    .saved-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-dim);
+      padding: 6px 8px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+    }
+
+    .saved-item-name {
+      cursor: pointer;
+      color: var(--text-main);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      flex: 1;
+    }
+    .saved-item-name:hover { color: var(--accent-amber); }
+
+    .json-preview {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: #a9a198;
+      max-height: 140px;
+      overflow: auto;
+      white-space: pre;
+      background: #080708;
+      border: 1px solid #1f1a1b;
+      padding: 8px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="brand-title">IZOTOPE // BLUEPRINT LAB</div>
+      <div class="brand-sub">4-CORNER GRAPH CONSTRUCTOR // INTEGER STATS</div>
+    </div>
+    <div class="toolbar">
+      <input id="bpName" type="text" placeholder="Название чертежа..." value="Прототип-01" style="width: 190px;" />
+      <button class="btn btn-accent" onclick="addStandaloneNode()">+ Добавить компонент</button>
+      <button id="btnLinkMode" class="btn" onclick="toggleLinkMode()">Связать углы: ВЫКЛ</button>
+      <button class="btn" onclick="saveBlueprint()">Сохранить чертёж</button>
+      <button class="btn btn-danger" onclick="clearCanvas()">Очистить</button>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <!-- Холст -->
+    <div id="canvasWrap" class="canvas-wrap">
+      <div id="worldLayer" class="world-layer">
+        <svg id="linksLayer" class="links-layer"></svg>
+        <div id="nodesLayer"></div>
+      </div>
+
+      <div id="emptyHint" class="empty-hint">
+        <p>Чертёж пуст. Добавьте первый компонент, затем кликайте по любому из 4 углов квадрата, чтобы наращивать связи бесконечно.</p>
+        <button class="btn btn-accent" onclick="addStandaloneNode()">+ Добавить первый компонент</button>
+      </div>
+
+      <div id="statusPill" class="status-pill">Клик по свободному углу (+) создаёт связанный компонент • Перетаскивание двигает узлы и холст</div>
+    </div>
+
+    <!-- Правая панель -->
+    <aside>
+      <!-- Выбранный компонент -->
+      <div class="panel-box">
+        <div class="panel-title">
+          <span>Компонент</span>
+          <span id="selNodeId" style="font-family:var(--font-mono);color:var(--text-muted)">—</span>
+        </div>
+        <div id="nodeInspectorEmpty" style="font-family:var(--font-mono);font-size:11px;color:var(--text-muted);">
+          Выберите квадрат на схеме, чтобы назначить вещество и массу.
+        </div>
+        <div id="nodeInspector" style="display:none;">
+          <div class="field">
+            <label>Метка узла</label>
+            <input id="nLabel" type="text" placeholder="Например: Реактор" />
+          </div>
+          <div class="field">
+            <label>Вещество / Прекурсор (58 шт.)</label>
+            <select id="nSubstance"></select>
+          </div>
+          <div class="field">
+            <label>Масса (кванты, целое число)</label>
+            <input id="nMass" type="number" min="100" step="1000" value="10000" />
+          </div>
+          <div style="display:flex; gap:8px; margin-top:10px;">
+            <button class="btn btn-danger" style="flex:1" onclick="deleteSelectedNode()">Удалить узел</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Суммарные характеристики итогового объекта -->
+      <div class="panel-box">
+        <div class="panel-title">
+          <span>Итоговый объект</span>
+          <span id="bpTopology" style="font-family:var(--font-mono);color:var(--text-muted)">0 узл. / 0 связ.</span>
+        </div>
+        <div id="totalStats"></div>
+      </div>
+
+      <!-- Сохранённые чертежи -->
+      <div class="panel-box">
+        <div class="panel-title">
+          <span>Сохранённые чертежи</span>
+          <span id="savedCount" style="font-family:var(--font-mono);color:var(--text-muted)">0</span>
+        </div>
+        <div id="savedList" class="saved-list"></div>
+      </div>
+
+      <!-- JSON-вывод -->
+      <div class="panel-box">
+        <div class="panel-title"><span>JSON чертежа</span></div>
+        <div id="jsonPreview" class="json-preview">{}</div>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    /* ================= 8 ПРЕКУРСОРОВ И 58 ВЕЩЕСТВ ================= */
+    const PRECURSORS = {
+      anchor:   { ru: 'Опора',    color: '#8f9aa3' },
+      flow:     { ru: 'Поток',    color: '#4ea8b8' },
+      bond:     { ru: 'Связь',    color: '#6e9c76' },
+      boundary: { ru: 'Граница',  color: '#5b73b8' },
+      impulse:  { ru: 'Импульс',  color: '#d48c46' },
+      decay:    { ru: 'Распад',   color: '#b84a4a' },
+      signal:   { ru: 'Сигнал',   color: '#f0efe2' },
+      anomaly:  { ru: 'Аномалия', color: '#a364c4' }
+    };
+
+    const TIER_EFF = [100, 85, 60, 25]; // КПД яруса в %
+
+    // [id, ru, tier, primaryPrecursor, secondaryPrecursor]
+    const SUBSTANCES = [
+      [1,'Опора',0,'anchor','anchor'],[2,'Поток',0,'flow','flow'],[3,'Связь',0,'bond','bond'],[4,'Граница',0,'boundary','boundary'],
+      [5,'Импульс',0,'impulse','impulse'],[6,'Распад',0,'decay','decay'],[7,'Сигнал',0,'signal','signal'],[8,'Аномалия',0,'anomaly','anomaly'],
+      [101,'Протий',1,'impulse','flow'],[102,'Аква',1,'flow','bond'],[103,'Феррум',1,'anchor','boundary'],[104,'Силиций',1,'anchor','signal'],
+      [105,'Карбон',1,'bond','anchor'],[106,'Небулит',1,'flow','decay'],[107,'Плазмит',1,'impulse','signal'],[108,'Изотоп',1,'decay','anchor'],
+      [109,'Эгида',1,'boundary','signal'],[110,'Катализатор',1,'bond','impulse'],[111,'Криоген',1,'flow','boundary'],[112,'Ксениум',1,'anomaly','signal'],
+      [201,'Булдер',2,'anchor','boundary'],[202,'Контур',2,'signal','impulse'],[203,'Литос',2,'anchor','decay'],[204,'Субстрат',2,'bond','flow'],
+      [205,'Вита',2,'bond','decay'],[206,'Гелиос',2,'impulse','decay'],[207,'Полимер',2,'bond','boundary'],[208,'Сверхпроводник',2,'flow','anomaly'],
+      [209,'Рад-ядро',2,'decay','impulse'],[210,'Аэрогель',2,'flow','boundary'],[211,'Биогель',2,'flow','bond'],[212,'Синтез-газ',2,'flow','impulse'],
+      [213,'Бронеплита',2,'boundary','anchor'],[214,'Квантовая линза',2,'signal','anomaly'],[215,'Гипертопливо',2,'impulse','anomaly'],[216,'Шлак',2,'decay','anchor'],
+      [301,'Звёздное ядро',3,'impulse','decay'],[302,'Корональная плазма',3,'impulse','flow'],[303,'Магнетаровая корка',3,'impulse','boundary'],
+      [304,'Пепел карлика',3,'anchor','decay'],[305,'Базальтовый реголит',3,'anchor','flow'],[306,'Железная жила',3,'anchor','boundary'],
+      [307,'Силикатный песок',3,'anchor','signal'],[308,'Радиоактивный сланец',3,'decay','anchor'],[309,'Плодородный ил',3,'bond','flow'],
+      [310,'Вечная мерзлота',3,'flow','boundary'],[311,'Облачный газ',3,'flow','impulse'],[312,'Штормовой аммиак',3,'flow','bond'],
+      [313,'Металлический водород',3,'impulse','anomaly'],[314,'Глубинный шлам',3,'anchor','decay'],[315,'Хондрит',3,'anchor','signal'],
+      [316,'Кометный лёд',3,'flow','bond'],[317,'Межзвёздная пыль',3,'signal','anchor'],[318,'Орбитальный лом',3,'anchor','boundary'],
+      [319,'Ксенокристалл',3,'anomaly','signal'],[320,'Споровый янтарь',3,'bond','impulse'],[321,'Тахионный конденсат',3,'anomaly','impulse'],
+      [322,'Осколок энтропии',3,'decay','anomaly']
+    ];
+
+    const SUB_MAP = Object.fromEntries(SUBSTANCES.map(s => [s[0], s]));
+
+    // Целочисленный квадратный корень (без float)
+    function intSqrt(n) {
+      n = Math.floor(Math.max(0, n));
+      if (n < 2) return n;
+      let x = n, y = Math.floor((x + 1) / 2);
+      while (y < x) { x = y; y = Math.floor((x + Math.floor(n / x)) / 2); }
+      return x;
+    }
+
+    /* ================= СОСТОЯНИЕ ЧЕРТЕЖА ================= */
+    const NODE_SIZE = 116;
+    const CORNER_OFFSETS = {
+      tl: { dx: 0, dy: 0, spawnX: -165, spawnY: -155, opp: 'br' },
+      tr: { dx: NODE_SIZE, dy: 0, spawnX: 165, spawnY: -155, opp: 'bl' },
+      bl: { dx: 0, dy: NODE_SIZE, spawnX: -165, spawnY: 155, opp: 'tr' },
+      br: { dx: NODE_SIZE, dy: NODE_SIZE, spawnX: 165, spawnY: 155, opp: 'tl' }
+    };
+
+    let state = {
+      nextId: 1,
+      nodes: [], // { id, x, y, label, substanceId, mass }
+      links: []  // { id, fromNode, fromCorner, toNode, toCorner }
+    };
+
+    let selectedNodeId = null;
+    let linkMode = false;
+    let pendingCorner = null; // { nodeId, corner }
+    let pan = { x: 0, y: 0 };
+
+    // Заполнение селекта веществ по ярусам
+    const subSel = document.getElementById('nSubstance');
+    const tierTitles = ['Ярус 0 — Прекурсоры (КПД 100%)', 'Ярус 1 — Первичные (КПД 85%)', 'Ярус 2 — Промматериалы (КПД 60%)', 'Ярус 3 — Конгломераты (КПД 25%)'];
+    for (let t = 0; t <= 3; t++) {
+      const grp = document.createElement('optgroup');
+      grp.label = tierTitles[t];
+      SUBSTANCES.filter(s => s[2] === t).forEach(s => {
+        grp.appendChild(new Option(`#${s[0]} ${s[1]}`, s[0]));
+      });
+      subSel.appendChild(grp);
+    }
+
+    function isCornerUsed(nodeId, corner) {
+      return state.links.some(l =>
+        (l.fromNode === nodeId && l.fromCorner === corner) ||
+        (l.toNode === nodeId && l.toCorner === corner)
+      );
+    }
+
+    function addStandaloneNode() {
+      const wrap = document.getElementById('canvasWrap').getBoundingClientRect();
+      const offset = (state.nodes.length % 5) * 28;
+      const x = Math.round(wrap.width / 2 - NODE_SIZE / 2 - pan.x + offset);
+      const y = Math.round(wrap.height / 2 - NODE_SIZE / 2 - pan.y + offset);
+      const id = state.nextId++;
+      state.nodes.push({
+        id, x, y,
+        label: `Узел #${id}`,
+        substanceId: 201, // Булдер по умолчанию
+        mass: 10000
+      });
+      selectedNodeId = id;
+      renderAll();
+    }
+
+    function onCornerClick(e, nodeId, corner) {
+      e.stopPropagation();
+
+      // Если угол уже занят — удаляем эту связь по клику
+      const existingIdx = state.links.findIndex(l =>
+        (l.fromNode === nodeId && l.fromCorner === corner) ||
+        (l.toNode === nodeId && l.toCorner === corner)
+      );
+      if (existingIdx !== -1) {
+        state.links.splice(existingIdx, 1);
+        renderAll();
+        return;
+      }
+
+      // Режим ручного связывания двух существующих углов
+      if (linkMode) {
+        if (!pendingCorner) {
+          pendingCorner = { nodeId, corner };
+          renderAll();
+          return;
+        }
+        if (pendingCorner.nodeId === nodeId && pendingCorner.corner === corner) {
+          pendingCorner = null;
+          renderAll();
+          return;
+        }
+        if (pendingCorner.nodeId !== nodeId) {
+          state.links.push({
+            id: `L${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            fromNode: pendingCorner.nodeId,
+            fromCorner: pendingCorner.corner,
+            toNode: nodeId,
+            toCorner: corner
+          });
+        }
+        pendingCorner = null;
+        renderAll();
+        return;
+      }
+
+      // Обычный режим: создаём новый компонент и сразу стыкуем его противоположным углом
+      const parent = state.nodes.find(n => n.id === nodeId);
+      const cfg = CORNER_OFFSETS[corner];
+      const newId = state.nextId++;
+      state.nodes.push({
+        id: newId,
+        x: parent.x + cfg.spawnX,
+        y: parent.y + cfg.spawnY,
+        label: `Узел #${newId}`,
+        substanceId: parent.substanceId,
+        mass: 10000
+      });
+      state.links.push({
+        id: `L${Date.now()}_${newId}`,
+        fromNode: nodeId,
+        fromCorner: corner,
+        toNode: newId,
+        toCorner: cfg.opp
+      });
+      selectedNodeId = newId;
+      renderAll();
+    }
+
+    function toggleLinkMode() {
+      linkMode = !linkMode;
+      pendingCorner = null;
+      const btn = document.getElementById('btnLinkMode');
+      btn.textContent = linkMode ? 'Связать углы: ВКЛ' : 'Связать углы: ВЫКЛ';
+      btn.classList.toggle('active', linkMode);
+      document.getElementById('statusPill').textContent = linkMode
+        ? 'РЕЖИМ СВЯЗИ: кликните первый свободный угол, затем второй на другом компоненте'
+        : 'Клик по свободному углу (+) создаёт связанный компонент • Клик по занятому углу (●) снимает связь';
+      renderAll();
+    }
+
+    function deleteSelectedNode() {
+      if (!selectedNodeId) return;
+      state.nodes = state.nodes.filter(n => n.id !== selectedNodeId);
+      state.links = state.links.filter(l => l.fromNode !== selectedNodeId && l.toNode !== selectedNodeId);
+      selectedNodeId = null;
+      renderAll();
+    }
+
+    function clearCanvas() {
+      state = { nextId: 1, nodes: [], links: [] };
+      selectedNodeId = null;
+      pendingCorner = null;
+      pan = { x: 0, y: 0 };
+      renderAll();
+    }
+
+    /* ================= РАСЧЁТ ХАРАКТЕРИСТИК ОБЪЕКТА ================= */
+    function computeBlueprintStats() {
+      const pTotals = { anchor: 0, flow: 0, bond: 0, boundary: 0, impulse: 0, decay: 0, signal: 0, anomaly: 0 };
+      let totalMass = 0;
+
+      state.nodes.forEach(n => {
+        const sub = SUB_MAP[n.substanceId] || SUBSTANCES[0];
+        const eff = TIER_EFF[sub[2]];
+        const m = Math.max(0, Math.floor(Number(n.mass) || 0));
+        totalMass += m;
+        // 70% в основной прекурсор, 30% во вторичный (для T0 оба совпадают -> 100%)
+        pTotals[sub[3]] += Math.floor((m * 70 * eff) / 10000);
+        pTotals[sub[4]] += Math.floor((m * 30 * eff) / 10000);
+      });
+
+      // Бонус жёсткости от числа связей (+5% прочности за каждую связь)
+      const linkBonus = state.links.length * 5;
+      const hullHp = Math.floor((intSqrt(pTotals.anchor) * 25) * (100 + linkBonus) / 100);
+      const thrust = intSqrt(pTotals.impulse) * 18;
+      const cooling = intSqrt(pTotals.flow) * 15;
+      const repair = intSqrt(pTotals.bond) * 12;
+      const stealth = intSqrt(pTotals.boundary) * 14;
+      const radarRange = intSqrt(pTotals.signal) * 45 + intSqrt(pTotals.anomaly) * 90;
+      const radiation = intSqrt(pTotals.decay) * 30;
+      const quantum = intSqrt(pTotals.anomaly) * 20;
+
+      return { totalMass, hullHp, thrust, cooling, repair, stealth, radarRange, radiation, quantum };
+    }
+
+    /* ================= РЕНДЕР ================= */
+    function renderAll() {
+      document.getElementById('emptyHint').style.display = state.nodes.length === 0 ? 'flex' : 'none';
+      document.getElementById('worldLayer').style.transform = `translate(${pan.x}px, ${pan.y}px)`;
+
+      // 1. Узлы
+      const nodesLayer = document.getElementById('nodesLayer');
+      nodesLayer.innerHTML = '';
+      state.nodes.forEach(n => {
+        const sub = SUB_MAP[n.substanceId] || SUBSTANCES[0];
+        const pCol = PRECURSORS[sub[3]].color;
+
+        const el = document.createElement('div');
+        el.className = 'node' + (n.id === selectedNodeId ? ' selected' : '');
+        el.style.left = n.x + 'px';
+        el.style.top = n.y + 'px';
+        el.style.borderColor = pCol;
+
+        el.innerHTML = `
+          <div class="node-head">
+            <span>#${n.id}</span>
+            <span class="node-tier">T${sub[2]}</span>
+          </div>
+          <div class="node-body">
+            <div class="node-mat" style="color:${pCol}">${sub[1]}</div>
+            <div class="node-mass">${n.mass.toLocaleString('ru-RU')} q</div>
+          </div>
+          <div class="node-foot">${n.label}</div>
+        `;
+
+        // 4 угла
+        ['tl', 'tr', 'bl', 'br'].forEach(c => {
+          const used = isCornerUsed(n.id, c);
+          const isPend = pendingCorner && pendingCorner.nodeId === n.id && pendingCorner.corner === c;
+          const dot = document.createElement('div');
+          dot.className = 'corner' + (used ? ' used' : '') + (isPend ? ' pending' : '');
+          dot.dataset.corner = c;
+          dot.textContent = used ? '●' : '+';
+          dot.title = used ? 'Клик — разорвать связь' : 'Клик — добавить связь / компонент';
+          dot.addEventListener('mousedown', e => e.stopPropagation());
+          dot.addEventListener('click', e => onCornerClick(e, n.id, c));
+          el.appendChild(dot);
+        });
+
+        // Выбор и перетаскивание узла
+        el.addEventListener('mousedown', e => {
+          e.stopPropagation();
+          selectedNodeId = n.id;
+          const startX = e.clientX, startY = e.clientY;
+          const origX = n.x, origY = n.y;
+          renderInspector();
+          document.querySelectorAll('.node').forEach(nd => nd.classList.remove('selected'));
+          el.classList.add('selected');
+
+          const onMove = ev => {
+            n.x = Math.round(origX + (ev.clientX - startX));
+            n.y = Math.round(origY + (ev.clientY - startY));
+            el.style.left = n.x + 'px';
+            el.style.top = n.y + 'px';
+            renderLinksOnly();
+          };
+          const onUp = () => {
+            window.removeEventListener('mousemove', onMove);
+            window.removeEventListener('mouseup', onUp);
+            renderSummary();
+          };
+          window.addEventListener('mousemove', onMove);
+          window.addEventListener('mouseup', onUp);
+        });
+
+        nodesLayer.appendChild(el);
+      });
+
+      renderLinksOnly();
+      renderInspector();
+      renderSummary();
+    }
+
+    function renderLinksOnly() {
+      const svg = document.getElementById('linksLayer');
+      svg.innerHTML = '';
+      state.links.forEach(l => {
+        const a = state.nodes.find(n => n.id === l.fromNode);
+        const b = state.nodes.find(n => n.id === l.toNode);
+        if (!a || !b) return;
+        const x1 = a.x + CORNER_OFFSETS[l.fromCorner].dx;
+        const y1 = a.y + CORNER_OFFSETS[l.fromCorner].dy;
+        const x2 = b.x + CORNER_OFFSETS[l.toCorner].dx;
+        const y2 = b.y + CORNER_OFFSETS[l.toCorner].dy;
+
+        const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        line.setAttribute('x1', x1); line.setAttribute('y1', y1);
+        line.setAttribute('x2', x2); line.setAttribute('y2', y2);
+        line.setAttribute('stroke', '#d48c46');
+        line.setAttribute('stroke-width', '2');
+        line.setAttribute('stroke-dasharray', '6 3');
+        svg.appendChild(line);
+      });
+    }
+
+    function renderInspector() {
+      const node = state.nodes.find(n => n.id === selectedNodeId);
+      document.getElementById('selNodeId').textContent = node ? `#${node.id}` : '—';
+      document.getElementById('nodeInspectorEmpty').style.display = node ? 'none' : 'block';
+      document.getElementById('nodeInspector').style.display = node ? 'block' : 'none';
+      if (!node) return;
+      document.getElementById('nLabel').value = node.label;
+      document.getElementById('nSubstance').value = node.substanceId;
+      document.getElementById('nMass').value = node.mass;
+    }
+
+    function renderSummary() {
+      const st = computeBlueprintStats();
+      document.getElementById('bpTopology').textContent = `${state.nodes.length} узл. / ${state.links.length} связ.`;
+      document.getElementById('totalStats').innerHTML = `
+        <div class="stat-row"><span class="stat-k">Суммарная масса</span><span class="stat-v">${st.totalMass.toLocaleString('ru-RU')} q</span></div>
+        <div class="stat-row"><span class="stat-k">Прочность корпуса (Anchor)</span><span class="stat-v">${st.hullHp} HP</span></div>
+        <div class="stat-row"><span class="stat-k">Тяга / Мощность (Impulse)</span><span class="stat-v">${st.thrust}</span></div>
+        <div class="stat-row"><span class="stat-k">Охлаждение (Flow)</span><span class="stat-v">${st.cooling}</span></div>
+        <div class="stat-row"><span class="stat-k">Ремонтопригодность (Bond)</span><span class="stat-v">${st.repair}</span></div>
+        <div class="stat-row"><span class="stat-k">Экранирование / Стелс (Boundary)</span><span class="stat-v">${st.stealth}</span></div>
+        <div class="stat-row"><span class="stat-k">Дальность радара (Signal)</span><span class="stat-v">${st.radarRange} м</span></div>
+        <div class="stat-row"><span class="stat-k">Радиационный фон (Decay)</span><span class="stat-v" style="color:var(--accent-red)">${st.radiation}</span></div>
+        <div class="stat-row"><span class="stat-k">Квантовый потенциал (Anomaly)</span><span class="stat-v" style="color:#a364c4">${st.quantum}</span></div>
+      `;
+
+      const payload = {
+        name: document.getElementById('bpName').value.trim() || 'Безымянный',
+        nodes: state.nodes,
+        links: state.links,
+        stats: st
+      };
+      document.getElementById('jsonPreview').textContent = JSON.stringify(payload, null, 2);
+    }
+
+    // Редактирование свойств выбранного узла
+    document.getElementById('nLabel').addEventListener('input', e => {
+      const n = state.nodes.find(x => x.id === selectedNodeId);
+      if (n) { n.label = e.target.value; renderAll(); }
+    });
+    document.getElementById('nSubstance').addEventListener('change', e => {
+      const n = state.nodes.find(x => x.id === selectedNodeId);
+      if (n) { n.substanceId = Number(e.target.value); renderAll(); }
+    });
+    document.getElementById('nMass').addEventListener('input', e => {
+      const n = state.nodes.find(x => x.id === selectedNodeId);
+      if (n) { n.mass = Math.max(0, Math.floor(Number(e.target.value) || 0)); renderAll(); }
+    });
+    document.getElementById('bpName').addEventListener('input', renderSummary);
+
+    // Панорамирование холста
+    document.getElementById('canvasWrap').addEventListener('mousedown', e => {
+      const startX = e.clientX, startY = e.clientY;
+      const origX = pan.x, origY = pan.y;
+      const onMove = ev => {
+        pan.x = origX + (ev.clientX - startX);
+        pan.y = origY + (ev.clientY - startY);
+        document.getElementById('worldLayer').style.transform = `translate(${pan.x}px, ${pan.y}px)`;
+      };
+      const onUp = () => {
+        window.removeEventListener('mousemove', onMove);
+        window.removeEventListener('mouseup', onUp);
+      };
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onUp);
+    });
+
+    /* ================= СОХРАНЕНИЕ В LOCALSTORAGE ================= */
+    const STORAGE_KEY = 'izotope_blueprints_v1';
+
+    function loadSavedList() {
+      try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); }
+      catch { return []; }
+    }
+
+    function saveBlueprint() {
+      if (state.nodes.length === 0) return;
+      const name = document.getElementById('bpName').value.trim() || `Чертёж-${Date.now()}`;
+      const list = loadSavedList().filter(b => b.name !== name);
+      list.unshift({
+        name,
+        savedAt: new Date().toLocaleTimeString('ru-RU'),
+        state: JSON.parse(JSON.stringify(state)),
+        stats: computeBlueprintStats()
+      });
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+      renderSavedList();
+    }
+
+    function renderSavedList() {
+      const list = loadSavedList();
+      document.getElementById('savedCount').textContent = list.length;
+      const box = document.getElementById('savedList');
+      if (list.length === 0) {
+        box.innerHTML = '<div style="font-family:var(--font-mono);font-size:11px;color:var(--text-muted)">Нет сохранённых чертежей</div>';
+        return;
+      }
+      box.innerHTML = '';
+      list.forEach((bp, idx) => {
+        const row = document.createElement('div');
+        row.className = 'saved-item';
+        const title = document.createElement('div');
+        title.className = 'saved-item-name';
+        title.textContent = `${bp.name} (${bp.state.nodes.length} узл.)`;
+        title.title = 'Нажмите, чтобы загрузить чертёж';
+        title.onclick = () => {
+          state = JSON.parse(JSON.stringify(bp.state));
+          document.getElementById('bpName').value = bp.name;
+          selectedNodeId = state.nodes[0]?.id || null;
+          renderAll();
+        };
+        const del = document.createElement('button');
+        del.className = 'btn btn-danger';
+        del.style.padding = '2px 6px';
+        del.textContent = '×';
+        del.onclick = () => {
+          const next = loadSavedList();
+          next.splice(idx, 1);
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+          renderSavedList();
+        };
+        row.appendChild(title);
+        row.appendChild(del);
+        box.appendChild(row);
+      });
+    }
+
+    renderSavedList();
+    renderAll();
+  </script>
+</body>
+</html>

@@ -27,15 +27,35 @@ public static class BlueprintEndpoint
     public static IEndpointRouteBuilder MapBlueprintEndpoints(this IEndpointRouteBuilder app)
     {
         // GET /api/blueprints — каталог всех чертежей
-        app.MapGet("/api/blueprints", async () =>
+        app.MapGet("/api/blueprints", async (CustomBlueprintRepository? lab, CancellationToken ct) =>
         {
-            var all = BlueprintRegistry.Default.All;
-            var catalog = all.Select(def => new BlueprintCatalogResponse
+            var defs = BlueprintRegistry.Default.All
+                .Select(def => (Def: def, Name: (string?)null, Source: "builtin"))
+                .ToList();
+
+            if (lab != null)
             {
-                BlueprintId = def.BlueprintId,
-                Category = def.Category,
-                ResultTemplate = def.ResultTemplate,
-                Slots = def.Slots.Select(s => new BlueprintSlotDto
+                var rows = await lab.ListAsync(ct);
+                foreach (var row in rows)
+                {
+                    var graph = CustomBlueprintJson.Deserialize(row.DisplayName, row.GraphJson);
+                    if (graph == null || BlueprintGraphRules.Validate(graph, row.Category).Count > 0)
+                        continue;
+                    defs.Add((
+                        BlueprintGraphRules.ToDefinition(row.BlueprintId, row.Category, graph),
+                        row.DisplayName,
+                        "lab"));
+                }
+            }
+
+            var catalog = defs.Select(item => new BlueprintCatalogResponse
+            {
+                BlueprintId = item.Def.BlueprintId,
+                DisplayName = item.Name,
+                Category = item.Def.Category,
+                ResultTemplate = item.Def.ResultTemplate,
+                Source = item.Source,
+                Slots = item.Def.Slots.Select(s => new BlueprintSlotDto
                 {
                     SlotId = s.SlotId,
                     Kind = s.Kind == SlotKind.Material ? "material" : "module",
@@ -86,6 +106,7 @@ public static class BlueprintEndpoint
             WorldRepository worldRepo,
             PlayerEventRepository eventsRepo,
             ShipStatsProvider shipStats,
+            CustomBlueprintRepository? lab,
             CancellationToken ct) =>
         {
             if (http.Items["Player"] is not AuthenticatedPlayer player)
@@ -101,6 +122,13 @@ public static class BlueprintEndpoint
 
             var registry = BlueprintRegistry.Default;
             var def = registry.Get(req.BlueprintId);
+            if (def == null && lab != null && CustomBlueprintId.IsLabId(req.BlueprintId))
+            {
+                var row = await lab.FindAsync(req.BlueprintId, ct);
+                var graph = row == null ? null : CustomBlueprintJson.Deserialize(row.DisplayName, row.GraphJson);
+                if (row != null && graph != null && BlueprintGraphRules.Validate(graph, row.Category).Count == 0)
+                    def = BlueprintGraphRules.ToDefinition(row.BlueprintId, row.Category, graph);
+            }
             if (def == null)
                 return Results.BadRequest(new { error = $"Неизвестный чертёж '{req.BlueprintId}'" });
 

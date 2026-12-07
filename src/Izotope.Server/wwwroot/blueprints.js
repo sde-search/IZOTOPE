@@ -1,6 +1,11 @@
 var allBlueprints = [];
 var selectedBpId = null;
 
+function iconImg(entityId, size) {
+  size = size || 16;
+  return '<img src="/api/icon/' + entityId + '" width="' + size + '" height="' + size + '" class="game-icon" alt="">';
+}
+
 function iconIdForBlueprint(bp) {
   switch (bp.resultTemplate) {
     case 'PlayerShip': return -1001;
@@ -89,7 +94,8 @@ function renderBlueprint(bp) {
   return '<div class="bp-card" id="bp-' + escapeHtml(bp.blueprintId) + '">' +
     '<div class="bp-header" onclick="toggleSlots(\'' + escapeHtml(bp.blueprintId) + '\')">' +
     iconImg(bpIconId, 16) + ' ' +
-    '<span class="bp-id">' + escapeHtml(bp.blueprintId) + '</span>' +
+    '<span class="bp-id">' + escapeHtml(bp.displayName || bp.blueprintId) + '</span>' +
+    (bp.displayName ? '<span class="bp-template">' + escapeHtml(bp.blueprintId) + '</span>' : '') +
     '<span class="bp-category">' + escapeHtml(bp.category) + '</span>' +
     '<span class="bp-template">→ ' + escapeHtml(bp.resultTemplate) + '</span>' +
     '<span class="bp-toggle" id="toggle-' + escapeHtml(bp.blueprintId) + '">▼ ' + slotCount + ' слотов (' + requiredCount + ' обяз. + ' + optionalCount + ' опц.)</span>' +
@@ -122,8 +128,10 @@ function applyFilters() {
       if (!hasKind) return false;
     }
     if (query) {
+      var name = (bp.displayName || '').toLowerCase();
       if (bp.blueprintId.toLowerCase().indexOf(query) < 0 &&
-          bp.category.toLowerCase().indexOf(query) < 0) return false;
+          bp.category.toLowerCase().indexOf(query) < 0 &&
+          name.indexOf(query) < 0) return false;
     }
     return true;
   });

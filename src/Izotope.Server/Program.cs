@@ -51,6 +51,7 @@ if (!string.IsNullOrWhiteSpace(pgConnectionString))
     builder.Services.AddSingleton(new WorldMetadataRepository(pgConnectionString));
     builder.Services.AddSingleton(new IdempotencyRepository(pgConnectionString));
     builder.Services.AddSingleton(new WorldRepository(pgConnectionString));
+    builder.Services.AddSingleton(new CustomBlueprintRepository(pgConnectionString));
     builder.Services.AddSingleton(new ShipStatsProvider(
         new WorldRepository(pgConnectionString)));
 }
@@ -107,6 +108,7 @@ app.MapTurnEndpoints();
 app.MapEventsEndpoints();
 app.MapFuelEndpoints();
 app.MapBlueprintEndpoints();
+app.MapCustomBlueprintEndpoints();
 app.MapIconsEndpoints();
 
 app.Run();

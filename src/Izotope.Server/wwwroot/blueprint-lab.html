@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>IZOTOPE — Лаборатория чертежей</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Jura:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/blueprint-lab.css">
+</head>
+<body class="lab-page">
+  <header class="lab-header">
+    <div class="lab-brand">
+      <h1>Лаборатория чертежей</h1>
+      <a href="/">Мостик</a>
+      <a href="/map.html">Карта</a>
+      <a href="/substances.html">58 веществ</a>
+      <a href="/blueprints.html">Каталог</a>
+    </div>
+    <div class="lab-tools">
+      <input id="bpName" type="text" placeholder="Название чертежа" value="Прототип-01">
+      <select id="bpCategory">
+        <option value="Custom">Custom</option>
+        <option value="Ship">Ship</option>
+        <option value="Hull">Hull</option>
+        <option value="Engine">Engine</option>
+        <option value="Scanner">Scanner</option>
+        <option value="Tank">Tank</option>
+        <option value="LifeSupport">LifeSupport</option>
+        <option value="Utility">Utility</option>
+      </select>
+      <button class="accent" type="button" onclick="addStandaloneNode()">+ Слот</button>
+      <button id="btnLinkMode" type="button" onclick="toggleLinkMode()">Связать углы</button>
+      <button class="accent" type="button" onclick="saveBlueprint()">Сохранить в базу</button>
+      <button type="button" onclick="clearCanvas()">Очистить</button>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <div id="canvasWrap" class="canvas-wrap">
+      <div id="worldLayer" class="world-layer">
+        <svg id="linksLayer" class="links-layer"></svg>
+        <div id="nodesLayer"></div>
+      </div>
+      <div id="emptyHint" class="empty-hint">
+        <p>Чертёж — связанные слоты. В каждом слоте только требуемое вещество, без количества. Клик по свободному углу добавляет соседний слот.</p>
+        <button class="accent" type="button" onclick="addStandaloneNode()">+ Первый слот</button>
+      </div>
+      <div id="statusPill" class="status-pill">Клик по углу (+) растит схему. Сохранение пишет чертёж в базу и в каталог игры.</div>
+    </div>
+
+    <aside>
+      <div class="panel-box">
+        <div class="panel-title"><span>Слот</span><span id="selNodeId">—</span></div>
+        <div id="nodeEmpty" class="note">Выберите квадрат и укажите вещество. Массу чертёж не задаёт.</div>
+        <div id="nodeInspector" style="display:none">
+          <div class="field">
+            <label>Метка</label>
+            <input id="nLabel" type="text">
+          </div>
+          <div class="field">
+            <label>Требуемое вещество</label>
+            <select id="nSubstance"></select>
+          </div>
+          <button class="danger" type="button" onclick="deleteSelectedNode()">Удалить слот</button>
+        </div>
+      </div>
+
+      <div class="panel-box">
+        <div class="panel-title"><span>Сумма веществ</span><span id="bpTopology">0 / 0</span></div>
+        <p class="note">Это сумма векторов выбранных веществ, по одному на слот. Итоговые ТТХ объекта игра посчитает из этих материалов, когда в слотах появится масса. Сами 58 векторов ещё будут дорабатываться.</p>
+        <div id="totalStats"></div>
+      </div>
+
+      <div class="panel-box">
+        <div class="panel-title"><span>В базе</span><span id="savedCount">0</span></div>
+        <div id="savedList"></div>
+      </div>
+    </aside>
+  </div>
+  <script src="/blueprint-lab.js"></script>
+</body>
+</html>

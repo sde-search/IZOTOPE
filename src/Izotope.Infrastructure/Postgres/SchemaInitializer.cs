@@ -160,6 +160,15 @@ public sealed class SchemaInitializer
                 completed_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
                 PRIMARY KEY (turn, phase_order)
             );
+
+            CREATE TABLE IF NOT EXISTS custom_blueprints (
+                blueprint_id    TEXT        PRIMARY KEY,
+                display_name    TEXT        NOT NULL,
+                category        TEXT        NOT NULL,
+                result_template TEXT        NOT NULL,
+                graph_json      JSONB       NOT NULL,
+                updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            );
             """;
 
         await using var cmd = new NpgsqlCommand(sql, conn);

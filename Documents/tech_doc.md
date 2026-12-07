@@ -286,4 +286,5 @@ $$\text{AccountId} = (\text{UInt128})(\text{entityId}) \ll 32 \mid \text{ledgerI
 - **`BlueprintDefinition` / `BlueprintRegistry` / `SlotNode` / `BlueprintValidator`:** рекурсивные материальные и модульные слоты (лимит глубины `<= 4`), валидация и `FlattenTotalMaterials` для сверки с TigerBeetle.
 - **`EntityStatsCalculator` + `IEntityStatContributor`:** расширяемый конвейер расчёта `MaxSpeed`, `TankCapacity`, `ScannerSpec`, `FuelDeltaPermille`, `ShieldRating` и `BioSupportRating` (`MassAndPropulsionContributor`, `TankCapacityContributor`, `ScannerSpecContributor`, `FuelEfficiencyContributor`).
 - `[Добавлено 2026-12-07]` Серверная часть этапов 2–4 на месте: `BlueprintSerializer`, `GenesisSlotPopulator`, `Features/Blueprints/`, `ShipStatsProvider`. `POST /api/glyphs/course` и `POST /api/glyphs/heading` сохраняют `MaxSpeed` из слотов (не константу 42). Пустые слоты по-прежнему дают фолбэк 42.
+- `[Добавлено 2026-12-07]` Лаборатория `/blueprint-lab.html`: граф слотов с одним разрешённым веществом и без количества хранится в `custom_blueprints` и публикуется в каталог `GET /api/blueprints` (`source: lab`). Макет конструктора — `docs/izotope-blueprints.html`.
 
