@@ -1,1 +1,82 @@
-{}
+{
+  "1": {
+    "density": 1000,
+    "conductivity": 0,
+    "thermalResistance": 0,
+    "shielding": 0,
+    "energyOutput": 0,
+    "quantumFactor": 0,
+    "bioCompatibility": 0,
+    "decayPower": 0
+  },
+  "2": {
+    "density": 0,
+    "conductivity": 1000,
+    "thermalResistance": 0,
+    "shielding": 0,
+    "energyOutput": 0,
+    "quantumFactor": 0,
+    "bioCompatibility": 0,
+    "decayPower": 0
+  },
+  "3": {
+    "density": 0,
+    "conductivity": 0,
+    "thermalResistance": 0,
+    "shielding": 0,
+    "energyOutput": 1000,
+    "quantumFactor": 0,
+    "bioCompatibility": 0,
+    "decayPower": 0
+  },
+  "4": {
+    "density": 0,
+    "conductivity": 0,
+    "thermalResistance": 0,
+    "shielding": 0,
+    "energyOutput": 0,
+    "quantumFactor": 0,
+    "bioCompatibility": 1000,
+    "decayPower": 0
+  },
+  "5": {
+    "density": 0,
+    "conductivity": 0,
+    "thermalResistance": 0,
+    "shielding": 0,
+    "energyOutput": 0,
+    "quantumFactor": 1000,
+    "bioCompatibility": 0,
+    "decayPower": 0
+  },
+  "6": {
+    "density": 0,
+    "conductivity": 0,
+    "thermalResistance": 0,
+    "shielding": 0,
+    "energyOutput": 0,
+    "quantumFactor": 0,
+    "bioCompatibility": 0,
+    "decayPower": 1000
+  },
+  "7": {
+    "density": 0,
+    "conductivity": 0,
+    "thermalResistance": 0,
+    "shielding": 0,
+    "energyOutput": 1000,
+    "quantumFactor": 0,
+    "bioCompatibility": 0,
+    "decayPower": 0
+  },
+  "8": {
+    "density": 0,
+    "conductivity": 0,
+    "thermalResistance": 1000,
+    "shielding": 0,
+    "energyOutput": 0,
+    "quantumFactor": 0,
+    "bioCompatibility": 0,
+    "decayPower": 0
+  }
+}

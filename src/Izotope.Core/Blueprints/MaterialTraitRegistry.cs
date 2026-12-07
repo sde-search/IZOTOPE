@@ -45,9 +45,21 @@ public sealed class MaterialTraitRegistry
 
     /// <summary>
     /// Вычисляет характеристики из текущего рецепта (с учётом переопределений RecipeRegistry).
-    /// Публичный статический метод для вызова из RecipeFileStore.
+    /// Использует для расчёта хардкодные BasePrecursorTraits (без переопределений из файла).
     /// </summary>
     public static MaterialTraits ComputeFromPrecursorsStatic(LedgerId substance)
+    {
+        return ComputeFromPrecursorsStatic(substance, null);
+    }
+
+    /// <summary>
+    /// То же, но с возможностью передать живой реестр, откуда брать характеристики ингредиентов.
+    /// Если liveRegistry == null, используются BasePrecursorTraits.
+    /// Если liveRegistry != null, для каждого ингредиента сначала проверяется он,
+    /// а при отсутствии — BasePrecursorTraits.
+    /// </summary>
+    public static MaterialTraits ComputeFromPrecursorsStatic(LedgerId substance,
+        MaterialTraitRegistry? liveRegistry)
     {
         if (BasePrecursorTraits.TryGetValue(substance, out var direct))
             return direct;
@@ -60,7 +72,22 @@ public sealed class MaterialTraitRegistry
 
         foreach (var (prec, qty) in precursors)
         {
-            if (!BasePrecursorTraits.TryGetValue(prec, out var pt)) continue;
+            MaterialTraits pt;
+            if (liveRegistry != null)
+            {
+                pt = liveRegistry.GetTraits(prec);
+                if (pt.Density == 0 && pt.Conductivity == 0 && pt.ThermalResistance == 0 &&
+                    pt.Shielding == 0 && pt.EnergyOutput == 0 && pt.QuantumFactor == 0 &&
+                    pt.BioCompatibility == 0 && pt.DecayPower == 0)
+                {
+                    // В живом реестре данных нет — берём из базы
+                    if (!BasePrecursorTraits.TryGetValue(prec, out pt)) continue;
+                }
+            }
+            else
+            {
+                if (!BasePrecursorTraits.TryGetValue(prec, out pt)) continue;
+            }
             dens   += qty * (ulong)pt.Density;
             cond   += qty * (ulong)pt.Conductivity;
             therm  += qty * (ulong)pt.ThermalResistance;

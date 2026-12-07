@@ -37,6 +37,11 @@ public sealed class RecipeFileStore
                     .Select(arr => (new LedgerId(arr[0]), (ulong)arr[1]))
                     .ToList();
                 RecipeRegistry.SetOverride(new LedgerId(id), inputs, recipeOverride.OutputAmount);
+                // Пересчитываем traits из переопределённого рецепта
+                // Используем живой реестр Default, чтобы учесть переопределённые прекурсоры
+                var computed = MaterialTraitRegistry.ComputeFromPrecursorsStatic(
+                    new LedgerId(id), MaterialTraitRegistry.Default);
+                MaterialTraitRegistry.Default.Override(new LedgerId(id), computed);
             }
         }
     }
@@ -59,10 +64,11 @@ public sealed class RecipeFileStore
             };
             WriteFile();
             RecipeRegistry.SetOverride(new LedgerId(ledgerId), inputs, outputAmount);
-            // Пересчитываем traits из нового рецепта
+            // Пересчитываем traits из нового рецепта (с учётом переопределённых прекурсоров)
             if (traitRegistry != null)
             {
-                var computed = MaterialTraitRegistry.ComputeFromPrecursorsStatic(new LedgerId(ledgerId));
+                var computed = MaterialTraitRegistry.ComputeFromPrecursorsStatic(
+                    new LedgerId(ledgerId), traitRegistry);
                 traitRegistry.Override(new LedgerId(ledgerId), computed);
             }
         }
@@ -75,10 +81,11 @@ public sealed class RecipeFileStore
             _overrides.Remove(ledgerId);
             WriteFile();
             RecipeRegistry.RemoveOverride(new LedgerId(ledgerId));
-            // Восстанавливаем traits из расчётного рецепта
+            // Восстанавливаем traits из расчётного рецепта (с учётом переопределённых прекурсоров)
             if (traitRegistry != null)
             {
-                var computed = MaterialTraitRegistry.ComputeFromPrecursorsStatic(new LedgerId(ledgerId));
+                var computed = MaterialTraitRegistry.ComputeFromPrecursorsStatic(
+                    new LedgerId(ledgerId), traitRegistry);
                 traitRegistry.Override(new LedgerId(ledgerId), computed);
             }
         }
