@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IZOTOPE — Модели чистоты веществ</title>
+<style>
+:root {
+  --bg-void: #050506;
+  --bg-panel: #0f0c0d;
+  --bg-elevated: #171213;
+  --border-dim: #2b2324;
+  --border-bright: #4d3f40;
+  --text-main: #f0efe2;
+  --text-muted: #8a8178;
+  --accent-amber: #d48c46;
+  --accent-red: #b84a4a;
+  --accent-green: #6e9c76;
+  --accent-blue: #4a7ba8;
+  --accent-purple: #8a6ab8;
+  --accent-gold: #c8a84a;
+  --font-ui: 'Segoe UI', 'Jura', sans-serif;
+  --font-mono: 'JetBrains Mono', 'Consolas', monospace;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  background: var(--bg-void);
+  color: var(--text-main);
+  font-family: var(--font-ui);
+  padding: 20px;
+}
+h1 { font-size: 22px; letter-spacing: 0.15em; text-transform: uppercase; color: var(--accent-gold); margin-bottom: 6px; }
+h2 {
+  font-size: 16px;
+  font-weight: 600;
+  margin: 24px 0 10px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border-bright);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+h2 .badge {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-dim);
+  border-radius: 4px;
+  padding: 2px 8px;
+  color: var(--text-muted);
+}
+h3 { font-size: 13px; font-weight: 600; color: var(--accent-green); margin: 14px 0 6px; }
+.subtitle { font-family: var(--font-mono); font-size: 12px; color: var(--text-muted); margin-bottom: 20px; }
+
+/* ─── Блок-схема (Решение 1) ─── */
+.diagram {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 10px 0 20px;
+  padding: 18px 12px 12px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-dim);
+  border-radius: 6px;
+  position: relative;
+}
+.diagram::before {
+  content: "⬆ расщепление растёт / ценность растёт";
+  position: absolute;
+  top: 2px;
+  right: 10px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--accent-gold);
+  letter-spacing: 0.05em;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 0;
+}
+.row-label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--accent-gold);
+  min-width: 110px;
+  font-weight: 700;
+}
+.tier-box {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-bright);
+  border-radius: 5px;
+  padding: 6px 10px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-muted);
+}
+.tier-box .tier-title { font-size: 11px; font-weight: 700; color: var(--accent-gold); margin-bottom: 2px; }
+.tier-box .stat {
+  display: flex; gap: 3px; align-items: center;
+  font-size: 9px;
+  padding: 1px 4px;
+  border-radius: 3px;
+  margin: 2px 0;
+}
+.stat-active { color: var(--accent-green); }
+.stat-pure { color: var(--accent-gold); font-weight: 700; }
+.stat-locked { color: var(--text-muted); opacity: 0.4; }
+
+.arrow { color: var(--text-muted); font-size: 16px; padding: 0 4px; }
+
+/* ─── Пирамида ценности (Решение 1) ─── */
+.pyramid {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin: 10px auto;
+  width: 100%;
+}
+.pyramid .layer {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0;
+  padding: 8px;
+  border-radius: 6px;
+  text-align: center;
+  width: 100%;
+}
+.pyramid .layer .info {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-muted);
+  opacity: 0.7;
+}
+
+/* ─── Категории (Решение 2) ─── */
+.cat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 12px 0; }
+.cat-card {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-dim);
+  border-radius: 6px;
+  padding: 10px;
+  text-align: center;
+}
+.cat-card .cat-name { font-size: 13px; font-weight: 700; color: var(--accent-amber); margin-bottom: 4px; }
+.cat-card .cat-axes { font-family: var(--font-mono); font-size: 10px; color: var(--text-muted); margin-bottom: 6px; }
+.cat-card .cat-example { font-family: var(--font-mono); font-size: 10px; color: var(--accent-green); padding: 4px 0; border-top: 1px solid var(--border-dim); }
+
+/* ─── Спектр чистоты (Решение 3) ─── */
+.spectrum {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 10px 0;
+}
+.spectrum-step {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-bright);
+  border-radius: 6px;
+  padding: 8px 12px;
+  position: relative;
+}
+.spectrum-step .step-tier {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent-gold);
+  min-width: 80px;
+}
+.spectrum-step .step-axes {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  flex: 1;
+}
+.spectrum-step .step-axes .ax {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  padding: 3px 8px;
+  border-radius: 4px;
+}
+.ax-dominant {
+  background: var(--accent-gold);
+  color: #000;
+  border: 1px solid var(--accent-gold);
+  font-weight: 700;
+}
+.ax-present {
+  background: transparent;
+  color: var(--text-muted);
+  border: 1px solid var(--border-dim);
+}
+.ax-absent {
+  display: none;
+}
+.spectrum-step .step-purity {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--accent-gold);
+  margin-left: auto;
+  text-align: right;
+  line-height: 1.3;
+}
+.purity-bar {
+  display: inline-block;
+  height: 6px;
+  background: var(--accent-gold);
+  border-radius: 2px;
+  vertical-align: middle;
+}
+.purity-bar-bg {
+  display: inline-block;
+  width: 60px;
+  height: 6px;
+  background: var(--border-dim);
+  border-radius: 2px;
+  vertical-align: middle;
+}
+
+/* ─── Пример вещества ─── */
+.example-block {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 8px 0;
+  padding: 10px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-dim);
+  border-radius: 6px;
+}
+.example-block .ex-label { font-family: var(--font-mono); font-size: 10px; color: var(--text-muted); }
+.example-block .ex-val { font-family: var(--font-mono); font-size: 11px; color: var(--accent-amber); text-align: right; }
+.example-block .ex-pure { font-family: var(--font-mono); font-size: 11px; color: var(--accent-gold); text-align: right; }
+
+.note { font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); line-height: 1.5; margin: 6px 0; }
+.note em { color: var(--accent-gold); font-style: normal; }
+.tag { display: inline-block; padding: 1px 6px; border-radius: 3px; font-size: 9px; font-family: var(--font-mono); }
+.tag-rec { background: var(--accent-green); color: #000; }
+.tag-gold { background: var(--accent-gold); color: #000; }
+
+.purity-meter {
+  display: flex; gap: 2px; align-items: center;
+  margin: 4px 0;
+}
+.purity-meter .bar {
+  height: 8px;
+  border-radius: 3px;
+  background: var(--accent-gold);
+}
+.purity-meter .bar-bg {
+  height: 8px;
+  border-radius: 3px;
+  background: var(--border-dim);
+  flex: 1;
+}
+</style>
+</head>
+<body>
+
+<h1>IZOTOPE — Чистота и ценность веществ</h1>
+<div class="subtitle">
+  Главный принцип: <em>чем ниже ярус, тем чище вещество, тем оно ценнее</em>.
+  Расщепление — высокоуровневая механика, которая отделяет примеси и высвобождает чистые свойства.
+  Прекурсоры (Ярус 0) — вершина ценности. Конгломераты (Ярус 3) — сырьё, основание.
+</div>
+
+<!-- ════════════════════════════════════════ -->
+<h2><span class="badge">Решение 1</span> <span class="tag tag-gold">ПИРАМИДА ЧИСТОТЫ</span></h2>
+<div class="note">
+  Каждый ярус — своя глубина расщепления. Чем глубже расщепил (ниже ярус), тем меньше "шума",
+  тем точнее и чище оси. На Ярусе 3 все оси перемешаны — низкая точность.
+  На Ярусе 0 — каждая ось кристально чистая, 1000 баллов в одной.
+</div>
+
+<div class="diagram">
+
+  <!-- Tier 3 — Base (widest) -->
+  <div class="row" style="justify-content:center;">
+    <span class="row-label" style="min-width:80px;color:var(--border-dim);">Ярус 3 · основание</span>
+    <span class="tier-box" style="width:90%;max-width:700px;border-color:var(--border-dim);">
+      <span class="tier-title" style="color:var(--text-muted);">22 конгломерата — сырьё, всё смешано</span>
+      <div style="display:flex;flex-wrap:wrap;gap:3px;justify-content:center;">
+        <span class="stat stat-locked">Ценность</span>
+        <span class="stat stat-locked">Стабильность</span>
+        <span class="stat stat-locked">Плотность</span>
+        <span class="stat stat-locked">Проводимость</span>
+        <span class="stat stat-locked">Энергия</span>
+        <span class="stat stat-locked">Распад</span>
+        <span class="stat stat-locked">Квант</span>
+        <span class="stat stat-locked">Био</span>
+      </div>
+      <div class="purity-meter">
+        <span style="font-size:9px;color:var(--text-muted);">чистота:</span>
+        <span class="bar-bg"><span class="bar" style="width:15%;background:var(--border-dim);"></span></span>
+        <span style="font-size:9px;color:var(--text-muted);">~15%</span>
+      </div>
+      <div style="font-size:9px;color:var(--text-muted);opacity:0.6;">в каждой оси ~100–200 баллов, всё размыто</div>
+    </span>
+  </div>
+
+  <div style="text-align:center;font-size:10px;color:var(--accent-gold);margin:2px 0;">
+    ⬆ расщепление →
+  </div>
+
+  <!-- Tier 2 — narrowing -->
+  <div class="row" style="justify-content:center;">
+    <span class="row-label" style="min-width:80px;">Ярус 2</span>
+    <span class="tier-box" style="width:75%;max-width:550px;">
+      <span class="tier-title">16 материалов — проступают профили</span>
+      <div style="display:flex;flex-wrap:wrap;gap:3px;justify-content:center;">
+        <span class="stat stat-active">✦ Прочность</span>
+        <span class="stat stat-active">✦ Гибкость</span>
+        <span class="stat stat-active">✦ Сопр. износу</span>
+        <span class="stat stat-active">✦ Пористость</span>
+        <span class="stat stat-locked">Плотность</span>
+        <span class="stat stat-locked">Провод.</span>
+        <span class="stat stat-locked">Энергия</span>
+        <span class="stat stat-locked">Распад</span>
+      </div>
+      <div class="purity-meter">
+        <span style="font-size:9px;color:var(--text-muted);">чистота:</span>
+        <span class="bar-bg"><span class="bar" style="width:40%;"></span></span>
+        <span style="font-size:9px;color:var(--accent-gold);">~40%</span>
+      </div>
+      <div style="font-size:9px;color:var(--text-muted);opacity:0.6;">4 доминантных оси, остальные — примеси</div>
+    </span>
+  </div>
+
+  <div style="text-align:center;font-size:10px;color:var(--accent-gold);margin:2px 0;">
+    ⬆ расщепление →
+  </div>
+
+  <!-- Tier 1 — narrower -->
+  <div class="row" style="justify-content:center;">
+    <span class="row-label" style="min-width:80px;">Ярус 1</span>
+    <span class="tier-box" style="width:60%;max-width:400px;">
+      <span class="tier-title">12 соединений — чёткие профили</span>
+      <div style="display:flex;flex-wrap:wrap;gap:3px;justify-content:center;">
+        <span class="stat stat-active">● Твёрдость</span>
+        <span class="stat stat-active">● Реактивность</span>
+        <span class="stat stat-active">● Темп. кипения</span>
+        <span class="stat stat-active">● Прозрачность</span>
+        <span class="stat stat-active">● Токсичность</span>
+        <span class="stat stat-active">● Полураспад</span>
+      </div>
+      <div class="purity-meter">
+        <span style="font-size:9px;color:var(--text-muted);">чистота:</span>
+        <span class="bar-bg"><span class="bar" style="width:65%;"></span></span>
+        <span style="font-size:9px;color:var(--accent-gold);">~65%</span>
+      </div>
+      <div style="font-size:9px;color:var(--text-muted);opacity:0.6;">6 чистых осей, шум отделён</div>
+    </span>
+  </div>
+
+  <div style="text-align:center;font-size:10px;color:var(--accent-gold);margin:2px 0;">
+    ⬆ расщепление →
+  </div>
+
+  <!-- Tier 0 — Apex (narrowest, most valuable) -->
+  <div class="row" style="justify-content:center;">
+    <span class="row-label" style="min-width:80px;color:var(--accent-gold);">Ярус 0 · вершина</span>
+    <span class="tier-box" style="width:45%;max-width:280px;border-color:var(--accent-gold);">
+      <span class="tier-title" style="color:var(--accent-gold);">⚜ 8 прекурсоров — чистота</span>
+      <div style="display:flex;flex-wrap:wrap;gap:3px;justify-content:center;">
+        <span class="stat stat-pure">▣ Плотность</span>
+        <span class="stat stat-pure">▣ Проводимость</span>
+        <span class="stat stat-pure">▣ Теплостойкость</span>
+        <span class="stat stat-pure">▣ Экранирование</span>
+        <span class="stat stat-pure">▣ Энергоотдача</span>
+        <span class="stat stat-pure">▣ Квант. фактор</span>
+        <span class="stat stat-pure">▣ Биосовместимость</span>
+        <span class="stat stat-pure">▣ Распад</span>
+      </div>
+      <div class="purity-meter">
+        <span style="font-size:9px;color:var(--text-muted);">чистота:</span>
+        <span class="bar-bg"><span class="bar" style="width:100%;background:var(--accent-gold);"></span></span>
+        <span style="font-size:9px;color:var(--accent-gold);">100%</span>
+      </div>
+      <div style="font-size:9px;color:var(--accent-gold);">1000 баллов в одной оси, 0 в остальных</div>
+    </span>
+  </div>
+
+</div>
+
+<div class="note">
+  <b>Пример расщепления:</b> Звёздное ядро (301, Ярус 3) — сырая смесь всех 8 осей.
+  Расщепляем → получаем Гелиос, Рад-ядро, Сверхпроводник (Ярус 2) — у каждого 4 выраженных оси.
+  Ещё расщепление → Протий, Плазмит, Изотоп (Ярус 1) — у каждого 2–3 оси.
+  Финальное расщепление → Импульс (5), Поток (2) — у каждого <em>1000 в одной оси</em>.
+</div>
+
+<!-- ════════════════════════════════════════ -->
+<h2><span class="badge">Решение 2</span> <span class="tag tag-rec">РЕКОМЕНДУЮ</span> Категории чистоты</h2>
+<div class="note">
+  8 осей группируются в 4 функциональные пары. Расщепление — это отделение одной категории от других.
+  Прекурсор = 1000 баллов в одной категории. Конгломерат = размазан по всем четырём.
+  <em>Чем чище категория, тем ценнее вещество для своей задачи.</em>
+</div>
+
+<div class="cat-grid">
+
+  <div class="cat-card" style="border-color:var(--accent-amber);">
+    <div class="cat-name" style="color:var(--accent-amber);">🏗 Структурная</div>
+    <div class="cat-axes">Плотность + Теплостойкость</div>
+    <div style="margin:4px 0;font-size:10px;">
+      <span class="tag-gold" style="background:var(--accent-gold);">100%</span> Опора
+      <span class="tag-gold" style="background:var(--accent-gold);">70%</span> Феррум
+    </div>
+    <div class="cat-example">Корпуса, броня, каркасы<br>← чистый профиль: Опора</div>
+  </div>
+
+  <div class="cat-card" style="border-color:var(--accent-red);">
+    <div class="cat-name" style="color:var(--accent-red);">⚡ Энергетическая</div>
+    <div class="cat-axes">Энергоотдача + Проводимость</div>
+    <div style="margin:4px 0;font-size:10px;">
+      <span class="tag-gold" style="background:var(--accent-gold);">100%</span> Поток
+      <span class="tag-gold" style="background:var(--accent-gold);">60%</span> Импульс
+    </div>
+    <div class="cat-example">Двигатели, топливо, реакторы<br>← чистый профиль: Поток</div>
+  </div>
+
+  <div class="cat-card" style="border-color:var(--accent-blue);">
+    <div class="cat-name" style="color:var(--accent-blue);">🛡 Защитная</div>
+    <div class="cat-axes">Экранирование + Распад</div>
+    <div style="margin:4px 0;font-size:10px;">
+      <span class="tag-gold" style="background:var(--accent-gold);">100%</span> Граница
+      <span class="tag-gold" style="background:var(--accent-gold);">70%</span> Распад
+    </div>
+    <div class="cat-example">Щиты, изоляция, расщепители<br>← чистый профиль: Граница</div>
+  </div>
+
+  <div class="cat-card" style="border-color:var(--accent-purple);">
+    <div class="cat-name" style="color:var(--accent-purple);">📡 Чувствительная</div>
+    <div class="cat-axes">Квант. фактор + Биосовместимость</div>
+    <div style="margin:4px 0;font-size:10px;">
+      <span class="tag-gold" style="background:var(--accent-gold);">100%</span> Связь
+      <span class="tag-gold" style="background:var(--accent-gold);">60%</span> Сигнал
+    </div>
+    <div class="cat-example">Сканеры, антенны, жизнеобеспечение<br>← чистый профиль: Связь</div>
+  </div>
+
+</div>
+
+<div class="note">
+  <b>Расщепление по категориям:</b>
+  Звёздное ядро (301) — Энергетическая 40% + Защитная 30% + Структурная 30% — <em>низкая чистота</em>.<br>
+  Расщепляем → Гелиос (206) — Энергетическая 70% + Защитная 30% — лучше, но ещё смесь.<br>
+  Расщепляем → Плазмит (107) — Энергетическая 80% + Чувствительная 20% — чище.<br>
+  Расщепляем → <em>Импульс (5) — 100% Энергетическая — максимальная чистота и ценность.</em>
+</div>
+
+<!-- ════════════════════════════════════════ -->
+<h2><span class="badge">Решение 3</span> Спектр чистоты</h2>
+<div class="note">
+  Каждый ярус — это ступень спектра: от полного смешения (шум) до кристальной чистоты (сигнал).
+  Шкала: <em>сколько осей доминируют</em>. Чем меньше доминантных осей — тем чище и ценнее.
+</div>
+
+<div class="spectrum">
+
+  <div class="spectrum-step" style="border-color:var(--border-dim);">
+    <span class="step-tier" style="color:var(--border-dim);">Ярус 3</span>
+    <div class="step-axes">
+      <span class="ax ax-present">Плотность</span>
+      <span class="ax ax-present">Проводимость</span>
+      <span class="ax ax-present">Теплостойкость</span>
+      <span class="ax ax-present">Экранирование</span>
+      <span class="ax ax-present">Энергоотдача</span>
+      <span class="ax ax-present">Квант</span>
+      <span class="ax ax-present">Био</span>
+      <span class="ax ax-present">Распад</span>
+    </div>
+    <div class="step-purity">
+      все 8 осей = шум<br>
+      <span class="purity-bar-bg"><span class="purity-bar" style="width:10%;background:var(--border-dim);"></span></span>
+    </div>
+  </div>
+
+  <div style="text-align:center;font-size:14px;color:var(--accent-gold);margin:-2px 0;">⬆ расщепление</div>
+
+  <div class="spectrum-step" style="border-color:var(--border-dim);">
+    <span class="step-tier">Ярус 2</span>
+    <div class="step-axes">
+      <span class="ax ax-dominant">✦ Прочность</span>
+      <span class="ax ax-dominant">✦ Гибкость</span>
+      <span class="ax ax-dominant">✦ Износ</span>
+      <span class="ax ax-dominant">✦ Пористость</span>
+      <span class="ax ax-present">Плотность</span>
+      <span class="ax ax-present">Провод.</span>
+    </div>
+    <div class="step-purity">
+      4 доминанты + 2 примеси<br>
+      <span class="purity-bar-bg"><span class="purity-bar" style="width:40%;"></span></span>
+    </div>
+  </div>
+
+  <div style="text-align:center;font-size:14px;color:var(--accent-gold);margin:-2px 0;">⬆ расщепление</div>
+
+  <div class="spectrum-step">
+    <span class="step-tier">Ярус 1</span>
+    <div class="step-axes">
+      <span class="ax ax-dominant">● Твёрдость</span>
+      <span class="ax ax-dominant">● Реактивность</span>
+      <span class="ax ax-dominant">● Кипение</span>
+      <span class="ax ax-dominant">● Прозрачн.</span>
+      <span class="ax ax-dominant">● Токсичность</span>
+      <span class="ax ax-dominant">● Полураспад</span>
+    </div>
+    <div class="step-purity">
+      6 чистых осей<br>
+      <span class="purity-bar-bg"><span class="purity-bar" style="width:65%;"></span></span>
+    </div>
+  </div>
+
+  <div style="text-align:center;font-size:14px;color:var(--accent-gold);margin:-2px 0;">⬆ расщепление</div>
+
+  <div class="spectrum-step" style="border-color:var(--accent-gold);">
+    <span class="step-tier" style="color:var(--accent-gold);">Ярус 0 · ⚜</span>
+    <div class="step-axes">
+      <span class="ax ax-dominant" style="background:var(--accent-gold);">▣ Плотность 1000</span>
+      <span class="ax ax-absent"></span>
+      <span class="ax ax-absent"></span>
+      <span class="ax ax-absent"></span>
+      <span class="ax ax-absent"></span>
+      <span class="ax ax-absent"></span>
+      <span class="ax ax-absent"></span>
+      <span class="ax ax-absent"></span>
+    </div>
+    <div class="step-purity">
+      1 чистая ось = 1000<br>
+      <span class="purity-bar-bg"><span class="purity-bar" style="width:100%;background:var(--accent-gold);"></span></span>
+    </div>
+  </div>
+
+</div>
+
+<div class="note">
+  <b>Пример: Опора (1)</b> — Ярус 0, 1000 баллов только в Плотности.
+  Это максимально чистое структурное свойство. Из него можно собрать
+  что угодно структурное с гарантией, что другие свойства не внесут шум.<br><br>
+  <em>Ценность определяется не суммой баллов, а их концентрацией в одной оси.</em>
+  1000 в одной = алмаз. 125 в восьми = песок.
+</div>
+
+<div class="note" style="margin-top:20px;text-align:center;border-top:1px solid var(--border-dim);padding-top:12px;">
+  <span class="tag-gold">⚜</span> Все три модели описывают одно и то же: <b>расщепление → чистота → ценность</b>.
+  Разница — в группировке осей и метафоре перехода между ярусами.
+</div>
+
+</body>
+</html>
