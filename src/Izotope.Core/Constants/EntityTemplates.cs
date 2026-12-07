@@ -11,6 +11,7 @@ public static class EntityTemplates
     public const string RockyPlanet = "RockyPlanet";
     public const string GasPlanet   = "GasPlanet";
     public const string PlayerShip  = "PlayerShip";
+    public const string Container   = "Container";
 
     public const byte MapKindStar        = 0;
     public const byte MapKindRockyPlanet = 1;

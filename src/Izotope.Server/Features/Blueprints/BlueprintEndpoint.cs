@@ -64,6 +64,8 @@ public static class BlueprintEndpoint
                     AllowedLedgers = s.AllowedLedgers.Count > 0
                         ? s.AllowedLedgers.Select(l => l.Value).ToList()
                         : null,
+                    MinMass = s.Kind == SlotKind.Material ? s.MinMass.ToString() : null,
+                    MaxMass = s.Kind == SlotKind.Material ? s.MaxMass.ToString() : null,
                 }).ToList(),
             }).ToList();
 

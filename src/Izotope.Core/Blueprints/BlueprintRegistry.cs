@@ -178,6 +178,7 @@ public sealed class BlueprintRegistry
             ],
         });
 
+        ContainerBlueprint.Register(reg);
         CelestialBlueprintCatalog.RegisterAll(reg);
 
         return reg;

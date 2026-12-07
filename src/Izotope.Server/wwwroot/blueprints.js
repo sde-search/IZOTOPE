@@ -53,6 +53,7 @@ function formatMass(val) {
   if (val == null) return '-';
   var n = typeof val === 'string' ? BigInt(val) : BigInt(val);
   if (n === 0n) return '0';
+  if (n === 340282366920938463463374607431768211455n) return 'без предела';
   if (n >= 1000000n) return (n / 1000000n).toString() + 'M';
   if (n >= 1000n) return (n / 1000n).toString() + 'K';
   return n.toString();

@@ -6,6 +6,7 @@ var COCKPIT = {
   glyph: null,
   antenna: null,
   fuel: null,
+  cargo: null,
   events: [],
   scan: null,
 };
@@ -29,11 +30,13 @@ async function loadCockpit() {
       fetch('/api/antenna/status', { headers: headers }),
       fetch('/api/events?limit=200', { headers: headers }),
       fetch('/api/ship/fuel', { headers: headers }),
+      fetch('/api/ship/cargo', { headers: headers }),
     ]);
     if (quad[0].ok) COCKPIT.glyph = await quad[0].json();
     if (quad[1].ok) COCKPIT.antenna = await quad[1].json();
     if (quad[2].ok) COCKPIT.events = await quad[2].json();
     if (quad[3].ok) COCKPIT.fuel = await quad[3].json();
+    if (quad[4].ok) COCKPIT.cargo = await quad[4].json();
   } catch (e) {
     setFeedback('navFeedback', 'Нет связи с сервером: ' + e.message, 'err');
   }
@@ -195,6 +198,15 @@ function antennaLabel(mode) {
   return names[mode] || mode;
 }
 
+function cargoRow() {
+  var cargo = COCKPIT.cargo;
+  if (!cargo) return '';
+  var used = Number(cargo.used || 0);
+  var cap = Number(cargo.capacity || 0);
+  var mark = cargo.overCapacity ? ' class="status-warn"' : '';
+  return '<div class="panel-row"><label>Трюм</label><span' + mark + '>' + formatInt(used) + ' / ' + formatInt(cap) + '</span></div>';
+}
+
 function fillResources() {
   var block = document.getElementById('resourcesBlock');
   if (!block) return;
@@ -217,7 +229,8 @@ function fillResources() {
     '<div class="panel-row">' + substanceIconImg(101, 16) + ' <label>Протий (101)</label><strong>' + formatInt(prot) + ' / ' + formatInt(cap) + ' (' + pct + '%)</strong></div>' +
     '<div class="fuel-bar"><div class="fuel-bar-fill" style="width:' + pct + '%"></div></div>' +
     '<div class="panel-row"><label>Поток топлива</label>' + flow + '</div>' +
-    '<div class="panel-row">' + substanceIconImg(216, 16) + ' <label>Шлак в трюме (216)</label><span>' + formatInt(slag) + '</span></div>';
+    '<div class="panel-row">' + substanceIconImg(216, 16) + ' <label>Шлак в трюме (216)</label><span>' + formatInt(slag) + '</span></div>' +
+    cargoRow();
 
   var silentBtn = document.getElementById('fastChargeBtn');
   if (silentBtn) {

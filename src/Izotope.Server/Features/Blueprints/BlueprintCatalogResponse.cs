@@ -12,6 +12,8 @@ public sealed class BlueprintSlotDto
     public bool Required { get; init; } = true;
     public string? AcceptsCategory { get; init; }
     public IReadOnlyList<uint>? AllowedLedgers { get; init; }
+    public string? MinMass { get; init; }
+    public string? MaxMass { get; init; }
 }
 
 /// <summary>
