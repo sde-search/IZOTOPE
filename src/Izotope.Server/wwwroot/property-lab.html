@@ -19,20 +19,20 @@
       <a href="/blueprint-lab.html">Чертежи</a>
       <a href="/blueprints.html">Каталог</a>
     </div>
-    <div class="note" style="margin:0">Свойство собирается из осей. Веса ставятся на чертеже. Черновик без читателя на чертёж не вешается.</div>
+    <div class="note" style="margin:0">Свойство — это имя и доли из 1000. Отметьте, от каких осей оно зависит.</div>
   </header>
   <div class="workspace">
     <aside class="list-pane" id="listPane"></aside>
     <section class="tree-pane">
       <div class="panel-title">Как это читается</div>
-      <p class="note">Встроенные свойства уже читают полёт, трюм, бак и сканер. Их формулы у стартового корабля не меняются. Новое свойство сохраняется черновиком, пока для него нет системы в игре.</p>
+      <p class="note">700 из 1000 значит семь десятых. «Наоборот» значит: чем больше ось, тем меньше свойство. Новое имя, например «Старение», создаётся кнопкой «+ Черновик».</p>
       <div id="detail"></div>
     </section>
     <aside class="edit-pane">
       <div id="editTitle">Новый черновик</div>
       <form id="editForm"></form>
       <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px;">
-        <button class="accent" type="button" id="saveBtn" onclick="saveDraft()">Сохранить черновик</button>
+        <button class="accent" type="button" id="saveBtn" onclick="saveDraft()">Сохранить</button>
         <button type="button" id="deleteBtn" onclick="deleteDraft()" style="display:none">Удалить</button>
       </div>
       <div class="status" id="status"></div>

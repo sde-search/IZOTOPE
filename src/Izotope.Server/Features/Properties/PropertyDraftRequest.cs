@@ -5,4 +5,5 @@ public sealed class PropertyDraftRequest
 {
     public string Title { get; init; } = "";
     public List<PropertyAxisBody>? Axes { get; init; }
+    public List<PropertyWeightBody>? Weights { get; init; }
 }

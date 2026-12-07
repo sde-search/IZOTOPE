@@ -16,7 +16,8 @@ public static class PropertyEndpoint
             {
                 axes = PropertyCatalog.Axes,
                 roles = PropertyCatalog.Roles,
-                properties = (store?.Catalog().Values ?? PropertyCatalog.BuiltIn).Select(Describe),
+                properties = (store?.Catalog().Values ?? PropertyCatalog.BuiltIn)
+                    .Select(property => Describe(property, store?.IsOverridden(property.Id) == true)),
             }));
 
         app.MapPost("/api/dev/properties", (PropertyDraftRequest req, HttpContext http, PropertyFileStore? store) =>
@@ -26,10 +27,11 @@ public static class PropertyEndpoint
             if (!HasKey(http))
                 return Results.BadRequest(new { error = "Нужен заголовок Idempotency-Key" });
             var axes = AxesOf(req);
-            var errors = PropertyRules.ValidateDraft(req.Title, axes);
+            var weights = WeightsOf(req);
+            var errors = ErrorsOf(req.Title, axes, weights);
             if (errors.Count > 0)
                 return Results.BadRequest(new { error = errors[0], errors });
-            return Results.Ok(Describe(store.Add(req.Title, axes)));
+            return Results.Ok(Describe(store.Add(req.Title, axes, weights), false));
         });
 
         app.MapPut("/api/dev/properties/{id}", (string id, PropertyDraftRequest req, HttpContext http, PropertyFileStore? store) =>
@@ -38,16 +40,17 @@ public static class PropertyEndpoint
                 return Unavailable();
             if (!HasKey(http))
                 return Results.BadRequest(new { error = "Нужен заголовок Idempotency-Key" });
-            if (!PropertyId.IsDraftId(id))
-                return Results.BadRequest(new { error = "Встроенное свойство не переписывается" });
+            if (!PropertyId.IsDraftId(id) && PropertyCatalog.BuiltIn.All(p => p.Id != id))
+                return Results.NotFound(new { error = "Свойство не найдено" });
             var axes = AxesOf(req);
-            var errors = PropertyRules.ValidateDraft(req.Title, axes);
+            var weights = WeightsOf(req);
+            var errors = ErrorsOf(req.Title, axes, weights);
             if (errors.Count > 0)
                 return Results.BadRequest(new { error = errors[0], errors });
-            var saved = store.Update(id, req.Title, axes);
+            var saved = store.Update(id, req.Title, axes, weights);
             return saved == null
-                ? Results.NotFound(new { error = "Черновик не найден" })
-                : Results.Ok(Describe(saved));
+                ? Results.NotFound(new { error = "Свойство не найдено" })
+                : Results.Ok(Describe(saved, store.IsOverridden(saved.Id)));
         });
 
         app.MapDelete("/api/dev/properties/{id}", (string id, HttpContext http, PropertyFileStore? store) =>
@@ -56,9 +59,9 @@ public static class PropertyEndpoint
                 return Unavailable();
             if (!HasKey(http))
                 return Results.BadRequest(new { error = "Нужен заголовок Idempotency-Key" });
-            if (!PropertyId.IsDraftId(id))
-                return Results.BadRequest(new { error = "Встроенное свойство не удаляется" });
-            return store.Delete(id)
+            if (!PropertyId.IsDraftId(id) && PropertyCatalog.BuiltIn.All(p => p.Id != id))
+                return Results.NotFound(new { error = "Свойство не найдено" });
+            return store.Delete(id) || !PropertyId.IsDraftId(id)
                 ? Results.Ok(new { id, deleted = true })
                 : Results.NotFound(new { error = "Черновик не найден" });
         });
@@ -75,11 +78,23 @@ public static class PropertyEndpoint
     private static List<PropertyAxisRule> AxesOf(PropertyDraftRequest req) =>
         (req.Axes ?? []).Select(a => new PropertyAxisRule(a.Axis ?? "", a.Invert)).ToList();
 
-    private static object Describe(GameProperty property) => new
+    private static List<PropertyWeight> WeightsOf(PropertyDraftRequest req) =>
+        (req.Weights ?? []).Select(w => new PropertyWeight(w.Axis ?? "", w.Weight)).ToList();
+
+    private static List<string> ErrorsOf(string title, List<PropertyAxisRule> axes, List<PropertyWeight> weights)
+    {
+        var errors = PropertyRules.ValidateDraft(title, axes).ToList();
+        var probe = new GameProperty { Id = "probe", Title = title, Axes = axes };
+        errors.AddRange(PropertyRules.ValidateWeights(probe, weights));
+        return errors;
+    }
+
+    private static object Describe(GameProperty property, bool edited) => new
     {
         id = property.Id,
         title = property.Title,
         builtIn = property.BuiltIn,
+        edited = edited,
         draft = property.IsDraft,
         reader = property.Reader,
         readRoles = property.ReadRoles,

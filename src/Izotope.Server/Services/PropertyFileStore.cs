@@ -3,7 +3,9 @@ using Izotope.Core.Blueprints;
 
 namespace Izotope.Server.Services;
 
-/// <summary>Черновики свойств в файле игры. Встроенные свойства сюда не пишутся.</summary>
+/// <summary>
+/// Свойства в файле игры: новые черновики и правки встроенных карточек.
+/// </summary>
 public sealed class PropertyFileStore
 {
     private static readonly JsonSerializerOptions Json = new()
@@ -16,16 +18,17 @@ public sealed class PropertyFileStore
     private readonly string _path;
     private readonly object _gate = new();
     private List<GameProperty> _drafts = [];
+    private List<GameProperty> _overrides = [];
 
     public PropertyFileStore(string path)
     {
         _path = path;
-        _drafts = Read();
+        (_drafts, _overrides) = Read();
     }
 
-    public IReadOnlyList<GameProperty> Drafts
+    public bool IsOverridden(string id)
     {
-        get { lock (_gate) return _drafts.ToList(); }
+        lock (_gate) return _overrides.Any(p => p.Id == id);
     }
 
     public IReadOnlyDictionary<string, GameProperty> Catalog()
@@ -33,6 +36,12 @@ public sealed class PropertyFileStore
         var map = PropertyCatalog.BuiltIn.ToDictionary(p => p.Id, StringComparer.Ordinal);
         lock (_gate)
         {
+            foreach (var edited in _overrides)
+            {
+                if (map.TryGetValue(edited.Id, out var builtIn))
+                    map[edited.Id] = builtIn.WithDependencies(edited.Title, edited.Axes, edited.StarterWeights);
+            }
+
             foreach (var draft in _drafts)
                 map[draft.Id] = draft;
         }
@@ -40,7 +49,7 @@ public sealed class PropertyFileStore
         return map;
     }
 
-    public GameProperty Add(string title, IReadOnlyList<PropertyAxisRule> axes)
+    public GameProperty Add(string title, IReadOnlyList<PropertyAxisRule> axes, IReadOnlyList<PropertyWeight> weights)
     {
         var draft = new GameProperty
         {
@@ -49,6 +58,7 @@ public sealed class PropertyFileStore
             Axes = axes.ToList(),
             Reader = "",
             BuiltIn = false,
+            StarterWeights = weights.ToList(),
         };
         lock (_gate)
         {
@@ -60,21 +70,18 @@ public sealed class PropertyFileStore
         return draft;
     }
 
-    public GameProperty? Update(string id, string title, IReadOnlyList<PropertyAxisRule> axes)
+    public GameProperty? Update(string id, string title, IReadOnlyList<PropertyAxisRule> axes, IReadOnlyList<PropertyWeight> weights)
     {
+        var builtIn = PropertyCatalog.BuiltIn.FirstOrDefault(p => p.Id == id);
+        if (builtIn != null)
+            return SaveOverride(builtIn, title, axes, weights);
+
         lock (_gate)
         {
             var index = _drafts.FindIndex(p => p.Id == id);
             if (index < 0)
                 return null;
-            var draft = new GameProperty
-            {
-                Id = id,
-                Title = title.Trim(),
-                Axes = axes.ToList(),
-                Reader = "",
-                BuiltIn = false,
-            };
+            var draft = _drafts[index].WithDependencies(title, axes, weights);
             _drafts[index] = draft;
             Write();
             return draft;
@@ -85,38 +92,75 @@ public sealed class PropertyFileStore
     {
         lock (_gate)
         {
-            var removed = _drafts.RemoveAll(p => p.Id == id) > 0;
+            var removed = _drafts.RemoveAll(p => p.Id == id) > 0
+                || _overrides.RemoveAll(p => p.Id == id) > 0;
             if (removed)
                 Write();
             return removed;
         }
     }
 
-    private List<GameProperty> Read()
+    private GameProperty SaveOverride(
+        GameProperty builtIn,
+        string title,
+        IReadOnlyList<PropertyAxisRule> axes,
+        IReadOnlyList<PropertyWeight> weights)
+    {
+        var saved = builtIn.WithDependencies(title, axes, weights);
+        lock (_gate)
+        {
+            _overrides.RemoveAll(p => p.Id == saved.Id);
+            _overrides.Add(saved);
+            Write();
+        }
+
+        return saved;
+    }
+
+    private (List<GameProperty> Drafts, List<GameProperty> Overrides) Read()
     {
         if (!File.Exists(_path))
-            return [];
-        var body = JsonSerializer.Deserialize<List<DraftBody>>(File.ReadAllText(_path), Json);
-        return body?
-            .Where(p => PropertyId.IsDraftId(p.Id))
-            .Select(p => new GameProperty
-            {
-                Id = p.Id,
-                Title = p.Title,
-                Axes = (p.Axes ?? []).Select(a => new PropertyAxisRule(a.Axis, a.Invert)).ToList(),
-                Reader = "",
-                BuiltIn = false,
-            })
-            .ToList() ?? [];
+            return ([], []);
+        var body = JsonSerializer.Deserialize<List<DraftBody>>(File.ReadAllText(_path), Json) ?? [];
+        var drafts = new List<GameProperty>();
+        var overrides = new List<GameProperty>();
+        foreach (var row in body)
+        {
+            var property = ToProperty(row);
+            if (property == null)
+                continue;
+            if (PropertyId.IsDraftId(row.Id))
+                drafts.Add(property);
+            else if (PropertyCatalog.BuiltIn.Any(p => p.Id == row.Id))
+                overrides.Add(property);
+        }
+
+        return (drafts, overrides);
+    }
+
+    private static GameProperty? ToProperty(DraftBody row)
+    {
+        if (string.IsNullOrWhiteSpace(row.Id))
+            return null;
+        return new GameProperty
+        {
+            Id = row.Id,
+            Title = row.Title,
+            Axes = (row.Axes ?? []).Select(a => new PropertyAxisRule(a.Axis, a.Invert)).ToList(),
+            Reader = "",
+            BuiltIn = !PropertyId.IsDraftId(row.Id),
+            StarterWeights = (row.Weights ?? []).Select(w => new PropertyWeight(w.Axis, w.Weight)).ToList(),
+        };
     }
 
     private void Write()
     {
-        var body = _drafts.Select(p => new DraftBody
+        var body = _overrides.Concat(_drafts).Select(p => new DraftBody
         {
             Id = p.Id,
             Title = p.Title,
             Axes = p.Axes.Select(a => new AxisBody { Axis = a.Axis, Invert = a.Invert }).ToList(),
+            Weights = p.StarterWeights.Select(w => new WeightBody { Axis = w.Axis, Weight = w.Weight }).ToList(),
         }).ToList();
         Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
         File.WriteAllText(_path, JsonSerializer.Serialize(body, Json));
@@ -127,11 +171,18 @@ public sealed class PropertyFileStore
         public string Id { get; set; } = "";
         public string Title { get; set; } = "";
         public List<AxisBody>? Axes { get; set; }
+        public List<WeightBody>? Weights { get; set; }
     }
 
     private sealed class AxisBody
     {
         public string Axis { get; set; } = "";
         public bool Invert { get; set; }
+    }
+
+    private sealed class WeightBody
+    {
+        public string Axis { get; set; } = "";
+        public int Weight { get; set; }
     }
 }

@@ -4,7 +4,6 @@ using Izotope.Infrastructure.Blueprints;
 using Izotope.Infrastructure.Postgres;
 using Izotope.Server.Services;
 using Microsoft.AspNetCore.Builder;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -207,8 +206,21 @@ public static class CustomBlueprintEndpoint
             ?? PropertyCatalog.BuiltIn.ToDictionary(p => p.Id, StringComparer.Ordinal);
         foreach (var use in graph.Properties)
         {
-            if (!catalog.TryGetValue(use.PropertyId, out var property) || property.IsDraft)
+            if (!catalog.TryGetValue(use.PropertyId, out var property))
                 continue;
+            if (property.IsDraft)
+            {
+                yield return new
+                {
+                    id = property.Id,
+                    title = property.Title,
+                    score = 0,
+                    active = false,
+                    pending = true,
+                };
+                continue;
+            }
+
             var score = PropertyValue.Score(graph, property, use.Weights, MaterialTraitRegistry.Default);
             yield return new
             {
@@ -216,6 +228,7 @@ public static class CustomBlueprintEndpoint
                 title = property.Title,
                 score,
                 active = score > 0,
+                pending = false,
             };
         }
     }

@@ -32,7 +32,7 @@ public class PropertyConstructorTests
         var catalog = PropertyCatalog.BuiltIn.Append(draft).ToDictionary(p => p.Id);
         var errors = PropertyRules.ValidateUses(graph, graph.Properties, catalog);
 
-        Assert.Contains(errors, e => e.Contains("Черновик", StringComparison.Ordinal));
+        Assert.DoesNotContain(errors, e => e.Contains("Черновик", StringComparison.Ordinal));
         Assert.Contains(errors, e => e.Contains("1000", StringComparison.Ordinal));
     }
 
@@ -50,6 +50,21 @@ public class PropertyConstructorTests
         var score = PropertyValue.Score(graph, speed, weights, MaterialTraitRegistry.Baseline);
 
         Assert.Equal(0, score);
+    }
+
+    [Fact]
+    public void Edited_speed_keeps_its_reader_and_replaces_the_axes()
+    {
+        var speed = PropertyCatalog.BuiltIn.Single(p => p.Id == "speed");
+        var edited = speed.WithDependencies(
+            "Скорость",
+            [new PropertyAxisRule("decayPower", false)],
+            [new PropertyWeight("decayPower", 1000)]);
+
+        Assert.Equal("speed", edited.Reader);
+        Assert.Equal("hull", edited.ReadRoles[0]);
+        Assert.Equal("decayPower", edited.Axes[0].Axis);
+        Assert.Equal(1000, edited.StarterWeights[0].Weight);
     }
 
     [Fact]

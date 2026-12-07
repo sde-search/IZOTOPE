@@ -33,37 +33,64 @@ function renderList() {
     }).join('');
 }
 
+var ROLES = {
+  hull: 'корпус',
+  engine: 'двигатель',
+  scanner: 'сканер',
+  tank: 'бак',
+  lifesupport: 'жизнеобеспечение',
+  cargo: 'груз',
+  shell: 'оболочка',
+  utility: 'служебный слот'
+};
+
+function weightOf(prop, axis) {
+  var row = (prop && prop.starterWeights || []).find(function(w) { return w.axis === axis; });
+  return row ? row.weight : 0;
+}
+
 function renderDetail(prop) {
   var box = document.getElementById('detail');
   if (!prop) {
-    box.innerHTML = '<p class="note">Черновик не даёт способности объекту. Когда появится читатель, свойство можно будет подключить в лаборатории чертежей и задать веса.</p>';
+    box.innerHTML = '<p class="note">Нажмите «+ Черновик». Напишите имя, например «Старение», отметьте оси и разложите 1000 между ними.</p>';
     return;
   }
-  var axes = (prop.axes || []).map(function(a) {
-    return '<div class="stat-row"><span>' + axisName(a.axis) + '</span><span>' + (a.invert ? 'больше оси — меньше свойство' : 'больше оси — больше свойство') + '</span></div>';
+  var lines = (prop.axes || []).map(function(a) {
+    var direction = a.invert ? 'чем ось больше, тем свойство меньше' : 'чем ось больше, тем свойство больше';
+    return '<p class="note">' + axisName(a.axis) + ': ' + weightOf(prop, a.axis) + ' из 1000. ' + direction + '.</p>';
   }).join('');
-  var weights = (prop.starterWeights || []).map(function(w) {
-    return '<div class="stat-row"><span>' + axisName(w.axis) + '</span><span>' + w.weight + '</span></div>';
-  }).join('');
-  box.innerHTML =
-    '<p class="note">' + (prop.draft ? 'Черновик. На чертёж не вешается.' : 'Читатель: ' + prop.reader + '. Роли слотов: ' + (prop.readRoles || []).join(', ') + '.') + '</p>' +
-    axes +
-    (weights ? '<div class="panel-title" style="margin-top:12px">Веса стартового корабля</div>' + weights : '');
+  var roles = (prop.readRoles || []).map(function(role) { return ROLES[role] || role; });
+  var where = roles.length ? '<p class="note">Смотрит слоты: ' + roles.join(', ') + '.</p>' : '';
+  var fresh = prop.draft ? '<p class="note">Процесс можно поставить на чертёж. Объект, собранный по нему, получит этот процесс. Метод хода пишется отдельно.</p>' : '';
+  box.innerHTML = lines + where + fresh;
 }
 
 function renderForm(prop) {
   var title = prop ? prop.title : '';
-  var locked = prop && prop.builtIn;
-  document.getElementById('editTitle').textContent = locked ? prop.title : (prop ? 'Черновик' : 'Новый черновик');
-  document.getElementById('saveBtn').style.display = locked ? 'none' : 'inline-block';
-  document.getElementById('deleteBtn').style.display = prop && prop.draft ? 'inline-block' : 'none';
+  document.getElementById('editTitle').textContent = prop ? prop.title : 'Новое свойство';
+  var reset = prop && prop.builtIn && prop.edited;
+  document.getElementById('deleteBtn').style.display = (reset || (prop && prop.draft)) ? 'inline-block' : 'none';
+  document.getElementById('deleteBtn').textContent = reset ? 'Вернуть исходные' : 'Удалить';
   document.getElementById('editForm').innerHTML =
-    '<label class="field">Название<input id="propTitle" ' + (locked ? 'disabled' : '') + ' value="' + title.replace(/"/g, '&quot;') + '"></label>' +
+    '<label class="field">Название<input id="propTitle" value="' + title.replace(/"/g, '&quot;') + '" placeholder="Старение"></label>' +
     AXES.map(function(row) {
       var axis = (prop && prop.axes || []).find(function(a) { return a.axis === row[0]; });
-      return '<label class="field"><input type="checkbox" data-axis="' + row[0] + '" ' + (axis ? 'checked' : '') + (locked ? ' disabled' : '') + '> ' + row[1] +
-        ' <input type="checkbox" data-invert="' + row[0] + '" ' + (axis && axis.invert ? 'checked' : '') + (locked ? ' disabled' : '') + '> наоборот</label>';
+      var weight = axis ? weightOf(prop, row[0]) : 0;
+      return '<label class="field"><input type="checkbox" data-axis="' + row[0] + '" ' + (axis ? 'checked' : '') + ' onchange="onAxisToggle(\'' + row[0] + '\')"> ' + row[1] +
+        ' <input type="checkbox" data-invert="' + row[0] + '" ' + (axis && axis.invert ? 'checked' : '') + '> наоборот' +
+        ' <input type="number" data-weight="' + row[0] + '" min="0" max="1000" value="' + weight + '"' + (axis ? '' : ' disabled') + '> из 1000</label>';
     }).join('');
+}
+
+function onAxisToggle(axis) {
+  var box = document.querySelector('input[data-axis="' + axis + '"]');
+  var weight = document.querySelector('input[data-weight="' + axis + '"]');
+  weight.disabled = !box.checked;
+  if (!box.checked)
+    weight.value = '0';
+  var checked = AXES.filter(function(row) { return document.querySelector('input[data-axis="' + row[0] + '"]').checked; });
+  if (checked.length === 1)
+    document.querySelector('input[data-weight="' + checked[0][0] + '"]').value = '1000';
 }
 
 function selectDraft(id) {
@@ -83,12 +110,19 @@ function collectAxes() {
   });
 }
 
+function collectWeights() {
+  return collectAxes().map(function(axis) {
+    return { axis: axis.axis, weight: Number(document.querySelector('input[data-weight="' + axis.axis + '"]').value || 0) };
+  });
+}
+
 async function saveDraft() {
   var prop = selected();
-  var body = { title: document.getElementById('propTitle').value.trim(), axes: collectAxes() };
-  var url = prop && prop.draft ? '/api/dev/properties/' + encodeURIComponent(prop.id) : '/api/dev/properties';
+  var body = { title: document.getElementById('propTitle').value.trim(), axes: collectAxes(), weights: collectWeights() };
+  var updating = prop && (prop.draft || prop.builtIn);
+  var url = updating ? '/api/dev/properties/' + encodeURIComponent(prop.id) : '/api/dev/properties';
   var res = await fetch(url, {
-    method: prop && prop.draft ? 'PUT' : 'POST',
+    method: updating ? 'PUT' : 'POST',
     headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
     body: JSON.stringify(body)
   });
@@ -101,15 +135,16 @@ async function saveDraft() {
 
 async function deleteDraft() {
   var prop = selected();
-  if (!prop || !prop.draft) return;
+  if (!prop || (!prop.draft && !prop.edited)) return;
+  var keep = prop.builtIn ? prop.id : '';
   var res = await fetch('/api/dev/properties/' + encodeURIComponent(prop.id), {
     method: 'DELETE',
     headers: { 'Idempotency-Key': crypto.randomUUID() }
   });
   if (!res.ok) { setStatus('Не удалось удалить'); return; }
-  selectedId = '';
+  selectedId = keep;
   await load();
-  selectDraft('');
+  selectDraft(keep);
 }
 
 async function load() {

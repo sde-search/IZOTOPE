@@ -45,8 +45,6 @@ public static class PropertyRules
                 continue;
             }
 
-            if (property.IsDraft)
-                errors.Add($"Черновик «{property.Title}» нельзя повесить на чертёж.");
             errors.AddRange(ValidateWeights(property, use.Weights));
             if (property.ReadRoles.Count > 0
                 && !graph.Nodes.Any(n => property.ReadRoles.Contains(n.Role)))

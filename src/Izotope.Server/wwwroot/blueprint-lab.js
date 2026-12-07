@@ -280,7 +280,8 @@ function renderObjectStats(stats, scores) {
   var box = document.getElementById('objectStats');
   if (!stats && (!scores || !scores.length)) { box.innerHTML = ''; return; }
   var props = (scores || []).map(function(p) {
-    return '<div class="stat-row"><span>' + p.title + '</span><span>' + p.score + (p.active ? '' : ' · нет способности') + '</span></div>';
+    var mark = p.pending ? ' · ждёт метод хода' : (p.active ? '' : ' · нет способности');
+    return '<div class="stat-row"><span>' + p.title + '</span><span>' + (p.pending ? '—' : p.score) + mark + '</span></div>';
   }).join('');
   if (!stats) { box.innerHTML = props; return; }
   box.innerHTML = props +
@@ -451,8 +452,8 @@ function renderPropertyEditor() {
     return '<div class="stat-row"><span>' + (prop ? prop.title : use.propertyId) + '</span>' +
       '<button type="button" data-drop="' + use.propertyId + '">снять</button></div>' + weights;
   }).join('');
-  var options = propertyCatalog.filter(function(p) { return !p.draft && !state.properties.some(function(u) { return u.propertyId === p.id; }); })
-    .map(function(p) { return '<option value="' + p.id + '">' + p.title + '</option>'; }).join('');
+  var options = propertyCatalog.filter(function(p) { return !state.properties.some(function(u) { return u.propertyId === p.id; }); })
+    .map(function(p) { return '<option value="' + p.id + '">' + p.title + (p.draft ? ' · процесс' : '') + '</option>'; }).join('');
   box.innerHTML = attached +
     '<div class="field"><select id="addProperty"><option value="">Подключить свойство</option>' + options + '</select></div>';
   box.querySelectorAll('input[data-axis]').forEach(function(input) {
