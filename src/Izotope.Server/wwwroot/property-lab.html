@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>IZOTOPE — Конструктор свойств</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Jura:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/material-lab.css">
+</head>
+<body class="mat-page">
+  <header class="mat-header">
+    <div class="mat-brand">
+      <h1>Конструктор свойств</h1>
+      <a href="/">Мостик</a>
+      <a href="/map.html">Карта</a>
+      <a href="/material-lab.html">Вещества</a>
+      <a href="/blueprint-lab.html">Чертежи</a>
+      <a href="/blueprints.html">Каталог</a>
+    </div>
+    <div class="note" style="margin:0">Свойство собирается из осей. Веса ставятся на чертеже. Черновик без читателя на чертёж не вешается.</div>
+  </header>
+  <div class="workspace">
+    <aside class="list-pane" id="listPane"></aside>
+    <section class="tree-pane">
+      <div class="panel-title">Как это читается</div>
+      <p class="note">Встроенные свойства уже читают полёт, трюм, бак и сканер. Их формулы у стартового корабля не меняются. Новое свойство сохраняется черновиком, пока для него нет системы в игре.</p>
+      <div id="detail"></div>
+    </section>
+    <aside class="edit-pane">
+      <div id="editTitle">Новый черновик</div>
+      <form id="editForm"></form>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px;">
+        <button class="accent" type="button" id="saveBtn" onclick="saveDraft()">Сохранить черновик</button>
+        <button type="button" id="deleteBtn" onclick="deleteDraft()" style="display:none">Удалить</button>
+      </div>
+      <div class="status" id="status"></div>
+    </aside>
+  </div>
+  <script src="/property-lab.js"></script>
+</body>
+</html>

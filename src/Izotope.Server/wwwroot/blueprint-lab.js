@@ -19,7 +19,19 @@ var TRAIT_ROWS = [
 
 var materials = [];
 var materialById = {};
-var state = { nextId: 1, nodes: [], links: [] };
+var ROLES = [
+  ['', 'Роль слота'],
+  ['hull', 'Корпус'],
+  ['engine', 'Двигатель'],
+  ['scanner', 'Сканер'],
+  ['tank', 'Бак'],
+  ['lifesupport', 'Жизнеобеспечение'],
+  ['cargo', 'Груз'],
+  ['shell', 'Оболочка'],
+  ['utility', 'Служебный']
+];
+var propertyCatalog = [];
+var state = { nextId: 1, nodes: [], links: [], properties: [] };
 var currentId = '';
 var selectedNodeId = null;
 var linkMode = false;
@@ -70,7 +82,8 @@ function addStandaloneNode() {
     x: Math.round(wrap.width / 2 - NODE_SIZE / 2 - pan.x + offset),
     y: Math.round(wrap.height / 2 - NODE_SIZE / 2 - pan.y + offset),
     label: 'Слот ' + id,
-    ledgerId: 201
+    ledgerId: 201,
+    role: ''
   });
   selectedNodeId = id;
   renderAll();
@@ -113,7 +126,8 @@ function onCornerClick(e, nodeId, corner) {
     x: parent.x + cfg.spawnX,
     y: parent.y + cfg.spawnY,
     label: 'Слот ' + newId,
-    ledgerId: parent.ledgerId
+    ledgerId: parent.ledgerId,
+    role: ''
   });
   state.links.push({
     fromNode: nodeId,
@@ -147,11 +161,12 @@ function deleteSelectedNode() {
 }
 
 function clearCanvas() {
-  state = { nextId: 1, nodes: [], links: [] };
+  state = { nextId: 1, nodes: [], links: [], properties: [] };
   currentId = '';
   selectedNodeId = null;
   pendingCorner = null;
   renderAll();
+  renderPropertyEditor();
 }
 
 function sumTraits() {
@@ -246,6 +261,7 @@ function renderInspector() {
   if (!node) return;
   document.getElementById('nLabel').value = node.label;
   document.getElementById('nSubstance').value = String(node.ledgerId);
+  document.getElementById('nRole').value = node.role || '';
 }
 
 var previewTimer = 0;
@@ -260,10 +276,14 @@ function renderSummary() {
   previewTimer = setTimeout(refreshObjectStats, 200);
 }
 
-function renderObjectStats(stats) {
+function renderObjectStats(stats, scores) {
   var box = document.getElementById('objectStats');
-  if (!stats) { box.innerHTML = ''; return; }
-  box.innerHTML =
+  if (!stats && (!scores || !scores.length)) { box.innerHTML = ''; return; }
+  var props = (scores || []).map(function(p) {
+    return '<div class="stat-row"><span>' + p.title + '</span><span>' + p.score + (p.active ? '' : ' · нет способности') + '</span></div>';
+  }).join('');
+  if (!stats) { box.innerHTML = props; return; }
+  box.innerHTML = props +
     '<div class="stat-row"><span>Скорость объекта</span><span>' + stats.maxSpeed + ' ед/ч</span></div>' +
     '<div class="stat-row"><span>Щит</span><span>' + stats.shieldRating + '</span></div>' +
     '<div class="stat-row"><span>Жизнеобеспечение</span><span>' + stats.bioSupportRating + '</span></div>' +
@@ -276,10 +296,9 @@ async function refreshObjectStats() {
   var body = {
     name: document.getElementById('bpName').value.trim() || 'Просмотр',
     category: document.getElementById('bpCategory').value,
-    nodes: state.nodes.map(function(n) {
-      return { id: n.id, label: n.label, ledgerId: n.ledgerId, x: n.x, y: n.y };
-    }),
-    links: state.links
+    nodes: state.nodes.map(nodePayload),
+    links: state.links,
+    properties: state.properties
   };
   try {
     var res = await fetch('/api/dev/blueprints/preview', {
@@ -292,8 +311,12 @@ async function refreshObjectStats() {
     });
     if (!res.ok) return;
     var data = await res.json();
-    renderObjectStats(data.objectStats);
+    renderObjectStats(data.objectStats, data.properties);
   } catch (err) {}
+}
+
+function nodePayload(n) {
+  return { id: n.id, label: n.label, ledgerId: n.ledgerId, role: n.role || '', x: n.x, y: n.y };
 }
 
 async function saveBlueprint() {
@@ -305,10 +328,9 @@ async function saveBlueprint() {
     blueprintId: currentId || null,
     name: document.getElementById('bpName').value.trim(),
     category: document.getElementById('bpCategory').value,
-    nodes: state.nodes.map(function(n) {
-      return { id: n.id, label: n.label, ledgerId: n.ledgerId, x: n.x, y: n.y };
-    }),
-    links: state.links
+    nodes: state.nodes.map(nodePayload),
+    links: state.links,
+    properties: state.properties
   };
   var res = await fetch('/api/dev/blueprints', {
     method: 'PUT',
@@ -365,9 +387,11 @@ async function openSaved(id) {
   document.getElementById('bpCategory').value = data.category;
   state.nodes = data.nodes || [];
   state.links = data.links || [];
+  state.properties = data.properties || [];
   state.nextId = state.nodes.reduce(function(max, n) { return Math.max(max, n.id); }, 0) + 1;
   selectedNodeId = state.nodes.length ? state.nodes[0].id : null;
   renderAll();
+  renderPropertyEditor();
   setStatus('Открыт ' + data.blueprintId);
 }
 
@@ -393,6 +417,12 @@ document.getElementById('nSubstance').addEventListener('change', function(e) {
   n.ledgerId = Number(e.target.value);
   renderAll();
 });
+document.getElementById('nRole').addEventListener('change', function(e) {
+  var n = state.nodes.find(function(x) { return x.id === selectedNodeId; });
+  if (!n) return;
+  n.role = e.target.value;
+  renderAll();
+});
 document.getElementById('canvasWrap').addEventListener('mousedown', function(e) {
   if (e.target !== document.getElementById('canvasWrap') && e.target !== document.getElementById('worldLayer')) return;
   var startX = e.clientX, startY = e.clientY, origX = pan.x, origY = pan.y;
@@ -409,7 +439,58 @@ document.getElementById('canvasWrap').addEventListener('mousedown', function(e) 
   window.addEventListener('mouseup', onUp);
 });
 
+function renderPropertyEditor() {
+  var box = document.getElementById('propertyEditor');
+  if (!box) return;
+  var attached = state.properties.map(function(use) {
+    var prop = propertyCatalog.find(function(p) { return p.id === use.propertyId; });
+    var weights = (use.weights || []).map(function(w) {
+      return '<label class="field">' + w.axis +
+        '<input data-prop="' + use.propertyId + '" data-axis="' + w.axis + '" type="number" min="0" max="1000" value="' + w.weight + '"></label>';
+    }).join('');
+    return '<div class="stat-row"><span>' + (prop ? prop.title : use.propertyId) + '</span>' +
+      '<button type="button" data-drop="' + use.propertyId + '">снять</button></div>' + weights;
+  }).join('');
+  var options = propertyCatalog.filter(function(p) { return !p.draft && !state.properties.some(function(u) { return u.propertyId === p.id; }); })
+    .map(function(p) { return '<option value="' + p.id + '">' + p.title + '</option>'; }).join('');
+  box.innerHTML = attached +
+    '<div class="field"><select id="addProperty"><option value="">Подключить свойство</option>' + options + '</select></div>';
+  box.querySelectorAll('input[data-axis]').forEach(function(input) {
+    input.addEventListener('change', function() {
+      var use = state.properties.find(function(u) { return u.propertyId === input.dataset.prop; });
+      var weight = use && use.weights.find(function(w) { return w.axis === input.dataset.axis; });
+      if (weight) weight.weight = Number(input.value);
+    });
+  });
+  box.querySelectorAll('button[data-drop]').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      state.properties = state.properties.filter(function(u) { return u.propertyId !== btn.dataset.drop; });
+      renderPropertyEditor();
+      renderSummary();
+    });
+  });
+  var select = document.getElementById('addProperty');
+  if (select) select.addEventListener('change', function() {
+    var prop = propertyCatalog.find(function(p) { return p.id === select.value; });
+    if (!prop) return;
+    state.properties.push({
+      propertyId: prop.id,
+      weights: (prop.starterWeights && prop.starterWeights.length ? prop.starterWeights : prop.axes.map(function(a, i) {
+        return { axis: a.axis, weight: i === 0 ? 1000 : 0 };
+      })).map(function(w) { return { axis: w.axis, weight: w.weight }; })
+    });
+    renderPropertyEditor();
+    renderSummary();
+  });
+}
+
 async function init() {
+  var props = await fetch('/api/dev/properties');
+  if (props.ok) {
+    var payload = await props.json();
+    propertyCatalog = payload.properties || [];
+  }
+  renderPropertyEditor();
   var res = await fetch('/api/dev/blueprint-materials');
   materials = res.ok ? await res.json() : [];
   materials.forEach(function(m) { materialById[m.ledgerId] = m; });

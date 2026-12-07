@@ -9,6 +9,7 @@ using Izotope.Server.Features.Events;
 using Izotope.Server.Features.Fuel;
 using Izotope.Server.Features.Icons;
 using Izotope.Server.Features.Materials;
+using Izotope.Server.Features.Properties;
 using Izotope.Server.Features.Glyphs;
 using Izotope.Server.Features.Navigation;
 using Izotope.Server.Features.Scan;
@@ -75,6 +76,8 @@ var traitFile = Path.Combine(builder.Environment.ContentRootPath, "Data", "mater
 var traitStore = new MaterialTraitFileStore(traitFile);
 traitStore.LoadAndApply(Izotope.Core.Blueprints.MaterialTraitRegistry.Default);
 builder.Services.AddSingleton(traitStore);
+var propertyFile = Path.Combine(builder.Environment.ContentRootPath, "Data", "game_properties.json");
+builder.Services.AddSingleton(new PropertyFileStore(propertyFile));
 
 builder.Services.AddAuth();
 builder.Services.AddNavigation();
@@ -118,6 +121,7 @@ app.MapCargoEndpoints();
 app.MapBlueprintEndpoints();
 app.MapCustomBlueprintEndpoints();
 app.MapMaterialTraitEndpoints();
+app.MapPropertyEndpoints();
 app.MapIconsEndpoints();
 
 app.Run();

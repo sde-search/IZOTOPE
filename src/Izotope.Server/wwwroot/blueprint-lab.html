@@ -17,6 +17,7 @@
       <a href="/map.html">Карта</a>
       <a href="/substances.html">58 веществ</a>
       <a href="/material-lab.html">Характеристики</a>
+      <a href="/property-lab.html">Свойства</a>
       <a href="/blueprints.html">Каталог</a>
     </div>
     <div class="lab-tools">
@@ -64,6 +65,20 @@
             <label>Требуемое вещество</label>
             <select id="nSubstance"></select>
           </div>
+          <div class="field">
+            <label>Роль слота</label>
+            <select id="nRole">
+              <option value="">Роль слота</option>
+              <option value="hull">Корпус</option>
+              <option value="engine">Двигатель</option>
+              <option value="scanner">Сканер</option>
+              <option value="tank">Бак</option>
+              <option value="lifesupport">Жизнеобеспечение</option>
+              <option value="cargo">Груз</option>
+              <option value="shell">Оболочка</option>
+              <option value="utility">Служебный</option>
+            </select>
+          </div>
           <button class="danger" type="button" onclick="deleteSelectedNode()">Удалить слот</button>
         </div>
       </div>
@@ -72,6 +87,7 @@
         <div class="panel-title"><span>Сумма веществ</span><span id="bpTopology">0 / 0</span></div>
         <p class="note">Сумма живых характеристик веществ в слотах. Объект, созданный по этому чертежу, получает ТТХ из неё, пока в слотах нет своей массы.</p>
         <div id="totalStats"></div>
+        <div id="propertyEditor"></div>
         <div id="objectStats"></div>
       </div>
 

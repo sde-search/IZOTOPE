@@ -15,7 +15,12 @@ public static class CustomBlueprintJson
     };
 
     public static string Serialize(BlueprintGraph graph) =>
-        JsonSerializer.Serialize(new GraphBody(graph.Nodes, graph.Links), Json);
+        JsonSerializer.Serialize(new GraphBody
+        {
+            Nodes = graph.Nodes.ToList(),
+            Links = graph.Links.ToList(),
+            Properties = graph.Properties.ToList(),
+        }, Json);
 
     public static BlueprintGraph? Deserialize(string displayName, string graphJson)
     {
@@ -28,8 +33,14 @@ public static class CustomBlueprintJson
             Name = displayName,
             Nodes = body.Nodes,
             Links = body.Links,
+            Properties = body.Properties ?? [],
         };
     }
 
-    private sealed record GraphBody(IReadOnlyList<BlueprintGraphNode> Nodes, IReadOnlyList<BlueprintGraphLink> Links);
+    private sealed class GraphBody
+    {
+        public List<BlueprintGraphNode> Nodes { get; set; } = [];
+        public List<BlueprintGraphLink> Links { get; set; } = [];
+        public List<BlueprintPropertyUse>? Properties { get; set; }
+    }
 }
