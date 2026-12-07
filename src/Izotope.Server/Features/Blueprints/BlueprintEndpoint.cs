@@ -27,7 +27,7 @@ public static class BlueprintEndpoint
     public static IEndpointRouteBuilder MapBlueprintEndpoints(this IEndpointRouteBuilder app)
     {
         // GET /api/blueprints — каталог всех чертежей
-        app.MapGet("/api/blueprints", async (CustomBlueprintRepository? lab, CancellationToken ct) =>
+        app.MapGet("/api/blueprints", (LabBlueprintFileStore? lab) =>
         {
             var defs = BlueprintRegistry.Default.All
                 .Select(def => (Def: def, Name: (string?)null, Source: "builtin"))
@@ -35,7 +35,7 @@ public static class BlueprintEndpoint
 
             if (lab != null)
             {
-                var rows = await lab.ListAsync(ct);
+                var rows = lab.List();
                 foreach (var row in rows)
                 {
                     var graph = CustomBlueprintJson.Deserialize(row.DisplayName, row.GraphJson);

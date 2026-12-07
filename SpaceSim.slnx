@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/Izotope.Constructors/Izotope.Constructors.csproj" />
     <Project Path="src/Izotope.Core/Izotope.Core.csproj" />
     <Project Path="src/Izotope.Genesis/Izotope.Genesis.csproj" />
     <Project Path="src/Izotope.Infrastructure/Izotope.Infrastructure.csproj" />

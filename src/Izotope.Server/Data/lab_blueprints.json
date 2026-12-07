@@ -1,0 +1,16 @@
+[
+  {
+    "blueprintId": "bp_lab_n_0ee1d899",
+    "displayName": "\u041E\u0431\u043E\u043B\u043E\u0447\u043A\u0430 \u043E\u0440\u0431\u0438\u0442\u0430\u043B\u044C\u043D\u043E\u0439 \u0431\u0430\u0437\u044B",
+    "category": "Hull",
+    "resultTemplate": "ShipModule",
+    "graphJson": "{\u0022links\u0022: [{\u0022toNode\u0022: 2, \u0022fromNode\u0022: 1, \u0022toCorner\u0022: \u0022bl\u0022, \u0022fromCorner\u0022: \u0022tr\u0022}, {\u0022toNode\u0022: 3, \u0022fromNode\u0022: 1, \u0022toCorner\u0022: \u0022tr\u0022, \u0022fromCorner\u0022: \u0022bl\u0022}, {\u0022toNode\u0022: 4, \u0022fromNode\u0022: 1, \u0022toCorner\u0022: \u0022tl\u0022, \u0022fromCorner\u0022: \u0022br\u0022}], \u0022nodes\u0022: [{\u0022x\u0022: 205, \u0022y\u0022: 318, \u0022id\u0022: 1, \u0022label\u0022: \u0022\u041A\u0430\u0440\u043A\u0430\u0441\u0022, \u0022ledgerId\u0022: 201}, {\u0022x\u0022: 370, \u0022y\u0022: 163, \u0022id\u0022: 2, \u0022label\u0022: \u0022\u0411\u0440\u043E\u043D\u044F\u0022, \u0022ledgerId\u0022: 213}, {\u0022x\u0022: 40, \u0022y\u0022: 473, \u0022id\u0022: 3, \u0022label\u0022: \u0022\u0418\u0437\u043E\u043B\u044F\u0446\u0438\u044F\u0022, \u0022ledgerId\u0022: 210}, {\u0022x\u0022: 370, \u0022y\u0022: 473, \u0022id\u0022: 4, \u0022label\u0022: \u0022\u0413\u0435\u0440\u043C\u0435\u0442\u0438\u043A\u0022, \u0022ledgerId\u0022: 207}]}"
+  },
+  {
+    "blueprintId": "bp_lab_01_37bbbe95",
+    "displayName": "\u041F\u0440\u043E\u0442\u043E\u0442\u0438\u043F-01",
+    "category": "Hull",
+    "resultTemplate": "ShipModule",
+    "graphJson": "{\u0022links\u0022: [{\u0022toNode\u0022: 2, \u0022fromNode\u0022: 1, \u0022toCorner\u0022: \u0022tl\u0022, \u0022fromCorner\u0022: \u0022br\u0022}], \u0022nodes\u0022: [{\u0022x\u0022: 40, \u0022y\u0022: 40, \u0022id\u0022: 1, \u0022label\u0022: \u0022\u0420\u0430\u043C\u0430\u0022, \u0022ledgerId\u0022: 201}, {\u0022x\u0022: 200, \u0022y\u0022: 40, \u0022id\u0022: 2, \u0022label\u0022: \u0022\u041E\u0431\u0448\u0438\u0432\u043A\u0430\u0022, \u0022ledgerId\u0022: 213}]}"
+  }
+]

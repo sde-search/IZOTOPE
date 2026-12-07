@@ -39,6 +39,9 @@ const uint substanceLedgerId = 1;
 // WorldOverview
 builder.Services.AddWorldOverview(pgConnectionString, tbAddress, substanceLedgerId);
 
+var labBlueprints = new LabBlueprintFileStore(Path.Combine(builder.Environment.ContentRootPath, "Data", "lab_blueprints.json"));
+builder.Services.AddSingleton(labBlueprints);
+
 // Auth
 if (!string.IsNullOrWhiteSpace(pgConnectionString))
 {
@@ -54,10 +57,9 @@ if (!string.IsNullOrWhiteSpace(pgConnectionString))
     builder.Services.AddSingleton(new WorldMetadataRepository(pgConnectionString));
     builder.Services.AddSingleton(new IdempotencyRepository(pgConnectionString));
     builder.Services.AddSingleton(new WorldRepository(pgConnectionString));
-    var customBlueprints = new CustomBlueprintRepository(pgConnectionString);
-    builder.Services.AddSingleton(customBlueprints);
+    builder.Services.AddSingleton(new CustomBlueprintRepository(pgConnectionString));
     builder.Services.AddSingleton(new ShipStatsProvider(
-        new WorldRepository(pgConnectionString), customBlueprints));
+        new WorldRepository(pgConnectionString), labBlueprints));
 }
 
 var glyphSecret = builder.Configuration["Glyphs:Secret"]
@@ -93,6 +95,10 @@ var app = builder.Build();
 var schema = app.Services.GetService<SchemaInitializer>();
 if (schema != null)
     await schema.InitializeAsync();
+
+var savedLab = app.Services.GetService<CustomBlueprintRepository>();
+if (savedLab != null)
+    labBlueprints.ImportMissing(await savedLab.ListAsync());
 
 // Auth + persistent Idempotency middleware
 app.UseAuthMiddleware();

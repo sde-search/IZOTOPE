@@ -4,6 +4,7 @@ using Izotope.Infrastructure.Blueprints;
 using Izotope.Infrastructure.Postgres;
 using Izotope.Server.Services;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -42,12 +43,12 @@ public static class CustomBlueprintEndpoint
             return Results.Ok(rows);
         });
 
-        app.MapGet("/api/dev/blueprints", async (CustomBlueprintRepository? repo, CancellationToken ct) =>
+        app.MapGet("/api/dev/blueprints", (LabBlueprintFileStore? files) =>
         {
-            if (repo == null)
-                return Results.Json(new { error = "PostgreSQL не настроен" }, statusCode: StatusCodes.Status503ServiceUnavailable);
+            if (files == null)
+                return Results.Json(new { error = "Файл чертежей не подключён" }, statusCode: StatusCodes.Status503ServiceUnavailable);
 
-            var rows = await repo.ListAsync(ct);
+            var rows = files.List();
             return Results.Ok(rows.Select(row => new
             {
                 blueprintId = row.BlueprintId,
@@ -57,18 +58,17 @@ public static class CustomBlueprintEndpoint
             }));
         });
 
-        app.MapGet("/api/dev/blueprints/{id}", async (
+        app.MapGet("/api/dev/blueprints/{id}", (
             string id,
-            CustomBlueprintRepository? repo,
-            PropertyFileStore? properties,
-            CancellationToken ct) =>
+            LabBlueprintFileStore? files,
+            PropertyFileStore? properties) =>
         {
-            if (repo == null)
-                return Results.Json(new { error = "PostgreSQL не настроен" }, statusCode: StatusCodes.Status503ServiceUnavailable);
+            if (files == null)
+                return Results.Json(new { error = "Файл чертежей не подключён" }, statusCode: StatusCodes.Status503ServiceUnavailable);
             if (!CustomBlueprintId.IsLabId(id))
                 return Results.NotFound(new { error = "Лабораторный чертёж не найден" });
 
-            var row = await repo.FindAsync(id, ct);
+            var row = files.Find(id);
             if (row == null)
                 return Results.NotFound(new { error = "Лабораторный чертёж не найден" });
 
@@ -105,12 +105,13 @@ public static class CustomBlueprintEndpoint
         app.MapPut("/api/dev/blueprints", async (
             LabBlueprintRequest req,
             HttpContext http,
-            CustomBlueprintRepository? repo,
+            LabBlueprintFileStore? files,
             PropertyFileStore? properties,
             CancellationToken ct) =>
         {
-            if (repo == null)
-                return Results.Json(new { error = "PostgreSQL не настроен" }, statusCode: StatusCodes.Status503ServiceUnavailable);
+            var repo = http.RequestServices.GetService<CustomBlueprintRepository>();
+            if (files == null)
+                return Results.Json(new { error = "Файл чертежей не подключён" }, statusCode: StatusCodes.Status503ServiceUnavailable);
             if (string.IsNullOrWhiteSpace(http.Request.Headers["Idempotency-Key"]))
                 return Results.BadRequest(new { error = "Нужен заголовок Idempotency-Key" });
 
@@ -134,24 +135,29 @@ public static class CustomBlueprintEndpoint
                 ResultTemplate = BlueprintGraphRules.TemplateFor(category),
                 GraphJson = CustomBlueprintJson.Serialize(graph),
             };
-            await repo.UpsertAsync(stored, ct);
+            files.Upsert(stored);
+            if (repo != null)
+                await repo.UpsertAsync(stored, ct);
             return Results.Ok(ToPayload(id, category, graph, properties));
         });
 
         app.MapDelete("/api/dev/blueprints/{id}", async (
             string id,
             HttpContext http,
-            CustomBlueprintRepository? repo,
+            LabBlueprintFileStore? files,
             CancellationToken ct) =>
         {
-            if (repo == null)
-                return Results.Json(new { error = "PostgreSQL не настроен" }, statusCode: StatusCodes.Status503ServiceUnavailable);
+            var repo = http.RequestServices.GetService<CustomBlueprintRepository>();
+            if (files == null)
+                return Results.Json(new { error = "Файл чертежей не подключён" }, statusCode: StatusCodes.Status503ServiceUnavailable);
             if (string.IsNullOrWhiteSpace(http.Request.Headers["Idempotency-Key"]))
                 return Results.BadRequest(new { error = "Нужен заголовок Idempotency-Key" });
             if (!CustomBlueprintId.IsLabId(id))
                 return Results.NotFound(new { error = "Лабораторный чертёж не найден" });
 
-            var removed = await repo.DeleteAsync(id, ct);
+            var removed = files.Delete(id);
+            if (repo != null)
+                await repo.DeleteAsync(id, ct);
             return removed
                 ? Results.Ok(new { blueprintId = id, deleted = true })
                 : Results.NotFound(new { error = "Лабораторный чертёж не найден" });

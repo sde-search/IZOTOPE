@@ -64,6 +64,8 @@ h1 {
   text-transform: uppercase;
   cursor: pointer;
   font-size: 0.78rem;
+  text-decoration: none;
+  display: inline-block;
   clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%);
 }
 

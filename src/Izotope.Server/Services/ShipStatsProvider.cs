@@ -13,9 +13,9 @@ namespace Izotope.Server.Services;
 public sealed class ShipStatsProvider
 {
     private readonly WorldRepository _worldRepo;
-    private readonly CustomBlueprintRepository? _lab;
+    private readonly LabBlueprintFileStore? _lab;
 
-    public ShipStatsProvider(WorldRepository worldRepo, CustomBlueprintRepository? lab = null)
+    public ShipStatsProvider(WorldRepository worldRepo, LabBlueprintFileStore? lab = null)
     {
         _worldRepo = worldRepo;
         _lab = lab;
@@ -43,7 +43,7 @@ public sealed class ShipStatsProvider
     {
         if (CustomBlueprintId.IsLabId(blueprintId) && _lab != null)
         {
-            var row = await _lab.FindAsync(blueprintId, ct);
+            var row = _lab.Find(blueprintId);
             var graph = row == null ? null : CustomBlueprintJson.Deserialize(row.DisplayName, row.GraphJson);
             if (row != null && graph != null && BlueprintGraphRules.Validate(graph, row.Category).Count == 0)
                 return BlueprintGraphRules.SumTraits(graph, MaterialTraitRegistry.Default);
