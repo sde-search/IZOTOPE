@@ -1,9 +1,11 @@
 using System.Collections.Concurrent;
 using Izotope.Core.Constants;
 using Izotope.Core.Icons;
+using Izotope.Infrastructure.Postgres;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Izotope.Server.Features.Icons;
 
@@ -18,6 +20,7 @@ public static class IconsEndpoint
 {
     /// <summary>Кеш иконок веществ (58 шт). Вычисляются один раз при старте.</summary>
     private static readonly ConcurrentDictionary<uint, byte[]> SubstancePngCache = new();
+    private static readonly ConcurrentDictionary<long, byte[]> EntityPngCache = new();
     private static readonly byte[] FallbackPng;
 
     static IconsEndpoint()
@@ -31,7 +34,7 @@ public static class IconsEndpoint
     public static IEndpointRouteBuilder MapIconsEndpoints(this IEndpointRouteBuilder app)
     {
         // GET /api/icon/{id} — универсальный эндпоинт
-        app.MapGet("/api/icon/{id:long}", async (long id) =>
+        app.MapGet("/api/icon/{id:long}", async (long id, HttpContext http, CancellationToken ct) =>
         {
             byte[]? png = null;
 
@@ -40,6 +43,10 @@ public static class IconsEndpoint
                 // Отрицательный ID = вещество: /api/icon/-201 → Bullder
                 var ledgerId = new LedgerId((uint)(-id));
                 png = GetSubstancePng(ledgerId);
+            }
+            else
+            {
+                png = await GetEntityPngAsync(id, http.RequestServices.GetService<WorldRepository>(), ct);
             }
 
             if (png == null) png = FallbackPng;
@@ -76,6 +83,27 @@ public static class IconsEndpoint
         });
 
         return app;
+    }
+
+    private static async Task<byte[]?> GetEntityPngAsync(long id, WorldRepository? world, CancellationToken ct)
+    {
+        if (EntityPngCache.TryGetValue(id, out var cached))
+            return cached;
+
+        if (world == null)
+            return null;
+
+        var template = await world.GetTemplateNameAsync(id, ct);
+        if (template == null)
+            return null;
+
+        var kind = EntityTemplates.GetMapKind(template);
+        if (kind == EntityTemplates.MapKindOther)
+            return null;
+
+        var png = PngEncoder.Encode(EntityIconRecipe.Render(kind, id));
+        EntityPngCache[id] = png;
+        return png;
     }
 
     private static byte[] GetSubstancePng(LedgerId ledgerId)

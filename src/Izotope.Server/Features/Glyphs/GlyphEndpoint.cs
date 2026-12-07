@@ -89,7 +89,9 @@ public static class GlyphEndpoint
             TurnStateRepository turnRepo,
             PlayerEventRepository eventsRepo,
             GlyphCodec codec,
-            GlyphIdempotencyMemory memory) =>
+            GlyphIdempotencyMemory memory,
+            ShipStatsProvider shipStats,
+            CancellationToken ct) =>
         {
             if (http.Items["Player"] is not AuthenticatedPlayer player)
                 return Results.Unauthorized();
@@ -114,7 +116,8 @@ public static class GlyphEndpoint
             if (goalX == statusRow.X && goalY == statusRow.Y)
                 return Remember(memory, idem, 400, new { error = "Цель совпадает с текущей позицией" });
 
-            const long speed = 42;
+            var courseStats = await shipStats.GetShipStatsAsync(player.ShipEntityId, ct);
+            var speed = Math.Max(1L, courseStats.MaxSpeed);
             await navRepo.SetCourseAsync(player.ShipEntityId, goalX, goalY, speed);
 
             var turn = await turnRepo.GetCurrentTurnAsync();
@@ -141,7 +144,9 @@ public static class GlyphEndpoint
             TurnStateRepository turnRepo,
             PlayerEventRepository eventsRepo,
             GlyphCodec codec,
-            GlyphIdempotencyMemory memory) =>
+            GlyphIdempotencyMemory memory,
+            ShipStatsProvider shipStats,
+            CancellationToken ct) =>
         {
             if (http.Items["Player"] is not AuthenticatedPlayer player)
                 return Results.Unauthorized();
@@ -166,7 +171,8 @@ public static class GlyphEndpoint
             if (statusRow.Mode != "idle")
                 return Remember(memory, idem, 409, new { error = "Корабль уже в пути, смена курса невозможна" });
 
-            const long speed = 42;
+            var headingStats = await shipStats.GetShipStatsAsync(player.ShipEntityId, ct);
+            var speed = Math.Max(1L, headingStats.MaxSpeed);
             await navRepo.SetHeadingCourseAsync(player.ShipEntityId, req.HeadingDeg, req.Hours, speed);
 
             var turn = await turnRepo.GetCurrentTurnAsync();

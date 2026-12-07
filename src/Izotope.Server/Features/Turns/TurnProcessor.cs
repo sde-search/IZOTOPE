@@ -1,3 +1,4 @@
+using Izotope.Core.Turns;
 using Izotope.Infrastructure.Postgres;
 using Microsoft.Extensions.Logging;
 
@@ -11,7 +12,9 @@ public sealed class TurnProcessor
 {
     private readonly SemaphoreSlim _lock = new(1, 1);
     private readonly TurnStateRepository? _turnRepo;
+    private readonly TurnPhaseLogRepository? _phaseLog;
     private readonly IReadOnlyList<IServerTurnPhase> _phases;
+    private readonly int[] _phaseOrders;
     private readonly TurnOptions _options;
     private readonly ILogger<TurnProcessor> _logger;
     private long _nextAutoTickUnixMs;
@@ -20,12 +23,15 @@ public sealed class TurnProcessor
         TurnOptions options,
         ILogger<TurnProcessor> logger,
         IEnumerable<IServerTurnPhase> phases,
-        TurnStateRepository? turnRepo = null)
+        TurnStateRepository? turnRepo = null,
+        TurnPhaseLogRepository? phaseLog = null)
     {
         _options = options;
         _logger = logger;
         _phases = phases.OrderBy(p => p.Order).ToList();
+        _phaseOrders = _phases.Select(p => p.Order).ToArray();
         _turnRepo = turnRepo;
+        _phaseLog = phaseLog;
     }
 
     public void SetNextAutoTickUtc(DateTimeOffset nextUtc)
@@ -48,12 +54,36 @@ public sealed class TurnProcessor
 
             for (var t = 0; t < safeCount; t++)
             {
-                await _turnRepo.IncrementTurnAsync(ct);
-                var currentTurn = await _turnRepo.GetCurrentTurnAsync(ct);
-                var ctx = new TurnTickContext(currentTurn);
+                var openTurn = await _turnRepo.GetCurrentTurnAsync(ct);
+                var logged = _phaseLog != null
+                    ? await _phaseLog.GetCompletedOrdersAsync(openTurn, ct)
+                    : new HashSet<int>();
 
-                foreach (var phase in _phases)
-                    await phase.ExecuteAsync(ctx, ct);
+                long currentTurn;
+                IReadOnlySet<int> done;
+                if (TurnPhaseGate.ShouldResumeOpenTurn(logged, _phaseOrders))
+                {
+                    currentTurn = openTurn;
+                    done = logged;
+                }
+                else
+                {
+                    currentTurn = await _turnRepo.IncrementTurnAsync(ct);
+                    done = new HashSet<int>();
+                }
+
+                var ctx = new TurnTickContext(currentTurn);
+                await TurnPhaseGate.RunPendingAsync(
+                    _phases,
+                    phase => phase.Order,
+                    done,
+                    (phase, token) => phase.ExecuteAsync(ctx, token),
+                    async (order, token) =>
+                    {
+                        if (_phaseLog != null)
+                            await _phaseLog.MarkCompletedAsync(currentTurn, order, token);
+                    },
+                    ct);
 
                 totalShipsMoved += ctx.ShipsMoved;
                 totalShipsArrived += ctx.ShipsArrived;

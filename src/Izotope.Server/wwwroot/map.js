@@ -40,6 +40,47 @@ var state = {
 var canvas = document.getElementById('galaxyCanvas');
 var ctx = canvas.getContext('2d');
 
+var iconBitmaps = {};
+var iconLoadsLeft = 0;
+
+function beginIconFrame() {
+  iconLoadsLeft = 24;
+}
+
+function contactIcon(entityId) {
+  return '<img src="/api/icon/' + entityId + '" width="16" height="16" class="game-icon" alt="" style="vertical-align:middle;margin-right:4px;">';
+}
+
+function drawMapIcon(entityId, sx, sy, size, allowFetch) {
+  var bmp = iconBitmaps[entityId];
+  if (bmp && bmp !== 'loading' && bmp !== 'bad') {
+    ctx.drawImage(bmp, sx - size / 2, sy - size / 2, size, size);
+    return true;
+  }
+  if (allowFetch && bmp !== 'bad' && bmp !== 'loading' && iconLoadsLeft > 0) {
+    iconLoadsLeft--;
+    iconBitmaps[entityId] = 'loading';
+    fetch('/api/icon/' + entityId).then(function(r) {
+      var type = r.headers.get('content-type') || '';
+      if (!r.ok || type.indexOf('image/png') !== 0) {
+        iconBitmaps[entityId] = 'bad';
+        return null;
+      }
+      return r.blob();
+    }).then(function(blob) {
+      if (!blob) return null;
+      return createImageBitmap(blob);
+    }).then(function(bitmap) {
+      if (!bitmap) return;
+      iconBitmaps[entityId] = bitmap;
+      draw();
+    }).catch(function() {
+      iconBitmaps[entityId] = 'bad';
+    });
+  }
+  return false;
+}
+
 function fmt(n) {
   return Math.round(n).toLocaleString('ru-RU');
 }
@@ -171,6 +212,7 @@ function draw() {
     ctx.stroke();
   }
 
+  beginIconFrame();
   var starCoreR = state.scale > 0.004 ? 4.2 : (state.scale > 0.0008 ? 2.8 : 1.7);
   var starGlowR = state.scale > 0.004 ? 11.0 : (state.scale > 0.0008 ? 6.5 : 3.6);
   var planetSize = state.scale > 0.01 ? 2.6 : 1.8;
@@ -186,10 +228,13 @@ function draw() {
       if (k === KIND_GAS && !showGas) continue;
       if (pl[3] < minX || pl[3] > maxX || pl[4] < minY || pl[4] > maxY) continue;
       var sp = worldToScreen(pl[3], pl[4]);
-      ctx.fillStyle = k === KIND_ROCKY ? '#9e7356' : '#4f8fd6';
-      ctx.beginPath();
-      ctx.arc(sp.x, sp.y, planetSize, 0, Math.PI * 2);
-      ctx.fill();
+      var planetIcon = Math.max(10, planetSize * 5);
+      if (!drawMapIcon(pl[0], sp.x, sp.y, planetIcon, showLabels || state.scale > 0.002)) {
+        ctx.fillStyle = k === KIND_ROCKY ? '#9e7356' : '#4f8fd6';
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, planetSize, 0, Math.PI * 2);
+        ctx.fill();
+      }
       if (showLabels) {
         ctx.fillStyle = '#8098b5';
         ctx.font = '10px JetBrains Mono, monospace';
@@ -205,16 +250,18 @@ function draw() {
       if (p[1] !== KIND_STAR) continue;
       if (p[3] < minX || p[3] > maxX || p[4] < minY || p[4] > maxY) continue;
       var s = worldToScreen(p[3], p[4]);
+      var starIcon = Math.max(12, starCoreR * 3);
+      if (!drawMapIcon(p[0], s.x, s.y, starIcon, showLabels || state.scale > 0.002)) {
+        ctx.fillStyle = 'rgba(255, 190, 64, 0.24)';
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, starGlowR, 0, Math.PI * 2);
+        ctx.fill();
 
-      ctx.fillStyle = 'rgba(255, 190, 64, 0.24)';
-      ctx.beginPath();
-      ctx.arc(s.x, s.y, starGlowR, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = '#fff5cc';
-      ctx.beginPath();
-      ctx.arc(s.x, s.y, starCoreR, 0, Math.PI * 2);
-      ctx.fill();
+        ctx.fillStyle = '#fff5cc';
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, starCoreR, 0, Math.PI * 2);
+        ctx.fill();
+      }
 
       if (showLabels) {
         ctx.fillStyle = '#ffe999';
@@ -507,6 +554,7 @@ function updateTooltip(sx, sy) {
     ? '<br>Дистанция: ' + fmt(tr.dist) + ' ед.<br>В пути: ~' + fmt(tr.hours) + ' ч (' + tr.days + ' сут.)'
     : '';
   tip.innerHTML =
+    contactIcon(p[0]) +
     '<strong>' + escapeHtml(p[2]) + '</strong> (' + escapeHtml(KIND_LABELS[p[1]] || 'Объект') + ')' +
     '<br>X: ' + fmt(p[3]) + ' , Y: ' + fmt(p[4]) + travelHtml;
   tip.style.display = 'block';
@@ -531,6 +579,7 @@ function renderSelection() {
   var p = state.selected;
   var tr = calcTravel(p[3], p[4]);
   info.innerHTML =
+    contactIcon(p[0]) +
     '<strong>' + escapeHtml(p[2]) + '</strong><br>' +
     'Тип: ' + escapeHtml(KIND_LABELS[p[1]] || 'Объект') + '<br>' +
     'X: ' + fmt(p[3]) + '<br>' +

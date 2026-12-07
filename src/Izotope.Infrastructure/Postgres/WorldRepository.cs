@@ -327,4 +327,19 @@ public sealed class WorldRepository
         cmd.Parameters.AddWithValue("slots", slotsJson);
         await cmd.ExecuteNonQueryAsync(ct);
     }
+
+    /// <summary>
+    /// Имя шаблона сущности. Нужно, чтобы иконка совпала с видом на карте.
+    /// </summary>
+    public async Task<string?> GetTemplateNameAsync(long entityId, CancellationToken ct = default)
+    {
+        await using var conn = new NpgsqlConnection(_connectionString);
+        await conn.OpenAsync(ct);
+
+        await using var cmd = new NpgsqlCommand(
+            "SELECT template_name FROM world_entities WHERE id = @id", conn);
+        cmd.Parameters.AddWithValue("id", entityId);
+        var result = await cmd.ExecuteScalarAsync(ct);
+        return result as string;
+    }
 }

@@ -43,9 +43,6 @@ public sealed class SignalWaveTickHandler : IServerTurnPhase
         if (_waveRepo == null || _contactQuery == null)
             return;
 
-        // [STUB] Будущая точка начисления +3% расхода топлива за режим receive
-        // и пассивного сбора вещества от ближайшей звезды (Documents/fuel_system.md).
-
         await PropagateActiveWavesAsync(currentTurn, ct);
         await DeliverArrivedEchoesAsync(currentTurn, ct);
     }

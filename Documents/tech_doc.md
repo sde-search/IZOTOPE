@@ -261,7 +261,7 @@ $$\text{AccountId} = (\text{UInt128})(\text{entityId}) \ll 32 \mid \text{ledgerI
 - **API:** `POST /api/glyphs/heading` (`{ headingDeg, hours }`, требует `Idempotency-Key` и Bearer-токен).
 
 ### 7.4. Фоновый часовой таймер и потокобезопасный `TurnProcessor` — `[Добавлено]`
-- **`TurnProcessor` (`Features/Turns/TurnProcessor.cs`):** сериализует фоновый таймер (`HourlyTurnService`) и ручные DEV-тики (`POST /api/admin/tick`) через `SemaphoreSlim(1, 1)`.
+- **`TurnProcessor` (`Features/Turns/TurnProcessor.cs`):** сериализует фоновый таймер (`HourlyTurnService`) и ручные DEV-тики (`POST /api/admin/tick`) через `SemaphoreSlim(1, 1)`. `[Добавлено 2026-12-07]` Фазы идут через `TurnPhaseGate`: успешная фаза пишется в `turn_phase_log`, повтор того же номера пропускается, частично записанный ход доигрывается без нового инкремента.
 - **`GET /api/turns/clock`:** отдаёт текущий ход, интервал и `nextTickUtc` для обратного отсчёта на фронтенде.
 - **Техническая карта и MCP:** `GET /api/world/map` + `/map.html` (Canvas-карта спиральной галактики) и локальный stdio MCP-сервер в `mcp/server.py`.
 
@@ -274,6 +274,7 @@ $$\text{AccountId} = (\text{UInt128})(\text{entityId}) \ll 32 \mid \text{ledgerI
   - `SignalWaveTickHandler` (вызывается из `TurnProcessor` на каждом часовом тике): расширяет волны на `+speed`, предупреждает корабли в режиме `receive` о чужом скане, доставляет физический чат и возвращает отражённое эхо отправителю с фиксацией в `explored_sectors` и `player_events`.
   - API: `POST /api/scan/pulse`, `POST /api/scan/chat`, `GET /api/scan/waves` (визуализируются на `/map.html`).
   - Расход топлива временно помечен `[STUB]`; концепция новой топливной системы (звёздный сбор вещества в TigerBeetle) — в **`Documents/fuel_system.md`**.
+  - `[Добавлено 2026-12-07]` Пометка `[STUB]` в `SignalWaveTickHandler` снята: `+3%` на `receive` и сбор короны делает `FuelTurnHandler`, фаза 300 только двигает волны и эхо.
 - **Справочник крафтов:** `docs/crafts.md`.
 
 ### 7.6. Топливная система в TigerBeetle — `[Добавлено]`
@@ -284,4 +285,5 @@ $$\text{AccountId} = (\text{UInt128})(\text{entityId}) \ll 32 \mid \text{ledgerI
 - **`MaterialTraits` + `MaterialTraitRegistry`:** целочисленный вектор из 8 свойств (`0..1000`) для всех 58 веществ (Ярусы 1–3 вычисляются детерминированно из прекурсоров через `RecipeRegistry.GetExactBatch`).
 - **`BlueprintDefinition` / `BlueprintRegistry` / `SlotNode` / `BlueprintValidator`:** рекурсивные материальные и модульные слоты (лимит глубины `<= 4`), валидация и `FlattenTotalMaterials` для сверки с TigerBeetle.
 - **`EntityStatsCalculator` + `IEntityStatContributor`:** расширяемый конвейер расчёта `MaxSpeed`, `TankCapacity`, `ScannerSpec`, `FuelDeltaPermille`, `ShieldRating` и `BioSupportRating` (`MassAndPropulsionContributor`, `TankCapacityContributor`, `ScannerSpecContributor`, `FuelEfficiencyContributor`).
+- `[Добавлено 2026-12-07]` Серверная часть этапов 2–4 на месте: `BlueprintSerializer`, `GenesisSlotPopulator`, `Features/Blueprints/`, `ShipStatsProvider`. `POST /api/glyphs/course` и `POST /api/glyphs/heading` сохраняют `MaxSpeed` из слотов (не константу 42). Пустые слоты по-прежнему дают фолбэк 42.
 

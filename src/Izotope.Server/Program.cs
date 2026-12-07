@@ -41,6 +41,7 @@ if (!string.IsNullOrWhiteSpace(pgConnectionString))
 {
     builder.Services.AddSingleton(new PlayerRepository(pgConnectionString));
     builder.Services.AddSingleton(new TurnStateRepository(pgConnectionString));
+    builder.Services.AddSingleton(new TurnPhaseLogRepository(pgConnectionString));
     builder.Services.AddSingleton(new NavigationRepository(pgConnectionString));
     builder.Services.AddSingleton(new AntennaRepository(pgConnectionString));
     builder.Services.AddSingleton(new RadarContactQuery(pgConnectionString));
