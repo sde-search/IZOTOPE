@@ -47,16 +47,17 @@ public static class FuelPhysics
             if (deltaPermille != 0)
             {
                 var absDelta = (ulong)(deltaPermille < 0 ? -deltaPermille : deltaPermille);
-                var modScaled = baseBurn * absDelta;
+                var totalBeforeMod = baseBurn + extra;
+                var modScaled = totalBeforeMod * absDelta;
                 var modAmount = modScaled / 1_000;
                 entropyRem += modScaled % 1_000;
 
                 if (deltaPermille > 0)
                     extra += modAmount;
-                else if (modAmount < baseBurn + extra)
-                    baseBurn = baseBurn + extra - modAmount - extra;
-                else
+                else if (modAmount >= totalBeforeMod)
                     baseBurn = UInt128.One;
+                else
+                    baseBurn = totalBeforeMod - modAmount;
             }
         }
 

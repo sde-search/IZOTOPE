@@ -126,13 +126,15 @@ public static class SubstanceIcon
         (byte R, byte G, byte B) pCol, (byte R, byte G, byte B) aCol)
     {
         var h = HashNum(id * 37 + tier * 13);
+        var maxDist = (tier == 0) ? 15 : 13; // 7.5*2, 6.5*2
         for (var y = 0; y < 10; y++)
         {
             for (var x = 0; x < 5; x++)
             {
                 var bit = (h >> ((y * 5 + x) % 28)) & 1;
-                var dist = Math.Abs(x - 4) + Math.Abs(y - 4.5);
-                if (bit != 0 && dist < (tier == 0 ? 7.5 : 6.5))
+                // dist * 2 для целочисленности
+                var dist2 = Math.Abs(x * 2 - 8) + Math.Abs(y * 2 - 9);
+                if (bit != 0 && dist2 < maxDist)
                 {
                     var col = ((x + y + id) % 4 == 0) ? aCol : pCol;
                     img.SetPixel(11 + x, 11 + y, col);

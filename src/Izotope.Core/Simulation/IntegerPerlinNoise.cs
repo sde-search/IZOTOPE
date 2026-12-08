@@ -11,6 +11,7 @@ public sealed class IntegerPerlinNoise
 {
     private const int FpShift = 16;
     private const int FpOne = 1 << FpShift;
+    private const long FpMask = FpOne - 1L;
 
     // Таблица перестановок (255 байт + дубль для борьбы с выходом за границу).
     private readonly int[] _perm;
@@ -23,11 +24,9 @@ public sealed class IntegerPerlinNoise
         _perm = new int[512];
         var source = new int[256];
 
-        // Заполняем 0..255
         for (var i = 0; i < 256; i++)
             source[i] = i;
 
-        // Перемешиваем от seed
         var rng = new System.Random(seed);
         for (var i = 255; i >= 0; i--)
         {
@@ -35,30 +34,29 @@ public sealed class IntegerPerlinNoise
             (source[i], source[j]) = (source[j], source[i]);
         }
 
-        // Копируем в 512
         for (var i = 0; i < 512; i++)
             _perm[i] = source[i & 255];
     }
 
     /// <summary>
     /// Возвращает значение шума в точке (x, y) как целое от 0 до 100.
+    /// x, y — fixed-point (младшие FpShift бит = дробная часть).
     /// </summary>
     public int GetValue(long x, long y)
     {
-        // Целочисленные координаты ячейки (приводим к int через маску 255)
-        // Используем (x & 255) с корректной обработкой отрицательных чисел
-        var ix = (int)((x & 255) + 256) & 255;
-        var iy = (int)((y & 255) + 256) & 255;
+        // Целая часть ячейки (старшие биты) — используем сдвиг
+        var ix = (int)((x >> FpShift) & 255);
+        var iy = (int)((y >> FpShift) & 255);
 
-        // Дробная часть внутри ячейки (0..FpOne) через маску
-        var dx = (int)((x & (FpOne - 1L))) & (FpOne - 1);
-        var dy = (int)((y & (FpOne - 1L))) & (FpOne - 1);
+        // Дробная часть внутри ячейки (0..FpOne)
+        var dx = (int)(x & FpMask);
+        var dy = (int)(y & FpMask);
 
-        // Плавная кривая: 6t^5 - 15t^4 + 10t^3
+        // Плавная кривая: 6t^5 - 15t^4 + 10t^3 (значение в FpShift)
         var u = Fade(dx);
         var v = Fade(dy);
 
-        // Хэши углов ячейки — _perm имеет размер 512
+        // Хэши углов ячейки
         var aa = _perm[_perm[ix] + iy];
         var ab = _perm[_perm[ix] + iy + 1];
         var ba = _perm[_perm[ix + 1] + iy];
@@ -83,7 +81,7 @@ public sealed class IntegerPerlinNoise
     public int GetOctaveValue(long x, long y, int octaves, int persistencePercent)
     {
         var total = 0L;
-        var amplitude = 100L; // начальная амплитуда в процентах
+        var amplitude = 100L;
         var maxValue = 0L;
 
         var cx = x;
@@ -107,41 +105,38 @@ public sealed class IntegerPerlinNoise
         return (int)result;
     }
 
+    /// <summary>
+    /// 6t^5 - 15t^4 + 10t^3 в fixed-point.
+    /// Возвращает значение в масштабе FpShift (0..FpOne).
+    /// </summary>
     private static int Fade(int t)
     {
-        // 6t^5 - 15t^4 + 10t^3 в fixed-point
         // t in [0, FpOne)
         var t2 = (long)t * t >> FpShift;          // t^2
         var t3 = t2 * t >> FpShift;               // t^3
         var t4 = t3 * t >> FpShift;               // t^4
         var t5 = t4 * t >> FpShift;               // t^5
 
-        // 6t^5, 15t^4, 10t^3 в FP
-        var term1 = 6L * t5;
-        var term2 = 15L * t4;
-        var term3 = 10L * t3;
+        // Все слагаемые в масштабе FpShift
+        var result = 6L * t5 - 15L * t4 + 10L * t3;
 
-        var result = term1 - term2 + term3;
-
-        // Нормализуем обратно в FP
-        return (int)(result >> FpShift);
+        // Результат уже в FpShift, дополнительный сдвиг не нужен
+        return (int)result;
     }
 
     private static int Lerp(int a, int b, int t)
     {
-        // a + (b - a) * t / FpOne
         return a + (int)((long)(b - a) * t >> FpShift);
     }
 
     private static int Grad(int hash, int dx, int dy)
     {
-        // 8 направлений градиента
         return (hash & 3) switch
         {
-            0 => dx,        // +x
-            1 => -dx,       // -x
-            2 => dy,        // +y
-            _ => -dy        // -y
+            0 => dx,
+            1 => -dx,
+            2 => dy,
+            _ => -dy
         };
     }
 }

@@ -120,7 +120,7 @@ public sealed class NavigationRepository
 
         // Обновляем координаты
         await using (var cmd = new NpgsqlCommand(
-            "UPDATE world_entities SET x = @x, y = @y WHERE id = @id", conn))
+            "UPDATE world_entities SET x = @x, y = @y WHERE id = @id", conn, tx))
         {
             cmd.Parameters.AddWithValue("x", newX);
             cmd.Parameters.AddWithValue("y", newY);
@@ -132,7 +132,7 @@ public sealed class NavigationRepository
         if (arrived)
         {
             await using (var cmd = new NpgsqlCommand(
-                "DELETE FROM ship_navigation WHERE ship_entity_id = @id", conn))
+                "DELETE FROM ship_navigation WHERE ship_entity_id = @id", conn, tx))
             {
                 cmd.Parameters.AddWithValue("id", shipEntityId);
                 await cmd.ExecuteNonQueryAsync(ct);

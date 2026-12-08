@@ -4,7 +4,7 @@ namespace Izotope.Core.Icons;
 
 /// <summary>
 /// Минимальный PNG-энкодер для 32×32 RGBA изображений.
-/// Без внешних зависимостей — использует встроенный DeflateStream.
+/// Использует ZLibStream (RFC 1950) — то, что требует спецификация PNG.
 /// </summary>
 public static class PngEncoder
 {
@@ -22,19 +22,19 @@ public static class PngEncoder
         // IHDR
         WriteChunk(bw, "IHDR", w =>
         {
-            w.WriteBigEndian(32); // width
-            w.WriteBigEndian(32); // height
-            w.Write((byte)8);     // bit depth
-            w.Write((byte)6);     // color type RGBA
-            w.Write((byte)0);     // compression
-            w.Write((byte)0);     // filter
-            w.Write((byte)0);     // interlace
+            w.WriteBigEndian(32);
+            w.WriteBigEndian(32);
+            w.Write((byte)8);
+            w.Write((byte)6); // RGBA
+            w.Write((byte)0); // compression
+            w.Write((byte)0); // filter
+            w.Write((byte)0); // interlace
         });
 
-        // IDAT: deflated pixel data
+        // IDAT: pixel data, zlib-compressed
         var rawPixelData = BuildRawPixels(icon.Data);
-        var deflated = DeflateRaw(rawPixelData);
-        WriteChunk(bw, "IDAT", w => w.Write(deflated));
+        var zlibData = CompressZlib(rawPixelData);
+        WriteChunk(bw, "IDAT", w => w.Write(zlibData));
 
         // IEND
         WriteChunk(bw, "IEND", null);
@@ -44,29 +44,64 @@ public static class PngEncoder
 
     private static byte[] BuildRawPixels(byte[] rgba)
     {
-        // Каждая строка: filter_byte(0) + 32*4 RGBA
         var rowLen = 1 + 32 * 4;
         var raw = new byte[32 * rowLen];
         for (var y = 0; y < 32; y++)
         {
-            var offset = y * rowLen;
-            raw[offset] = 0; // filter: None
-            Buffer.BlockCopy(rgba, y * 32 * 4, raw, offset + 1, 32 * 4);
+            raw[y * rowLen] = 0; // filter: None
+            Buffer.BlockCopy(rgba, y * 32 * 4, raw, y * rowLen + 1, 32 * 4);
         }
         return raw;
     }
 
-    private static byte[] DeflateRaw(byte[] data)
+    /// <summary>
+    /// Сжимает данные в формат Zlib (RFC 1950):
+    ///   2 байта заголовка (CMF + FLG)
+    ///   Deflate-данные (RFC 1951)
+    ///   4 байта Adler-32
+    /// </summary>
+    private static byte[] CompressZlib(byte[] data)
     {
-        using var output = new MemoryStream();
-        using (var deflate = new DeflateStream(output, CompressionLevel.Fastest, leaveOpen: true))
-            deflate.Write(data, 0, data.Length);
-        return output.ToArray();
+        // 1. Deflate
+        byte[] deflated;
+        using (var deflateStream = new MemoryStream())
+        {
+            using (var ds = new DeflateStream(deflateStream, CompressionLevel.Fastest, leaveOpen: true))
+                ds.Write(data, 0, data.Length);
+            deflated = deflateStream.ToArray();
+        }
+
+        // 2. Adler-32
+        var adler = Adler32(data);
+
+        // 3. Собираем Zlib: 2 байта заголовка + deflated + 4 байта Adler
+        // CMF = 0x78 (deflate, window=32K), FLG = 0x01 (no dict, check bits)
+        var result = new byte[2 + deflated.Length + 4];
+        result[0] = 0x78;
+        result[1] = 0x01;
+        Buffer.BlockCopy(deflated, 0, result, 2, deflated.Length);
+        result[^4] = (byte)((adler >> 24) & 0xFF);
+        result[^3] = (byte)((adler >> 16) & 0xFF);
+        result[^2] = (byte)((adler >> 8) & 0xFF);
+        result[^1] = (byte)(adler & 0xFF);
+
+        return result;
+    }
+
+    private static uint Adler32(byte[] data)
+    {
+        const uint mod = 65521;
+        uint a = 1, b = 0;
+        foreach (var by in data)
+        {
+            a = (a + by) % mod;
+            b = (b + a) % mod;
+        }
+        return (b << 16) | a;
     }
 
     private static void WriteChunk(BinaryWriter bw, string type, Action<BinaryWriter>? writeData)
     {
-        // 1. Собираем данные чанка во временный буфер для CRC
         byte[] chunkData;
         if (writeData != null)
         {
@@ -81,18 +116,14 @@ public static class PngEncoder
             chunkData = [];
         }
 
-        // 2. Длина данных (big-endian)
         bw.WriteBigEndian(chunkData.Length);
 
-        // 3. Тип чанка (ASCII)
         var typeBytes = System.Text.Encoding.ASCII.GetBytes(type);
         bw.Write(typeBytes);
 
-        // 4. Данные
         if (chunkData.Length > 0)
             bw.Write(chunkData);
 
-        // 5. CRC32 (type + data)
         var crcInput = new byte[typeBytes.Length + chunkData.Length];
         Buffer.BlockCopy(typeBytes, 0, crcInput, 0, typeBytes.Length);
         if (chunkData.Length > 0)

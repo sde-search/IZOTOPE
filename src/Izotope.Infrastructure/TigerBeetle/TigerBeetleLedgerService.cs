@@ -252,7 +252,7 @@ public sealed class TigerBeetleLedgerService : IAsyncDisposable
     }
 
     /// <summary>
-    /// Возвращает баланс счёта.
+    /// Возвращает баланс счёта (безопасно, через PostedAmounts.Balance, без wrap-around).
     /// </summary>
     public async Task<QuantumMass> GetBalanceAsync(AccountId accountId)
     {
@@ -262,22 +262,30 @@ public sealed class TigerBeetleLedgerService : IAsyncDisposable
             return QuantumMass.Zero;
 
         var account = results[0];
-        return new QuantumMass(account.CreditsPosted - account.DebitsPosted);
+        var posted = new PostedAmounts(account.CreditsPosted, account.DebitsPosted);
+        return new QuantumMass(posted.Balance);
     }
 
     /// <summary>
-    /// Возвращает балансы нескольких счетов одной пачкой.
+    /// Возвращает балансы нескольких счетов с разбивкой на чанки по MaxBatchSize.
     /// </summary>
     public async Task<IReadOnlyDictionary<AccountId, QuantumMass>> GetBalancesAsync(
         IReadOnlyList<AccountId> accountIds)
     {
-        var ids = accountIds.Select(a => a.Value).ToArray();
-        var results = await _client.LookupAccountsAsync(ids);
-
-        var dict = new Dictionary<AccountId, QuantumMass>(results.Length);
-        foreach (var account in results)
+        var dict = new Dictionary<AccountId, QuantumMass>(accountIds.Count);
+        for (var offset = 0; offset < accountIds.Count; offset += MaxBatchSize)
         {
-            dict[new AccountId(account.Id)] = new QuantumMass(account.CreditsPosted - account.DebitsPosted);
+            var count = Math.Min(MaxBatchSize, accountIds.Count - offset);
+            var ids = new UInt128[count];
+            for (var i = 0; i < count; i++)
+                ids[i] = accountIds[offset + i].Value;
+
+            var results = await _client.LookupAccountsAsync(ids);
+            foreach (var account in results)
+            {
+                var posted = new PostedAmounts(account.CreditsPosted, account.DebitsPosted);
+                dict[new AccountId(account.Id)] = new QuantumMass(posted.Balance);
+            }
         }
 
         return dict;
