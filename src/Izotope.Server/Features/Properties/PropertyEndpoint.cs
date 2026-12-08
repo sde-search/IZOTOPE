@@ -28,10 +28,10 @@ public static class PropertyEndpoint
                 return Results.BadRequest(new { error = "Нужен заголовок Idempotency-Key" });
             var axes = AxesOf(req);
             var weights = WeightsOf(req);
-            var errors = ErrorsOf(req.Title, axes, weights);
+            var errors = ErrorsOf(req, axes, weights);
             if (errors.Count > 0)
                 return Results.BadRequest(new { error = errors[0], errors });
-            return Results.Ok(Describe(store.Add(req.Title, axes, weights), false));
+            return Results.Ok(Describe(store.Add(req.Title, axes, weights, req.Mode, req.Threshold), false));
         });
 
         app.MapPut("/api/dev/properties/{id}", (string id, PropertyDraftRequest req, HttpContext http, PropertyFileStore? store) =>
@@ -44,10 +44,10 @@ public static class PropertyEndpoint
                 return Results.NotFound(new { error = "Свойство не найдено" });
             var axes = AxesOf(req);
             var weights = WeightsOf(req);
-            var errors = ErrorsOf(req.Title, axes, weights);
+            var errors = ErrorsOf(req, axes, weights);
             if (errors.Count > 0)
                 return Results.BadRequest(new { error = errors[0], errors });
-            var saved = store.Update(id, req.Title, axes, weights);
+            var saved = store.Update(id, req.Title, axes, weights, req.Mode, req.Threshold);
             return saved == null
                 ? Results.NotFound(new { error = "Свойство не найдено" })
                 : Results.Ok(Describe(saved, store.IsOverridden(saved.Id)));
@@ -81,10 +81,14 @@ public static class PropertyEndpoint
     private static List<PropertyWeight> WeightsOf(PropertyDraftRequest req) =>
         (req.Weights ?? []).Select(w => new PropertyWeight(w.Axis ?? "", w.Weight)).ToList();
 
-    private static List<string> ErrorsOf(string title, List<PropertyAxisRule> axes, List<PropertyWeight> weights)
+    private static List<string> ErrorsOf(PropertyDraftRequest req, List<PropertyAxisRule> axes, List<PropertyWeight> weights)
     {
-        var errors = PropertyRules.ValidateDraft(title, axes).ToList();
-        var probe = new GameProperty { Id = "probe", Title = title, Axes = axes };
+        var errors = PropertyRules.ValidateDraft(req.Title, axes).ToList();
+        if (!PropertyRules.KnownMode(req.Mode))
+            errors.Add("Режим свойства: ratio, threshold или capacity.");
+        if (req.Threshold is < 0 or > 1000)
+            errors.Add("Порог свойства: от 0 до 1000.");
+        var probe = new GameProperty { Id = "probe", Title = req.Title, Axes = axes };
         errors.AddRange(PropertyRules.ValidateWeights(probe, weights));
         return errors;
     }
@@ -97,6 +101,8 @@ public static class PropertyEndpoint
         edited = edited,
         draft = property.IsDraft,
         reader = property.Reader,
+        mode = property.Mode,
+        threshold = property.Threshold,
         readRoles = property.ReadRoles,
         axes = property.Axes.Select(a => new { axis = a.Axis, invert = a.Invert }),
         starterWeights = property.StarterWeights.Select(w => new { axis = w.Axis, weight = w.Weight }),

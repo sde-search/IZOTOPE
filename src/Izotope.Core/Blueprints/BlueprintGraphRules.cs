@@ -12,13 +12,19 @@ public static class BlueprintGraphRules
     public static readonly string[] Categories =
     [
         "Ship", "Hull", "Engine", "Scanner", "Tank", "LifeSupport", "Utility", "Custom",
+        "Star", "Planet",
     ];
 
     private static readonly HashSet<string> Corners = new(StringComparer.Ordinal) { "tl", "tr", "bl", "br" };
     private static readonly HashSet<uint> KnownLedgers = SubstanceLedgers.AllSubstances.Select(s => s.Value).ToHashSet();
 
-    public static string TemplateFor(string category) =>
-        category == "Ship" ? EntityTemplates.PlayerShip : "ShipModule";
+    public static string TemplateFor(string category) => category switch
+    {
+        "Ship" => EntityTemplates.PlayerShip,
+        "Star" => EntityTemplates.Star,
+        "Planet" => EntityTemplates.RockyPlanet,
+        _ => "ShipModule",
+    };
 
     public static IReadOnlyList<string> Validate(BlueprintGraph graph, string category)
     {

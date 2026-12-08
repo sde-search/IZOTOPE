@@ -208,27 +208,15 @@ public static class CustomBlueprintEndpoint
         {
             if (!catalog.TryGetValue(use.PropertyId, out var property))
                 continue;
-            if (property.IsDraft)
-            {
-                yield return new
-                {
-                    id = property.Id,
-                    title = property.Title,
-                    score = 0,
-                    active = false,
-                    pending = true,
-                };
-                continue;
-            }
 
-            var score = PropertyValue.Score(graph, property, use.Weights, MaterialTraitRegistry.Default);
+            var score = PropertyValue.Score(graph, property, use.Weights, MaterialTraitRegistry.Default, use.NodeIds);
             yield return new
             {
                 id = property.Id,
                 title = property.Title,
                 score,
-                active = score > 0,
-                pending = false,
+                active = !property.IsDraft && score > 0,
+                pending = property.IsDraft,
             };
         }
     }

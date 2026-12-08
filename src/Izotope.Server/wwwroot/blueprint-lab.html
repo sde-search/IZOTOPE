@@ -31,6 +31,8 @@
         <option value="Tank">Tank</option>
         <option value="LifeSupport">LifeSupport</option>
         <option value="Utility">Utility</option>
+        <option value="Star">Star</option>
+        <option value="Planet">Planet</option>
       </select>
       <button class="accent" type="button" onclick="addStandaloneNode()">+ Слот</button>
       <button id="btnLinkMode" type="button" onclick="toggleLinkMode()">Связать углы</button>
@@ -67,8 +69,8 @@
           </div>
           <div class="field">
             <label>Роль слота</label>
-            <select id="nRole">
-              <option value="">Роль слота</option>
+            <input id="nRole" type="text" list="roleHints" placeholder="hull, engine, fusion, corona…">
+            <datalist id="roleHints">
               <option value="hull">Корпус</option>
               <option value="engine">Двигатель</option>
               <option value="scanner">Сканер</option>
@@ -77,7 +79,11 @@
               <option value="cargo">Груз</option>
               <option value="shell">Оболочка</option>
               <option value="utility">Служебный</option>
-            </select>
+              <option value="fusion">Термояд</option>
+              <option value="corona">Корона</option>
+              <option value="surface">Поверхность</option>
+              <option value="mantle">Мантия</option>
+            </datalist>
           </div>
           <button class="danger" type="button" onclick="deleteSelectedNode()">Удалить слот</button>
         </div>

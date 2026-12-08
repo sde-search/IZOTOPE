@@ -31,8 +31,8 @@ public static class PropertyRules
         if (uses.Count == 0)
             return errors;
 
-        if (graph.Nodes.Any(n => !PropertyCatalog.KnownRole(n.Role)))
-            errors.Add("У каждого слота должна быть роль, прежде чем вешать свойство.");
+        if (graph.Nodes.Any(n => !string.IsNullOrEmpty(n.Role) && !IsRoleToken(n.Role)))
+            errors.Add("Роль слота: латиница, цифры и подчёркивание, до 32 знаков.");
 
         var ids = new HashSet<string>(StringComparer.Ordinal);
         foreach (var use in uses)
@@ -46,9 +46,18 @@ public static class PropertyRules
             }
 
             errors.AddRange(ValidateWeights(property, use.Weights));
-            if (property.ReadRoles.Count > 0
+            if (use.NodeIds.Count > 0)
+            {
+                if (use.NodeIds.Any(id => graph.Nodes.All(n => n.Id != id)))
+                    errors.Add($"«{property.Title}» ссылается на отсутствующую ячейку.");
+            }
+            else if (property.ReadRoles.Count > 0
                 && !graph.Nodes.Any(n => property.ReadRoles.Contains(n.Role)))
+            {
                 errors.Add($"Для «{property.Title}» нужен слот с ролью: {string.Join(", ", property.ReadRoles)}.");
+            }
+            else if (property.ReadRoles.Count == 0)
+                errors.Add($"Отметьте ячейки, которые кормят «{property.Title}».");
         }
 
         return errors;
@@ -75,4 +84,11 @@ public static class PropertyRules
             errors.Add($"Веса «{property.Title}» в сумме дают 1000 и покрывают все её оси.");
         return errors;
     }
+
+    public static bool KnownMode(string? mode) =>
+        mode is "ratio" or "threshold" or "capacity";
+
+    public static bool IsRoleToken(string role) =>
+        role.Length is >= 1 and <= 32
+        && role.All(ch => ch is >= 'a' and <= 'z' or >= '0' and <= '9' or '_');
 }

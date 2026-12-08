@@ -10,9 +10,13 @@ public static class PropertyValue
         BlueprintGraph graph,
         GameProperty property,
         IReadOnlyList<PropertyWeight> weights,
-        MaterialTraitRegistry traits)
+        MaterialTraitRegistry traits,
+        IReadOnlyList<int>? nodeIds = null)
     {
-        var nodes = graph.Nodes.Where(n => property.ReadRoles.Contains(n.Role)).ToList();
+        var nodes = graph.Nodes.Where(n =>
+            nodeIds is { Count: > 0 }
+                ? nodeIds.Contains(n.Id)
+                : property.ReadRoles.Contains(n.Role)).ToList();
         if (nodes.Count == 0)
             return 0;
 

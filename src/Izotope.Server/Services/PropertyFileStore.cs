@@ -39,7 +39,7 @@ public sealed class PropertyFileStore
             foreach (var edited in _overrides)
             {
                 if (map.TryGetValue(edited.Id, out var builtIn))
-                    map[edited.Id] = builtIn.WithDependencies(edited.Title, edited.Axes, edited.StarterWeights);
+                    map[edited.Id] = builtIn.WithDependencies(edited.Title, edited.Axes, edited.StarterWeights, edited.Mode, edited.Threshold);
             }
 
             foreach (var draft in _drafts)
@@ -49,7 +49,12 @@ public sealed class PropertyFileStore
         return map;
     }
 
-    public GameProperty Add(string title, IReadOnlyList<PropertyAxisRule> axes, IReadOnlyList<PropertyWeight> weights)
+    public GameProperty Add(
+        string title,
+        IReadOnlyList<PropertyAxisRule> axes,
+        IReadOnlyList<PropertyWeight> weights,
+        string mode = "ratio",
+        int threshold = 0)
     {
         var draft = new GameProperty
         {
@@ -57,6 +62,8 @@ public sealed class PropertyFileStore
             Title = title.Trim(),
             Axes = axes.ToList(),
             Reader = "",
+            Mode = mode,
+            Threshold = threshold,
             BuiltIn = false,
             StarterWeights = weights.ToList(),
         };
@@ -70,18 +77,24 @@ public sealed class PropertyFileStore
         return draft;
     }
 
-    public GameProperty? Update(string id, string title, IReadOnlyList<PropertyAxisRule> axes, IReadOnlyList<PropertyWeight> weights)
+    public GameProperty? Update(
+        string id,
+        string title,
+        IReadOnlyList<PropertyAxisRule> axes,
+        IReadOnlyList<PropertyWeight> weights,
+        string mode = "ratio",
+        int threshold = 0)
     {
         var builtIn = PropertyCatalog.BuiltIn.FirstOrDefault(p => p.Id == id);
         if (builtIn != null)
-            return SaveOverride(builtIn, title, axes, weights);
+            return SaveOverride(builtIn, title, axes, weights, mode, threshold);
 
         lock (_gate)
         {
             var index = _drafts.FindIndex(p => p.Id == id);
             if (index < 0)
                 return null;
-            var draft = _drafts[index].WithDependencies(title, axes, weights);
+            var draft = _drafts[index].WithDependencies(title, axes, weights, mode, threshold);
             _drafts[index] = draft;
             Write();
             return draft;
@@ -104,9 +117,11 @@ public sealed class PropertyFileStore
         GameProperty builtIn,
         string title,
         IReadOnlyList<PropertyAxisRule> axes,
-        IReadOnlyList<PropertyWeight> weights)
+        IReadOnlyList<PropertyWeight> weights,
+        string mode,
+        int threshold)
     {
-        var saved = builtIn.WithDependencies(title, axes, weights);
+        var saved = builtIn.WithDependencies(title, axes, weights, mode, threshold);
         lock (_gate)
         {
             _overrides.RemoveAll(p => p.Id == saved.Id);
@@ -148,6 +163,8 @@ public sealed class PropertyFileStore
             Title = row.Title,
             Axes = (row.Axes ?? []).Select(a => new PropertyAxisRule(a.Axis, a.Invert)).ToList(),
             Reader = "",
+            Mode = string.IsNullOrWhiteSpace(row.Mode) ? "ratio" : row.Mode,
+            Threshold = row.Threshold,
             BuiltIn = !PropertyId.IsDraftId(row.Id),
             StarterWeights = (row.Weights ?? []).Select(w => new PropertyWeight(w.Axis, w.Weight)).ToList(),
         };
@@ -159,6 +176,8 @@ public sealed class PropertyFileStore
         {
             Id = p.Id,
             Title = p.Title,
+            Mode = p.Mode,
+            Threshold = p.Threshold,
             Axes = p.Axes.Select(a => new AxisBody { Axis = a.Axis, Invert = a.Invert }).ToList(),
             Weights = p.StarterWeights.Select(w => new WeightBody { Axis = w.Axis, Weight = w.Weight }).ToList(),
         }).ToList();
@@ -170,6 +189,8 @@ public sealed class PropertyFileStore
     {
         public string Id { get; set; } = "";
         public string Title { get; set; } = "";
+        public string Mode { get; set; } = "ratio";
+        public int Threshold { get; set; }
         public List<AxisBody>? Axes { get; set; }
         public List<WeightBody>? Weights { get; set; }
     }

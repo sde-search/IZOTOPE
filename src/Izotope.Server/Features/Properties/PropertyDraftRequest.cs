@@ -4,6 +4,8 @@ namespace Izotope.Server.Features.Properties;
 public sealed class PropertyDraftRequest
 {
     public string Title { get; init; } = "";
+    public string Mode { get; init; } = "ratio";
+    public int Threshold { get; init; }
     public List<PropertyAxisBody>? Axes { get; init; }
     public List<PropertyWeightBody>? Weights { get; init; }
 }

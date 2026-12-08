@@ -281,7 +281,7 @@ function renderObjectStats(stats, scores) {
   if (!stats && (!scores || !scores.length)) { box.innerHTML = ''; return; }
   var props = (scores || []).map(function(p) {
     var mark = p.pending ? ' · ждёт метод хода' : (p.active ? '' : ' · нет способности');
-    return '<div class="stat-row"><span>' + p.title + '</span><span>' + (p.pending ? '—' : p.score) + mark + '</span></div>';
+    return '<div class="stat-row"><span>' + p.title + '</span><span>' + p.score + mark + '</span></div>';
   }).join('');
   if (!stats) { box.innerHTML = props; return; }
   box.innerHTML = props +
@@ -449,8 +449,13 @@ function renderPropertyEditor() {
       return '<label class="field">' + w.axis +
         '<input data-prop="' + use.propertyId + '" data-axis="' + w.axis + '" type="number" min="0" max="1000" value="' + w.weight + '"></label>';
     }).join('');
+    var cells = state.nodes.map(function(n) {
+      var on = (use.nodeIds || []).indexOf(n.id) !== -1;
+      return '<label class="field"><input type="checkbox" data-cell="' + use.propertyId + '" data-node="' + n.id + '" ' + (on ? 'checked' : '') + '> #' + n.id + ' ' + n.label + '</label>';
+    }).join('');
     return '<div class="stat-row"><span>' + (prop ? prop.title : use.propertyId) + '</span>' +
-      '<button type="button" data-drop="' + use.propertyId + '">снять</button></div>' + weights;
+      '<button type="button" data-drop="' + use.propertyId + '">снять</button></div>' + weights +
+      '<div class="note">Кормят свойство:</div>' + cells;
   }).join('');
   var options = propertyCatalog.filter(function(p) { return !state.properties.some(function(u) { return u.propertyId === p.id; }); })
     .map(function(p) { return '<option value="' + p.id + '">' + p.title + (p.draft ? ' · процесс' : '') + '</option>'; }).join('');
@@ -461,6 +466,20 @@ function renderPropertyEditor() {
       var use = state.properties.find(function(u) { return u.propertyId === input.dataset.prop; });
       var weight = use && use.weights.find(function(w) { return w.axis === input.dataset.axis; });
       if (weight) weight.weight = Number(input.value);
+    });
+  });
+  box.querySelectorAll('input[data-cell]').forEach(function(box2) {
+    box2.addEventListener('change', function() {
+      var use = state.properties.find(function(u) { return u.propertyId === box2.dataset.cell; });
+      if (!use) return;
+      var id = Number(box2.dataset.node);
+      use.nodeIds = use.nodeIds || [];
+      if (box2.checked) {
+        if (use.nodeIds.indexOf(id) === -1) use.nodeIds.push(id);
+      } else {
+        use.nodeIds = use.nodeIds.filter(function(x) { return x !== id; });
+      }
+      renderSummary();
     });
   });
   box.querySelectorAll('button[data-drop]').forEach(function(btn) {
@@ -476,6 +495,7 @@ function renderPropertyEditor() {
     if (!prop) return;
     state.properties.push({
       propertyId: prop.id,
+      nodeIds: [],
       weights: (prop.starterWeights && prop.starterWeights.length ? prop.starterWeights : prop.axes.map(function(a, i) {
         return { axis: a.axis, weight: i === 0 ? 1000 : 0 };
       })).map(function(w) { return { axis: w.axis, weight: w.weight }; })

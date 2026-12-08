@@ -85,4 +85,70 @@ public class PropertyConstructorTests
 
         Assert.Contains(errors, e => e.Contains("hull", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public void Star_blueprint_accepts_custom_roles_and_cells()
+    {
+        var starProperty = new GameProperty
+        {
+            Id = "prop_star_shine",
+            Title = "Блеск",
+            Axes = [new PropertyAxisRule("energyOutput", false)],
+        };
+        var graph = new BlueprintGraph
+        {
+            Name = "Звезда",
+            Nodes =
+            [
+                new() { Id = 1, Label = "Термояд", LedgerId = SubstanceLedgers.SolarCore.Value, Role = "fusion" },
+                new() { Id = 2, Label = "Корона", LedgerId = SubstanceLedgers.CoronaPlasma.Value, Role = "corona" },
+            ],
+            Links = [],
+            Properties = [new() { PropertyId = starProperty.Id, NodeIds = [1], Weights = [new("energyOutput", 1000)] }],
+        };
+        var catalog = PropertyCatalog.BuiltIn.Append(starProperty).ToDictionary(p => p.Id);
+
+        Assert.Empty(BlueprintGraphRules.Validate(graph, "Star"));
+        Assert.Empty(PropertyRules.ValidateUses(graph, graph.Properties, catalog));
+    }
+
+    [Fact]
+    public void Node_ids_choose_cells_over_roles()
+    {
+        var speed = PropertyCatalog.BuiltIn.Single(p => p.Id == "speed");
+        var graph = new BlueprintGraph
+        {
+            Name = "Два слота",
+            Nodes =
+            [
+                new() { Id = 1, Label = "Корпус", LedgerId = SubstanceLedgers.Anchor.Value, Role = "hull" },
+                new() { Id = 2, Label = "Двигатель", LedgerId = SubstanceLedgers.Impulse.Value, Role = "engine" },
+            ],
+            Links = [],
+        };
+        var weights = new PropertyWeight[] { new("energyOutput", 1000), new("density", 0) };
+
+        var byRoles = PropertyValue.Score(graph, speed, weights, MaterialTraitRegistry.Baseline);
+        var byCells = PropertyValue.Score(graph, speed, weights, MaterialTraitRegistry.Baseline, [2]);
+
+        Assert.True(byCells > byRoles);
+        Assert.Equal(1000, byCells);
+    }
+
+    [Fact]
+    public void Mode_is_saved_with_the_property()
+    {
+        var speed = PropertyCatalog.BuiltIn.Single(p => p.Id == "speed");
+        var edited = speed.WithDependencies(
+            "Скорость",
+            speed.Axes,
+            speed.StarterWeights,
+            mode: "threshold",
+            threshold: 450);
+
+        Assert.Equal("threshold", edited.Mode);
+        Assert.Equal(450, edited.Threshold);
+        Assert.True(PropertyRules.KnownMode(edited.Mode));
+        Assert.False(PropertyRules.KnownMode("linear"));
+    }
 }
