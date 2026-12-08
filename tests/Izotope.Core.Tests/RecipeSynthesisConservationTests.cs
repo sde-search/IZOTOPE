@@ -1,6 +1,8 @@
 using Izotope.Core.Constants;
 using Izotope.Core.Simulation;
 
+using Izotope.Core.Storage;
+
 namespace Izotope.Core.Tests;
 
 public sealed class RecipeSynthesisConservationTests
@@ -134,7 +136,7 @@ public sealed class RecipeSynthesisConservationTests
             },
         };
 
-        var entities = new List<Izotope.Infrastructure.Postgres.WorldEntityRecord>
+        var entities = new List<WorldEntityRecord>
         {
             new() { Id = 1000, TemplateName = "Star", DisplayName = "SYS-0001", X = 0, Y = 0 },
             new() { Id = 1001, TemplateName = "RockyPlanet", DisplayName = "RPL-0002", X = 1000, Y = 0 },

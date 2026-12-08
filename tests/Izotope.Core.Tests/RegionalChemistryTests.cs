@@ -3,6 +3,8 @@ using Izotope.Core.Simulation;
 using Izotope.Genesis;
 using Izotope.Infrastructure.Postgres;
 
+using Izotope.Core.Storage;
+
 namespace Izotope.Core.Tests;
 
 public sealed class RegionalChemistryTests

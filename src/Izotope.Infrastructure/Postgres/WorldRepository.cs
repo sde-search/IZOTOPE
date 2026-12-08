@@ -1,4 +1,5 @@
 using Izotope.Core.Constants;
+using Izotope.Core.Storage;
 using Npgsql;
 
 namespace Izotope.Infrastructure.Postgres;
@@ -7,7 +8,7 @@ namespace Izotope.Infrastructure.Postgres;
 /// Репозиторий для работы с таблицей world_entities.
 /// Обеспечивает пакетную вставку через PostgreSQL COPY и чтение обзора мира.
 /// </summary>
-public sealed class WorldRepository
+public sealed class WorldRepository : IWorldRepository
 {
     private readonly string _connectionString;
 

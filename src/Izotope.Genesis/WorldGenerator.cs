@@ -3,6 +3,8 @@ using Izotope.Infrastructure.Postgres;
 using Izotope.Infrastructure.TigerBeetle;
 using Izotope.Naming;
 
+using Izotope.Core.Storage;
+
 namespace Izotope.Genesis;
 
 /// <summary>
