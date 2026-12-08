@@ -1,0 +1,325 @@
+================================================================================
+
+АУДИТ ПРОЕКТА IZOTOPE: БАГИ, АРХИТЕКТУРА И СЛАБАЯ СВЯЗНОСТЬ
+
+================================================================================
+
+
+
+1. РЕАЛЬНЫЕ БАГИ В КОДЕ (ИСПРАВИТЬ В ПЕРВУЮ ОЧЕРЕДЬ)
+
+--------------------------------------------------------------------------------
+
+
+
+1.1. PngEncoder.cs — генерирует битый PNG
+
+- Проблема: метод DeflateRaw использует DeflateStream (сырой Deflate, RFC 1951),
+
+  тогда как спецификация PNG требует формат Zlib (2-байтовый заголовок +
+
+  Adler-32, RFC 1950).
+
+- Решение: заменить DeflateStream на ZLibStream, иначе браузеры и декодеры
+
+  будут отклонять сгенерированные иконки.
+
+
+
+1.2. IntegerPerlinNoise.cs — сломан шум Перлина (два бага сразу)
+
+- Проблема 1: в GetValue(x, y) координата ячейки ix берётся из младших бит
+
+  (x & 255), а дробная часть dx — из (x & (FpOne - 1)). Обе величины берутся
+
+  из одной и той же дробной части, из-за чего вместо плавного шума получается
+
+  белый шум.
+
+  Решение: вычислять ix через сдвиг (x >> FpShift) & 255 (аналогично для iy).
+
+- Проблема 2: в Fade(int t) слагаемые t3, t4, t5 уже приведены к масштабу
+
+  FpShift, но в конце делается лишний сдвиг `return (int)(result >> FpShift);`.
+
+  В результате Fade(t) почти всегда возвращает 0, и интерполяция схлопывается.
+
+  Решение: убрать лишний сдвиг вправо в конце Fade(int t).
+
+
+
+1.3. FuelPhysics.cs — риск андерфлоу UInt128 в ComputeFlightBurn
+
+- Проблема: в ветке отрицательного модификатора написано:
+
+    else if (modAmount < baseBurn + extra)
+
+        baseBurn = baseBurn + extra - modAmount - extra;
+
+  Если скидка modAmount больше baseBurn (но меньше baseBurn + extra),
+
+  вычитание `- extra` уведёт беззнаковый UInt128 в переполнение (wrap-around
+
+  к UInt128.MaxValue).
+
+- Решение: применять модификатор к итоговой сумме totalBurn = baseBurn + extra,
+
+  а не к baseBurn отдельно.
+
+
+
+1.4. SubstanceIcon.cs — нарушение запрета на double в Izotope.Core
+
+- Проблема: в DrawGlyph используются литералы 4.5, 7.5, 6.5 (Math.Abs(y - 4.5)),
+
+  что нарушает главный инвариант Izotope.Core (строго целочисленная математика).
+
+- Решение: умножить координаты и пороги на 2 (как уже сделано в CelestialIcon.cs).
+
+
+
+1.5. TigerBeetleLedgerService.cs — андерфлоу и отсутствие чанкинга
+
+- Проблема 1: GetBalanceAsync и GetBalancesAsync делают прямое вычитание
+
+  `account.CreditsPosted - account.DebitsPosted`. На системных счетах с
+
+  AccountFlags.None это даст wrap-around UInt128 при перерасходе.
+
+  Решение: использовать безопасную обёртку PostedAmounts.Balance.
+
+- Проблема 2: GetBalancesAsync не режет запрос на чанки по MaxBatchSize (4000),
+
+  в отличие от GetPostedBatchAsync.
+
+  Решение: добавить разбиение на чанки по MaxBatchSize.
+
+
+
+1.6. NavigationRepository.cs — транзакция не передана в SQL-команды
+
+- Проблема: в UpdateShipPositionAsync открывается транзакция tx, но
+
+  NpgsqlCommand создаётся без передачи tx (в соседнем UpdateShipStepAsync
+
+  сделано правильно).
+
+- Решение: передать tx в конструктор NpgsqlCommand для обеих команд.
+
+
+
+
+
+2. НАРУШЕНИЯ СЛАБОЙ СВЯЗНОСТИ И РИСКИ ПРИ РАСШИРЕНИИ
+
+--------------------------------------------------------------------------------
+
+
+
+2.1. Отсутствие интерфейсов в Izotope.Infrastructure
+
+- Проблема: все репозитории (WorldRepository, PlayerRepository,
+
+  NavigationRepository, SignalWaveRepository и др.) и TigerBeetleLedgerService —
+
+  это sealed-классы без интерфейсов. Izotope.Genesis напрямую создаёт их через new.
+
+- Риск: нельзя подменить хранилище в тестах, нельзя прозрачно добавить
+
+  кэширование или декораторы, бизнес-логика жёстко привязана к драйверу БД.
+
+- Решение: выделить интерфейсы хранилищ (IWorldRepository, ILedgerService,
+
+  INavigationRepository и т. д.) в Izotope.Core (или слой контрактов).
+
+- Бонус по производительности: заменить создание `new NpgsqlConnection(_connectionString)`
+
+  в каждом методе на инжект единого NpgsqlDataSource (стандарт Npgsql 7/9+).
+
+
+
+2.2. Глобальное мутабельное статическое состояние
+
+- Проблема: три критичных реестра в Izotope.Core живут как изменяемые статики
+
+  с обычными (не потокобезопасными) Dictionary:
+
+    * RecipeRegistry.OverrideRecipes (SetOverride / RemoveOverride);
+
+    * MaterialTraitRegistry.Default (Override);
+
+    * BlueprintRegistry.Default (Register).
+
+- Риск: при параллельных HTTP-запросах (редактирование в конструкторе + чтение
+
+  в симуляции) возможны InvalidOperationException или повреждение Dictionary,
+
+  а в юнит-тестах — взаимное влияние тестов друг на друга.
+
+- Решение: перевести реестры на неизменяемые снапшоты (immutable snapshots)
+
+  или потокобезопасные сервисы, передаваемые через DI.
+
+
+
+2.3. Скрытая жёсткая связность по состоянию RNG
+
+- Проблема: в SpiralHotspotBuilder.cs (Infrastructure) вручную воспроизводится
+
+  точная последовательность вызовов System.Random(seed ^ 0x31415) из
+
+  EntityCoordinateGenerator.cs (Genesis), включая пустые вызовы
+
+  `_ = armRng.NextDouble();` ради сохранения порядка RNG.
+
+- Риск: любая правка генерации рукавов в Genesis молча сломает совпадение
+
+  очагов редких веществ на карте.
+
+- Решение: вынести общую математику профиля рукавов галактики в один класс
+
+  в Izotope.Core.
+
+
+
+2.4. Нарушение Open/Closed Principle (размазанный хардкод)
+
+- ScannerSpecContributor.cs: жёстко проверяет 6 конкретных веществ (Circuit,
+
+  QuantumLens, Supercond, Xenium, Signal, Anomaly), хотя рядом уже построена
+
+  система осей MaterialTraits и PropertyCatalog. При добавлении нового
+
+  вещества-ускорителя придётся править код контрибьютора.
+
+- SubstanceIcon.cs: хранит захардкоженный словарь PrecursorMap на все 58 веществ,
+
+  хотя цвета можно детерминированно вычислять из RecipeRegistry.GetExactBatch
+
+  (беря 2 доминирующих прекурсора).
+
+- EntityTemplates.cs + CelestialBlueprintFactory.cs + EntityCompositions.cs +
+
+  EntityIconRecipe.cs: при добавлении нового типа сущности (например, Station
+
+  или TradeShuttle) придётся синхронно править 4–5 switch-блоков в разных местах.
+
+- Решение: перевести расчёты на декларативные дескрипторы/реестры и оси
+
+  MaterialTraits.
+
+
+
+2.5. Обратная и файловая связность Izotope.Constructors
+
+- Проблема: Izotope.Constructors.csproj ссылается на весь Izotope.Server.csproj,
+
+  а Program.cs поднимается вверх по файловой системе в поисках
+
+  src/Izotope.Server/wwwroot и файлов Data/*.json.
+
+- Риск: невозможна независимая сборка и деплой конструктора.
+
+- Решение: вынести общие эндпоинты, DTO и файловые хранилища в отдельную
+
+  библиотеку (например, Izotope.Catalog или Izotope.Application), на которую
+
+  будут ссылаться и Server, и Constructors.
+
+
+
+2.6. Перегруженность Izotope.Core
+
+- Проблема: в Core вместе с чистой физикой и доменом лежит пиксельный рендерер
+
+  (Icons/, Palette, PngEncoder).
+
+- Решение: вынести графику в отдельный проект Izotope.Icons, чтобы Core
+
+  оставался чистым и уменьшилась область перекомпиляции.
+
+
+
+
+
+3. ЧТО УЖЕ СДЕЛАНО АРХИТЕКТУРНО ПРАВИЛЬНО
+
+--------------------------------------------------------------------------------
+
+- Конвейер расчёта ТТХ (IEntityStatContributor + EntityStatsCalculator):
+
+  новые механики (щиты, реакторы, трюм) добавляются новыми классами без правки
+
+  существующего кода.
+
+- Идемпотентность и отказоустойчивость (DeterministicTransferId, TurnPhaseGate,
+
+  PostedAmounts): защита от двойных списаний в TigerBeetle и доигрывание
+
+  прерванного хода.
+
+- Рекурсивные чертежи (SlotNode + BlueprintValidator): чистая модель с проверкой
+
+  инварианта массы против леджера.
+
+- Автономный Izotope.Naming: ноль внешних зависимостей, эталонный пример
+
+  слабосвязанного модуля.
+
+
+
+
+
+4. ПЛАН РЕФАКТОРИНГА ПО ПРИОРИТЕТАМ
+
+--------------------------------------------------------------------------------
+
+
+
+Приоритет 1 (Срочно — исправление багов):
+
+  - Починить PngEncoder (ZLibStream вместо DeflateStream).
+
+  - Починить IntegerPerlinNoise (сдвиг ix/iy и убрать лишний сдвиг в Fade).
+
+  - Починить FuelPhysics (устранить риск андерфлоу UInt128).
+
+  - Убрать double из SubstanceIcon.
+
+  - Исправить GetBalanceAsync/GetBalancesAsync в TigerBeetleLedgerService и
+
+    передачу транзакции в NavigationRepository.UpdateShipPositionAsync.
+
+
+
+Приоритет 2 (Развязка инфраструктуры):
+
+  - Вынести интерфейсы хранилищ (IWorldRepository, ILedgerService,
+
+    INavigationRepository и др.) в Core/Application.
+
+  - Перевести репозитории PostgreSQL на NpgsqlDataSource.
+
+
+
+Приоритет 3 (Устранение глобального состояния):
+
+  - Убрать мутабельные статики RecipeRegistry / MaterialTraitRegistry.Default /
+
+    BlueprintRegistry.Default -> передавать через DI как сервисы или
+
+    immutable-снапшоты.
+
+
+
+Приоритет 4 (Расширяемость и Open/Closed):
+
+  - Вынести общую геометрию рукавов галактики из Genesis/Infrastructure в Core.
+
+  - Перевести ScannerSpecContributor и SubstanceIcon на MaterialTraits /
+
+    RecipeRegistry.
+
+  - Вынести общий слой для Izotope.Constructors и Izotope.Server, а графику —
+
+    в Izotope.Icons.

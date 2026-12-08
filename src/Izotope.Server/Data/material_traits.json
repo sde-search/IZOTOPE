@@ -23,8 +23,8 @@
     "density": 0,
     "conductivity": 0,
     "thermalResistance": 0,
-    "shielding": 0,
-    "energyOutput": 1000,
+    "shielding": 1000,
+    "energyOutput": 0,
     "quantumFactor": 0,
     "bioCompatibility": 0,
     "decayPower": 0

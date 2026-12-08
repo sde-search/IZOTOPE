@@ -12,5 +12,12 @@
     "category": "Hull",
     "resultTemplate": "ShipModule",
     "graphJson": "{\u0022links\u0022: [{\u0022toNode\u0022: 2, \u0022fromNode\u0022: 1, \u0022toCorner\u0022: \u0022tl\u0022, \u0022fromCorner\u0022: \u0022br\u0022}], \u0022nodes\u0022: [{\u0022x\u0022: 40, \u0022y\u0022: 40, \u0022id\u0022: 1, \u0022label\u0022: \u0022\u0420\u0430\u043C\u0430\u0022, \u0022ledgerId\u0022: 201}, {\u0022x\u0022: 200, \u0022y\u0022: 40, \u0022id\u0022: 2, \u0022label\u0022: \u0022\u041E\u0431\u0448\u0438\u0432\u043A\u0430\u0022, \u0022ledgerId\u0022: 213}]}"
+  },
+  {
+    "blueprintId": "bp_lab_n_0eb22129",
+    "displayName": "\u041A\u043E\u0440\u043F\u0443\u0441 \u043A\u043E\u0440\u0430\u0431\u043B\u044F",
+    "category": "Hull",
+    "resultTemplate": "ShipModule",
+    "graphJson": "{\u0022nodes\u0022:[{\u0022id\u0022:3,\u0022label\u0022:\u0022\\u0421\\u043B\\u043E\\u0442 3\u0022,\u0022ledgerId\u0022:306,\u0022role\u0022:\u0022\u0022,\u0022x\u0022:585,\u0022y\u0022:375},{\u0022id\u0022:5,\u0022label\u0022:\u0022\\u0421\\u043B\\u043E\\u0442 5\u0022,\u0022ledgerId\u0022:307,\u0022role\u0022:\u0022\u0022,\u0022x\u0022:750,\u0022y\u0022:220},{\u0022id\u0022:6,\u0022label\u0022:\u0022\\u0421\\u043B\\u043E\\u0442 6\u0022,\u0022ledgerId\u0022:321,\u0022role\u0022:\u0022\u0022,\u0022x\u0022:750,\u0022y\u0022:530}],\u0022links\u0022:[{\u0022fromNode\u0022:3,\u0022fromCorner\u0022:\u0022tr\u0022,\u0022toNode\u0022:5,\u0022toCorner\u0022:\u0022bl\u0022},{\u0022fromNode\u0022:3,\u0022fromCorner\u0022:\u0022br\u0022,\u0022toNode\u0022:6,\u0022toCorner\u0022:\u0022tl\u0022}],\u0022properties\u0022:[]}"
   }
 ]
