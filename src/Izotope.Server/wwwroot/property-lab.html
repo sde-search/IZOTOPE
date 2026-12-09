@@ -7,11 +7,121 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Jura:wght@400;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/material-lab.css">
+  <style>
+    :root {
+      --bg-void: #050506;
+      --bg-panel: #0f0c0d;
+      --bg-elevated: #171213;
+      --border-dim: #2b2324;
+      --border-bright: #4d3f40;
+      --text-main: #f0efe2;
+      --text-muted: #8a8178;
+      --accent-amber: #d48c46;
+      --accent-green: #6e9c76;
+      --accent-red: #b84a4a;
+      --font-ui: 'Jura', sans-serif;
+      --font-mono: 'JetBrains Mono', monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg-void);
+      color: var(--text-main);
+      font-family: var(--font-ui);
+      height: 100vh;
+      display: grid;
+      grid-template-rows: auto 1fr;
+      overflow: hidden;
+    }
+    header {
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border-dim);
+      padding: 8px 16px;
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .brand { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
+    .brand h1 { font-size: 16px; letter-spacing: 0.12em; text-transform: uppercase; }
+    .brand a, button { font-family: var(--font-mono); font-size: 12px; }
+    .brand a { color: var(--text-muted); }
+    button, input, select {
+      background: var(--bg-elevated);
+      color: var(--text-main);
+      border: 1px solid var(--border-bright);
+      padding: 6px 8px;
+    }
+    button { cursor: pointer; text-transform: uppercase; }
+    button.accent { color: var(--accent-amber); border-color: var(--accent-amber); }
+    .workspace {
+      display: grid;
+      grid-template-columns: 240px 1fr;
+      min-height: 0;
+    }
+    .list-pane {
+      overflow: auto;
+      border-right: 1px solid var(--border-dim);
+      padding: 12px;
+    }
+    .detail-pane {
+      overflow: auto;
+      padding: 16px 20px;
+      background: var(--bg-panel);
+    }
+    .tier-title {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-muted);
+      margin: 12px 0 6px;
+    }
+    .mat-item {
+      width: 100%;
+      text-align: left;
+      text-transform: none;
+      margin-bottom: 4px;
+      padding: 6px 8px;
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+    .mat-item.active {
+      background: var(--accent-amber);
+      color: var(--bg-void);
+      border-color: var(--accent-amber);
+    }
+    .note { font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); line-height: 1.45; margin-bottom: 8px; }
+    .field { margin-bottom: 10px; }
+    .field label { font-size: 12px; display: block; margin-bottom: 2px; }
+    .field input, .field select { width: 100%; }
+    .field .inline { display: flex; gap: 12px; align-items: center; margin-top: 4px; }
+    .field .inline input[type=number] { width: 70px; }
+    .field .inline .tiny { font-size: 11px; display: flex; gap: 4px; align-items: center; margin: 0; }
+    .axis-toggle { display: block; margin-bottom: 2px; }
+    .axis-help { font-size: 10px; color: var(--accent-amber); margin-left: 4px; }
+    .weight-sum {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      flex-wrap: wrap;
+      margin-top: 10px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+    }
+    .sum-ok { color: var(--accent-green); }
+    .sum-bad { color: var(--accent-red); }
+    .status { font-family: var(--font-mono); font-size: 11px; color: var(--accent-green); margin-top: 8px; }
+    hr { border: none; border-top: 1px solid var(--border-dim); margin: 12px 0; }
+    .card-title { font-size: 18px; font-weight: 700; margin-bottom: 8px; }
+    .formula { font-size: 13px; color: var(--accent-amber); margin: 8px 0; }
+    .substance-hint { font-size: 11px; color: var(--text-muted); margin: 8px 0; white-space: pre-line; line-height: 1.5; }
+    .mode-hint { font-size: 11px; color: var(--text-muted); margin: 4px 0; }
+    .link-btn { display: inline-block; font-family: var(--font-mono); font-size: 12px; color: var(--accent-amber); text-decoration: none; margin-top: 8px; }
+  </style>
 </head>
-<body class="mat-page">
-  <header class="mat-header">
-    <div class="mat-brand">
+<body>
+  <header>
+    <div class="brand">
       <h1>Конструктор свойств</h1>
       <a href="/">Мостик</a>
       <a href="/map.html">Карта</a>
@@ -19,24 +129,55 @@
       <a href="/blueprint-lab.html">Чертежи</a>
       <a href="/blueprints.html">Каталог</a>
     </div>
-    <div class="note" style="margin:0">Свойство — это имя, доли из 1000 и режим. Отметьте, от каких осей оно зависит.</div>
+    <div class="note" style="margin:0">Свойство — это правило: «Скорость = Энергоотдача × 700 + (1000 − Плотность) × 300». Потом в чертеже ты укажешь, какие ячейки его кормят.</div>
   </header>
   <div class="workspace">
     <aside class="list-pane" id="listPane"></aside>
-    <section class="tree-pane">
-      <div class="panel-title">Как это читается</div>
-      <p class="note">700 из 1000 значит семь десятых. «Наоборот» значит: чем больше ось, тем меньше свойство. Новое имя, например «Старение», создаётся кнопкой «+ Черновик». Режим говорит, как объект будет читать число: доля от массы, порог или ёмкость.</p>
-      <div id="detail"></div>
-    </section>
-    <aside class="edit-pane">
-      <div id="editTitle">Новый черновик</div>
-      <form id="editForm"></form>
-      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px;">
-        <button class="accent" type="button" id="saveBtn" onclick="saveDraft()">Сохранить</button>
-        <button type="button" id="deleteBtn" onclick="deleteDraft()" style="display:none">Удалить</button>
+    <section class="detail-pane" id="detailPane">
+      <!-- Placeholder для пустого состояния -->
+      <div id="placeholderBox" class="note">Выберите свойство слева или нажмите «+ Черновик», чтобы создать новое.</div>
+
+      <!-- Карточка свойства (видна когда выбрано свойство или создаётся черновик) -->
+      <div id="detailBox" style="display:none">
+        <div class="card-title" id="cardTitle">Новое свойство</div>
+        <div class="formula" id="cardFormula"></div>
+        <div class="substance-hint" id="cardSubstances"></div>
+        <div class="mode-hint" id="cardMode"></div>
+
+        <hr>
+
+        <label class="field">
+          <span>Название</span>
+          <input id="propTitle" type="text" placeholder="Скорость" value="">
+        </label>
+        <label class="field">
+          <span>Режим</span>
+          <select id="propMode" onchange="toggleThreshold()">
+            <option value="ratio">Доля ÷ масса (для скорости, манёвренности)</option>
+            <option value="threshold">Порог (для посадки, взлёта)</option>
+            <option value="capacity">Ёмкость (для бака, трюма)</option>
+          </select>
+        </label>
+        <label class="field" id="thresholdField" style="display:none">
+          <span>Порог включения (0–1000)</span>
+          <input id="propThreshold" type="number" min="0" max="1000" value="0">
+        </label>
+
+        <div class="tier-title">Какие оси вещества влияют на свойство</div>
+        <div id="axesForm"></div>
+        <div class="weight-sum">
+          <span id="weightSumDisplay" class="sum-bad">Сумма весов: 0 / 1000</span>
+          <button type="button" onclick="distributeEvenly()">Разложить поровну</button>
+        </div>
+
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:12px;">
+          <button class="accent" type="button" onclick="saveDraft()">Сохранить</button>
+          <button type="button" id="deleteBtn" onclick="deleteDraft()" style="display:none">Удалить</button>
+          <a class="link-btn" href="/blueprint-lab.html">→ Перейти к чертежу</a>
+        </div>
+        <div class="status" id="status"></div>
       </div>
-      <div class="status" id="status"></div>
-    </aside>
+    </section>
   </div>
   <script src="/property-lab.js"></script>
 </body>

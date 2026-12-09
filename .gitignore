@@ -28,6 +28,10 @@ Thumbs.db
 
 # dotnet tools
 *.nupkg
+
+# UI-тесты (Node dev-зависимости)
+tests/ui/node_modules/
+tests/ui/package-lock.json
 # Python
 __pycache__/
 *.pyc

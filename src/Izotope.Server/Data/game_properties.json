@@ -2,6 +2,8 @@
   {
     "id": "prop_n_04b1386d",
     "title": "\u041F\u043E\u0441\u0430\u0434\u043A\u0430 \u043D\u0430 \u043F\u043B\u0430",
+    "mode": "ratio",
+    "threshold": 0,
     "axes": [
       {
         "axis": "density",
@@ -42,6 +44,8 @@
   {
     "id": "prop_n_8068ac48",
     "title": "\u0412\u0437\u043B\u0451\u0442 \u0441 \u043F\u043B\u0430\u043D\u0435\u0442\u044B",
+    "mode": "ratio",
+    "threshold": 0,
     "axes": [
       {
         "axis": "density",

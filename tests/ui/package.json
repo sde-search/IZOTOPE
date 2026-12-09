@@ -1,0 +1,11 @@
+{
+  "name": "izotope-ui-tests",
+  "private": true,
+  "description": "Поведенческие тесты фронтенда IZOTOPE (jsdom + node:test)",
+  "scripts": {
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "jsdom": "^24.1.0"
+  }
+}
