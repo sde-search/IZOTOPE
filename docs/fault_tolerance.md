@@ -25,7 +25,7 @@
 - **Пользовательские команды (`SignalEndpoint`):** списание топлива за импульс сканера и физический чат привязано к `Idempotency-Key` запроса (`signal:{kind}:{playerId}:{idem}`). При сбое между TigerBeetle и PostgreSQL повторный запрос получит `CreateTransferStatus.Exists` в TigerBeetle и не спишет топливо дважды.
 - **Часовые тики (`FuelTurnHandler`):**
   - списание топлива в полёте (`MovementAndFuelPhase`, Order `100`): ключ `turn:{turn}:phase:100:entity:{shipId}:flight-burn`;
-  - пассивный сбор `CoronaPlasma → Protium` на стоянке (`IdleFuelHarvestPhase`, Order `200`): ключ `turn:{turn}:phase:200:entity:{shipId}:idle-harvest`.
+  - пассивный сбор `conglomerate01 → compound00` на стоянке (`IdleFuelHarvestPhase`, Order `200`): ключ `turn:{turn}:phase:200:entity:{shipId}:idle-harvest`.
   Один и тот же корабль физически не может дважды списать или получить топливо за один и тот же ход на уровне ядра TigerBeetle.
 
 ### 2.3. Живучесть расписания тиков и корректная остановка (`HourlyTurnService` + `TurnStateRepository`)

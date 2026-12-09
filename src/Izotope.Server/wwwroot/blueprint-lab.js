@@ -53,7 +53,7 @@ function materialOf(id) {
   return materialById[id] || materials[0] || { ledgerId: 201, name: 'Bullder', tier: 2 };
 }
 
-// Имя вещества — латиница с тировым префиксом (T1_Protium). Номер — запасной вариант.
+// Имя вещества — латиница с тировым префиксом (T1_compound00). Номер — запасной вариант.
 function substanceLabel(id) {
   var material = materialById[id];
   return (material && material.name) || ('#' + id);

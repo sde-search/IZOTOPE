@@ -82,6 +82,11 @@ builder.Services.AddSingleton(traitStore);
 var propertyFile = Path.Combine(builder.Environment.ContentRootPath, "Data", "game_properties.json");
 builder.Services.AddSingleton(new PropertyFileStore(propertyFile));
 
+var nameFile = Path.Combine(builder.Environment.ContentRootPath, "Data", "substance_names.json");
+var nameStore = new SubstanceNameFileStore(nameFile);
+nameStore.LoadAndApply();
+builder.Services.AddSingleton(nameStore);
+
 var recipeFile = Path.Combine(builder.Environment.ContentRootPath, "Data", "recipe_overrides.json");
 var recipeStore = new RecipeFileStore(recipeFile);
 recipeStore.LoadAndApply();
@@ -133,6 +138,7 @@ app.MapCargoEndpoints();
 app.MapBlueprintEndpoints();
 app.MapCustomBlueprintEndpoints();
 app.MapMaterialTraitEndpoints();
+app.MapMaterialNameEndpoints();
 app.MapRecipeEndpoints();
 app.MapPropertyEndpoints();
 app.MapIconsEndpoints();

@@ -88,6 +88,22 @@ body.mat-page {
 .field.field-ro .slider-row { justify-content: flex-end; }
 .field small { grid-column: 1 / -1; color: var(--text-muted); font-family: var(--font-mono); font-size: 10px; margin-top: 2px; }
 
+/* Имя вещества: фиксированный префикс + редактируемая часть */
+.name-field { border-bottom: 1px solid var(--border-dim); padding-bottom: 8px; margin-bottom: 10px; }
+.name-row { grid-column: 1 / -1; display: flex; align-items: stretch; }
+.name-prefix {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--accent-amber);
+  background: var(--bg-void);
+  border: 1px solid var(--border-bright);
+  border-right: 0;
+  padding: 6px 8px;
+  white-space: nowrap;
+}
+.name-row input { flex: 1; min-width: 0; font-family: var(--font-mono); }
+.name-actions { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+
 /* Стилизация ползунков */
 input[type="range"] {
   -webkit-appearance: none;

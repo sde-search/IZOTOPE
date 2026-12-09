@@ -1,0 +1,154 @@
+'use strict';
+
+// Поведенческие тесты страницы `/material-lab.html`: ручное имя вещества.
+// Префикс `T{n}_` фиксирован, редактируется только хвост. Проверяем то, что
+// делает игрок: ввод, кнопки, отправленный запрос и экранирование ответа.
+
+const { describe, test } = require('node:test');
+const assert = require('node:assert/strict');
+
+const { createLab, TEST_UUID } = require('./harness');
+
+function zeroTraits() {
+  return {
+    density: 0, conductivity: 0, thermalResistance: 0, shielding: 0,
+    energyOutput: 0, quantumFactor: 0, bioCompatibility: 0, decayPower: 0
+  };
+}
+
+// Одно вещество яруса 2 с дефолтным именем T2_material00.
+function material(overrides = {}) {
+  return Object.assign({
+    ledgerId: 201,
+    name: 'T2_material00',
+    defaultName: 'T2_material00',
+    prefix: 'T2_',
+    editable: 'material00',
+    nameOverridden: false,
+    tier: 2,
+    overridden: false,
+    recipeOverridden: false,
+    traits: zeroTraits(),
+    baseline: zeroTraits(),
+    outputAmount: 10,
+    inputs: [],
+    precursors: [],
+    batch: null
+  }, overrides);
+}
+
+function button(document, label) {
+  return Array.from(document.querySelectorAll('#editForm button'))
+    .find((el) => el.textContent.includes(label));
+}
+
+function tick(ms = 120) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+describe('material-lab: ручное имя вещества', () => {
+  test('префикс показан отдельно и не редактируется', async () => {
+    const { window, document } = await createLab({
+      pageFile: 'material-lab.html',
+      materials: [material()]
+    });
+
+    window.selectMaterial(201);
+
+    const prefix = document.getElementById('namePrefix');
+    const part = document.getElementById('namePart');
+
+    assert.ok(prefix, 'префикс должен быть на странице');
+    assert.equal(prefix.textContent, 'T2_', 'префикс равен T2_');
+    assert.notEqual(prefix.tagName, 'INPUT', 'префикс не поле ввода');
+    assert.equal(part.value, 'material00', 'редактируемая часть без префикса');
+    assert.equal(part.tagName, 'INPUT', 'хвост имени — поле ввода');
+  });
+
+  test('сохранение шлёт PUT с Idempotency-Key и телом без префикса', async () => {
+    let request = null;
+    const { window, document } = await createLab({
+      pageFile: 'material-lab.html',
+      materials: [material()],
+      onRequest: (url, opts, method) => {
+        request = { url, method, headers: opts.headers, body: JSON.parse(opts.body) };
+        return material({ name: 'T2_Custom', editable: 'Custom', nameOverridden: true });
+      }
+    });
+
+    window.selectMaterial(201);
+    document.getElementById('namePart').value = 'Custom';
+    button(document, 'Сохранить имя').click();
+    await tick();
+
+    assert.ok(request, 'запрос должен уйти');
+    assert.equal(request.method, 'PUT', 'имя сохраняется методом PUT');
+    assert.ok(request.url.includes('/api/dev/materials/201/name'), 'адрес с LedgerId и /name');
+    assert.equal(request.headers['Idempotency-Key'], TEST_UUID, 'ключ идемпотентности передан');
+    assert.deepEqual(request.body, { name: 'Custom' }, 'тело содержит только редактируемую часть');
+    assert.ok(!request.body.name.startsWith('T2_'), 'префикс в тело не попадает');
+  });
+
+  test('сброс виден при переопределении и шлёт DELETE', async () => {
+    let request = null;
+    const { window, document } = await createLab({
+      pageFile: 'material-lab.html',
+      materials: [material({
+        name: 'T2_Custom',
+        editable: 'Custom',
+        nameOverridden: true
+      })],
+      onRequest: (url, opts, method) => {
+        request = { url, method, headers: opts.headers };
+        return material();
+      }
+    });
+
+    window.selectMaterial(201);
+
+    const reset = button(document, 'Сбросить имя');
+    assert.ok(reset, 'кнопка сброса видна для переименованного вещества');
+
+    reset.click();
+    await tick();
+
+    assert.ok(request, 'запрос сброса должен уйти');
+    assert.equal(request.method, 'DELETE', 'сброс выполняется методом DELETE');
+    assert.ok(request.url.includes('/api/dev/materials/201/name'), 'адрес сброса');
+    assert.equal(request.headers['Idempotency-Key'], TEST_UUID, 'ключ идемпотентности передан');
+  });
+
+  test('недопустимое имя показывает ошибку и не шлёт запрос', async () => {
+    let requested = false;
+    const { window, document } = await createLab({
+      pageFile: 'material-lab.html',
+      materials: [material()],
+      onRequest: () => {
+        requested = true;
+        return material();
+      }
+    });
+
+    window.selectMaterial(201);
+    document.getElementById('namePart').value = 'bad name';
+    button(document, 'Сохранить имя').click();
+    await tick();
+
+    assert.equal(requested, false, 'при ошибке запрос не отправляется');
+    assert.ok(document.getElementById('status').textContent.length > 0,
+      'причина видна в #status');
+  });
+
+  test('опасное имя из API экранируется в списке', async () => {
+    const hostile = 'T2_"><img src=x onerror=alert(1)>';
+    const { document } = await createLab({
+      pageFile: 'material-lab.html',
+      materials: [material({ name: hostile, editable: '"><img src=x onerror=alert(1)>' })]
+    });
+
+    const list = document.getElementById('listPane');
+    assert.equal(list.querySelectorAll('img[src="x"]').length, 0, 'картинка из имени не создаётся');
+    assert.ok(list.innerHTML.includes('&lt;img'), 'опасный текст остался текстом');
+    assert.ok(list.textContent.includes(hostile), 'имя видно как текст');
+  });
+});

@@ -1,58 +1,136 @@
+using System.Collections.Immutable;
+
 namespace Izotope.Core.Constants;
 
 /// <summary>
-/// Префиксы ярусов для названий веществ (латиница, стабильный машинный формат).
-///   T0_ — Прекурсоры (фундамент, 8 шт.)
-///   T1_ — Первичные соединения (12 шт.)
-///   T2_ — Промышленные материалы (16 шт.)
-///   T3_ — Природные конгломераты (22 шт.)
+/// Имена 58 веществ: тировый префикс <c>T0_</c>…<c>T3_</c> и редактируемая часть.
+/// Дефолт детерминирован: <c>T{tier}_{slug}{index:00}</c>.
+/// Ручное переименование хранит только часть без префикса, поэтому смена яруса
+/// не ломает запись. Источник правды о реестре — <c>docs/substances.md</c>.
 /// </summary>
 public static class SubstanceNames
 {
-    private static readonly Dictionary<uint, string> T0 = new()
+    private const int MaxEditableLength = 40;
+
+    private static volatile ImmutableDictionary<uint, string> _overrides =
+        ImmutableDictionary<uint, string>.Empty;
+
+    /// <summary>Английский слаг яруса: precursor / compound / material / conglomerate.</summary>
+    public static string TierSlug(int tier) => tier switch
     {
-        [1] = "T0_Anchor", [2] = "T0_Flow", [3] = "T0_Bond", [4] = "T0_Boundary",
-        [5] = "T0_Impulse", [6] = "T0_Decay", [7] = "T0_Signal", [8] = "T0_Anomaly",
+        0 => "precursor",
+        1 => "compound",
+        2 => "material",
+        3 => "conglomerate",
+        _ => string.Empty,
     };
 
-    private static readonly Dictionary<uint, string> T1 = new()
-    {
-        [101] = "T1_Protium", [102] = "T1_Aqua", [103] = "T1_Ferrum", [104] = "T1_Silicium",
-        [105] = "T1_Carbon", [106] = "T1_Nebulite", [107] = "T1_Plasmite", [108] = "T1_Isotope",
-        [109] = "T1_Aegis", [110] = "T1_Catalyst", [111] = "T1_Cryogen", [112] = "T1_Xenium",
-    };
+    /// <summary>Фиксированный префикс имени <c>T{n}_</c>; у неизвестного LedgerId пусто.</summary>
+    public static string NamePrefix(LedgerId id) =>
+        TierOf(id) is var tier && tier >= 0 ? $"T{tier}_" : string.Empty;
 
-    private static readonly Dictionary<uint, string> T2 = new()
+    /// <summary>Индекс вещества внутри яруса (0-based) в виде двух знаков.</summary>
+    public static string DefaultIndex(LedgerId id)
     {
-        [201] = "T2_Bullder", [202] = "T2_Circuit", [203] = "T2_Lithos", [204] = "T2_Substrate",
-        [205] = "T2_Vita", [206] = "T2_Helios", [207] = "T2_Polymer", [208] = "T2_Supercond",
-        [209] = "T2_RadCore", [210] = "T2_AeroGel", [211] = "T2_BioGel", [212] = "T2_SynthGas",
-        [213] = "T2_ArmorPlate", [214] = "T2_QuantumLens", [215] = "T2_HyperFuel", [216] = "T2_Slag",
-    };
+        var tier = TierOf(id);
+        if (tier < 0)
+            return string.Empty;
 
-    private static readonly Dictionary<uint, string> T3 = new()
-    {
-        [301] = "T3_SolarCore", [302] = "T3_CoronaPlasma", [303] = "T3_MagnetarCrust", [304] = "T3_DwarfAsh",
-        [305] = "T3_BasaltRegolith", [306] = "T3_IronVeins", [307] = "T3_SilicateSand", [308] = "T3_RadShale",
-        [309] = "T3_FertileSilt", [310] = "T3_Permafrost", [311] = "T3_CloudGas", [312] = "T3_StormAmmonia",
-        [313] = "T3_MetallicHydrogen", [314] = "T3_DeepCoreSlurry", [315] = "T3_Chondrite", [316] = "T3_CometIce",
-        [317] = "T3_VoidDust", [318] = "T3_DerelictScrap", [319] = "T3_XenoCrystal", [320] = "T3_SporeAmber",
-        [321] = "T3_TachyonCondensate", [322] = "T3_EntropyShard",
-    };
+        var first = FirstLedgerOf(tier);
+        return (id.Value - first).ToString("00");
+    }
 
-    /// <summary>Возвращает полное имя с префиксом яруса для любого LedgerId.</summary>
-    public static string GetName(LedgerId id) => id.Value switch
+    /// <summary>Дефолтная редактируемая часть: <c>slugNN</c>.</summary>
+    public static string DefaultEditablePart(LedgerId id)
     {
-        >= 1 and <= 8 => T0.GetValueOrDefault(id.Value, $"T0_S{id.Value}"),
-        >= 101 and <= 112 => T1.GetValueOrDefault(id.Value, $"T1_C{id.Value}"),
-        >= 201 and <= 216 => T2.GetValueOrDefault(id.Value, $"T2_M{id.Value}"),
-        >= 301 and <= 322 => T3.GetValueOrDefault(id.Value, $"T3_N{id.Value}"),
-        _ => $"?{id.Value}",
-    };
+        var tier = TierOf(id);
+        return tier < 0 ? string.Empty : TierSlug(tier) + DefaultIndex(id);
+    }
+
+    /// <summary>Дефолтное полное имя, если переопределения нет.</summary>
+    public static string DefaultName(LedgerId id) =>
+        TierOf(id) < 0 ? $"?{id.Value}" : NamePrefix(id) + DefaultEditablePart(id);
+
+    /// <summary>Текущая редактируемая часть имени (без префикса).</summary>
+    public static string EditablePart(LedgerId id)
+    {
+        if (TierOf(id) < 0)
+            return GetName(id);
+
+        var prefix = NamePrefix(id);
+        var name = GetName(id);
+        return name.StartsWith(prefix, StringComparison.Ordinal) ? name[prefix.Length..] : name;
+    }
+
+    /// <summary>Полное имя: переопределение, если есть, иначе дефолт.</summary>
+    public static string GetName(LedgerId id) =>
+        _overrides.TryGetValue(id.Value, out var editable)
+            ? NamePrefix(id) + editable
+            : DefaultName(id);
+
+    public static bool IsOverridden(LedgerId id) => _overrides.ContainsKey(id.Value);
+
+    /// <summary>Заменить все переопределения снимком из файла. Некорректные записи пропускаются.</summary>
+    public static void ApplyOverrides(IReadOnlyDictionary<uint, string> overrides)
+    {
+        var next = ImmutableDictionary.CreateBuilder<uint, string>();
+        foreach (var (ledgerId, editable) in overrides)
+        {
+            var id = new LedgerId(ledgerId);
+            if (TierOf(id) < 0)
+                continue;
+
+            var part = StripKnownPrefix(id, editable);
+            if (ValidateEditableName(part).Count > 0)
+                continue;
+
+            next[ledgerId] = part;
+        }
+
+        _overrides = next.ToImmutable();
+    }
+
+    /// <summary>Задать имя без префикса. Значение проверяется тем же правилом, что и API.</summary>
+    public static void SetOverride(LedgerId id, string editablePart)
+    {
+        if (TierOf(id) < 0)
+            throw new ArgumentOutOfRangeException(nameof(id), $"Unknown substance ledger {id.Value}");
+
+        var part = StripKnownPrefix(id, editablePart);
+        var errors = ValidateEditableName(part);
+        if (errors.Count > 0)
+            throw new ArgumentException(errors[0], nameof(editablePart));
+
+        _overrides = _overrides.SetItem(id.Value, part);
+    }
+
+    public static void ResetOverride(LedgerId id) =>
+        _overrides = _overrides.Remove(id.Value);
+
+    public static void ResetAll() => _overrides = ImmutableDictionary<uint, string>.Empty;
+
+    /// <summary>
+    /// Проверка редактируемой части: не пусто, не длиннее 40, только латиница,
+    /// цифры, дефис и подчёркивание. Пробел, точка, слэш и кириллица запрещены.
+    /// </summary>
+    public static IReadOnlyList<string> ValidateEditableName(string? editablePart)
+    {
+        var errors = new List<string>();
+        var part = editablePart ?? string.Empty;
+
+        if (part.Length == 0)
+            errors.Add("Имя не может быть пустым");
+        if (part.Length > MaxEditableLength)
+            errors.Add($"Имя длиннее {MaxEditableLength} символов");
+        if (part.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '_' && c != '-'))
+            errors.Add("Допустимы только латинские буквы, цифры, дефис и подчёркивание");
+
+        return errors;
+    }
 
     /// <summary>Только имя прекурсора (без префикса, для консоли/вертикальных выводов).</summary>
     public static string PrecursorName(LedgerId id) =>
-        T0.TryGetValue(id.Value, out var n) ? StripTier(n) : $"P{id.Value}";
+        TierOf(id) == 0 ? EditablePart(id) : $"P{id.Value}";
 
     /// <summary>Только базовое имя соединения (без префикса яруса).</summary>
     public static string CompoundName(LedgerId id) => StripTier(GetName(id));
@@ -66,6 +144,22 @@ public static class SubstanceNames
         >= 301 and <= 322 => 3,
         _ => -1,
     };
+
+    private static uint FirstLedgerOf(int tier) => tier switch
+    {
+        0 => 1,
+        1 => 101,
+        2 => 201,
+        _ => 301,
+    };
+
+    private static string StripKnownPrefix(LedgerId id, string name)
+    {
+        var prefix = NamePrefix(id);
+        return !string.IsNullOrEmpty(prefix) && name.StartsWith(prefix, StringComparison.Ordinal)
+            ? name[prefix.Length..]
+            : name;
+    }
 
     private static string StripTier(string name)
     {

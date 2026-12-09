@@ -61,7 +61,7 @@ public class PropertyConstructorTests
 
         Assert.Contains(errors, e =>
             e.Contains("нет ячейки", StringComparison.Ordinal)
-            && e.Contains("Protium", StringComparison.Ordinal));
+            && e.Contains("compound00", StringComparison.Ordinal));
     }
 
     [Fact]

@@ -21,6 +21,11 @@ builder.Services.AddSingleton(traitStore);
 builder.Services.AddSingleton(new PropertyFileStore(Path.Combine(root, "Data", "game_properties.json")));
 builder.Services.AddSingleton(new LabBlueprintFileStore(Path.Combine(root, "Data", "lab_blueprints.json")));
 
+var nameFile = Path.Combine(root, "Data", "substance_names.json");
+var nameStore = new SubstanceNameFileStore(nameFile);
+nameStore.LoadAndApply();
+builder.Services.AddSingleton(nameStore);
+
 var recipeFile = Path.Combine(root, "Data", "recipe_overrides.json");
 var recipeStore = new RecipeFileStore(recipeFile);
 recipeStore.LoadAndApply();
@@ -31,6 +36,7 @@ app.UseDefaultFiles();
 app.UseStaticFiles();
 app.MapGet("/", () => Results.Redirect("/constructors.html"));
 app.MapMaterialTraitEndpoints();
+app.MapMaterialNameEndpoints();
 app.MapRecipeEndpoints();
 app.MapPropertyEndpoints();
 app.MapCustomBlueprintEndpoints();

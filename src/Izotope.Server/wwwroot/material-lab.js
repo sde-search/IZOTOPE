@@ -47,6 +47,92 @@ function setStatus(text) {
   document.getElementById('status').textContent = text;
 }
 
+// ─── Имя вещества: префикс T{n}_ фиксирован, правится только хвост ───
+
+function nameIdempotencyKey() {
+  return crypto.randomUUID ? crypto.randomUUID() : String(Date.now());
+}
+
+function validateNamePart(part) {
+  if (!part) return 'Имя не может быть пустым';
+  if (part.length > 40) return 'Имя длиннее 40 символов';
+  if (!/^[A-Za-z0-9_-]+$/.test(part)) {
+    return 'Допустимы только латинские буквы, цифры, дефис и подчёркивание';
+  }
+  return '';
+}
+
+function renderNameBlock(row) {
+  var prefix = row.prefix || '';
+  var editable = row.editable || '';
+  return '<div class="field name-field">' +
+    '<div class="label-wrap"><label for="namePart">Имя</label></div>' +
+    '<div class="name-row">' +
+    '<span class="name-prefix" id="namePrefix">' + escapeHtml(prefix) + '</span>' +
+    '<input id="namePart" type="text" maxlength="40" autocomplete="off" value="' + escapeHtml(editable) + '">' +
+    '</div>' +
+    '<div class="name-actions">' +
+    '<button class="accent" type="button" onclick="saveName()">Сохранить имя</button>' +
+    (row.nameOverridden ? '<button type="button" onclick="resetName()">Сбросить имя</button>' : '') +
+    '</div>' +
+    '<small>Меняется только часть после ' + escapeHtml(prefix) + '. До 40 символов: латиница, цифры, - и _.</small>' +
+    '</div>';
+}
+
+async function reloadMaterials() {
+  var res = await fetch('/api/dev/materials');
+  materials = await res.json();
+  byId = {};
+  materials.forEach(function(m) { byId[m.ledgerId] = m; });
+}
+
+async function saveName() {
+  var row = byId[selectedId];
+  if (!row) return;
+
+  var part = (document.getElementById('namePart').value || '').trim();
+  var problem = validateNamePart(part);
+  if (problem) { setStatus(problem); return; }
+
+  var res = await fetch('/api/dev/materials/' + selectedId + '/name', {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      'Idempotency-Key': nameIdempotencyKey()
+    },
+    body: JSON.stringify({ name: part })
+  });
+  var data = await res.json();
+  if (!res.ok) {
+    setStatus(data.error || (data.errors && data.errors[0]) || 'Имя не сохранилось');
+    return;
+  }
+
+  await reloadMaterials();
+  renderList();
+  renderTree();
+  renderForm();
+  setStatus('Имя сохранено в Data/substance_names.json');
+}
+
+async function resetName() {
+  var res = await fetch('/api/dev/materials/' + selectedId + '/name', {
+    method: 'DELETE',
+    headers: { 'Idempotency-Key': nameIdempotencyKey() }
+  });
+  var data = await res.json();
+  if (!res.ok) {
+    setStatus(data.error || 'Имя не сбросилось');
+    return;
+  }
+
+  await reloadMaterials();
+  renderList();
+  renderTree();
+  renderForm();
+  setStatus('Имя сброшено к дефолтному');
+}
+
 function renderList() {
   var html = '';
   for (var tier = 0; tier <= 3; tier++) {
@@ -103,7 +189,7 @@ function renderForm() {
   var isPrecursor = row.tier === 0;
   var totalBudget = isPrecursor ? TOTAL_BUDGET : 0;
 
-  form.innerHTML = FIELDS.map(function(field) {
+  form.innerHTML = renderNameBlock(row) + FIELDS.map(function(field) {
     var val = row.traits[field[0]];
     var baseline = row.baseline[field[0]];
     var isOverridden = val !== baseline;

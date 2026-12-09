@@ -11,7 +11,18 @@
 
 Каждый переход между ярусами идёт через `SYNTHESIS_VAULT` / `SYNTHESIS_MINT` со строгим сохранением количества квантов: **сумма входов = сумме выходов**.
 
-**Схема имён (`[Изменено 2026-12-09]`).** Машинное имя вещества — латинский тировый префикс `T0_`/`T1_`/`T2_`/`T3_` и базовое имя: `T0_Anchor`, `T1_Protium`, `T2_Bullder`, `T3_SolarCore`. `SubstanceNames.GetName` отдаёт имя с префиксом, `PrecursorName`/`CompoundName` — базовое без префикса, `TierOf` — ярус `0..3` (или `-1`). Неизвестный LedgerId внутри диапазона получает заглушку `T0_S…`, `T1_C…`, `T2_M…`, `T3_N…`. Прежние глифовые префиксы из имён убраны.
+**Схема имён (`[Изменено 2026-12-09]`).** Полное имя вещества — фиксированный тировый префикс `T0_`/`T1_`/`T2_`/`T3_` и редактируемая часть. Дефолт: `T{tier}_{slug}{NN}`, где `slug` — `precursor` (ярус 0), `compound` (1), `material` (2), `conglomerate` (3), `NN` — двухзначный индекс внутри яруса: `T0_precursor00`, `T1_compound00`, `T2_material00`, `T3_conglomerate00`. `SubstanceNames.GetName` отдаёт имя с префиксом, `PrecursorName`/`CompoundName` — часть без префикса, `TierOf` — ярус `0..3` (или `-1`). Неизвестный LedgerId получает заглушку `?{id}`. Прежние глифовые префиксы из имён убраны.
+
+---
+
+## Переименование веществ (`[Добавлено 2026-12-09]`)
+
+- **Что меняется.** Только редактируемая часть после `T{n}_`. Префикс фиксирован и на сервере, и в интерфейсе; рецепт, `LedgerId`, ярус и характеристики при переименовании не меняются.
+- **Где править.** Страница `/material-lab.html`, карточка выбранного вещества, блок «Имя»: поле для хвоста, кнопки «Сохранить имя» и «Сбросить имя» (вторая видна только при переопределении).
+- **Файл.** `src/Izotope.Server/Data/substance_names.json` — словарь `{"101":"MyFuel"}`. Хранится только хвост без префикса, поэтому смена яруса запись не ломает. Файл читают и `Izotope.Server`, и `Izotope.Constructors` при старте (`SubstanceNameFileStore.LoadAndApply` → `SubstanceNames.ApplyOverrides`).
+- **API.** `PUT /api/dev/materials/{ledgerId}/name` с телом `{ "name": "MyFuel" }` и обязательным `Idempotency-Key`; `DELETE /api/dev/materials/{ledgerId}/name` — сброс к дефолту, тот же ключ. Ответ: `{ ledgerId, name, defaultName, prefix, editable, overridden }`. `ledgerId` — только из 58 веществ; ошибка валидации — `400` с `error` и `errors`; без файлового стора — `503`.
+- **Ограничения.** Хвост не пустой, не длиннее 40 символов, только `[A-Za-z0-9_-]`. Пробел, точка, слэш и кириллица запрещены. `SubstanceNames.ValidateEditableName` возвращает список нарушений.
+- **Сброс.** `DELETE` удаляет ключ из файла и возвращает `DefaultName`; `SubstanceNames.ResetAll` очищает снимок в памяти (тесты).
 
 ---
 
@@ -21,14 +32,14 @@
 
 | `LedgerId` | Название (RU / EN) | Роль |
 | :--- | :--- | :--- |
-| `1` | **Опора** (`T0_Anchor`) | Масса, плотность, каркас |
-| `2` | **Поток** (`T0_Flow`) | Газы, жидкости, перенос |
-| `3` | **Связь** (`T0_Bond`) | Химические узы, органика |
-| `4` | **Граница** (`T0_Boundary`) | Защита, изоляция, экраны |
-| `5` | **Импульс** (`T0_Impulse`) | Энергия, тяга, термояд |
-| `6` | **Распад** (`T0_Decay`) | Радиация, энтропия, расщепление |
-| `7` | **Сигнал** (`T0_Signal`) | Свет, волны, проводимость |
-| `8` | **Аномалия** (`T0_Anomaly`) | Квантовая экзотика, редкость |
+| `1` | **Опора** (`T0_precursor00`) | Масса, плотность, каркас |
+| `2` | **Поток** (`T0_precursor01`) | Газы, жидкости, перенос |
+| `3` | **Связь** (`T0_precursor02`) | Химические узы, органика |
+| `4` | **Граница** (`T0_precursor03`) | Защита, изоляция, экраны |
+| `5` | **Импульс** (`T0_precursor04`) | Энергия, тяга, термояд |
+| `6` | **Распад** (`T0_precursor05`) | Радиация, энтропия, расщепление |
+| `7` | **Сигнал** (`T0_precursor06`) | Свет, волны, проводимость |
+| `8` | **Аномалия** (`T0_precursor07`) | Квантовая экзотика, редкость |
 
 ---
 
@@ -38,18 +49,18 @@
 
 | `LedgerId` | Название (RU / EN) | Рецепт (из Яруса 0 → 10) | Роль |
 | :--- | :--- | :--- | :--- |
-| `101` | **Протий** (`T1_Protium`) | `7 T0_Impulse + 3 T0_Flow` | Базовое топливо |
-| `102` | **Аква** (`T1_Aqua`) | `7 T0_Flow + 3 T0_Bond` | Жидкость, растворитель |
-| `103` | **Феррум** (`T1_Ferrum`) | `7 T0_Anchor + 3 T0_Boundary` | Тяжёлый металл |
-| `104` | **Силиций** (`T1_Silicium`) | `6 T0_Anchor + 4 T0_Signal` | Полупроводник, оптика |
-| `105` | **Карбон** (`T1_Carbon`) | `5 T0_Bond + 5 T0_Anchor` | Органика, полимеры |
-| `106` | **Небулит** (`T1_Nebulite`) | `8 T0_Flow + 2 T0_Decay` | Атмосферный газ |
-| `107` | **Плазмит** (`T1_Plasmite`) | `6 T0_Impulse + 3 T0_Signal + 1 T0_Decay` | Звёздная энергия |
-| `108` | **Изотоп** (`T1_Isotope`) | `6 T0_Decay + 4 T0_Anchor` | Радиоактивное ядро |
-| `109` | **Эгида** (`T1_Aegis`) | `6 T0_Boundary + 4 T0_Signal` | Защитный экран |
-| `110` | **Катализатор** (`T1_Catalyst`) | `5 T0_Bond + 3 T0_Impulse + 2 T0_Signal` | Ускоритель реакций |
-| `111` | **Криоген** (`T1_Cryogen`) | `6 T0_Flow + 4 T0_Boundary` | Хладагент |
-| `112` | **Ксениум** (`T1_Xenium`) | `5 T0_Anomaly + 3 T0_Signal + 2 T0_Decay` | Квантовая материя |
+| `101` | **Протий** (`T1_compound00`) | `7 T0_precursor04 + 3 T0_precursor01` | Базовое топливо |
+| `102` | **Аква** (`T1_compound01`) | `7 T0_precursor01 + 3 T0_precursor02` | Жидкость, растворитель |
+| `103` | **Феррум** (`T1_compound02`) | `7 T0_precursor00 + 3 T0_precursor03` | Тяжёлый металл |
+| `104` | **Силиций** (`T1_compound03`) | `6 T0_precursor00 + 4 T0_precursor06` | Полупроводник, оптика |
+| `105` | **Карбон** (`T1_compound04`) | `5 T0_precursor02 + 5 T0_precursor00` | Органика, полимеры |
+| `106` | **Небулит** (`T1_compound05`) | `8 T0_precursor01 + 2 T0_precursor05` | Атмосферный газ |
+| `107` | **Плазмит** (`T1_compound06`) | `6 T0_precursor04 + 3 T0_precursor06 + 1 T0_precursor05` | Звёздная энергия |
+| `108` | **Изотоп** (`T1_compound07`) | `6 T0_precursor05 + 4 T0_precursor00` | Радиоактивное ядро |
+| `109` | **Эгида** (`T1_compound08`) | `6 T0_precursor03 + 4 T0_precursor06` | Защитный экран |
+| `110` | **Катализатор** (`T1_compound09`) | `5 T0_precursor02 + 3 T0_precursor04 + 2 T0_precursor06` | Ускоритель реакций |
+| `111` | **Криоген** (`T1_compound10`) | `6 T0_precursor01 + 4 T0_precursor03` | Хладагент |
+| `112` | **Ксениум** (`T1_compound11`) | `5 T0_precursor07 + 3 T0_precursor06 + 2 T0_precursor05` | Квантовая материя |
 
 ---
 
@@ -59,22 +70,22 @@
 
 | `LedgerId` | Название (RU / EN) | Рецепт (из Яруса 1 → 10) | Назначение |
 | :--- | :--- | :--- | :--- |
-| `201` | **Булдер** (`T2_Bullder`) | `6 T1_Ferrum + 3 T1_Aegis + 1 T1_Carbon` | Корпуса кораблей и станций |
-| `202` | **Контур** (`T2_Circuit`) | `5 T1_Silicium + 3 T1_Catalyst + 2 T1_Plasmite` | Модули, антенны, логика |
-| `203` | **Литос** (`T2_Lithos`) | `6 T1_Ferrum + 3 T1_Silicium + 1 T1_Isotope` | Базовая скальная порода |
-| `204` | **Субстрат** (`T2_Substrate`) | `4 T1_Carbon + 4 T1_Aqua + 2 T1_Silicium` | Плодородная почва |
-| `205` | **Вита** (`T2_Vita`) | `4 T1_Carbon + 3 T1_Aqua + 2 T1_Catalyst + 1 T1_Isotope` | Биомасса, экипаж |
-| `206` | **Гелиос** (`T2_Helios`) | `5 T1_Plasmite + 3 T1_Protium + 2 T1_Isotope` | Звёздная плазма |
-| `207` | **Полимер** (`T2_Polymer`) | `6 T1_Carbon + 4 T1_Cryogen` | Обшивка, уплотнители |
-| `208` | **Сверхпроводник** (`T2_Supercond`) | `4 T1_Silicium + 4 T1_Cryogen + 2 T1_Xenium` | Катушки, реакторы |
-| `209` | **Рад-ядро** (`T2_RadCore`) | `6 T1_Isotope + 3 T1_Plasmite + 1 T1_Aegis` | Питание расщепителей |
-| `210` | **Аэрогель** (`T2_AeroGel`) | `5 T1_Nebulite + 3 T1_Aegis + 2 T1_Silicium` | Термоизоляция |
-| `211` | **Биогель** (`T2_BioGel`) | `5 T1_Aqua + 3 T1_Carbon + 2 T1_Catalyst` | Жизнеобеспечение |
-| `212` | **Синтез-газ** (`T2_SynthGas`) | `6 T1_Nebulite + 4 T1_Protium` | Промышленная атмосфера |
-| `213` | **Бронеплита** (`T2_ArmorPlate`) | `5 T1_Ferrum + 4 T1_Aegis + 1 T1_Xenium` | Тяжёлая броня |
-| `214` | **Квантовая линза** (`T2_QuantumLens`) | `5 T1_Silicium + 3 T1_Xenium + 2 T1_Aegis` | Радары и оптика |
-| `215` | **Гипертопливо** (`T2_HyperFuel`) | `6 T1_Protium + 3 T1_Plasmite + 1 T1_Xenium` | Дальние перелёты |
-| `216` | **Шлак** (`T2_Slag`) | `10 T1_Protium` *(инертная отработка)* | Выхлоп двигателей; не рождается в `BIG_BANG` |
+| `201` | **Булдер** (`T2_material00`) | `6 T1_compound02 + 3 T1_compound08 + 1 T1_compound04` | Корпуса кораблей и станций |
+| `202` | **Контур** (`T2_material01`) | `5 T1_compound03 + 3 T1_compound09 + 2 T1_compound06` | Модули, антенны, логика |
+| `203` | **Литос** (`T2_material02`) | `6 T1_compound02 + 3 T1_compound03 + 1 T1_compound07` | Базовая скальная порода |
+| `204` | **Субстрат** (`T2_material03`) | `4 T1_compound04 + 4 T1_compound01 + 2 T1_compound03` | Плодородная почва |
+| `205` | **Вита** (`T2_material04`) | `4 T1_compound04 + 3 T1_compound01 + 2 T1_compound09 + 1 T1_compound07` | Биомасса, экипаж |
+| `206` | **Гелиос** (`T2_material05`) | `5 T1_compound06 + 3 T1_compound00 + 2 T1_compound07` | Звёздная плазма |
+| `207` | **Полимер** (`T2_material06`) | `6 T1_compound04 + 4 T1_compound10` | Обшивка, уплотнители |
+| `208` | **Сверхпроводник** (`T2_material07`) | `4 T1_compound03 + 4 T1_compound10 + 2 T1_compound11` | Катушки, реакторы |
+| `209` | **Рад-ядро** (`T2_material08`) | `6 T1_compound07 + 3 T1_compound06 + 1 T1_compound08` | Питание расщепителей |
+| `210` | **Аэрогель** (`T2_material09`) | `5 T1_compound05 + 3 T1_compound08 + 2 T1_compound03` | Термоизоляция |
+| `211` | **Биогель** (`T2_material10`) | `5 T1_compound01 + 3 T1_compound04 + 2 T1_compound09` | Жизнеобеспечение |
+| `212` | **Синтез-газ** (`T2_material11`) | `6 T1_compound05 + 4 T1_compound00` | Промышленная атмосфера |
+| `213` | **Бронеплита** (`T2_material12`) | `5 T1_compound02 + 4 T1_compound08 + 1 T1_compound11` | Тяжёлая броня |
+| `214` | **Квантовая линза** (`T2_material13`) | `5 T1_compound03 + 3 T1_compound11 + 2 T1_compound08` | Радары и оптика |
+| `215` | **Гипертопливо** (`T2_material14`) | `6 T1_compound00 + 3 T1_compound06 + 1 T1_compound11` | Дальние перелёты |
+| `216` | **Шлак** (`T2_material15`) | `10 T1_compound00` *(инертная отработка)* | Выхлоп двигателей; не рождается в `BIG_BANG` |
 
 ---
 
@@ -84,28 +95,28 @@
 
 | `LedgerId` | Название (RU / EN) | Среда | Рецепт (из Яруса 2 → 100) |
 | :--- | :--- | :--- | :--- |
-| `301` | **Звёздное ядро** (`T3_SolarCore`) | Звезда | `70 T2_Helios + 20 T2_RadCore + 10 T2_Supercond` |
-| `302` | **Корональная плазма** (`T3_CoronaPlasma`) | Звезда | `80 T2_Helios + 20 T2_SynthGas` |
-| `303` | **Магнетаровая корка** (`T3_MagnetarCrust`) | Звезда | `50 T2_Helios + 30 T2_ArmorPlate + 20 T2_QuantumLens` |
-| `304` | **Пепел карлика** (`T3_DwarfAsh`) | Звезда | `60 T2_Lithos + 25 T2_RadCore + 15 T2_Helios` |
-| `305` | **Базальтовый реголит** (`T3_BasaltRegolith`) | Камен. планета | `70 T2_Lithos + 20 T2_Bullder + 10 T2_AeroGel` |
-| `306` | **Железная жила** (`T3_IronVeins`) | Камен. планета | `50 T2_Lithos + 40 T2_Bullder + 10 T2_ArmorPlate` |
-| `307` | **Силикатный песок** (`T3_SilicateSand`) | Камен. планета | `60 T2_Lithos + 30 T2_Circuit + 10 T2_QuantumLens` |
-| `308` | **Радиоактивный сланец** (`T3_RadShale`) | Камен. планета | `60 T2_Lithos + 30 T2_RadCore + 10 T2_Supercond` |
-| `309` | **Плодородный ил** (`T3_FertileSilt`) | Камен. планета | `60 T2_Substrate + 25 T2_BioGel + 15 T2_Vita` |
-| `310` | **Вечная мерзлота** (`T3_Permafrost`) | Камен. планета | `50 T2_Substrate + 30 T2_Polymer + 20 T2_AeroGel` |
-| `311` | **Облачный газ** (`T3_CloudGas`) | Газовый гигант | `70 T2_SynthGas + 30 T2_AeroGel` |
-| `312` | **Штормовой аммиак** (`T3_StormAmmonia`) | Газовый гигант | `50 T2_SynthGas + 30 T2_Polymer + 20 T2_BioGel` |
-| `313` | **Металлический водород** (`T3_MetallicHydrogen`) | Газовый гигант | `50 T2_HyperFuel + 30 T2_Supercond + 20 T2_SynthGas` |
-| `314` | **Глубинный шлам** (`T3_DeepCoreSlurry`) | Газовый гигант | `40 T2_Lithos + 40 T2_SynthGas + 20 T2_RadCore` |
-| `315` | **Хондрит** (`T3_Chondrite`) | Астероиды | `60 T2_Lithos + 25 T2_Bullder + 15 T2_Circuit` |
-| `316` | **Кометный лёд** (`T3_CometIce`) | Кометы | `50 T2_BioGel + 30 T2_Polymer + 20 T2_SynthGas` |
-| `317` | **Межзвёздная пыль** (`T3_VoidDust`) | Космос | `50 T2_AeroGel + 30 T2_Lithos + 20 T2_QuantumLens` |
-| `318` | **Орбитальный лом** (`T3_DerelictScrap`) | Обломки | `50 T2_Bullder + 30 T2_Circuit + 20 T2_ArmorPlate` |
-| `319` | **Ксенокристалл** (`T3_XenoCrystal`) | Аномалия | `40 T2_QuantumLens + 40 T2_Supercond + 20 T2_RadCore` |
-| `320` | **Споровый янтарь** (`T3_SporeAmber`) | Аномалия | `50 T2_Vita + 30 T2_Polymer + 20 T2_BioGel` |
-| `321` | **Тахионный конденсат** (`T3_TachyonCondensate`) | Аномалия | `50 T2_HyperFuel + 30 T2_QuantumLens + 20 T2_Supercond` |
-| `322` | **Осколок энтропии** (`T3_EntropyShard`) | Аномалия | `50 T2_RadCore + 30 T2_ArmorPlate + 20 T2_HyperFuel` |
+| `301` | **Звёздное ядро** (`T3_conglomerate00`) | Звезда | `70 T2_material05 + 20 T2_material08 + 10 T2_material07` |
+| `302` | **Корональная плазма** (`T3_conglomerate01`) | Звезда | `80 T2_material05 + 20 T2_material11` |
+| `303` | **Магнетаровая корка** (`T3_conglomerate02`) | Звезда | `50 T2_material05 + 30 T2_material12 + 20 T2_material13` |
+| `304` | **Пепел карлика** (`T3_conglomerate03`) | Звезда | `60 T2_material02 + 25 T2_material08 + 15 T2_material05` |
+| `305` | **Базальтовый реголит** (`T3_conglomerate04`) | Камен. планета | `70 T2_material02 + 20 T2_material00 + 10 T2_material09` |
+| `306` | **Железная жила** (`T3_conglomerate05`) | Камен. планета | `50 T2_material02 + 40 T2_material00 + 10 T2_material12` |
+| `307` | **Силикатный песок** (`T3_conglomerate06`) | Камен. планета | `60 T2_material02 + 30 T2_material01 + 10 T2_material13` |
+| `308` | **Радиоактивный сланец** (`T3_conglomerate07`) | Камен. планета | `60 T2_material02 + 30 T2_material08 + 10 T2_material07` |
+| `309` | **Плодородный ил** (`T3_conglomerate08`) | Камен. планета | `60 T2_material03 + 25 T2_material10 + 15 T2_material04` |
+| `310` | **Вечная мерзлота** (`T3_conglomerate09`) | Камен. планета | `50 T2_material03 + 30 T2_material06 + 20 T2_material09` |
+| `311` | **Облачный газ** (`T3_conglomerate10`) | Газовый гигант | `70 T2_material11 + 30 T2_material09` |
+| `312` | **Штормовой аммиак** (`T3_conglomerate11`) | Газовый гигант | `50 T2_material11 + 30 T2_material06 + 20 T2_material10` |
+| `313` | **Металлический водород** (`T3_conglomerate12`) | Газовый гигант | `50 T2_material14 + 30 T2_material07 + 20 T2_material11` |
+| `314` | **Глубинный шлам** (`T3_conglomerate13`) | Газовый гигант | `40 T2_material02 + 40 T2_material11 + 20 T2_material08` |
+| `315` | **Хондрит** (`T3_conglomerate14`) | Астероиды | `60 T2_material02 + 25 T2_material00 + 15 T2_material01` |
+| `316` | **Кометный лёд** (`T3_conglomerate15`) | Кометы | `50 T2_material10 + 30 T2_material06 + 20 T2_material11` |
+| `317` | **Межзвёздная пыль** (`T3_conglomerate16`) | Космос | `50 T2_material09 + 30 T2_material02 + 20 T2_material13` |
+| `318` | **Орбитальный лом** (`T3_conglomerate17`) | Обломки | `50 T2_material00 + 30 T2_material01 + 20 T2_material12` |
+| `319` | **Ксенокристалл** (`T3_conglomerate18`) | Аномалия | `40 T2_material13 + 40 T2_material07 + 20 T2_material08` |
+| `320` | **Споровый янтарь** (`T3_conglomerate19`) | Аномалия | `50 T2_material04 + 30 T2_material06 + 20 T2_material10` |
+| `321` | **Тахионный конденсат** (`T3_conglomerate20`) | Аномалия | `50 T2_material14 + 30 T2_material13 + 20 T2_material07` |
+| `322` | **Осколок энтропии** (`T3_conglomerate21`) | Аномалия | `50 T2_material08 + 30 T2_material12 + 20 T2_material14` |
 
 ---
 
@@ -119,10 +130,10 @@
 
 | Объект | Базовый состав (пример распределения) | Базовая масса |
 | :--- | :--- | :--- |
-| **Звезда** (`Star`) | `T3_SolarCore(301)`: 60%, `T3_CoronaPlasma(302)`: 30%, `T3_MagnetarCrust(303)` / `T3_DwarfAsh(304)`: 10% | `2 000 000 000 000 000 000` |
-| **Каменистая планета** (`RockyPlanet`) | `T3_BasaltRegolith(305)`: 45%, `T3_IronVeins(306)`: 20%, `T3_SilicateSand(307)`: 15%, `T3_RadShale(308)`: 5%, `T3_FertileSilt(309)`: 10%, `T3_Permafrost(310)`: 5% | `170 000 000 000 000 000` |
-| **Газовая планета** (`GasPlanet`) | `T3_CloudGas(311)`: 50%, `T3_StormAmmonia(312)`: 25%, `T3_MetallicHydrogen(313)`: 15%, `T3_DeepCoreSlurry(314)`: 10% | `350 000 000 000 000 000` |
-| **Корабль игрока** (`PlayerShip`) | `T2_Bullder(201)` корпус + `T2_Circuit(202)` модули + `T2_Vita(205)` экипаж + `T1_Protium(101)` топливо | `5 000 000` |
+| **Звезда** (`Star`) | `T3_conglomerate00(301)`: 60%, `T3_conglomerate01(302)`: 30%, `T3_conglomerate02(303)` / `T3_conglomerate03(304)`: 10% | `2 000 000 000 000 000 000` |
+| **Каменистая планета** (`RockyPlanet`) | `T3_conglomerate04(305)`: 45%, `T3_conglomerate05(306)`: 20%, `T3_conglomerate06(307)`: 15%, `T3_conglomerate07(308)`: 5%, `T3_conglomerate08(309)`: 10%, `T3_conglomerate09(310)`: 5% | `170 000 000 000 000 000` |
+| **Газовая планета** (`GasPlanet`) | `T3_conglomerate10(311)`: 50%, `T3_conglomerate11(312)`: 25%, `T3_conglomerate12(313)`: 15%, `T3_conglomerate13(314)`: 10% | `350 000 000 000 000 000` |
+| **Корабль игрока** (`PlayerShip`) | `T2_material00(201)` корпус + `T2_material01(202)` модули + `T2_material04(205)` экипаж + `T1_compound00(101)` топливо | `5 000 000` |
 
 ---
 
