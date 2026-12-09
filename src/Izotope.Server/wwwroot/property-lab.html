@@ -118,6 +118,36 @@
       margin-bottom: 10px;
     }
     .substance-picker select { font-family: var(--font-mono); font-size: 12px; flex: 1 1 160px; }
+    .substance-preview { margin: -4px 0 12px; }
+    .substance-preview:empty { display: none; }
+    .preview-head { font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); margin-bottom: 4px; }
+    .comp-row {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-main);
+      line-height: 1.6;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .comp-row.l1 { padding-left: 16px; }
+    .comp-row.l2 { padding-left: 32px; }
+    .comp-row.l3 { padding-left: 48px; }
+    .comp-row.l4 { padding-left: 64px; }
+    .comp-row.l5 { padding-left: 80px; }
+    .comp-row .comp-amount { color: var(--accent-green); }
+    .comp-row .comp-base, .comp-row .comp-batch { color: var(--text-muted); }
+    .preview-total {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 6px;
+    }
+    .usage-block { font-size: 12px; line-height: 1.6; margin-bottom: 12px; }
+    .usage-row { font-family: var(--font-mono); font-size: 11px; }
+    .usage-row .usage-name { color: var(--accent-amber); }
+    .usage-row .usage-none { color: var(--text-muted); }
+    .usage-sub { color: var(--text-muted); }
   </style>
 </head>
 <body>
@@ -154,6 +184,9 @@
         <div class="tier-title">Выбранные вещества</div>
         <div class="selected-chips" id="selectedSubstances"></div>
 
+        <div class="tier-title">Где используется</div>
+        <div class="usage-block" id="usageBlock" aria-live="polite"></div>
+
         <div class="tier-title">Добавить вещество</div>
         <div class="substance-picker">
           <select id="substanceTier" aria-label="Тир веществ">
@@ -165,6 +198,7 @@
           <select id="substancePick" aria-label="Вещество"></select>
           <button class="accent" type="button" id="substanceAdd">Добавить</button>
         </div>
+        <div class="substance-preview" id="substancePreview" aria-live="polite"></div>
 
         <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; align-items:center;">
           <button class="accent" type="button" onclick="saveDraft()">Сохранить</button>
@@ -176,6 +210,7 @@
     </section>
   </div>
   <link rel="icon" href="data:,">
-  <script src="/property-lab.js?v=20261209-3"></script>
+  <script src="/property-lab-composition.js?v=20261209-4"></script>
+  <script src="/property-lab.js?v=20261209-4"></script>
 </body>
 </html>

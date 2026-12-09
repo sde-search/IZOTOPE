@@ -9,16 +9,6 @@ var selectedSubstances = [];
 
 var LOAD_ERROR = 'Не удалось загрузить свойства';
 
-function materialOf(id) {
-  return materials.find(function (m) { return Number(m.ledgerId) === Number(id); }) || null;
-}
-
-// Имена веществ берём из API: они английские (Protium, Anchor).
-function substanceName(id) {
-  var m = materialOf(id);
-  return (m && m.name) ? m.name : ('#' + id);
-}
-
 function selected() {
   if (!selectedId) return null;
   return properties.find(function (p) { return p.id === selectedId; }) || null;
@@ -98,12 +88,14 @@ function renderSelected() {
   if (!box) return;
   if (!selectedSubstances.length) {
     box.innerHTML = '<span class="chip empty">Ничего не выбрано</span>';
+    renderUsage();
     return;
   }
   box.innerHTML = selectedSubstances.map(function (id) {
     return '<button type="button" class="chip" data-remove="' + Number(id) + '" title="Убрать" onclick="removeSubstance(' + Number(id) + ')">' +
       escapeHtml(substanceName(id)) + ' (' + Number(id) + ') ×</button>';
   }).join('');
+  renderUsage();
 }
 
 // Список веществ выбранного тира: пересобирается при смене тира.
@@ -126,6 +118,8 @@ function renderSubstancePick() {
     : '<option value="">— в этом тире пусто —</option>';
 
   if (previous && pick.querySelector('option[value="' + previous + '"]')) pick.value = previous;
+
+  syncPreviewFromPick();
 }
 
 // «Добавить» кладёт выбранное вещество в карточку. Повтор дубля не создаёт.
@@ -137,8 +131,10 @@ function addSubstance() {
   if (selectedSubstances.indexOf(id) !== -1) { setStatus('Уже добавлено.'); return; }
 
   selectedSubstances.push(id);
+  previewLedgerId = id;
   renderSelected();
   refreshFormula();
+  renderComposition();
   setStatus('');
 }
 
@@ -147,9 +143,35 @@ function removeSubstance(id) {
   var num = Number(id);
   var index = selectedSubstances.indexOf(num);
   if (index !== -1) selectedSubstances.splice(index, 1);
+
+  // Состав показывал это вещество: превью возвращается к тому, что в списке выбора,
+  // чтобы виджеты не расходились.
+  if (previewLedgerId != null && Number(previewLedgerId) === num) syncPreviewFromPick();
+
   renderSelected();
   refreshFormula();
   setStatus('');
+}
+
+// Открыли карточку: селект встаёт на первое вещество карточки, состав — за ним.
+// Нет валидных веществ — превью пустое, чужой состав с прошлой карточки не остаётся.
+function focusCardSubstance() {
+  var tierEl = document.getElementById('substanceTier');
+  var pick = document.getElementById('substancePick');
+  var first = selectedSubstances.length ? materialOf(selectedSubstances[0]) : null;
+
+  if (!first) {
+    renderSubstancePick();
+    previewLedgerId = null;
+    renderComposition();
+    return;
+  }
+
+  tierEl.value = String(Number(first.tier) || 0);
+  renderSubstancePick();
+  var firstId = String(Number(first.ledgerId));
+  if (pick.querySelector('option[value="' + firstId + '"]')) pick.value = firstId;
+  syncPreviewFromPick();
 }
 
 function renderForm() {
@@ -167,7 +189,7 @@ function renderForm() {
   del.style.display = (reset || (!isNew && prop && prop.draft)) ? 'inline-block' : 'none';
   del.textContent = reset ? 'Вернуть исходные' : 'Удалить';
 
-  renderSubstancePick();
+  focusCardSubstance();
   renderSelected();
   refreshFormula();
 }
@@ -256,6 +278,7 @@ async function load() {
 // Ввод в поле названия сразу меняет крупную строку «Название ← вещества».
 document.getElementById('propTitle').addEventListener('input', refreshFormula);
 document.getElementById('substanceTier').addEventListener('change', renderSubstancePick);
+document.getElementById('substancePick').addEventListener('change', syncPreviewFromPick);
 document.getElementById('substanceAdd').addEventListener('click', addSubstance);
 
 load()
