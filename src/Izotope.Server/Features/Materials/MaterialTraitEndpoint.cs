@@ -75,7 +75,7 @@ public static class MaterialTraitEndpoint
         return new
         {
             ledgerId = id.Value,
-            name = SubstanceNames.CompoundName(id),
+            name = SubstanceNames.GetName(id),
             tier,
             overridden = store?.IsOverridden(id.Value) ?? false,
             recipeOverridden = RecipeRegistry.HasOverride(id),

@@ -1,10 +1,12 @@
 using System.Text.Json;
 using Izotope.Core.Blueprints;
+using Izotope.Core.Constants;
 
 namespace Izotope.Server.Services;
 
 /// <summary>
 /// Свойства в файле игры: новые черновики и правки встроенных карточек.
+/// Свойство ссылается на вещества; старые строки с осями читаются без них.
 /// </summary>
 public sealed class PropertyFileStore
 {
@@ -39,7 +41,7 @@ public sealed class PropertyFileStore
             foreach (var edited in _overrides)
             {
                 if (map.TryGetValue(edited.Id, out var builtIn))
-                    map[edited.Id] = builtIn.WithDependencies(edited.Title, edited.Axes, edited.StarterWeights, edited.Mode, edited.Threshold);
+                    map[edited.Id] = builtIn.WithSubstances(edited.Title, edited.Substances);
             }
 
             foreach (var draft in _drafts)
@@ -49,23 +51,15 @@ public sealed class PropertyFileStore
         return map;
     }
 
-    public GameProperty Add(
-        string title,
-        IReadOnlyList<PropertyAxisRule> axes,
-        IReadOnlyList<PropertyWeight> weights,
-        string mode = "ratio",
-        int threshold = 0)
+    public GameProperty Add(string title, IReadOnlyList<LedgerId> substances)
     {
         var draft = new GameProperty
         {
             Id = PropertyId.FromTitle(title),
             Title = title.Trim(),
-            Axes = axes.ToList(),
+            Substances = substances.ToList(),
             Reader = "",
-            Mode = mode,
-            Threshold = threshold,
             BuiltIn = false,
-            StarterWeights = weights.ToList(),
         };
         lock (_gate)
         {
@@ -77,24 +71,18 @@ public sealed class PropertyFileStore
         return draft;
     }
 
-    public GameProperty? Update(
-        string id,
-        string title,
-        IReadOnlyList<PropertyAxisRule> axes,
-        IReadOnlyList<PropertyWeight> weights,
-        string mode = "ratio",
-        int threshold = 0)
+    public GameProperty? Update(string id, string title, IReadOnlyList<LedgerId> substances)
     {
         var builtIn = PropertyCatalog.BuiltIn.FirstOrDefault(p => p.Id == id);
         if (builtIn != null)
-            return SaveOverride(builtIn, title, axes, weights, mode, threshold);
+            return SaveOverride(builtIn, title, substances);
 
         lock (_gate)
         {
             var index = _drafts.FindIndex(p => p.Id == id);
             if (index < 0)
                 return null;
-            var draft = _drafts[index].WithDependencies(title, axes, weights, mode, threshold);
+            var draft = _drafts[index].WithSubstances(title, substances);
             _drafts[index] = draft;
             Write();
             return draft;
@@ -116,12 +104,9 @@ public sealed class PropertyFileStore
     private GameProperty SaveOverride(
         GameProperty builtIn,
         string title,
-        IReadOnlyList<PropertyAxisRule> axes,
-        IReadOnlyList<PropertyWeight> weights,
-        string mode,
-        int threshold)
+        IReadOnlyList<LedgerId> substances)
     {
-        var saved = builtIn.WithDependencies(title, axes, weights, mode, threshold);
+        var saved = builtIn.WithSubstances(title, substances);
         lock (_gate)
         {
             _overrides.RemoveAll(p => p.Id == saved.Id);
@@ -161,25 +146,36 @@ public sealed class PropertyFileStore
         {
             Id = row.Id,
             Title = row.Title,
-            Axes = (row.Axes ?? []).Select(a => new PropertyAxisRule(a.Axis, a.Invert)).ToList(),
+            Substances = ParseSubstances(row.Substances),
             Reader = "",
-            Mode = string.IsNullOrWhiteSpace(row.Mode) ? "ratio" : row.Mode,
-            Threshold = row.Threshold,
             BuiltIn = !PropertyId.IsDraftId(row.Id),
-            StarterWeights = (row.Weights ?? []).Select(w => new PropertyWeight(w.Axis, w.Weight)).ToList(),
         };
+    }
+
+    // Файл правят руками: элемент может быть числом, строкой или мусором.
+    // Число и строка дают одно и то же, мусор молча пропускается.
+    private static List<LedgerId> ParseSubstances(IEnumerable<JsonElement>? elements)
+    {
+        var result = new List<LedgerId>();
+        foreach (var element in elements ?? [])
+        {
+            if (element.ValueKind == JsonValueKind.Number && element.TryGetUInt32(out var number))
+                result.Add(new LedgerId(number));
+            else if (element.ValueKind == JsonValueKind.String
+                     && LedgerId.TryParse(element.GetString(), out var parsed))
+                result.Add(parsed);
+        }
+
+        return result;
     }
 
     private void Write()
     {
-        var body = _overrides.Concat(_drafts).Select(p => new DraftBody
+        var body = _overrides.Concat(_drafts).Select(p => new StoredProperty
         {
             Id = p.Id,
             Title = p.Title,
-            Mode = p.Mode,
-            Threshold = p.Threshold,
-            Axes = p.Axes.Select(a => new AxisBody { Axis = a.Axis, Invert = a.Invert }).ToList(),
-            Weights = p.StarterWeights.Select(w => new WeightBody { Axis = w.Axis, Weight = w.Weight }).ToList(),
+            Substances = p.Substances.ToList(),
         }).ToList();
         Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
         File.WriteAllText(_path, JsonSerializer.Serialize(body, Json));
@@ -189,21 +185,13 @@ public sealed class PropertyFileStore
     {
         public string Id { get; set; } = "";
         public string Title { get; set; } = "";
-        public string Mode { get; set; } = "ratio";
-        public int Threshold { get; set; }
-        public List<AxisBody>? Axes { get; set; }
-        public List<WeightBody>? Weights { get; set; }
+        public List<JsonElement>? Substances { get; set; }
     }
 
-    private sealed class AxisBody
+    private sealed class StoredProperty
     {
-        public string Axis { get; set; } = "";
-        public bool Invert { get; set; }
-    }
-
-    private sealed class WeightBody
-    {
-        public string Axis { get; set; } = "";
-        public int Weight { get; set; }
+        public string Id { get; set; } = "";
+        public string Title { get; set; } = "";
+        public List<LedgerId> Substances { get; set; } = [];
     }
 }

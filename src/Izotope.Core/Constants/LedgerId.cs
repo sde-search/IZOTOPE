@@ -30,10 +30,19 @@ public readonly record struct LedgerId(uint Value)
 
 public sealed class LedgerIdJsonConverter : JsonConverter<LedgerId>
 {
+    // Пишем всегда строкой. Читаем и строку, и число: файлы, собранные руками,
+    // часто содержат `101` вместо `"101"`, и падать на этом из-за старта сервера нельзя.
     public override LedgerId Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
+        if (reader.TokenType == JsonTokenType.Number)
+        {
+            if (!reader.TryGetUInt32(out var number))
+                throw new JsonException("LedgerId number is out of range");
+            return new LedgerId(number);
+        }
+
         if (reader.TokenType != JsonTokenType.String)
-            throw new JsonException("Expected string token for LedgerId");
+            throw new JsonException("Expected string or number token for LedgerId");
 
         var s = reader.GetString();
         if (string.IsNullOrEmpty(s))

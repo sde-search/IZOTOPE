@@ -27,7 +27,7 @@ public static class CustomBlueprintEndpoint
                 return new
                 {
                     ledgerId = id.Value,
-                    name = SubstanceNames.CompoundName(id),
+                    name = SubstanceNames.GetName(id),
                     tier = SubstanceLedgers.GetTier(id),
                     density = t.Density,
                     conductivity = t.Conductivity,
@@ -209,13 +209,13 @@ public static class CustomBlueprintEndpoint
             if (!catalog.TryGetValue(use.PropertyId, out var property))
                 continue;
 
-            var score = PropertyValue.Score(graph, property, use.Weights, MaterialTraitRegistry.Default, use.NodeIds);
+            var amount = PropertyValue.AmountOf(graph, property);
             yield return new
             {
                 id = property.Id,
                 title = property.Title,
-                score,
-                active = !property.IsDraft && score > 0,
+                amount,
+                active = !property.IsDraft && amount > 0,
                 pending = property.IsDraft,
             };
         }
