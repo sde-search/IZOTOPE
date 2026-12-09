@@ -3,6 +3,7 @@ using Izotope.Core.Simulation;
 using Izotope.Server.Features.Blueprints;
 using Izotope.Server.Features.Materials;
 using Izotope.Server.Features.Properties;
+using Izotope.Server.Features.Properties.Consumers;
 using Izotope.Server.Services;
 
 var root = ServerRoot();
@@ -19,6 +20,8 @@ var traitStore = new MaterialTraitFileStore(traitFile);
 traitStore.LoadAndApply(MaterialTraitRegistry.Default);
 builder.Services.AddSingleton(traitStore);
 builder.Services.AddSingleton(new PropertyFileStore(Path.Combine(root, "Data", "game_properties.json")));
+builder.Services.AddSingleton<IPropertyConsumer, SpeedConsumer>();
+builder.Services.AddSingleton<PropertyConsumers>();
 builder.Services.AddSingleton(new LabBlueprintFileStore(Path.Combine(root, "Data", "lab_blueprints.json")));
 
 var nameFile = Path.Combine(root, "Data", "substance_names.json");
@@ -39,6 +42,7 @@ app.MapMaterialTraitEndpoints();
 app.MapMaterialNameEndpoints();
 app.MapRecipeEndpoints();
 app.MapPropertyEndpoints();
+app.MapConsumerEndpoints();
 app.MapCustomBlueprintEndpoints();
 app.Run();
 

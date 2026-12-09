@@ -2,6 +2,7 @@
 // Ячейки чертежа с этими веществами кормят свойство; формула зависимости задаётся отдельно.
 var properties = [];
 var materials = [];
+var consumers = [];
 // null — ничего не выбрано; '' — новый черновик; 'prop_x' — существующее
 var selectedId = null;
 // Отмеченные вещества текущей карточки (LedgerId числами, порядок выбора).
@@ -36,19 +37,13 @@ function renderList() {
   var box = document.getElementById('listPane');
   var activeNew = selectedId === '';
   box.innerHTML =
-    '<button type="button" class="mat-item' + (activeNew ? ' active' : '') + '" onclick="selectDraft(\'\')">+ Черновик</button>' +
-    '<div class="tier-title">Встроенные (с читателем)</div>' +
-    properties.filter(function (p) { return !p.draft; }).map(function (p) {
+    '<button type="button" class="mat-item' + (activeNew ? ' active' : '') + '" onclick="selectDraft(\'\')">+ Свойство</button>' +
+    '<div class="tier-title">Сохранённые свойства</div>' +
+    properties.map(function (p) {
       return '<button type="button" class="mat-item' + (p.id === selectedId ? ' active' : '') + '" onclick="selectDraft(\'' + jsArg(p.id) + '\')">' +
-        (p.builtIn ? '✓ ' : '✎ ') + escapeHtml(p.title) + '</button>';
-    }).join('') +
-    '<div class="tier-title">Черновики (без читателя)</div>' +
-    properties.filter(function (p) { return p.draft; }).map(function (p) {
-      return '<button type="button" class="mat-item' + (p.id === selectedId ? ' active' : '') + '" onclick="selectDraft(\'' + jsArg(p.id) + '\')">' +
-        '✎ ' + escapeHtml(p.title) + '</button>';
+        escapeHtml(p.title) + (p.reader ? ' · ' + escapeHtml(p.reader) : ' · без ключа') + '</button>';
     }).join('');
 }
-
 function showDetail() {
   var ph = document.getElementById('placeholderBox');
   var box = document.getElementById('detailBox');
@@ -65,8 +60,8 @@ function showDetail() {
   box.style.display = 'block';
 
   document.getElementById('cardTitle').textContent = isNew
-    ? '✎ Новое свойство'
-    : (prop.draft ? '✎ ' : '✓ ') + prop.title;
+    ? 'Новое свойство'
+    : prop.title;
 }
 
 // Крупная строка карточки: «Скорость ← Protium, Aqua».
@@ -180,15 +175,17 @@ function renderForm() {
 
   var titleInput = document.getElementById('propTitle');
   titleInput.value = (!isNew && prop) ? prop.title : '';
+  document.getElementById('propKey').value = (!isNew && prop) ? (prop.reader || '') : '';
   selectedSubstances = (!isNew && prop)
     ? (prop.substances || []).map(Number)
     : [];
 
-  var reset = !isNew && prop && prop.builtIn && prop.edited;
   var del = document.getElementById('deleteBtn');
-  del.style.display = (reset || (!isNew && prop && prop.draft)) ? 'inline-block' : 'none';
-  del.textContent = reset ? 'Вернуть исходные' : 'Удалить';
+  del.style.display = (!isNew && prop) ? 'inline-block' : 'none';
+  del.textContent = 'Удалить';
 
+  renderConsumerHints();
+  updateConsumerStatus();
   focusCardSubstance();
   renderSelected();
   refreshFormula();
@@ -211,11 +208,16 @@ function selectDraft(id) {
 async function saveDraft() {
   var prop = selected();
   var title = document.getElementById('propTitle').value.trim();
+  var reader = document.getElementById('propKey').value.trim().toLowerCase();
   if (!title) { setStatus('Введите название свойства.'); return; }
   if (!selectedSubstances.length) { setStatus('Выберите хотя бы одно вещество.'); return; }
+  if (reader && !/^[a-z0-9_.-]{1,40}$/.test(reader)) {
+    setStatus('Ключ: только a-z, 0-9, _, ., - (до 40 символов).');
+    return;
+  }
 
-  var body = { title: title, substances: selectedSubstances.slice() };
-  var updating = !!prop && (prop.draft || prop.builtIn);
+  var body = { title: title, reader: reader, substances: selectedSubstances.slice() };
+  var updating = !!prop;
   var url = updating ? '/api/dev/properties/' + encodeURIComponent(prop.id) : '/api/dev/properties';
   try {
     var res = await fetch(url, {
@@ -235,12 +237,8 @@ async function saveDraft() {
 
 async function deleteDraft() {
   var prop = selected();
-  if (!prop || (!prop.draft && !prop.edited)) return;
-  if (prop.draft) {
-    if (!window.confirm('Удалить свойство «' + prop.title + '»? Это необратимо.')) return;
-  } else if (prop.builtIn && prop.edited) {
-    if (!window.confirm('Вернуть исходные настройки «' + prop.title + '»? Правки будут потеряны.')) return;
-  }
+  if (!prop) return;
+  if (!window.confirm('Удалить свойство «' + prop.title + '»? Это необратимо.')) return;
   try {
     var res = await fetch('/api/dev/properties/' + encodeURIComponent(prop.id), {
       method: 'DELETE',
@@ -249,6 +247,67 @@ async function deleteDraft() {
     if (!res.ok) { setStatus('Не удалось удалить'); return; }
     await load();
     selectDraft(null);
+  } catch (err) {
+    setStatus('Ошибка сети: ' + err);
+  }
+}
+
+function renderConsumerHints() {
+  var list = document.getElementById('consumerHints');
+  if (!list) return;
+  list.innerHTML = consumers.map(function (c) {
+    return '<option value="' + escapeHtml(c.key) + '">' + escapeHtml(c.key + ' — ' + c.title) + '</option>';
+  }).join('');
+}
+
+function consumerByKey(key) {
+  var normalized = String(key || '').trim().toLowerCase();
+  return consumers.find(function (c) { return c.key === normalized; }) || null;
+}
+
+function updateConsumerStatus() {
+  var el = document.getElementById('consumerStatus');
+  if (!el) return;
+  var key = document.getElementById('propKey').value.trim().toLowerCase();
+  if (!key) {
+    el.textContent = 'Ключ не задан: свойство-черновик.';
+    return;
+  }
+  var consumer = consumerByKey(key);
+  el.textContent = consumer
+    ? 'Потребитель: ' + consumer.title + ' (' + consumer.description + ').'
+    : 'Потребителя нет: ключ сохранён, механики пока нет.';
+}
+
+async function seedExamples() {
+  if (!window.confirm('Загрузить примеры свойств? Существующие не перезаписываются.')) return;
+  try {
+    var res = await fetch('/api/dev/properties/seed-examples', {
+      method: 'POST',
+      headers: { 'Idempotency-Key': crypto.randomUUID() }
+    });
+    var data = await res.json();
+    if (!res.ok) { setStatus(data.error || 'Не удалось загрузить примеры'); return; }
+    await load();
+    selectDraft(null);
+    setStatus('Добавлено примеров: ' + (data.seeded || 0));
+  } catch (err) {
+    setStatus('Ошибка сети: ' + err);
+  }
+}
+
+async function clearAll() {
+  if (!window.confirm('Удалить все свойства? Это необратимо.')) return;
+  try {
+    var res = await fetch('/api/dev/properties/clear-all', {
+      method: 'POST',
+      headers: { 'Idempotency-Key': crypto.randomUUID() }
+    });
+    var data = await res.json();
+    if (!res.ok) { setStatus(data.error || 'Не удалось очистить'); return; }
+    await load();
+    selectDraft(null);
+    setStatus('Удалено свойств: ' + (data.cleared || 0));
   } catch (err) {
     setStatus('Ошибка сети: ' + err);
   }
@@ -272,11 +331,23 @@ async function load() {
   } catch (err) {
     materials = [];
   }
+  try {
+    var cons = await fetch('/api/dev/consumers');
+    if (cons.ok) {
+      var payload = await cons.json();
+      consumers = Array.isArray(payload) ? payload : [];
+    }
+  } catch (err) {
+    consumers = [];
+  }
+  renderConsumerHints();
+  updateConsumerStatus();
   return ok;
 }
 
 // Ввод в поле названия сразу меняет крупную строку «Название ← вещества».
 document.getElementById('propTitle').addEventListener('input', refreshFormula);
+document.getElementById('propKey').addEventListener('input', updateConsumerStatus);
 document.getElementById('substanceTier').addEventListener('change', renderSubstancePick);
 document.getElementById('substancePick').addEventListener('change', syncPreviewFromPick);
 document.getElementById('substanceAdd').addEventListener('click', addSubstance);

@@ -72,7 +72,8 @@ public static class CustomBlueprintEndpoint
         app.MapGet("/api/dev/blueprints/{id}", (
             string id,
             LabBlueprintFileStore? files,
-            PropertyFileStore? properties) =>
+            PropertyFileStore? properties,
+            PropertyConsumers? consumers) =>
         {
             if (files == null)
                 return Results.Json(new { error = "Файл чертежей не подключён" }, statusCode: StatusCodes.Status503ServiceUnavailable);
@@ -91,13 +92,14 @@ public static class CustomBlueprintEndpoint
             if (errors.Count > 0)
                 return Results.BadRequest(new { error = errors[0], errors });
 
-            return Results.Ok(CustomBlueprintPayload.ToPayload(row.BlueprintId, row.Category, graph, properties));
+            return Results.Ok(CustomBlueprintPayload.ToPayload(row.BlueprintId, row.Category, graph, properties, consumers));
         });
 
         app.MapPost("/api/dev/blueprints/preview", (
             LabBlueprintRequest req,
             HttpContext http,
-            PropertyFileStore? properties) =>
+            PropertyFileStore? properties,
+            PropertyConsumers? consumers) =>
         {
             if (string.IsNullOrWhiteSpace(http.Request.Headers["Idempotency-Key"]))
                 return Results.BadRequest(new { error = "Нужен заголовок Idempotency-Key" });
@@ -108,7 +110,7 @@ public static class CustomBlueprintEndpoint
             if (errors.Count > 0)
                 return Results.BadRequest(new { error = errors[0], errors });
 
-            return Results.Ok(CustomBlueprintPayload.ToPayload(req.BlueprintId ?? "", category, graph, properties));
+            return Results.Ok(CustomBlueprintPayload.ToPayload(req.BlueprintId ?? "", category, graph, properties, consumers));
         });
 
         app.MapPut("/api/dev/blueprints", async (
@@ -116,6 +118,7 @@ public static class CustomBlueprintEndpoint
             HttpContext http,
             LabBlueprintFileStore? files,
             PropertyFileStore? properties,
+            PropertyConsumers? consumers,
             CancellationToken ct) =>
         {
             var repo = http.RequestServices.GetService<CustomBlueprintRepository>();
@@ -147,7 +150,7 @@ public static class CustomBlueprintEndpoint
             files.Upsert(stored);
             if (repo != null)
                 await repo.UpsertAsync(stored, ct);
-            return Results.Ok(CustomBlueprintPayload.ToPayload(id, category, graph, properties));
+            return Results.Ok(CustomBlueprintPayload.ToPayload(id, category, graph, properties, consumers));
         });
 
         app.MapDelete("/api/dev/blueprints/{id}", async (
@@ -198,7 +201,7 @@ public static class CustomBlueprintEndpoint
     {
         var errors = BlueprintGraphRules.Validate(graph, category).ToList();
         var catalog = store?.Catalog()
-            ?? PropertyCatalog.BuiltIn.ToDictionary(p => p.Id, StringComparer.Ordinal);
+            ?? new Dictionary<string, GameProperty>(StringComparer.Ordinal);
         errors.AddRange(PropertyRules.ValidateUses(graph, graph.Properties, catalog));
         return errors;
     }

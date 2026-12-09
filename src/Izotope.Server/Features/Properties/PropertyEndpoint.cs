@@ -7,7 +7,10 @@ using Microsoft.AspNetCore.Routing;
 
 namespace Izotope.Server.Features.Properties;
 
-/// <summary>Конструктор свойств: встроенные способности и черновики без читателя.</summary>
+/// <summary>
+/// Конструктор свойств-каналов: сохранённые свойства, свободный ключ,
+/// загрузка примеров и очистка. Встроенных карточек нет.
+/// </summary>
 public static class PropertyEndpoint
 {
     public static IEndpointRouteBuilder MapPropertyEndpoints(this IEndpointRouteBuilder app)
@@ -15,8 +18,7 @@ public static class PropertyEndpoint
         app.MapGet("/api/dev/properties", (PropertyFileStore? store) =>
             Results.Ok(new
             {
-                properties = (store?.Catalog().Values ?? PropertyCatalog.BuiltIn)
-                    .Select(property => Describe(property, store?.IsOverridden(property.Id) == true)),
+                properties = (store?.List() ?? []).Select(Describe),
             }));
 
         app.MapPost("/api/dev/properties", (PropertyDraftRequest req, HttpContext http, PropertyFileStore? store) =>
@@ -26,10 +28,10 @@ public static class PropertyEndpoint
             if (!HasKey(http))
                 return Results.BadRequest(new { error = "Нужен заголовок Idempotency-Key" });
             var substances = SubstancesOf(req);
-            var errors = PropertyRules.ValidateDraft(req.Title, substances);
+            var errors = PropertyRules.ValidateDraft(req.Title, substances, req.Reader);
             if (errors.Count > 0)
                 return Results.BadRequest(new { error = errors[0], errors });
-            return Results.Ok(Describe(store.Add(req.Title, substances), false));
+            return Results.Ok(Describe(store.Add(req.Title, substances, req.Reader ?? "")));
         });
 
         app.MapPut("/api/dev/properties/{id}", (string id, PropertyDraftRequest req, HttpContext http, PropertyFileStore? store) =>
@@ -38,16 +40,14 @@ public static class PropertyEndpoint
                 return Unavailable();
             if (!HasKey(http))
                 return Results.BadRequest(new { error = "Нужен заголовок Idempotency-Key" });
-            if (!PropertyId.IsDraftId(id) && PropertyCatalog.BuiltIn.All(p => p.Id != id))
-                return Results.NotFound(new { error = "Свойство не найдено" });
             var substances = SubstancesOf(req);
-            var errors = PropertyRules.ValidateDraft(req.Title, substances);
+            var errors = PropertyRules.ValidateDraft(req.Title, substances, req.Reader);
             if (errors.Count > 0)
                 return Results.BadRequest(new { error = errors[0], errors });
-            var saved = store.Update(id, req.Title, substances);
+            var saved = store.Update(id, req.Title, substances, req.Reader ?? "");
             return saved == null
                 ? Results.NotFound(new { error = "Свойство не найдено" })
-                : Results.Ok(Describe(saved, store.IsOverridden(saved.Id)));
+                : Results.Ok(Describe(saved));
         });
 
         app.MapDelete("/api/dev/properties/{id}", (string id, HttpContext http, PropertyFileStore? store) =>
@@ -56,11 +56,27 @@ public static class PropertyEndpoint
                 return Unavailable();
             if (!HasKey(http))
                 return Results.BadRequest(new { error = "Нужен заголовок Idempotency-Key" });
-            if (!PropertyId.IsDraftId(id) && PropertyCatalog.BuiltIn.All(p => p.Id != id))
-                return Results.NotFound(new { error = "Свойство не найдено" });
-            return store.Delete(id) || !PropertyId.IsDraftId(id)
+            return store.Delete(id)
                 ? Results.Ok(new { id, deleted = true })
-                : Results.NotFound(new { error = "Черновик не найден" });
+                : Results.NotFound(new { error = "Свойство не найдено" });
+        });
+
+        app.MapPost("/api/dev/properties/seed-examples", (HttpContext http, PropertyFileStore? store) =>
+        {
+            if (store == null)
+                return Unavailable();
+            if (!HasKey(http))
+                return Results.BadRequest(new { error = "Нужен заголовок Idempotency-Key" });
+            return Results.Ok(new { seeded = store.SeedExamples() });
+        });
+
+        app.MapPost("/api/dev/properties/clear-all", (HttpContext http, PropertyFileStore? store) =>
+        {
+            if (store == null)
+                return Unavailable();
+            if (!HasKey(http))
+                return Results.BadRequest(new { error = "Нужен заголовок Idempotency-Key" });
+            return Results.Ok(new { cleared = store.ClearAll() });
         });
 
         return app;
@@ -75,12 +91,10 @@ public static class PropertyEndpoint
     private static List<LedgerId> SubstancesOf(PropertyDraftRequest req) =>
         (req.Substances ?? []).Select(id => new LedgerId(id)).ToList();
 
-    private static object Describe(GameProperty property, bool edited) => new
+    private static object Describe(GameProperty property) => new
     {
         id = property.Id,
         title = property.Title,
-        builtIn = property.BuiltIn,
-        edited = edited,
         draft = property.IsDraft,
         reader = property.Reader,
         substances = property.Substances,

@@ -24,18 +24,21 @@ function speedProperty() {
   return {
     id: 'speed',
     title: 'Скорость',
-    builtIn: true,
-    edited: false,
     draft: false,
     reader: 'speed',
     substances: ['101']
   };
 }
 
+function consumers() {
+  return [{ key: 'speed', title: 'движение', description: 'Скорость объекта, ед/ч' }];
+}
+
 function labOptions(extra) {
   return Object.assign({
     pageFile: 'blueprint-lab.html',
     properties: [speedProperty()],
+    consumers: consumers(),
     materials: catalogue()
   }, extra || {});
 }
@@ -292,6 +295,55 @@ describe('лаборатория чертежей: ячейки с массой'
     assert.equal(sent, null, 'непокрытое свойство блокирует сохранение');
     assert.ok(document.getElementById('statusPill').textContent.includes('содержащей'),
       'статус объясняет, что нет ячейки, содержащей вещество');
+  });
+
+  test('свойство показывает канал, превью — оценку speed', async () => {
+    const preview = {
+      totalMass: '1000',
+      byLedger: [{ ledgerId: 206, name: 'T2_material05', mass: '1000' }],
+      roleStatsAvailable: false,
+      channels: [{
+        key: 'speed',
+        title: 'движение',
+        hasConsumer: true,
+        usefulMass: '300',
+        cellsMass: '1000',
+        efficiencyPermille: 300,
+        value: 12
+      }],
+      stats: { totalMass: '1000', shieldRating: 0, bioSupportRating: 0, fuelDeltaPermille: 0 }
+    };
+
+    const { window, document } = await createLab(labOptions({ preview }));
+
+    const id = addCell(window, document);
+    setSubstance(window, document, id, 206);
+    setMass(window, document, id, '1000');
+    attachProperty(window, document, 'speed');
+
+    const panel = document.getElementById('propertyEditor').textContent;
+    assert.ok(panel.includes('канал: speed → движение'), 'панель показывает канал и потребителя');
+
+    await window.refreshPreview();
+
+    const box = document.getElementById('previewStats').textContent;
+    assert.ok(box.includes('Каналы объекта'), 'превью показывает блок каналов');
+    assert.ok(box.includes('speed → движение'), 'канал speed в превью');
+    assert.ok(box.includes('30%'), 'покрытие канала');
+    assert.ok(box.includes('12 ед/ч'), 'оценка скорости из потребителя');
+  });
+
+  test('свойство без потребителя показывает «без потребителя»', async () => {
+    const { window, document } = await createLab(labOptions({
+      properties: [{ id: 'prop_x', title: 'Свечение', draft: false, reader: 'my_key', substances: ['101'] }]
+    }));
+
+    const id = addCell(window, document);
+    setSubstance(window, document, id, 101);
+    setMass(window, document, id, '1000');
+    attachProperty(window, document, 'prop_x');
+
+    assert.ok(document.getElementById('propertyEditor').textContent.includes('без потребителя'));
   });
 
   test('XSS в метке и имени чертежа экранируется', async () => {

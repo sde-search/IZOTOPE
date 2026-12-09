@@ -14,8 +14,6 @@ function builtInSpeed() {
   return {
     id: 'speed',
     title: 'Скорость',
-    builtIn: true,
-    edited: false,
     draft: false,
     reader: 'speed',
     substances: ['101']
@@ -27,8 +25,6 @@ function blankDraft() {
   return {
     id: 'prop_n_abc',
     title: 'Свечение',
-    builtIn: false,
-    edited: false,
     draft: true,
     reader: '',
     substances: ['5']
@@ -40,8 +36,6 @@ function propertyWith(id, title, substances, draft) {
   return {
     id,
     title,
-    builtIn: false,
-    edited: false,
     draft: !!draft,
     reader: draft ? '' : id,
     substances

@@ -22,7 +22,7 @@ public class PropertyConstructorTests
     [Fact]
     public void Property_without_substances_fails_validation()
     {
-        var errors = PropertyRules.ValidateDraft("Прочность", []);
+        var errors = PropertyRules.ValidateDraft("Прочность", [], "");
 
         Assert.Contains(errors, e => e.Contains("веществ", StringComparison.Ordinal));
     }
@@ -32,7 +32,8 @@ public class PropertyConstructorTests
     {
         var errors = PropertyRules.ValidateDraft(
             "Прочность",
-            [SubstanceLedgers.Protium, SubstanceLedgers.Protium, new LedgerId(999)]);
+            [SubstanceLedgers.Protium, SubstanceLedgers.Protium, new LedgerId(999)],
+            "");
 
         Assert.Contains(errors, e => e.Contains("дважды", StringComparison.Ordinal));
         Assert.Contains(errors, e => e.Contains("999", StringComparison.Ordinal));
@@ -123,18 +124,19 @@ public class PropertyConstructorTests
     [Fact]
     public void Built_in_speed_points_to_protium()
     {
-        var speed = PropertyCatalog.BuiltIn.Single(p => p.Id == "speed");
+        var speed = PropertyCatalog.Examples.Single(p => p.Id == "speed");
 
         Assert.Equal(SubstanceLedgers.Protium, Assert.Single(speed.Substances));
     }
 
     [Fact]
-    public void Editing_substances_keeps_the_reader()
+    public void With_replaces_reader_and_keeps_id()
     {
-        var speed = PropertyCatalog.BuiltIn.Single(p => p.Id == "speed");
-        var edited = speed.WithSubstances("Разгон", [SubstanceLedgers.Anchor]);
+        var speed = PropertyCatalog.Examples.Single(p => p.Id == "speed");
+        var edited = speed.With("Разгон", [SubstanceLedgers.Anchor], "boost");
 
-        Assert.Equal("speed", edited.Reader);
+        Assert.Equal("speed", edited.Id);
+        Assert.Equal("boost", edited.Reader);
         Assert.Equal("Разгон", edited.Title);
         Assert.Equal(SubstanceLedgers.Anchor, Assert.Single(edited.Substances));
     }

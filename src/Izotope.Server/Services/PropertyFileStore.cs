@@ -5,8 +5,9 @@ using Izotope.Core.Constants;
 namespace Izotope.Server.Services;
 
 /// <summary>
-/// Свойства в файле игры: новые черновики и правки встроенных карточек.
-/// Свойство ссылается на вещества; старые строки с осями читаются без них.
+/// Сохранённые свойства-каналы. Встроенных карточек нет: все свойства равны,
+/// любые удаляются, примеры загружаются отдельной командой.
+/// Старые строки без `reader` читаются с пустым ключом.
 /// </summary>
 public sealed class PropertyFileStore
 {
@@ -19,73 +20,61 @@ public sealed class PropertyFileStore
 
     private readonly string _path;
     private readonly object _gate = new();
-    private List<GameProperty> _drafts = [];
-    private List<GameProperty> _overrides = [];
+    private List<GameProperty> _properties = [];
 
     public PropertyFileStore(string path)
     {
         _path = path;
-        (_drafts, _overrides) = Read();
-    }
-
-    public bool IsOverridden(string id)
-    {
-        lock (_gate) return _overrides.Any(p => p.Id == id);
+        _properties = Read();
     }
 
     public IReadOnlyDictionary<string, GameProperty> Catalog()
     {
-        var map = PropertyCatalog.BuiltIn.ToDictionary(p => p.Id, StringComparer.Ordinal);
         lock (_gate)
-        {
-            foreach (var edited in _overrides)
-            {
-                if (map.TryGetValue(edited.Id, out var builtIn))
-                    map[edited.Id] = builtIn.WithSubstances(edited.Title, edited.Substances);
-            }
-
-            foreach (var draft in _drafts)
-                map[draft.Id] = draft;
-        }
-
-        return map;
+            return _properties.ToDictionary(p => p.Id, StringComparer.Ordinal);
     }
 
-    public GameProperty Add(string title, IReadOnlyList<LedgerId> substances)
+    public IReadOnlyList<GameProperty> List()
     {
-        var draft = new GameProperty
+        lock (_gate)
+            return _properties.ToList();
+    }
+
+    public GameProperty Add(string title, IReadOnlyList<LedgerId> substances, string reader)
+    {
+        var property = new GameProperty
         {
             Id = PropertyId.FromTitle(title),
             Title = title.Trim(),
             Substances = substances.ToList(),
-            Reader = "",
-            BuiltIn = false,
+            Reader = PropertyRules.NormalizeKey(reader),
         };
         lock (_gate)
         {
-            _drafts.RemoveAll(p => p.Id == draft.Id);
-            _drafts.Add(draft);
+            _properties.RemoveAll(p => p.Id == property.Id);
+            _properties.Add(property);
             Write();
         }
 
-        return draft;
+        return property;
     }
 
-    public GameProperty? Update(string id, string title, IReadOnlyList<LedgerId> substances)
+    public GameProperty? Update(
+        string id,
+        string title,
+        IReadOnlyList<LedgerId> substances,
+        string reader)
     {
-        var builtIn = PropertyCatalog.BuiltIn.FirstOrDefault(p => p.Id == id);
-        if (builtIn != null)
-            return SaveOverride(builtIn, title, substances);
-
         lock (_gate)
         {
-            var index = _drafts.FindIndex(p => p.Id == id);
+            var index = _properties.FindIndex(p => p.Id == id);
             if (index < 0)
                 return null;
-            var draft = _drafts[index].WithSubstances(title, substances);
-            _drafts[index] = draft;
+
+            var updated = _properties[index].With(title, substances, reader);
+            _properties[index] = updated;
             Write();
-            return draft;
+            return updated;
         }
     }
 
@@ -93,52 +82,57 @@ public sealed class PropertyFileStore
     {
         lock (_gate)
         {
-            var removed = _drafts.RemoveAll(p => p.Id == id) > 0
-                || _overrides.RemoveAll(p => p.Id == id) > 0;
+            var removed = _properties.RemoveAll(p => p.Id == id) > 0;
             if (removed)
                 Write();
             return removed;
         }
     }
 
-    private GameProperty SaveOverride(
-        GameProperty builtIn,
-        string title,
-        IReadOnlyList<LedgerId> substances)
+    /// <summary>Добавляет примеры, не перезаписывая существующие свойства. Возвращает число добавленных.</summary>
+    public int SeedExamples()
     {
-        var saved = builtIn.WithSubstances(title, substances);
         lock (_gate)
         {
-            _overrides.RemoveAll(p => p.Id == saved.Id);
-            _overrides.Add(saved);
-            Write();
-        }
+            var known = _properties.Select(p => p.Id).ToHashSet(StringComparer.Ordinal);
+            var added = 0;
+            foreach (var example in PropertyCatalog.Examples)
+            {
+                if (!known.Add(example.Id))
+                    continue;
+                _properties.Add(example);
+                added++;
+            }
 
-        return saved;
+            if (added > 0)
+                Write();
+            return added;
+        }
     }
 
-    private (List<GameProperty> Drafts, List<GameProperty> Overrides) Read()
+    /// <summary>Удаляет все свойства. Возвращает число удалённых.</summary>
+    public int ClearAll()
+    {
+        lock (_gate)
+        {
+            var cleared = _properties.Count;
+            if (cleared == 0)
+                return 0;
+            _properties = [];
+            Write();
+            return cleared;
+        }
+    }
+
+    private List<GameProperty> Read()
     {
         if (!File.Exists(_path))
-            return ([], []);
-        var body = JsonSerializer.Deserialize<List<DraftBody>>(File.ReadAllText(_path), Json) ?? [];
-        var drafts = new List<GameProperty>();
-        var overrides = new List<GameProperty>();
-        foreach (var row in body)
-        {
-            var property = ToProperty(row);
-            if (property == null)
-                continue;
-            if (PropertyId.IsDraftId(row.Id))
-                drafts.Add(property);
-            else if (PropertyCatalog.BuiltIn.Any(p => p.Id == row.Id))
-                overrides.Add(property);
-        }
-
-        return (drafts, overrides);
+            return [];
+        var body = JsonSerializer.Deserialize<List<StoredBody>>(File.ReadAllText(_path), Json) ?? [];
+        return body.Select(ToProperty).Where(p => p != null).Select(p => p!).ToList();
     }
 
-    private static GameProperty? ToProperty(DraftBody row)
+    private static GameProperty? ToProperty(StoredBody row)
     {
         if (string.IsNullOrWhiteSpace(row.Id))
             return null;
@@ -147,8 +141,7 @@ public sealed class PropertyFileStore
             Id = row.Id,
             Title = row.Title,
             Substances = ParseSubstances(row.Substances),
-            Reader = "",
-            BuiltIn = !PropertyId.IsDraftId(row.Id),
+            Reader = PropertyRules.NormalizeKey(row.Reader),
         };
     }
 
@@ -171,20 +164,22 @@ public sealed class PropertyFileStore
 
     private void Write()
     {
-        var body = _overrides.Concat(_drafts).Select(p => new StoredProperty
+        var body = _properties.Select(p => new StoredProperty
         {
             Id = p.Id,
             Title = p.Title,
+            Reader = p.Reader,
             Substances = p.Substances.ToList(),
         }).ToList();
         Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
         File.WriteAllText(_path, JsonSerializer.Serialize(body, Json));
     }
 
-    private sealed class DraftBody
+    private sealed class StoredBody
     {
         public string Id { get; set; } = "";
         public string Title { get; set; } = "";
+        public string? Reader { get; set; }
         public List<JsonElement>? Substances { get; set; }
     }
 
@@ -192,6 +187,7 @@ public sealed class PropertyFileStore
     {
         public string Id { get; set; } = "";
         public string Title { get; set; } = "";
+        public string Reader { get; set; } = "";
         public List<LedgerId> Substances { get; set; } = [];
     }
 }

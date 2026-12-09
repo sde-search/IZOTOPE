@@ -32,8 +32,55 @@ public static class PropertyValue
         if (!SubstanceComposition.PassesThreshold(share))
             return UInt128.Zero;
 
-        var weighted = MultiplyOrThrow(node.Mass, (UInt128)share);
-        return weighted / (UInt128)SubstanceComposition.ShareScale;
+        return UsefulFromShare(node.Mass, share);
+    }
+
+    /// <summary>
+    /// Канал по ключу: объединение ячеек всех свойств с этим ключом.
+    /// На ячейку берётся максимум доли по веществам всех свойств — без двойного счёта.
+    /// </summary>
+    public static PropertyChannel ChannelOf(
+        BlueprintGraph graph,
+        string key,
+        IEnumerable<GameProperty> properties)
+    {
+        var normalized = (key ?? "").Trim();
+        if (normalized.Length == 0)
+            return PropertyChannel.Empty;
+
+        var substances = properties
+            .Where(property => string.Equals((property.Reader ?? "").Trim(), normalized, StringComparison.Ordinal))
+            .SelectMany(property => property.Substances)
+            .Distinct()
+            .ToList();
+
+        if (substances.Count == 0)
+            return PropertyChannel.Empty;
+
+        var useful = UInt128.Zero;
+        var cellsMass = UInt128.Zero;
+        foreach (var node in graph.Nodes)
+        {
+            if (node.Mass == UInt128.Zero)
+                continue;
+
+            var ledger = new LedgerId(node.LedgerId);
+            var share = 0;
+            foreach (var substance in substances)
+                share = Math.Max(share, SubstanceComposition.SharePermille(ledger, substance));
+
+            if (!SubstanceComposition.PassesThreshold(share))
+                continue;
+
+            cellsMass += node.Mass;
+            useful += UsefulFromShare(node.Mass, share);
+        }
+
+        if (cellsMass == UInt128.Zero)
+            return PropertyChannel.Empty;
+
+        var weighted = MultiplyOrThrow(useful, (UInt128)SubstanceComposition.ShareScale);
+        return new PropertyChannel(useful, cellsMass, (int)(weighted / cellsMass));
     }
 
     /// <summary>Суммарная масса ячеек, которые кормят свойство (полезная часть + балласт).</summary>
@@ -103,5 +150,14 @@ public static class PropertyValue
             throw new OverflowException("Переполнение при расчёте массы свойства.");
 
         return left * right;
+    }
+
+    private static UInt128 UsefulFromShare(UInt128 mass, int share)
+    {
+        if (!SubstanceComposition.PassesThreshold(share))
+            return UInt128.Zero;
+
+        var weighted = MultiplyOrThrow(mass, (UInt128)share);
+        return weighted / (UInt128)SubstanceComposition.ShareScale;
     }
 }

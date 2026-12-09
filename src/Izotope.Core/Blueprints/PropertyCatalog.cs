@@ -2,16 +2,18 @@ using Izotope.Core.Constants;
 
 namespace Izotope.Core.Blueprints;
 
-/// <summary>Встроенные свойства, у которых уже есть читатель в игре.</summary>
+/// <summary>
+/// Необязательные примеры свойств. Каталог по умолчанию пуст: автор начинает с чистого листа,
+/// а примеры загружаются отдельной командой.
+/// </summary>
 public static class PropertyCatalog
 {
-    public static IReadOnlyList<GameProperty> BuiltIn { get; } =
+    public static IReadOnlyList<GameProperty> Examples { get; } =
     [
         new()
         {
             Id = "speed",
             Title = "Скорость",
-            BuiltIn = true,
             Reader = "speed",
             Substances = [SubstanceLedgers.Protium],
         },
@@ -19,7 +21,6 @@ public static class PropertyCatalog
         {
             Id = "cargo",
             Title = "Трюм",
-            BuiltIn = true,
             Reader = "cargo",
             Substances = [SubstanceLedgers.Anchor],
         },
@@ -27,7 +28,6 @@ public static class PropertyCatalog
         {
             Id = "tank",
             Title = "Бак",
-            BuiltIn = true,
             Reader = "tank",
             Substances = [SubstanceLedgers.Boundary],
         },
@@ -35,7 +35,6 @@ public static class PropertyCatalog
         {
             Id = "scanner",
             Title = "Сканер",
-            BuiltIn = true,
             Reader = "scanner",
             Substances = [SubstanceLedgers.Signal],
         },

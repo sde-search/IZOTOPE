@@ -62,7 +62,7 @@ function jsonResponse(ok, body) {
 //   POST/PUT/DELETE                     → onRequest(url, opts, method), ответ с id
 // Имена веществ (`name`) приходят с API по-английски (Protium, Anchor):
 // страница больше не подключает `/substance-names.js` с русским словарём.
-function installFetch(window, { properties, materials, blueprints, blueprintDetails, preview, onRequest }) {
+function installFetch(window, { properties, consumers, materials, blueprints, blueprintDetails, preview, onRequest }) {
   window.fetch = async (url, opts) => {
     const target = String(url);
     const method = (opts && opts.method) || 'GET';
@@ -77,6 +77,8 @@ function installFetch(window, { properties, materials, blueprints, blueprintDeta
       const answer = onRequest ? await onRequest(target, opts, method) : null;
       if (answer) return jsonResponse(true, answer);
       if (method === 'DELETE') return jsonResponse(true, { id: 'x', deleted: true });
+      if (target.includes('/api/dev/properties/seed-examples')) return jsonResponse(true, { seeded: 4 });
+      if (target.includes('/api/dev/properties/clear-all')) return jsonResponse(true, { cleared: 2 });
       if (target.includes('/api/dev/blueprints')) {
         return jsonResponse(true, {
           blueprintId: (body && body.blueprintId) || 'bp_lab_saved_00000001',
@@ -86,7 +88,7 @@ function installFetch(window, { properties, materials, blueprints, blueprintDeta
           properties: (body && body.properties) || []
         });
       }
-      return jsonResponse(true, { id: 'prop_n_saved', draft: true, builtIn: false, substances: [] });
+      return jsonResponse(true, { id: 'prop_n_saved', draft: true, reader: '', substances: [] });
     }
 
     const detail = /\/api\/dev\/blueprints\/([^/?]+)$/.exec(target);
@@ -100,6 +102,9 @@ function installFetch(window, { properties, materials, blueprints, blueprintDeta
     }
     if (target.includes('/api/dev/properties')) {
       return jsonResponse(true, { properties });
+    }
+    if (target.includes('/api/dev/consumers')) {
+      return jsonResponse(true, consumers || []);
     }
     if (target.includes('/api/dev/materials') || target.includes('/api/dev/blueprint-materials')) {
       return jsonResponse(true, materials);
@@ -134,6 +139,7 @@ async function createLab(options = {}) {
   const {
     pageFile = 'property-lab.html',
     properties = [],
+    consumers = [],
     materials = [],
     blueprints = [],
     blueprintDetails = {},
@@ -153,7 +159,7 @@ async function createLab(options = {}) {
 
   const { window } = dom;
   installCrypto(window);
-  installFetch(window, { properties, materials, blueprints, blueprintDetails, preview, onRequest });
+  installFetch(window, { properties, consumers, materials, blueprints, blueprintDetails, preview, onRequest });
   window.confirm = () => confirmResult;
 
   for (const script of scriptsOf(html)) {

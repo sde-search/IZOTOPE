@@ -160,19 +160,23 @@
       <a href="/blueprint-lab.html">Чертежи</a>
       <a href="/blueprints.html">Каталог</a>
     </div>
-    <div class="note" style="margin:0">Свойство — это список веществ. Ячейки чертежа с этими веществами кормят свойство. Формула зависимости задаётся отдельно.</div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center">
+      <button type="button" onclick="seedExamples()">Загрузить примеры</button>
+      <button type="button" onclick="clearAll()">Очистить всё</button>
+      <span class="note" style="margin:0">Свойство — канал: вещества, свободный ключ и механика, которая этот ключ читает.</span>
+    </div>
   </header>
   <div class="workspace">
     <aside class="list-pane" id="listPane"></aside>
     <section class="detail-pane" id="detailPane">
       <!-- Placeholder для пустого состояния -->
-      <div id="placeholderBox" class="note">Выберите свойство слева или нажмите «+ Черновик», чтобы создать новое.</div>
+      <div id="placeholderBox" class="note">Выберите свойство слева или нажмите «+ Свойство», чтобы создать новое.</div>
 
       <!-- Карточка свойства (видна когда выбрано свойство или создаётся черновик) -->
       <div id="detailBox" style="display:none">
         <div class="card-title" id="cardTitle">Новое свойство</div>
         <div class="formula" id="cardFormula"></div>
-        <div class="substance-hint" id="cardSubstances">Ячейки с этими веществами кормят свойство. Зависимость задаётся отдельно.</div>
+        <div class="substance-hint" id="cardSubstances">Ячейки с этими веществами кормят канал. Ключ подписывает код механики; пустой ключ — черновик.</div>
 
         <hr>
 
@@ -180,6 +184,13 @@
           <span>Название</span>
           <input id="propTitle" type="text" placeholder="Скорость" value="">
         </label>
+
+        <label class="field">
+          <span>Ключ потребителя (свободный, можно пусто)</span>
+          <input id="propKey" type="text" list="consumerHints" placeholder="speed" maxlength="40" value="">
+          <datalist id="consumerHints"></datalist>
+        </label>
+        <div class="note" id="consumerStatus"></div>
 
         <div class="tier-title">Выбранные вещества</div>
         <div class="selected-chips" id="selectedSubstances"></div>
@@ -211,6 +222,6 @@
   </div>
   <link rel="icon" href="data:,">
   <script src="/property-lab-composition.js?v=20261209-4"></script>
-  <script src="/property-lab.js?v=20261209-4"></script>
+  <script src="/property-lab.js?v=20261210-2"></script>
 </body>
 </html>

@@ -3,16 +3,25 @@ using Izotope.Core.Simulation;
 
 namespace Izotope.Core.Blueprints;
 
-/// <summary>Проверки черновика и подключения свойства к чертежу.</summary>
+/// <summary>Проверки свойства-канала и его подключения к чертежу.</summary>
 public static class PropertyRules
 {
-    public static IReadOnlyList<string> ValidateDraft(string title, IReadOnlyList<LedgerId> substances)
+    public const int MaxKeyLength = 40;
+
+    public static IReadOnlyList<string> ValidateDraft(
+        string title,
+        IReadOnlyList<LedgerId> substances,
+        string? reader)
     {
         var errors = new List<string>();
         if (string.IsNullOrWhiteSpace(title) || title.Trim().Length > 80)
             errors.Add("Название свойства: от 1 до 80 символов.");
         if (substances.Count == 0)
             errors.Add("Выберите хотя бы одно вещество.");
+
+        var key = NormalizeKey(reader);
+        if (key.Length > 0 && !IsValidKey(key))
+            errors.Add("Ключ потребителя: только a-z, 0-9, _, ., - (до 40 символов).");
 
         var seen = new HashSet<uint>();
         foreach (var substance in substances)
@@ -63,6 +72,25 @@ public static class PropertyRules
         }
 
         return errors;
+    }
+
+    /// <summary>Ключ к нижнему регистру и без внешних пробелов: " Speed " → "speed".</summary>
+    public static string NormalizeKey(string? reader) => (reader ?? "").Trim().ToLowerInvariant();
+
+    /// <summary>Ключ либо пуст, либо `[a-z0-9_.-]{1,40}`; кириллица и пробелы запрещены.</summary>
+    public static bool IsValidKey(string key)
+    {
+        if (key.Length is < 1 or > MaxKeyLength)
+            return false;
+
+        foreach (var ch in key)
+        {
+            if (ch is >= 'a' and <= 'z' or >= '0' and <= '9' or '_' or '.' or '-')
+                continue;
+            return false;
+        }
+
+        return true;
     }
 
     private static string NameOf(LedgerId id) =>

@@ -10,6 +10,7 @@ using Izotope.Server.Features.Fuel;
 using Izotope.Server.Features.Icons;
 using Izotope.Server.Features.Materials;
 using Izotope.Server.Features.Properties;
+using Izotope.Server.Features.Properties.Consumers;
 using Izotope.Server.Features.Glyphs;
 using Izotope.Server.Features.Navigation;
 using Izotope.Server.Features.Scan;
@@ -17,6 +18,7 @@ using Izotope.Server.Features.Turns;
 using Izotope.Server.Features.WorldOverview;
 using Izotope.Server.Middleware;
 using Izotope.Server.Services;
+using Izotope.Core.Blueprints;
 using Izotope.Core.Simulation;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -81,6 +83,8 @@ traitStore.LoadAndApply(Izotope.Core.Blueprints.MaterialTraitRegistry.Default);
 builder.Services.AddSingleton(traitStore);
 var propertyFile = Path.Combine(builder.Environment.ContentRootPath, "Data", "game_properties.json");
 builder.Services.AddSingleton(new PropertyFileStore(propertyFile));
+builder.Services.AddSingleton<IPropertyConsumer, SpeedConsumer>();
+builder.Services.AddSingleton<PropertyConsumers>();
 
 var nameFile = Path.Combine(builder.Environment.ContentRootPath, "Data", "substance_names.json");
 var nameStore = new SubstanceNameFileStore(nameFile);
@@ -141,6 +145,7 @@ app.MapMaterialTraitEndpoints();
 app.MapMaterialNameEndpoints();
 app.MapRecipeEndpoints();
 app.MapPropertyEndpoints();
+app.MapConsumerEndpoints();
 app.MapIconsEndpoints();
 
 app.Run();

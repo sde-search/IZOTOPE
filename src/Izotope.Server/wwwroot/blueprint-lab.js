@@ -6,6 +6,7 @@ var TIER_TITLES = ['Ярус 0 — прекурсоры', 'Ярус 1 — сое
 var materials = [];
 var materialById = {};
 var propertyCatalog = [];
+var consumers = [];
 var state = { nextId: 1, cells: [], properties: [], serverShares: {} };
 var currentId = '';
 
@@ -59,6 +60,12 @@ function massText(value) {
 
 function propertyById(id) {
   return propertyCatalog.find(function (p) { return p.id === id; });
+}
+
+function consumerFor(key) {
+  var normalized = String(key || '').trim();
+  if (!normalized) return null;
+  return consumers.find(function (c) { return c.key === normalized; }) || null;
 }
 
 function propertySubstances(property) {
@@ -307,12 +314,18 @@ function renderProperties() {
     var coverageText = (status.satisfied && status.efficiencyPermille === 0)
       ? '<1%'
       : coverage + '%';
+    var key = String(property.reader || '').trim();
+    var consumer = consumerFor(key);
+    var channelText = !key
+      ? 'канал: не задан'
+      : (consumer ? 'канал: ' + key + ' → ' + consumer.title : 'без потребителя');
     return '<div class="prop-item">' +
       '<div class="stat-row"><span>' + escapeHtml(property.title) + ' ← ' + escapeHtml(names || '(вещества не выбраны)') + '</span>' +
         '<button class="danger" type="button" data-drop="' + escapeHtml(use.propertyId) + '">снять</button></div>' +
       '<div class="stat-row"><span>ячеек: ' + status.count + ' · покрытие: ' + coverageText +
         ' · полезная масса: ' + status.usefulMass.toString() + ' из ' + status.cellsMass.toString() +
         ' · обязательно: </span>' + mark + '</div>' +
+      '<div class="stat-row"><span>' + escapeHtml(channelText) + '</span></div>' +
       '</div>';
   }).join('');
 
@@ -404,6 +417,25 @@ function renderPreview(data) {
   if (!roleStats) {
     html += '<div class="note">Скорость, бак и сканер считаются по ролям слотов: нужны роли (двигатель/бак/сканер).</div>';
   }
+
+  var channels = (data && Array.isArray(data.channels)) ? data.channels : [];
+  html += '<div class="tier-title" style="margin-top:8px">Каналы объекта</div>';
+  html += '<div class="note">Оценка канала — не итоговые ТТХ; окончательные числа появятся после постройки объекта.</div>';
+  if (!channels.length) {
+    html += '<div class="note">Каналов нет: у подключённых свойств пустые ключи.</div>';
+  } else {
+    channels.forEach(function (channel) {
+      var pct = (Number(channel.efficiencyPermille) / 10);
+      var value = channel.value === null || channel.value === undefined
+        ? 'потребителя нет'
+        : channel.value + (channel.key === 'speed' ? ' ед/ч' : '');
+      var name = channel.key + (channel.title ? ' → ' + channel.title : '');
+      html += '<div class="stat-row"><span>' + escapeHtml(name) + '</span><span>' +
+        pct + '% · ' + escapeHtml(channel.usefulMass) + ' из ' + escapeHtml(channel.cellsMass) +
+        ' · ' + escapeHtml(value) + '</span></div>';
+    });
+  }
+
   box.innerHTML = html;
 }
 
@@ -591,6 +623,13 @@ async function loadProperties() {
   propertyCatalog = Array.isArray(payload && payload.properties) ? payload.properties : [];
 }
 
+async function loadConsumers() {
+  var res = await fetch('/api/dev/consumers');
+  if (!res.ok) return;
+  var payload = await res.json().catch(function () { return []; });
+  consumers = Array.isArray(payload) ? payload : [];
+}
+
 async function loadMaterials() {
   var res = await fetch('/api/dev/blueprint-materials');
   if (!res.ok) return;
@@ -607,6 +646,7 @@ async function loadMaterials() {
 
 async function init() {
   await loadProperties();
+  await loadConsumers();
   await loadMaterials();
   renderCells();
   renderProperties();

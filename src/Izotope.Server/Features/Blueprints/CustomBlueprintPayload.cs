@@ -6,14 +6,20 @@ using Izotope.Server.Services;
 namespace Izotope.Server.Features.Blueprints;
 
 /// <summary>
-/// Ответ лаборатории чертежей: ячейки, масса по веществам, доли свойств и настоящие ТТХ.
+/// Ответ лаборатории чертежей: ячейки, масса по веществам, каналы свойств и ТТХ.
 /// Внутренний помощник эндпоинта, публичного API сборки не расширяет.
 /// </summary>
 internal static class CustomBlueprintPayload
 {
-    public static object ToPayload(string id, string category, BlueprintGraph graph, PropertyFileStore? store)
+    public static object ToPayload(
+        string id,
+        string category,
+        BlueprintGraph graph,
+        PropertyFileStore? store,
+        PropertyConsumers? consumers)
     {
         var catalog = Catalog(store);
+        var groups = CustomBlueprintPropertyPayload.GroupByKey(graph, catalog);
         var slotNode = BlueprintGraphRules.ToSlotNode(graph, id);
         var stats = EntityStatsCalculator.Default.Calculate(slotNode);
         return new
@@ -34,13 +40,14 @@ internal static class CustomBlueprintPayload
                 "Масса, щит и жизнеобеспечение считаются из состава и масс ячеек.",
             },
             stats = EntityComputedStatsDto.From(stats),
-            propertyScores = PropertyScores(graph, catalog),
+            propertyScores = CustomBlueprintPropertyPayload.PropertyScores(graph, catalog, consumers, groups),
+            channels = CustomBlueprintPropertyPayload.Channels(graph, consumers, groups),
         };
     }
 
     private static IReadOnlyDictionary<string, GameProperty> Catalog(PropertyFileStore? store) =>
         store?.Catalog()
-        ?? PropertyCatalog.BuiltIn.ToDictionary(p => p.Id, StringComparer.Ordinal);
+        ?? new Dictionary<string, GameProperty>(StringComparer.Ordinal);
 
     private static IEnumerable<object> Cells(
         BlueprintGraph graph,
@@ -87,55 +94,4 @@ internal static class CustomBlueprintPayload
                 name = SubstanceNames.GetName(new LedgerId(group.Key)),
                 mass = group.Aggregate(UInt128.Zero, (total, node) => checked(total + node.Mass)).ToString(),
             });
-
-    private static IEnumerable<object> PropertyScores(
-        BlueprintGraph graph,
-        IReadOnlyDictionary<string, GameProperty> catalog)
-    {
-        foreach (var use in graph.Properties)
-        {
-            if (!catalog.TryGetValue(use.PropertyId, out var property))
-                continue;
-
-            var amount = PropertyValue.AmountOf(graph, property);
-            var required = property.Substances.Count > 0;
-            var satisfied = PropertyValue.IsSatisfied(graph, property);
-            var usefulMass = PropertyValue.UsefulMass(graph, property);
-            var cellsMass = PropertyValue.CellsMass(graph, property);
-
-            yield return new
-            {
-                id = property.Id,
-                title = property.Title,
-                amount,
-                active = !property.IsDraft && amount > 0,
-                pending = property.IsDraft,
-                required,
-                satisfied,
-                cells = amount,
-                usefulMass = usefulMass.ToString(),
-                cellsMass = cellsMass.ToString(),
-                efficiencyPermille = PropertyValue.EfficiencyPermille(graph, property),
-                substances = property.Substances.Select(substance => new
-                {
-                    ledgerId = substance.Value,
-                    name = SubstanceNames.GetName(substance),
-                    sharePermille = BestShare(graph, substance),
-                }),
-            };
-        }
-    }
-
-    private static int BestShare(BlueprintGraph graph, LedgerId substance)
-    {
-        var best = 0;
-        foreach (var node in graph.Nodes)
-        {
-            if (node.Mass == UInt128.Zero)
-                continue;
-            best = Math.Max(best, SubstanceComposition.SharePermille(new LedgerId(node.LedgerId), substance));
-        }
-
-        return best;
-    }
 }
