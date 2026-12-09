@@ -18,10 +18,10 @@
 Индекс символов: файл `.tags` в корне (не коммитится, в `.gitignore`). Чтобы найти определение, выполни:
   grep -P '^ИМЯ\t' .tags
 Перед поиском, если код менялся без коммита, пересобери индекс:
-  ctags -R --fields=+n --languages=C# --exclude=.git --exclude=node_modules --exclude=bin --exclude=obj -f .tags .
+  ctags -R --fields=+n --languages=C#,JavaScript --exclude=.git --exclude=node_modules --exclude=bin --exclude=obj -f .tags .
 Не читай весь проект, открывай только файл и строку из результата.
 
-`[Добавлено 2026-12-09]` Проверено: Universal Ctags 5.9.0, индекс на 249 `.cs` — 1 727 строк (273 КБ), пересборка ~0,03 с. Класс `ИМЯ` → `c`, метод → `m`, свойство → `p`, есть `line:` и `class:`. Поиск по `class:` уточняет одноимённые члены: `grep -P '^AcceptsCategory\t.*\tclass:BlueprintSlotDef' .tags`. Флаги `--languages=C# --exclude=bin --exclude=obj` обязательны: без них в индекс попадают `obj/*.json` (18 МБ, ~95% мусора) и определение ищется среди дублей.
+`[Добавлено 2026-12-09]` Проверено: Universal Ctags 5.9.0, индекс на 249 `.cs` + JS — 2 219 строк (332 КБ), пересборка ~0,03 с. Класс `ИМЯ` → `c`, метод → `m`, свойство → `p`, функция JS → `f`, есть `line:` и `class:`. Поиск по `class:` уточняет одноимённые члены: `grep -P '^AcceptsCategory\t.*\tclass:BlueprintSlotDef' .tags`. Флаги `--languages=C#,JavaScript --exclude=bin --exclude=obj` обязательны: без них в индекс попадают `obj/*.json` (18 МБ, ~95% мусора) и определение ищется среди дублей. Предупреждения `ignoring null tag` от ctags — анонимные функции, безопасны; `Program` (топ-левел `Program.cs`) не индексируется, потому что генерируется в `obj/`.
 
 
 ## Жесткие архитектурные правила (НАРУШАТЬ ЗАПРЕЩЕНО)
