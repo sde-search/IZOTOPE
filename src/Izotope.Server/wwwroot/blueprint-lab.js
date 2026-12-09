@@ -1,11 +1,12 @@
 var MAX_CELLS = 48;
-var MAX_MASS = (1n << 128n) - 1n;
+var MAX_MASS = 1000000000000000000000000000000n;
+var MIN_SHARE = 10;
 var TIER_TITLES = ['Ярус 0 — прекурсоры', 'Ярус 1 — соединения', 'Ярус 2 — материалы', 'Ярус 3 — конгломераты'];
 
 var materials = [];
 var materialById = {};
 var propertyCatalog = [];
-var state = { nextId: 1, cells: [], properties: [] };
+var state = { nextId: 1, cells: [], properties: [], serverShares: {} };
 var currentId = '';
 
 // Экранирует и текст, и кавычки: значение годится и для разметки, и для атрибута.
@@ -68,17 +69,56 @@ function cellMass(cell) {
   return normalizeMass(cell.mass);
 }
 
+// Доля цели в веществе ячейки, промилле (1000 = 100%). Данные приходят с сервера.
+function shareOf(cell, target) {
+  var material = materialById[Number(cell.ledgerId)];
+  var shares = (material && material.shares) || {};
+  return Number(shares[String(target)] || 0);
+}
+
+function bestShare(cell, property) {
+  var best = 0;
+  propertySubstances(property).forEach(function (id) {
+    best = Math.max(best, shareOf(cell, id));
+  });
+  return best;
+}
+
+function cellMassValue(cell) {
+  var mass = cellMass(cell);
+  return mass === null ? null : BigInt(mass);
+}
+
 function propertyState(property) {
   var ids = propertySubstances(property);
-  var cells = state.cells.filter(function (cell) {
-    return ids.indexOf(Number(cell.ledgerId)) !== -1 && cellMass(cell) !== null;
+  var fed = state.cells.filter(function (cell) {
+    return cellMass(cell) !== null && bestShare(cell, property) >= MIN_SHARE;
   });
+
+  var cellsMass = 0n;
+  var usefulMass = 0n;
+  fed.forEach(function (cell) {
+    var mass = cellMassValue(cell);
+    var share = bestShare(cell, property);
+    cellsMass += mass;
+    usefulMass += mass * BigInt(share) / 1000n;
+  });
+
   var satisfied = ids.length > 0 && ids.every(function (id) {
     return state.cells.some(function (cell) {
-      return Number(cell.ledgerId) === id && cellMass(cell) !== null;
+      return cellMass(cell) !== null && shareOf(cell, id) >= MIN_SHARE;
     });
   });
-  return { ids: ids, count: cells.length, satisfied: satisfied };
+
+  var efficiency = cellsMass > 0n ? Number(usefulMass * 1000n / cellsMass) : 0;
+  return {
+    ids: ids,
+    count: fed.length,
+    satisfied: satisfied,
+    cellsMass: cellsMass,
+    usefulMass: usefulMass,
+    efficiencyPermille: efficiency
+  };
 }
 
 // ---------- Ячейки ----------
@@ -118,6 +158,7 @@ function addCell() {
 
 function removeCell(id) {
   state.cells = state.cells.filter(function (cell) { return cell.id !== id; });
+  delete state.serverShares[id];
   renderCells();
   renderProperties();
   schedulePreview();
@@ -143,6 +184,7 @@ function renderCells() {
             'value="' + escapeHtml(massText(cell.mass)) + '" aria-label="Количество, кванты">' +
           '<button class="danger cell-remove" type="button" data-cell-id="' + cell.id + '" aria-label="Удалить ячейку">×</button>' +
         '</div>' +
+        '<div class="cell-badges" data-badges="' + cell.id + '"></div>' +
       '</div>';
   }).join('');
 
@@ -157,9 +199,11 @@ function renderCells() {
       var cell = cellById(Number(select.dataset.cellId));
       if (!cell) return;
       cell.ledgerId = Number(select.value);
+      delete state.serverShares[cell.id];
       var head = select.closest('.cell-row').querySelector('.cell-head');
       head.textContent = '#' + cell.id + ' · ' + substanceLabel(cell.ledgerId);
       renderProperties();
+      renderBadges();
       schedulePreview();
     });
   });
@@ -168,10 +212,12 @@ function renderCells() {
       var cell = cellById(Number(input.dataset.cellId));
       if (!cell) return;
       cell.mass = input.value;
+      delete state.serverShares[cell.id];
       var raw = String(input.value).trim();
       if (raw && !/^[0-9]+$/.test(raw))
         setStatus('Количество в ячейке #' + cell.id + ': только цифры.');
       renderProperties();
+      renderBadges();
       schedulePreview();
     });
   });
@@ -180,10 +226,64 @@ function renderCells() {
       removeCell(Number(button.dataset.cellId));
     });
   });
+
+  renderBadges();
 }
 
 function cellById(id) {
   return state.cells.find(function (cell) { return cell.id === id; });
+}
+
+function applyServerCells(data) {
+  if (!data || !Array.isArray(data.cells)) return;
+  var map = {};
+  data.cells.forEach(function (cell) {
+    map[Number(cell.id)] = Array.isArray(cell.shares) ? cell.shares : [];
+  });
+  state.serverShares = map;
+  renderBadges();
+}
+
+// Бейджи под количеством: доля каждого свойства и полезная масса, иначе «балласт».
+function renderBadges() {
+  var attached = state.properties
+    .map(function (use) { return propertyById(use.propertyId); })
+    .filter(Boolean);
+
+  document.querySelectorAll('#cellList .cell-badges').forEach(function (box) {
+    var id = Number(box.dataset.badges);
+    var cell = cellById(id);
+    if (!cell || cellMass(cell) === null) {
+      box.innerHTML = '';
+      return;
+    }
+
+    var shares = state.serverShares[id];
+    if (!shares) {
+      shares = [];
+      attached.forEach(function (property) {
+        var share = bestShare(cell, property);
+        if (share < MIN_SHARE) return;
+        var useful = cellMassValue(cell) * BigInt(share) / 1000n;
+        shares.push({
+          propertyId: property.id,
+          title: property.title,
+          sharePermille: share,
+          usefulMass: useful.toString()
+        });
+      });
+    }
+
+    if (!shares.length) {
+      box.innerHTML = '<span class="badge ballast">балласт</span>';
+      return;
+    }
+
+    box.innerHTML = shares.map(function (share) {
+      return '<span class="badge">' + escapeHtml(share.title) + ': ' +
+        (Number(share.sharePermille) / 10) + '% (' + escapeHtml(share.usefulMass) + ' полезных)</span>';
+    }).join('');
+  });
 }
 
 // ---------- Свойства ----------
@@ -198,15 +298,21 @@ function renderProperties() {
       return '<div class="prop-item"><div class="stat-row"><span>' + escapeHtml(use.propertyId) + '</span>' +
         '<button class="danger" type="button" data-drop="' + escapeHtml(use.propertyId) + '">снять</button></div></div>';
     }
-    var names = propertyState(property).ids.map(substanceLabel).join(', ');
     var status = propertyState(property);
+    var names = status.ids.map(substanceLabel).join(', ');
     var mark = status.satisfied
-      ? '<span class="prop-ok">заполнено</span>'
-      : '<span class="prop-bad">не заполнено · обязательно</span>';
+      ? '<span class="prop-ok">выполнено</span>'
+      : '<span class="prop-bad">не заполнено (нужно ≥ 1%)</span>';
+    var coverage = (status.efficiencyPermille / 10);
+    var coverageText = (status.satisfied && status.efficiencyPermille === 0)
+      ? '<1%'
+      : coverage + '%';
     return '<div class="prop-item">' +
       '<div class="stat-row"><span>' + escapeHtml(property.title) + ' ← ' + escapeHtml(names || '(вещества не выбраны)') + '</span>' +
         '<button class="danger" type="button" data-drop="' + escapeHtml(use.propertyId) + '">снять</button></div>' +
-      '<div class="stat-row"><span>ячеек: ' + status.count + '</span>' + mark + '</div>' +
+      '<div class="stat-row"><span>ячеек: ' + status.count + ' · покрытие: ' + coverageText +
+        ' · полезная масса: ' + status.usefulMass.toString() + ' из ' + status.cellsMass.toString() +
+        ' · обязательно: </span>' + mark + '</div>' +
       '</div>';
   }).join('');
 
@@ -223,7 +329,9 @@ function renderProperties() {
   box.querySelectorAll('button[data-drop]').forEach(function (button) {
     button.addEventListener('click', function () {
       state.properties = state.properties.filter(function (use) { return use.propertyId !== button.dataset.drop; });
+      state.serverShares = {};
       renderProperties();
+      renderBadges();
       schedulePreview();
     });
   });
@@ -233,7 +341,9 @@ function renderProperties() {
     select.addEventListener('change', function () {
       if (!select.value) return;
       state.properties.push({ propertyId: select.value });
+      state.serverShares = {};
       renderProperties();
+      renderBadges();
       schedulePreview();
     });
   }
@@ -319,6 +429,7 @@ async function refreshPreview() {
       return;
     }
     stateEl.textContent = 'готово';
+    applyServerCells(data);
     renderPreview(data);
   } catch (err) {
     stateEl.textContent = 'нет связи';
@@ -359,10 +470,10 @@ function validateLocal() {
     }
     ids.forEach(function (id) {
       var filled = state.cells.some(function (cell) {
-        return Number(cell.ledgerId) === id && cellMass(cell) !== null;
+        return cellMass(cell) !== null && shareOf(cell, id) >= MIN_SHARE;
       });
       if (!filled)
-        errors.push('В чертеже нет ячейки с веществом «' + substanceLabel(id) + '» и массой больше нуля.');
+        errors.push('В чертеже нет ячейки, содержащей вещество «' + substanceLabel(id) + '» (минимум 1%).');
     });
   });
 
@@ -387,6 +498,7 @@ async function saveBlueprint() {
   }
   currentId = data.blueprintId;
   setStatus('Сохранено: ' + data.blueprintId + '. Чертёж доступен в каталоге игры.');
+  applyServerCells(data);
   if (data.stats) renderPreview(data);
   await loadSaved();
 }
@@ -442,6 +554,8 @@ async function openSaved(id) {
     return { propertyId: use.propertyId };
   });
   state.nextId = state.cells.reduce(function (max, cell) { return Math.max(max, cell.id); }, 0) + 1;
+  state.serverShares = {};
+  applyServerCells(data);
   renderCells();
   renderProperties();
   setStatus('Открыт ' + currentId + '. Общая масса: ' + massText(data.totalMass) + '.');

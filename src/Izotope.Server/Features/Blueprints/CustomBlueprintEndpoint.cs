@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Izotope.Core.Blueprints;
 using Izotope.Core.Constants;
+using Izotope.Core.Simulation;
 using Izotope.Infrastructure.Blueprints;
 using Izotope.Infrastructure.Postgres;
 using Izotope.Server.Services;
@@ -38,6 +39,16 @@ public static class CustomBlueprintEndpoint
                     quantumFactor = t.QuantumFactor,
                     bioCompatibility = t.BioCompatibility,
                     decayPower = t.DecayPower,
+                    // Доли цели в этом веществе (промилле, 1000 = 100%). Нужны UI, чтобы
+                    // считать покрытие свойства до ответа превью.
+                    shares = SubstanceLedgers.AllSubstances
+                        .Select(target => new
+                        {
+                            target = target.Value,
+                            permille = SubstanceComposition.SharePermille(id, target),
+                        })
+                        .Where(row => row.permille > 0)
+                        .ToDictionary(row => row.target, row => row.permille),
                 };
             });
             return Results.Ok(rows);
@@ -75,6 +86,10 @@ public static class CustomBlueprintEndpoint
             var graph = TryDeserialize(row.DisplayName, row.GraphJson);
             if (graph == null)
                 return Results.BadRequest(new { error = "Чертёж в базе повреждён" });
+
+            var errors = ErrorsOf(graph, row.Category, properties);
+            if (errors.Count > 0)
+                return Results.BadRequest(new { error = errors[0], errors });
 
             return Results.Ok(CustomBlueprintPayload.ToPayload(row.BlueprintId, row.Category, graph, properties));
         });

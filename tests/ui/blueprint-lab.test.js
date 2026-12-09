@@ -11,11 +11,12 @@ const { createLab } = require('./harness');
 
 function catalogue() {
   return [
-    { ledgerId: 1, name: 'T0_Anchor', tier: 0 },
-    { ledgerId: 5, name: 'T0_Impulse', tier: 0 },
-    { ledgerId: 101, name: 'T1_compound00', tier: 1 },
-    { ledgerId: 201, name: 'T2_Bullder', tier: 2 },
-    { ledgerId: 301, name: 'T3_conglomerate00', tier: 3 }
+    { ledgerId: 1, name: 'T0_Anchor', tier: 0, shares: { '1': 1000 } },
+    { ledgerId: 5, name: 'T0_Impulse', tier: 0, shares: { '5': 1000 } },
+    { ledgerId: 101, name: 'T1_compound00', tier: 1, shares: { '101': 1000 } },
+    { ledgerId: 201, name: 'T2_material00', tier: 2, shares: { '1': 470 } },
+    { ledgerId: 206, name: 'T2_material05', tier: 2, shares: { '101': 300, '1': 80 } },
+    { ledgerId: 301, name: 'T3_conglomerate00', tier: 3, shares: { '206': 700, '101': 210 } }
   ];
 }
 
@@ -60,6 +61,20 @@ function setMass(window, document, cellId, mass) {
   assert.ok(input, 'у ячейки должно быть поле количества');
   input.value = String(mass);
   input.dispatchEvent(new window.Event('input', { bubbles: true }));
+}
+
+// Подключает свойство к чертежу через настоящий выпадающий список.
+function attachProperty(window, document, propertyId) {
+  const picker = document.getElementById('addProperty');
+  assert.ok(picker, 'должен быть выбор свойства');
+  picker.value = propertyId;
+  picker.dispatchEvent(new window.Event('change', { bubbles: true }));
+}
+
+function badgesOf(document, cellId) {
+  const box = document.querySelector('.cell-badges[data-badges="' + cellId + '"]');
+  assert.ok(box, 'у ячейки должен быть блок бейджей');
+  return box.textContent;
 }
 
 describe('лаборатория чертежей: ячейки с массой', () => {
@@ -219,6 +234,64 @@ describe('лаборатория чертежей: ячейки с массой'
     assert.equal(sent, null, 'с нецифровой массой запрос не отправляется');
     assert.ok(document.getElementById('statusPill').textContent.includes('только цифры'),
       'сохранение отклонено с тем же сообщением');
+  });
+
+  test('материал 206 кормит «Скорость» на 30% и показывает полезную массу', async () => {
+    let sent = null;
+
+    const { window, document } = await createLab(labOptions({
+      onRequest: (url, opts, method) => {
+        sent = { url, method, body: JSON.parse(opts.body) };
+        return { blueprintId: 'bp_lab_saved_00000001' };
+      }
+    }));
+
+    const id = addCell(window, document);
+    setSubstance(window, document, id, 206);
+    setMass(window, document, id, '1000');
+    attachProperty(window, document, 'speed');
+
+    const badges = badgesOf(document, id);
+    assert.ok(badges.includes('Скорость: 30%'), 'бейдж показывает долю 30%');
+    assert.ok(badges.includes('300 полезных'), 'бейдж показывает полезную массу');
+
+    const panel = document.getElementById('propertyEditor').textContent;
+    assert.ok(panel.includes('покрытие: 30%'), 'панель свойства показывает покрытие');
+    assert.ok(panel.includes('полезная масса: 300 из 1000'), 'панель показывает полезную массу и балласт');
+    assert.ok(panel.includes('обязательно:'), 'обязательность подписана');
+    assert.ok(panel.includes('выполнено'), 'свойство покрыто материалом');
+
+    await window.saveBlueprint();
+
+    assert.ok(sent, 'покрытое свойство не блокирует сохранение');
+    assert.equal(sent.body.nodes[0].ledgerId, 206);
+  });
+
+  test('постороннее вещество даёт «балласт» и блокирует сохранение', async () => {
+    let sent = null;
+
+    const { window, document } = await createLab(labOptions({
+      onRequest: (url, opts, method) => {
+        sent = { url, method };
+        return { blueprintId: 'bp_lab_saved_00000001' };
+      }
+    }));
+
+    const id = addCell(window, document);
+    setSubstance(window, document, id, 201);
+    setMass(window, document, id, '1000');
+    attachProperty(window, document, 'speed');
+
+    assert.ok(badgesOf(document, id).includes('балласт'),
+      'ячейка без вещества свойства помечена балластом');
+    assert.ok(document.getElementById('propertyEditor').textContent.includes('не заполнено (нужно ≥ 1%)'),
+      'свойство не покрыто');
+
+    await window.saveBlueprint();
+
+    assert.equal(sent, null, 'непокрытое свойство блокирует сохранение');
+    assert.ok(document.getElementById('statusPill').textContent.includes('содержащей'),
+      'статус объясняет, что нет ячейки, содержащей вещество');
   });
 
   test('XSS в метке и имени чертежа экранируется', async () => {

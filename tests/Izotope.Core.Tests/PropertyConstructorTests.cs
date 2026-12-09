@@ -72,8 +72,52 @@ public class PropertyConstructorTests
 
         var errors = PropertyRules.ValidateUses(graph, graph.Properties, catalog);
 
-        Assert.Contains(errors, e => e.Contains("массой больше нуля", StringComparison.Ordinal));
+        Assert.Contains(errors, e => e.Contains("содержащей", StringComparison.Ordinal));
         Assert.Equal(0, PropertyValue.AmountOf(graph, property));
+    }
+
+    [Fact]
+    public void Helios_cell_feeds_speed_by_thirty_percent()
+    {
+        var property = SpeedOnProtium();
+        var graph = GraphWith(SubstanceLedgers.Helios.Value, new UInt128(0, 1_000));
+        var catalog = new Dictionary<string, GameProperty> { [property.Id] = property };
+
+        Assert.Empty(PropertyRules.ValidateUses(graph, graph.Properties, catalog));
+        Assert.Equal(1, PropertyValue.AmountOf(graph, property));
+        Assert.Equal(new UInt128(0, 300), PropertyValue.UsefulMass(graph, property));
+        Assert.Equal(new UInt128(0, 1_000), PropertyValue.CellsMass(graph, property));
+        Assert.Equal(300, PropertyValue.EfficiencyPermille(graph, property));
+
+        var inert = PropertyValue.CellsMass(graph, property) - PropertyValue.UsefulMass(graph, property);
+        Assert.Equal(new UInt128(0, 700), inert);
+        Assert.Equal(PropertyValue.CellsMass(graph, property),
+            PropertyValue.UsefulMass(graph, property) + inert);
+    }
+
+    [Fact]
+    public void Property_with_two_substances_needs_each_of_them()
+    {
+        var property = new GameProperty
+        {
+            Id = "prop_both",
+            Title = "Протий и ксениум",
+            Substances = [SubstanceLedgers.Protium, SubstanceLedgers.Xenium],
+        };
+        var graph = GraphWith(SubstanceLedgers.Helios.Value, new UInt128(0, 1_000));
+        graph = new BlueprintGraph
+        {
+            Name = graph.Name,
+            Nodes = graph.Nodes,
+            Properties = [new() { PropertyId = property.Id }],
+        };
+        var catalog = new Dictionary<string, GameProperty> { [property.Id] = property };
+
+        var errors = PropertyRules.ValidateUses(graph, graph.Properties, catalog);
+
+        Assert.Contains(errors, e =>
+            e.Contains("содержащей", StringComparison.Ordinal)
+            && e.Contains("compound11", StringComparison.Ordinal));
     }
 
     [Fact]

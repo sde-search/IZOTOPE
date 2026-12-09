@@ -1,4 +1,5 @@
 using Izotope.Core.Constants;
+using Izotope.Core.Simulation;
 
 namespace Izotope.Core.Blueprints;
 
@@ -53,9 +54,11 @@ public static class PropertyRules
 
             foreach (var substance in property.Substances)
             {
-                var filled = graph.Nodes.Any(node => node.LedgerId == substance.Value && node.Mass > UInt128.Zero);
+                var filled = graph.Nodes.Any(node =>
+                    node.Mass > UInt128.Zero
+                    && SubstanceComposition.Contains(new LedgerId(node.LedgerId), substance));
                 if (!filled)
-                    errors.Add($"В чертеже нет ячейки с веществом «{NameOf(substance)}» и массой больше нуля.");
+                    errors.Add($"В чертеже нет ячейки, содержащей вещество «{NameOf(substance)}» (минимум 1%).");
             }
         }
 
