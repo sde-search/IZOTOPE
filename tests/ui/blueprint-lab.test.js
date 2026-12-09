@@ -1,0 +1,268 @@
+'use strict';
+
+// Поведенческие тесты страницы `/blueprint-lab.html`.
+// Чертёж — плоский список ячеек: вещество и количество в квантах.
+// Проверяем путь игрока: добавить ячейку, выбрать вещество, ввести массу, сохранить.
+
+const { describe, test } = require('node:test');
+const assert = require('node:assert/strict');
+
+const { createLab } = require('./harness');
+
+function catalogue() {
+  return [
+    { ledgerId: 1, name: 'T0_Anchor', tier: 0 },
+    { ledgerId: 5, name: 'T0_Impulse', tier: 0 },
+    { ledgerId: 101, name: 'T1_compound00', tier: 1 },
+    { ledgerId: 201, name: 'T2_Bullder', tier: 2 },
+    { ledgerId: 301, name: 'T3_conglomerate00', tier: 3 }
+  ];
+}
+
+function speedProperty() {
+  return {
+    id: 'speed',
+    title: 'Скорость',
+    builtIn: true,
+    edited: false,
+    draft: false,
+    reader: 'speed',
+    substances: ['101']
+  };
+}
+
+function labOptions(extra) {
+  return Object.assign({
+    pageFile: 'blueprint-lab.html',
+    properties: [speedProperty()],
+    materials: catalogue()
+  }, extra || {});
+}
+
+// Добавляет ячейку настоящей кнопкой страницы и возвращает её номер.
+function addCell(window, document) {
+  const before = document.querySelectorAll('#cellList .cell-row').length;
+  window.addCell();
+  const rows = document.querySelectorAll('#cellList .cell-row');
+  assert.equal(rows.length, before + 1, 'ячейка должна появиться в списке');
+  return Number(rows[rows.length - 1].dataset.cell);
+}
+
+function setSubstance(window, document, cellId, ledgerId) {
+  const select = document.querySelector('.cell-substance[data-cell-id="' + cellId + '"]');
+  assert.ok(select, 'у ячейки должен быть выбор вещества');
+  select.value = String(ledgerId);
+  select.dispatchEvent(new window.Event('change', { bubbles: true }));
+}
+
+function setMass(window, document, cellId, mass) {
+  const input = document.querySelector('.cell-mass[data-cell-id="' + cellId + '"]');
+  assert.ok(input, 'у ячейки должно быть поле количества');
+  input.value = String(mass);
+  input.dispatchEvent(new window.Event('input', { bubbles: true }));
+}
+
+describe('лаборатория чертежей: ячейки с массой', () => {
+  test('ячейка уходит в PUT с веществом и количеством строкой', async () => {
+    let sent = null;
+
+    const { window, document } = await createLab(labOptions({
+      onRequest: (url, opts, method) => {
+        sent = { url, method, body: JSON.parse(opts.body), headers: opts.headers };
+        return { blueprintId: 'bp_lab_saved_00000001', name: 'Скорость+', category: 'Custom' };
+      }
+    }));
+
+    const id = addCell(window, document);
+    setSubstance(window, document, id, 101);
+    setMass(window, document, id, '500');
+
+    await window.saveBlueprint();
+
+    assert.ok(sent, 'запрос сохранения должен уйти');
+    assert.equal(sent.method, 'PUT');
+    assert.equal(sent.url, '/api/dev/blueprints');
+    assert.deepEqual(sent.body.nodes, [
+      { id: id, label: 'Ячейка ' + id, ledgerId: 101, mass: '500' }
+    ], 'вещество — числом, количество — строкой');
+    assert.equal(typeof sent.body.nodes[0].mass, 'string', 'масса обязана быть строкой');
+    assert.match(sent.headers['Idempotency-Key'] || '', /^[0-9a-f-]{36}$/, 'Idempotency-Key — UUID');
+    assert.ok(document.getElementById('statusPill').textContent.includes('bp_lab_saved_00000001'),
+      'статус показывает сохранённый id');
+  });
+
+  test('нулевая масса блокирует сохранение сообщением', async () => {
+    let sent = null;
+
+    const { window, document } = await createLab(labOptions({
+      onRequest: (url, opts, method) => {
+        sent = { url, method };
+        return { blueprintId: 'bp_lab_saved_00000001' };
+      }
+    }));
+
+    const id = addCell(window, document);
+    setMass(window, document, id, '0');
+
+    await window.saveBlueprint();
+
+    assert.equal(sent, null, 'с нулевой массой запрос не отправляется');
+    assert.ok(document.getElementById('statusPill').textContent.includes('больше нуля'),
+      'статус говорит, что количество должно быть больше нуля');
+  });
+
+  test('свойство без своей заполненной ячейки: «не заполнено» и сохранение отклонено', async () => {
+    let sent = null;
+
+    const { window, document } = await createLab(labOptions({
+      onRequest: (url, opts, method) => {
+        sent = { url, method };
+        return { blueprintId: 'bp_lab_saved_00000001' };
+      }
+    }));
+
+    const id = addCell(window, document);
+    setSubstance(window, document, id, 201);
+    setMass(window, document, id, '100');
+
+    const picker = document.getElementById('addProperty');
+    assert.ok(picker, 'должен быть выбор свойства');
+    picker.value = 'speed';
+    picker.dispatchEvent(new window.Event('change', { bubbles: true }));
+
+    assert.ok(document.getElementById('propertyEditor').textContent.includes('не заполнено'),
+      'у свойства нет ячейки с его веществом — статус «не заполнено»');
+    assert.ok(document.getElementById('propertyEditor').textContent.includes('обязательно'),
+      'свойство помечено обязательным');
+    assert.ok(document.getElementById('propertyEditor').textContent.includes('ячеек: 0'),
+      'ячейка другого вещества не считается ячейкой свойства');
+
+    await window.saveBlueprint();
+
+    assert.equal(sent, null, 'без ячейки свойства запрос не отправляется');
+    assert.ok(document.getElementById('statusPill').textContent.includes('нет ячейки'),
+      'статус объясняет, что нет ячейки с веществом свойства');
+  });
+
+  test('превью показывает массу и скорость из ответа сервера', async () => {
+    const preview = {
+      totalMass: '500',
+      byLedger: [{ ledgerId: 101, name: 'T1_compound00', mass: '500' }],
+      roleStatsAvailable: true,
+      stats: {
+        totalMass: '500',
+        maxSpeed: 77,
+        tankCapacity: '10000',
+        shieldRating: 12,
+        bioSupportRating: 3,
+        fuelDeltaPermille: -1
+      }
+    };
+
+    const { window, document } = await createLab(labOptions({ preview }));
+
+    const id = addCell(window, document);
+    setSubstance(window, document, id, 101);
+    setMass(window, document, id, '500');
+
+    await window.refreshPreview();
+
+    const box = document.getElementById('previewStats');
+    assert.ok(box.textContent.includes('500'), 'превью показывает общую массу');
+    assert.ok(box.textContent.includes('T1_compound00'), 'превью показывает вещество');
+    assert.ok(box.textContent.includes('77'), 'превью показывает скорость');
+    assert.equal(document.getElementById('previewState').textContent, 'готово');
+  });
+
+  test('без ролей скорость, бак и сканер показаны как «—» с подсказкой', async () => {
+    const preview = {
+      totalMass: '500',
+      byLedger: [{ ledgerId: 101, name: 'T1_compound00', mass: '500' }],
+      roleStatsAvailable: false,
+      stats: { totalMass: '500', maxSpeed: 42, tankCapacity: '10000', shieldRating: 12, bioSupportRating: 3 }
+    };
+
+    const { window, document } = await createLab(labOptions({ preview }));
+
+    const id = addCell(window, document);
+    setSubstance(window, document, id, 101);
+    setMass(window, document, id, '500');
+
+    await window.refreshPreview();
+
+    const box = document.getElementById('previewStats');
+    assert.ok(box.textContent.includes('500'), 'масса всё равно показывается');
+    assert.ok(box.textContent.includes('нужны роли (двигатель/бак/сканер)'),
+      'подсказка объясняет, что нужны роли');
+    assert.ok(!box.textContent.includes('42 ед/ч'),
+      'скорость не выдаётся за посчитанную');
+  });
+
+  test('нецифровое количество даёт сообщение «только цифры»', async () => {
+    let sent = null;
+
+    const { window, document } = await createLab(labOptions({
+      onRequest: (url, opts, method) => {
+        sent = { url, method };
+        return { blueprintId: 'bp_lab_saved_00000001' };
+      }
+    }));
+
+    const id = addCell(window, document);
+    setMass(window, document, id, '12abc');
+
+    assert.ok(document.getElementById('statusPill').textContent.includes('только цифры'),
+      'на ввод букв статус отвечает «только цифры»');
+
+    await window.saveBlueprint();
+
+    assert.equal(sent, null, 'с нецифровой массой запрос не отправляется');
+    assert.ok(document.getElementById('statusPill').textContent.includes('только цифры'),
+      'сохранение отклонено с тем же сообщением');
+  });
+
+  test('XSS в метке и имени чертежа экранируется', async () => {
+    const payload = '<img src=x onerror="window.__pwned=1">';
+
+    const { window, document } = await createLab(labOptions({
+      blueprints: [{ blueprintId: 'bp_lab_x_00000001', name: payload, category: 'Custom' }]
+    }));
+
+    const id = addCell(window, document);
+    const label = document.querySelector('.cell-label[data-cell-id="' + id + '"]');
+    label.value = payload;
+    label.dispatchEvent(new window.Event('input', { bubbles: true }));
+    window.renderCells();
+
+    assert.equal(document.querySelector('#savedList img'), null, 'имя чертежа не превращается в тег');
+    assert.equal(document.querySelector('#cellList img'), null, 'метка ячейки не превращается в тег');
+    assert.ok(document.getElementById('savedList').textContent.includes(payload),
+      'текст имени виден как текст');
+    assert.equal(window.__pwned, undefined, 'обработчик из имени не выполнился');
+  });
+
+  test('сохранённый чертёж открывается ячейками с массой', async () => {
+    const detail = {
+      blueprintId: 'bp_lab_saved_00000001',
+      name: 'Скорость+',
+      category: 'Custom',
+      nodes: [{ id: 1, label: 'Протий', ledgerId: 101, mass: '2500' }],
+      properties: [],
+      totalMass: '2500',
+      stats: { maxSpeed: 42, tankCapacity: '10000' }
+    };
+
+    const { window, document } = await createLab(labOptions({
+      blueprintDetails: { 'bp_lab_saved_00000001': detail }
+    }));
+
+    await window.openSaved('bp_lab_saved_00000001');
+
+    assert.equal(document.getElementById('bpName').value, 'Скорость+');
+    const mass = document.querySelector('.cell-mass[data-cell-id="1"]');
+    assert.ok(mass, 'ячейка загрузилась');
+    assert.equal(mass.value, '2500', 'количество пришло строкой и показано как есть');
+    assert.ok(document.getElementById('statusPill').textContent.includes('2500'),
+      'статус показывает общую массу');
+  });
+});

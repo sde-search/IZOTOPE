@@ -34,67 +34,38 @@
         <option value="Star">Star</option>
         <option value="Planet">Planet</option>
       </select>
-      <button class="accent" type="button" onclick="addStandaloneNode()">+ Слот</button>
-      <button id="btnLinkMode" type="button" onclick="toggleLinkMode()">Связать углы</button>
-      <button class="accent" type="button" onclick="saveBlueprint()">Сохранить в базу</button>
-      <button type="button" onclick="clearCanvas()">Очистить</button>
+      <button class="accent" type="button" onclick="addCell()">+ Ячейка</button>
+      <button class="accent" type="button" onclick="saveBlueprint()">Сохранить</button>
+      <button type="button" onclick="loadSaved()">Загрузить</button>
+      <button class="danger" type="button" onclick="deleteCurrent()">Удалить</button>
     </div>
   </header>
 
   <div class="workspace">
-    <div id="canvasWrap" class="canvas-wrap">
-      <div id="worldLayer" class="world-layer">
-        <svg id="linksLayer" class="links-layer"></svg>
-        <div id="nodesLayer"></div>
+    <section class="cell-pane">
+      <div class="cell-head">
+        <span>Ячейки чертежа</span>
+        <span id="cellCount">0 ячеек</span>
       </div>
+      <div id="cellList" class="cell-list"></div>
       <div id="emptyHint" class="empty-hint">
-        <p>Чертёж — связанные слоты. В каждом слоте только требуемое вещество, без количества. Клик по свободному углу добавляет соседний слот.</p>
-        <button class="accent" type="button" onclick="addStandaloneNode()">+ Первый слот</button>
+        <p>Чертёж — плоский список ячеек. В каждой ячейке одно вещество и количество в квантах. Все ячейки обязательны.</p>
+        <button class="accent" type="button" onclick="addCell()">+ Первая ячейка</button>
       </div>
-      <div id="statusPill" class="status-pill">Клик по углу (+) растит схему. Сохранение пишет чертёж в базу и в каталог игры.</div>
-    </div>
+      <div id="statusPill" class="status-bar">Сохранение пишет чертёж в файл конструкторов и в базу игры.</div>
+    </section>
 
     <aside>
       <div class="panel-box">
-        <div class="panel-title"><span>Слот</span><span id="selNodeId">—</span></div>
-        <div id="nodeEmpty" class="note">Выберите квадрат и укажите вещество. Массу чертёж не задаёт.</div>
-        <div id="nodeInspector" style="display:none">
-          <div class="field">
-            <label>Метка</label>
-            <input id="nLabel" type="text">
-          </div>
-          <div class="field">
-            <label>Требуемое вещество</label>
-            <select id="nSubstance"></select>
-          </div>
-          <div class="field">
-            <label>Роль слота</label>
-            <input id="nRole" type="text" list="roleHints" placeholder="hull, engine, fusion, corona…">
-            <datalist id="roleHints">
-              <option value="hull">Корпус</option>
-              <option value="engine">Двигатель</option>
-              <option value="scanner">Сканер</option>
-              <option value="tank">Бак</option>
-              <option value="lifesupport">Жизнеобеспечение</option>
-              <option value="cargo">Груз</option>
-              <option value="shell">Оболочка</option>
-              <option value="utility">Служебный</option>
-              <option value="fusion">Термояд</option>
-              <option value="corona">Корона</option>
-              <option value="surface">Поверхность</option>
-              <option value="mantle">Мантия</option>
-            </datalist>
-          </div>
-          <button class="danger" type="button" onclick="deleteSelectedNode()">Удалить слот</button>
-        </div>
+        <div class="panel-title"><span>Что получится</span><span id="previewState">—</span></div>
+        <p class="note">Масса и ТТХ считаются из количеств в ячейках. Пустая ячейка не даёт сохранить чертёж.</p>
+        <div id="previewStats"></div>
       </div>
 
       <div class="panel-box">
-        <div class="panel-title"><span>Сумма веществ</span><span id="bpTopology">0 / 0</span></div>
-        <p class="note">Сумма живых характеристик веществ в слотах. Объект, созданный по этому чертежу, получает ТТХ из неё, пока в слотах нет своей массы.</p>
-        <div id="totalStats"></div>
+        <div class="panel-title"><span>Свойства</span><span id="propertyCount">0</span></div>
+        <p class="note">Свойство на чертеже обязательно: у каждого его вещества должна быть ячейка с массой больше нуля.</p>
         <div id="propertyEditor"></div>
-        <div id="objectStats"></div>
       </div>
 
       <div class="panel-box">
@@ -103,6 +74,6 @@
       </div>
     </aside>
   </div>
-  <script src="/blueprint-lab.js?v=20261209-3"></script>
+  <script src="/blueprint-lab.js?v=20261210-2"></script>
 </body>
 </html>

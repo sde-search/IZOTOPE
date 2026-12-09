@@ -53,8 +53,9 @@ public static class PropertyRules
 
             foreach (var substance in property.Substances)
             {
-                if (graph.Nodes.All(node => node.LedgerId != substance.Value))
-                    errors.Add($"В чертеже нет ячейки с веществом «{NameOf(substance)}».");
+                var filled = graph.Nodes.Any(node => node.LedgerId == substance.Value && node.Mass > UInt128.Zero);
+                if (!filled)
+                    errors.Add($"В чертеже нет ячейки с веществом «{NameOf(substance)}» и массой больше нуля.");
             }
         }
 

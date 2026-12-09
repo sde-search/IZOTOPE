@@ -53,27 +53,55 @@ function jsonResponse(ok, body) {
 }
 
 // Моки запросов страницы:
-//   GET    /api/dev/properties → { properties }
-//   GET    /api/dev/materials  → [{ ledgerId, name, tier, traits }]
-//   POST/PUT/DELETE            → onRequest(url, opts, method), ответ с id
+//   GET    /api/dev/properties          → { properties }
+//   GET    /api/dev/materials           → [{ ledgerId, name, tier, traits }]
+//   GET    /api/dev/blueprint-materials → тот же каталог веществ
+//   GET    /api/dev/blueprints          → blueprints (список)
+//   GET    /api/dev/blueprints/{id}     → blueprintDetails[id]
+//   POST   /api/dev/blueprints/preview  → preview (объект или функция)
+//   POST/PUT/DELETE                     → onRequest(url, opts, method), ответ с id
 // Имена веществ (`name`) приходят с API по-английски (Protium, Anchor):
 // страница больше не подключает `/substance-names.js` с русским словарём.
-function installFetch(window, { properties, materials, onRequest }) {
+function installFetch(window, { properties, materials, blueprints, blueprintDetails, preview, onRequest }) {
   window.fetch = async (url, opts) => {
     const target = String(url);
     const method = (opts && opts.method) || 'GET';
+    const body = opts && opts.body ? JSON.parse(opts.body) : null;
+
+    if (target.includes('/api/dev/blueprints/preview')) {
+      if (typeof preview === 'function') return jsonResponse(true, await preview(body));
+      return jsonResponse(true, preview || {});
+    }
 
     if (method === 'POST' || method === 'PUT' || method === 'DELETE') {
       const answer = onRequest ? await onRequest(target, opts, method) : null;
       if (answer) return jsonResponse(true, answer);
       if (method === 'DELETE') return jsonResponse(true, { id: 'x', deleted: true });
+      if (target.includes('/api/dev/blueprints')) {
+        return jsonResponse(true, {
+          blueprintId: (body && body.blueprintId) || 'bp_lab_saved_00000001',
+          name: (body && body.name) || 'Сохранённый',
+          category: (body && body.category) || 'Custom',
+          nodes: (body && body.nodes) || [],
+          properties: (body && body.properties) || []
+        });
+      }
       return jsonResponse(true, { id: 'prop_n_saved', draft: true, builtIn: false, substances: [] });
     }
 
+    const detail = /\/api\/dev\/blueprints\/([^/?]+)$/.exec(target);
+    if (detail) {
+      const id = decodeURIComponent(detail[1]);
+      const found = (blueprintDetails || {})[id];
+      return found ? jsonResponse(true, found) : jsonResponse(false, { error: 'Лабораторный чертёж не найден' });
+    }
+    if (target.includes('/api/dev/blueprints')) {
+      return jsonResponse(true, blueprints || []);
+    }
     if (target.includes('/api/dev/properties')) {
       return jsonResponse(true, { properties });
     }
-    if (target.includes('/api/dev/materials')) {
+    if (target.includes('/api/dev/materials') || target.includes('/api/dev/blueprint-materials')) {
       return jsonResponse(true, materials);
     }
 
@@ -107,6 +135,9 @@ async function createLab(options = {}) {
     pageFile = 'property-lab.html',
     properties = [],
     materials = [],
+    blueprints = [],
+    blueprintDetails = {},
+    preview = null,
     onRequest = null,
     // jsdom не реализует confirm(): по умолчанию соглашаемся, а тест может отказать.
     confirmResult = true,
@@ -122,7 +153,7 @@ async function createLab(options = {}) {
 
   const { window } = dom;
   installCrypto(window);
-  installFetch(window, { properties, materials, onRequest });
+  installFetch(window, { properties, materials, blueprints, blueprintDetails, preview, onRequest });
   window.confirm = () => confirmResult;
 
   for (const script of scriptsOf(html)) {

@@ -1,0 +1,68 @@
+using Izotope.Core.Blueprints;
+using Izotope.Core.Constants;
+using Izotope.Infrastructure.Blueprints;
+
+namespace Izotope.Core.Tests;
+
+public class CustomBlueprintJsonTests
+{
+    [Fact]
+    public void Mass_is_written_as_a_string()
+    {
+        var graph = new BlueprintGraph
+        {
+            Name = "Скорость",
+            Nodes =
+            [
+                new()
+                {
+                    Id = 1,
+                    Label = "Протий",
+                    LedgerId = SubstanceLedgers.Protium.Value,
+                    Mass = new UInt128(0, 2_500_000),
+                },
+            ],
+        };
+
+        var json = CustomBlueprintJson.Serialize(graph);
+
+        Assert.Contains("\"mass\":\"2500000\"", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"links\"", json, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Old_graph_without_mass_reads_as_zero_and_ignores_links()
+    {
+        const string old =
+            """
+            {
+              "links": [{"fromNode":1,"fromCorner":"br","toNode":2,"toCorner":"tl"}],
+              "nodes": [
+                {"id":1,"label":"Рама","ledgerId":201,"x":0,"y":0},
+                {"id":2,"label":"Обшивка","ledgerId":213,"x":160,"y":0}
+              ]
+            }
+            """;
+
+        var graph = CustomBlueprintJson.Deserialize("Старый", old);
+
+        Assert.NotNull(graph);
+        Assert.Equal(2, graph!.Nodes.Count);
+        Assert.All(graph.Nodes, node => Assert.Equal(UInt128.Zero, node.Mass));
+        Assert.Empty(graph.Links);
+    }
+
+    [Fact]
+    public void Mass_as_a_number_is_still_read()
+    {
+        const string legacy =
+            """
+            {"nodes":[{"id":1,"label":"Рама","ledgerId":201,"mass":1500}]}
+            """;
+
+        var graph = CustomBlueprintJson.Deserialize("Старый", legacy);
+
+        Assert.NotNull(graph);
+        Assert.Equal(new UInt128(0, 1500), Assert.Single(graph!.Nodes).Mass);
+    }
+}

@@ -3,11 +3,15 @@ using Izotope.Core.Constants;
 namespace Izotope.Core.Blueprints;
 
 /// <summary>
-/// Проверка графа лаборатории и проекция в игровой чертёж без ограничения массы.
+/// Проверка плоского списка ячеек чертежа и проекция в игровой чертёж.
+/// Каждая ячейка обязательна: вещество из реестра 58 и масса больше нуля.
 /// </summary>
 public static class BlueprintGraphRules
 {
     public const int MaxNodes = 48;
+
+    /// <summary>Потолок массы одной ячейки: 10^30 квантов. Защищает суммы и массу×плотность от переполнения.</summary>
+    public static readonly UInt128 MaxCellMass = UInt128.Parse("1000000000000000000000000000000");
 
     public static readonly string[] Categories =
     [
@@ -15,7 +19,6 @@ public static class BlueprintGraphRules
         "Star", "Planet",
     ];
 
-    private static readonly HashSet<string> Corners = new(StringComparer.Ordinal) { "tl", "tr", "bl", "br" };
     private static readonly HashSet<uint> KnownLedgers = SubstanceLedgers.AllSubstances.Select(s => s.Value).ToHashSet();
 
     public static string TemplateFor(string category) => category switch
@@ -37,32 +40,21 @@ public static class BlueprintGraphRules
             errors.Add("Неизвестная категория чертежа.");
 
         if (graph.Nodes.Count is < 1 or > MaxNodes)
-            errors.Add($"В чертеже от 1 до {MaxNodes} слотов.");
+            errors.Add($"В чертеже от 1 до {MaxNodes} ячеек.");
 
         var ids = new HashSet<int>();
         foreach (var node in graph.Nodes)
         {
             if (!ids.Add(node.Id))
-                errors.Add($"Слот #{node.Id} повторяется.");
+                errors.Add($"Ячейка #{node.Id} повторяется.");
             if (string.IsNullOrWhiteSpace(node.Label) || node.Label.Trim().Length > 40)
-                errors.Add($"Метка слота #{node.Id}: от 1 до 40 символов.");
+                errors.Add($"Метка ячейки #{node.Id}: от 1 до 40 символов.");
             if (!KnownLedgers.Contains(node.LedgerId))
-                errors.Add($"Слот #{node.Id}: вещество {node.LedgerId} не из реестра 58.");
-            if (node.X is < -20_000 or > 20_000 || node.Y is < -20_000 or > 20_000)
-                errors.Add($"Слот #{node.Id} слишком далеко от холста.");
-        }
-
-        var used = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var link in graph.Links)
-        {
-            if (!ids.Contains(link.FromNode) || !ids.Contains(link.ToNode))
-                errors.Add("Связь указывает на отсутствующий слот.");
-            if (link.FromNode == link.ToNode)
-                errors.Add("Слот нельзя соединить с самим собой.");
-            if (!Corners.Contains(link.FromCorner) || !Corners.Contains(link.ToCorner))
-                errors.Add("У связи неизвестный угол.");
-            if (!used.Add($"{link.FromNode}:{link.FromCorner}") || !used.Add($"{link.ToNode}:{link.ToCorner}"))
-                errors.Add("Один угол слота может держать только одну связь.");
+                errors.Add($"Ячейка #{node.Id}: вещество {node.LedgerId} не из реестра 58.");
+            if (node.Mass == UInt128.Zero)
+                errors.Add($"Ячейка #{node.Id}: количество должно быть больше нуля.");
+            if (node.Mass > MaxCellMass)
+                errors.Add($"Ячейка #{node.Id}: масса не больше 10^30 квантов.");
         }
 
         return errors;
@@ -78,7 +70,7 @@ public static class BlueprintGraphRules
                 Kind = SlotKind.Material,
                 Required = true,
                 AllowedLedgers = [new LedgerId(n.LedgerId)],
-                MinMass = UInt128.Zero,
+                MinMass = UInt128.One,
                 MaxMass = UInt128.MaxValue,
             })
             .ToList();
@@ -89,6 +81,23 @@ public static class BlueprintGraphRules
             Category = category,
             ResultTemplate = TemplateFor(category),
             Slots = slots,
+        };
+    }
+
+    /// <summary>
+    /// Чистая конверсия ячеек в дерево слотов: ключ «n{Id}», вещество и масса как есть.
+    /// Никаких округлений и потерь — сумма масс слотов равна сумме масс ячеек.
+    /// </summary>
+    public static SlotNode ToSlotNode(BlueprintGraph graph, string blueprintId = "")
+    {
+        var materials = new Dictionary<string, MaterialFill>(StringComparer.Ordinal);
+        foreach (var node in graph.Nodes.OrderBy(n => n.Id))
+            materials["n" + node.Id] = new MaterialFill(new LedgerId(node.LedgerId), node.Mass);
+
+        return new SlotNode
+        {
+            BlueprintId = blueprintId,
+            Materials = materials,
         };
     }
 
@@ -137,7 +146,7 @@ public static class BlueprintGraphRules
 
         return new BlueprintTraitSum(
             graph.Nodes.Count,
-            graph.Links.Count,
+            0,
             density,
             conductivity,
             thermal,

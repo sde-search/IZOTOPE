@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Izotope.Core.Blueprints;
 using Izotope.Core.Constants;
 using Izotope.Infrastructure.Blueprints;
@@ -11,8 +12,8 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Izotope.Server.Features.Blueprints;
 
 /// <summary>
-/// Лаборатория чертежей разработчика:
-/// GET/PUT/DELETE /api/dev/blueprints и список 58 веществ с их векторами.
+/// Лаборатория чертежей разработчика: плоский список ячеек с массой.
+/// GET/PUT/DELETE /api/dev/blueprints, превью с настоящими ТТХ и список 58 веществ.
 /// </summary>
 public static class CustomBlueprintEndpoint
 {
@@ -71,11 +72,11 @@ public static class CustomBlueprintEndpoint
             if (row == null)
                 return Results.NotFound(new { error = "Лабораторный чертёж не найден" });
 
-            var graph = CustomBlueprintJson.Deserialize(row.DisplayName, row.GraphJson);
+            var graph = TryDeserialize(row.DisplayName, row.GraphJson);
             if (graph == null)
-                return Results.Json(new { error = "Чертёж в базе повреждён" }, statusCode: StatusCodes.Status500InternalServerError);
+                return Results.BadRequest(new { error = "Чертёж в базе повреждён" });
 
-            return Results.Ok(ToPayload(row.BlueprintId, row.Category, graph, properties));
+            return Results.Ok(CustomBlueprintPayload.ToPayload(row.BlueprintId, row.Category, graph, properties));
         });
 
         app.MapPost("/api/dev/blueprints/preview", (
@@ -92,13 +93,7 @@ public static class CustomBlueprintEndpoint
             if (errors.Count > 0)
                 return Results.BadRequest(new { error = errors[0], errors });
 
-            var profile = ProfileOf(graph);
-            return Results.Ok(new
-            {
-                traits = profile.Traits,
-                objectStats = profile.Stats,
-                properties = PropertyScores(graph, properties),
-            });
+            return Results.Ok(CustomBlueprintPayload.ToPayload(req.BlueprintId ?? "", category, graph, properties));
         });
 
         app.MapPut("/api/dev/blueprints", async (
@@ -137,7 +132,7 @@ public static class CustomBlueprintEndpoint
             files.Upsert(stored);
             if (repo != null)
                 await repo.UpsertAsync(stored, ct);
-            return Results.Ok(ToPayload(id, category, graph, properties));
+            return Results.Ok(CustomBlueprintPayload.ToPayload(id, category, graph, properties));
         });
 
         app.MapDelete("/api/dev/blueprints/{id}", async (
@@ -165,29 +160,22 @@ public static class CustomBlueprintEndpoint
         return app;
     }
 
-    private static object ToPayload(string id, string category, BlueprintGraph graph, PropertyFileStore? store)
+    private static BlueprintGraph? TryDeserialize(string displayName, string graphJson)
     {
-        var profile = ProfileOf(graph);
-        return new
+        try
         {
-            blueprintId = id,
-            name = graph.Name.Trim(),
-            category,
-            resultTemplate = BlueprintGraphRules.TemplateFor(category),
-            nodes = graph.Nodes,
-            links = graph.Links,
-            properties = graph.Properties,
-            traits = profile.Traits,
-            objectStats = profile.Stats,
-            propertyScores = PropertyScores(graph, store),
-        };
+            return CustomBlueprintJson.Deserialize(displayName, graphJson);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 
     private static BlueprintGraph GraphOf(LabBlueprintRequest req, bool preview) => new()
     {
         Name = preview && string.IsNullOrWhiteSpace(req.Name) ? "Просмотр" : req.Name ?? "",
         Nodes = req.Nodes ?? [],
-        Links = req.Links ?? [],
         Properties = req.Properties ?? [],
     };
 
@@ -200,42 +188,4 @@ public static class CustomBlueprintEndpoint
         return errors;
     }
 
-    private static IEnumerable<object> PropertyScores(BlueprintGraph graph, PropertyFileStore? store)
-    {
-        var catalog = store?.Catalog()
-            ?? PropertyCatalog.BuiltIn.ToDictionary(p => p.Id, StringComparer.Ordinal);
-        foreach (var use in graph.Properties)
-        {
-            if (!catalog.TryGetValue(use.PropertyId, out var property))
-                continue;
-
-            var amount = PropertyValue.AmountOf(graph, property);
-            yield return new
-            {
-                id = property.Id,
-                title = property.Title,
-                amount,
-                active = !property.IsDraft && amount > 0,
-                pending = property.IsDraft,
-            };
-        }
-    }
-
-    private static (object Traits, EntityComputedStatsDto Stats) ProfileOf(BlueprintGraph graph)
-    {
-        var sum = BlueprintGraphRules.SumTraits(graph, MaterialTraitRegistry.Default);
-        return (new
-        {
-            slotCount = sum.SlotCount,
-            linkCount = sum.LinkCount,
-            density = sum.Density,
-            conductivity = sum.Conductivity,
-            thermalResistance = sum.ThermalResistance,
-            shielding = sum.Shielding,
-            energyOutput = sum.EnergyOutput,
-            quantumFactor = sum.QuantumFactor,
-            bioCompatibility = sum.BioCompatibility,
-            decayPower = sum.DecayPower,
-        }, EntityComputedStatsDto.From(BlueprintObjectStats.FromTraitSum(sum)));
-    }
 }

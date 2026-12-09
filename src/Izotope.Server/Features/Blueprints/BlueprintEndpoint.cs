@@ -100,15 +100,17 @@ public static class BlueprintEndpoint
             return Results.Ok(tree);
         });
 
-        // POST /api/blueprints/install — установка чертежа (пока поддерживается
-        // только полная замена корня через blueprintId; слот-уровень — в разработке)
+        // POST /api/blueprints/install — установка корневого чертежа.
+        // В slots пишется только blueprintId: массы ячеек не материализуются,
+        // пока сборка не делает переводы в TigerBeetle. Для lab-чертежей
+        // источник — сначала файл конструкторов, затем БД.
         app.MapPost("/api/blueprints/install", async (
             HttpContext http,
             BlueprintInstallRequest req,
             WorldRepository worldRepo,
             PlayerEventRepository eventsRepo,
-            ShipStatsProvider shipStats,
-            CustomBlueprintRepository? lab,
+            CustomBlueprintRepository? labRepo,
+            LabBlueprintFileStore? labFiles,
             CancellationToken ct) =>
         {
             if (http.Items["Player"] is not AuthenticatedPlayer player)
@@ -124,12 +126,18 @@ public static class BlueprintEndpoint
 
             var registry = BlueprintRegistry.Default;
             var def = registry.Get(req.BlueprintId);
-            if (def == null && lab != null && CustomBlueprintId.IsLabId(req.BlueprintId))
+            SlotNode? computed = null;
+            if (def == null && CustomBlueprintId.IsLabId(req.BlueprintId))
             {
-                var row = await lab.FindAsync(req.BlueprintId, ct);
-                var graph = row == null ? null : CustomBlueprintJson.Deserialize(row.DisplayName, row.GraphJson);
-                if (row != null && graph != null && BlueprintGraphRules.Validate(graph, row.Category).Count == 0)
-                    def = BlueprintGraphRules.ToDefinition(row.BlueprintId, row.Category, graph);
+                // Реестровый BlueprintValidator на lab-id не рассчитан: проверяем граф ячеек.
+                foreach (var (graph, category) in await LoadLabGraphsAsync(req.BlueprintId, labRepo, labFiles, ct))
+                {
+                    if (BlueprintGraphRules.Validate(graph, category).Count > 0)
+                        continue;
+                    def = BlueprintGraphRules.ToDefinition(req.BlueprintId, category, graph);
+                    computed = BlueprintGraphRules.ToSlotNode(graph, req.BlueprintId);
+                    break;
+                }
             }
             if (def == null)
                 return Results.BadRequest(new { error = $"Неизвестный чертёж '{req.BlueprintId}'" });
@@ -138,30 +146,70 @@ public static class BlueprintEndpoint
             if (def.Category != "Ship")
                 return Results.BadRequest(new { error = $"Чертёж '{req.BlueprintId}' имеет категорию '{def.Category}', ожидается 'Ship'" });
 
-            // Создаём пустой SlotNode для проверки и сохранения
-            var emptyNode = new SlotNode { BlueprintId = req.BlueprintId };
-            var validation = BlueprintValidator.Validate(emptyNode, registry);
-            // Разрешаем только корабельные чертежи; слоты заполняются отдельно через модули
-            // Пока сохраняем пустой скелет (слоты будут заполняться через последующие имплементации)
-            var slotsJson = BlueprintSerializer.Serialize(emptyNode);
-            await worldRepo.UpdateSlotsAsync(player.ShipEntityId, slotsJson, ct);
+            // Метаданные установки: объект помнит чертёж, но массы ячеек остаются предпросмотром.
+            var metadata = new SlotNode { BlueprintId = req.BlueprintId };
+            await worldRepo.UpdateSlotsAsync(player.ShipEntityId, BlueprintSerializer.Serialize(metadata), ct);
+
+            var previewNode = computed ?? new SlotNode { BlueprintId = req.BlueprintId };
+            var previewStats = EntityStatsCalculator.Default.Calculate(previewNode);
 
             var turn = await GetCurrentTurnSafeAsync(ct);
             await eventsRepo.AppendAsync(player.PlayerId, turn, "blueprint_install",
-                $"Установлен корневой чертёж '{req.BlueprintId}'");
-
-            var freshStats = await shipStats.GetShipStatsAsync(player.ShipEntityId, ct);
+                $"Установлен корневой чертёж '{req.BlueprintId}' (массы ячеек не материализованы)");
 
             return Results.Ok(new
             {
                 message = $"Корневой чертёж '{req.BlueprintId}' установлен",
                 blueprintId = req.BlueprintId,
-                stats = EntityComputedStatsDto.From(freshStats),
-                note = "Заполнение слотов модулей пока через прямой апдейт БД; API слот-уровня — в разработке",
+                applied = false,
+                slots = SlotsOf(previewNode),
+                totalMass = previewStats.TotalMass.ToString(),
+                stats = EntityComputedStatsDto.From(previewStats),
+                note = "Сборка и переводы в TigerBeetle ещё не реализованы; массы ячеек не материализуются",
             });
         });
 
         return app;
+    }
+
+    private static object SlotsOf(SlotNode node) => new
+    {
+        blueprintId = node.BlueprintId,
+        materials = node.Materials.ToDictionary(
+            pair => pair.Key,
+            pair => new
+            {
+                ledgerId = pair.Value.LedgerId.Value,
+                mass = pair.Value.Mass.ToString(),
+            }),
+    };
+
+    private static async Task<IReadOnlyList<(BlueprintGraph Graph, string Category)>> LoadLabGraphsAsync(
+        string blueprintId,
+        CustomBlueprintRepository? repo,
+        LabBlueprintFileStore? files,
+        CancellationToken ct)
+    {
+        var graphs = new List<(BlueprintGraph Graph, string Category)>();
+
+        // Файл первым: его пишут конструкторы на 5180, и он свежее копии в БД.
+        if (files != null)
+        {
+            var row = files.Find(blueprintId);
+            var graph = row == null ? null : CustomBlueprintJson.Deserialize(row.DisplayName, row.GraphJson);
+            if (graph != null)
+                graphs.Add((graph, row!.Category));
+        }
+
+        if (repo != null)
+        {
+            var row = await repo.FindAsync(blueprintId, ct);
+            var graph = row == null ? null : CustomBlueprintJson.Deserialize(row.DisplayName, row.GraphJson);
+            if (graph != null)
+                graphs.Add((graph, row!.Category));
+        }
+
+        return graphs;
     }
 
     private static ShipBlueprintResponse BuildResponseTree(SlotNode node, EntityComputedStats stats)

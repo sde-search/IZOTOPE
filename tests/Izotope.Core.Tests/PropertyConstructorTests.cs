@@ -12,11 +12,10 @@ public class PropertyConstructorTests
         Substances = [SubstanceLedgers.Protium],
     };
 
-    private static BlueprintGraph GraphWith(uint ledgerId) => new()
+    private static BlueprintGraph GraphWith(uint ledgerId, UInt128? mass = null) => new()
     {
         Name = "Чертёж",
-        Nodes = [new() { Id = 1, Label = "Ячейка", LedgerId = ledgerId }],
-        Links = [],
+        Nodes = [new() { Id = 1, Label = "Ячейка", LedgerId = ledgerId, Mass = mass ?? new UInt128(0, 1_000) }],
         Properties = [new() { PropertyId = "prop_speed" }],
     };
 
@@ -62,6 +61,19 @@ public class PropertyConstructorTests
         Assert.Contains(errors, e =>
             e.Contains("нет ячейки", StringComparison.Ordinal)
             && e.Contains("compound00", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Zero_mass_cell_does_not_satisfy_the_property()
+    {
+        var property = SpeedOnProtium();
+        var graph = GraphWith(SubstanceLedgers.Protium.Value, UInt128.Zero);
+        var catalog = new Dictionary<string, GameProperty> { [property.Id] = property };
+
+        var errors = PropertyRules.ValidateUses(graph, graph.Properties, catalog);
+
+        Assert.Contains(errors, e => e.Contains("массой больше нуля", StringComparison.Ordinal));
+        Assert.Equal(0, PropertyValue.AmountOf(graph, property));
     }
 
     [Fact]

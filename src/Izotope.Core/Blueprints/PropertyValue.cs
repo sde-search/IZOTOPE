@@ -12,6 +12,6 @@ public static class PropertyValue
             return 0;
 
         var wanted = property.Substances.Select(s => s.Value).ToHashSet();
-        return graph.Nodes.Count(node => wanted.Contains(node.LedgerId));
+        return graph.Nodes.Count(node => wanted.Contains(node.LedgerId) && node.Mass > UInt128.Zero);
     }
 }
