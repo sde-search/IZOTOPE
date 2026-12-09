@@ -5,14 +5,14 @@
 
 ## Последние коммиты
 
+- `1d8c348` — свойство = канал: свободный ключ, чистый лист, `IPropertyConsumer`, `SpeedConsumer`, `ChannelOf`, consumers/seed/clear.
 - `41fd8b9` — свойство кормится содержанием ≥ 1% (доли, полезная масса, балласт).
 - `7abf88a` — чертёж = ячейки с массой, плоский список, превью.
 - `8f48ba5` — ctags-индекс C#+JS, `.tags` в `.gitignore`.
 - Ранее: `dfd6ef4` (состав/использование в property-lab), `f01c337` (имена веществ), `b957dcb`/`ce4a468` (правила AGENTS).
 
-## Незакоммичено (на момент записи)
+## Рабочее дерево
 
-- Модель **свойство = канал**: свободный ключ `Reader`, чистый лист, `PropertyCatalog.Examples`, `IPropertyConsumer`, `SpeedConsumer`, `ChannelOf`, `GET /api/dev/consumers`, seed/clear. Ждёт ревью/коммита. План: `Documents/plans/2026-12-09_20-00_property_channels.md`.
 - `src/Izotope.Server/Data/game_properties.json` — пользовательские «Старение» и «Тест111», не коммитить без указания.
 
 ## Где что лежит
@@ -59,7 +59,7 @@
 
 ```
 dotnet build
-dotnet test                 # 205 на момент записи
+dotnet test                 # 208 на момент записи
 cd tests/ui && npm test     # 52 на момент записи
 ```
 
@@ -70,7 +70,7 @@ cd tests/ui && npm test     # 52 на момент записи
 
 ## Ближайшие шаги
 
-1. Закоммитить каналы после ревью.
-2. Закон/потребитель `speed` для живого объекта — после материализации ячеек (постройка с `TransferFlags.Linked` и сверкой с TigerBeetle).
-3. По одному потребители `tank`, `scanner`, `cargo`, `shield`, `bio` — тот же механизм, без хардкода в конструкторе.
-4. Свести `CelestialBlueprintCatalog` и лабораторные чертежи; рождение мира из чертежей.
+1. Материализовать ячейки чертежа в TigerBeetle (`TransferFlags.Linked`, сверка сумм) — тогда канал заработает в полёте.
+2. Потребители `tank`, `scanner`, `cargo`, `shield`, `bio` — тот же механизм, без хардкода в конструкторе.
+3. Свести `CelestialBlueprintCatalog` и лабораторные чертежи; рождение мира из чертежей.
+4. Кэш долей 58×58 и тесты серверного payload (P2 из ревью).
