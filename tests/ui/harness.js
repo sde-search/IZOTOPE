@@ -54,8 +54,10 @@ function jsonResponse(ok, body) {
 
 // Моки запросов страницы:
 //   GET    /api/dev/properties → { properties }
-//   GET    /api/dev/materials  → materials
+//   GET    /api/dev/materials  → [{ ledgerId, name, tier, traits }]
 //   POST/PUT/DELETE            → onRequest(url, opts, method), ответ с id
+// Имена веществ (`name`) приходят с API по-английски (Protium, Anchor):
+// страница больше не подключает `/substance-names.js` с русским словарём.
 function installFetch(window, { properties, materials, onRequest }) {
   window.fetch = async (url, opts) => {
     const target = String(url);
@@ -65,7 +67,7 @@ function installFetch(window, { properties, materials, onRequest }) {
       const answer = onRequest ? await onRequest(target, opts, method) : null;
       if (answer) return jsonResponse(true, answer);
       if (method === 'DELETE') return jsonResponse(true, { id: 'x', deleted: true });
-      return jsonResponse(true, { id: 'prop_n_saved', draft: true, builtIn: false });
+      return jsonResponse(true, { id: 'prop_n_saved', draft: true, builtIn: false, substances: [] });
     }
 
     if (target.includes('/api/dev/properties')) {
@@ -79,11 +81,30 @@ function installFetch(window, { properties, materials, onRequest }) {
   };
 }
 
+// Скрипты страницы подключаются так же, как в проде: по порядку тегов <script>.
+// Внешние URL не тянем, инлайновые выполняем как есть.
+// `runScripts: 'dangerously'` нужен, чтобы работали инлайновые onclick/onchange
+// в разметке — иначе тест не сможет нажать настоящую кнопку страницы.
+function scriptsOf(html) {
+  const scripts = [];
+  const pattern = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
+  let match;
+  while ((match = pattern.exec(html)) !== null) {
+    const attrs = match[1] || '';
+    const srcMatch = /\bsrc\s*=\s*["']([^"']+)["']/i.exec(attrs);
+    if (srcMatch) {
+      scripts.push({ src: srcMatch[1] });
+    } else {
+      scripts.push({ code: match[2] || '' });
+    }
+  }
+  return scripts;
+}
+
 // Поднимает страницу лаборатории и ждёт, пока отработает её стартовый `load()`.
 async function createLab(options = {}) {
   const {
     pageFile = 'property-lab.html',
-    scriptFile = 'property-lab.js',
     properties = [],
     materials = [],
     onRequest = null,
@@ -93,10 +114,9 @@ async function createLab(options = {}) {
   } = options;
 
   const html = fs.readFileSync(path.join(WWWROOT, pageFile), 'utf8');
-  const script = fs.readFileSync(path.join(WWWROOT, scriptFile), 'utf8');
 
   const dom = new JSDOM(html, {
-    runScripts: 'outside-only',
+    runScripts: 'dangerously',
     url: 'http://localhost:5180/' + pageFile
   });
 
@@ -105,9 +125,18 @@ async function createLab(options = {}) {
   installFetch(window, { properties, materials, onRequest });
   window.confirm = () => confirmResult;
 
-  window.eval(script);
-
-  window.eval(script);
+  for (const script of scriptsOf(html)) {
+    if (script.code !== undefined) {
+      window.eval(script.code);
+      continue;
+    }
+    // Оставляем только локальные файлы страницы.
+    const clean = script.src.split('?')[0];
+    if (!clean.startsWith('/')) continue;
+    const file = path.join(WWWROOT, clean);
+    if (!fs.existsSync(file)) continue;
+    window.eval(fs.readFileSync(file, 'utf8'));
+  }
 
   // load() асинхронный, а тест — нет: даём промисам страницы завершиться.
   await new Promise((resolve) => setTimeout(resolve, settleMs));

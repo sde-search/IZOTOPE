@@ -25,7 +25,7 @@ function renderSubstanceRows(rows) {
       ? '<span class="status-warn">синтез</span>'
       : (row.balanced ? '<span class="status-ok">сходится</span>' : '<span class="status-danger">дисбаланс</span>');
     var prefix = renderTierIcon(row.tier);
-    var nameOnly = row.name.length > 2 ? row.name.substring(2) : row.name;
+    var nameOnly = row.name.indexOf('_') >= 0 ? row.name.split('_').slice(1).join('_') : row.name;
     return '<tr><td>' + escapeHtml(row.ledgerId) + '</td>' +
       '<td>' + substanceIconImg(row.ledgerId, 16) + ' ' + prefix + ' ' + escapeHtml(nameOnly) + '</td>' +
       '<td>' + formatInt(row.created) + '</td><td>' + formatInt(row.free) + '</td><td>' +

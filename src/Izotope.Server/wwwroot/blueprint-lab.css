@@ -114,3 +114,5 @@ aside { overflow: auto; border-left: 1px solid var(--border-dim); background: va
 .saved-item { display: flex; justify-content: space-between; gap: 6px; border: 1px solid var(--border-dim); padding: 6px; margin-bottom: 6px; font-family: var(--font-mono); font-size: 11px; }
 .saved-item button { padding: 2px 6px; }
 .note { font-family: var(--font-mono); font-size: 10px; color: var(--text-muted); line-height: 1.4; }
+.prop-cells { color: var(--accent-green); }
+.prop-cells.none { color: var(--accent-red); }

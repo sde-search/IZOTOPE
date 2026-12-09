@@ -38,10 +38,11 @@ var linkMode = false;
 var pendingCorner = null;
 var pan = { x: 40, y: 40 };
 
+// Экранирует и текст, и кавычки: значение годится и для разметки, и для атрибута.
 function escapeHtml(s) {
-  var d = document.createElement('div');
-  d.appendChild(document.createTextNode(String(s)));
-  return d.innerHTML;
+  return String(s).replace(/[&<>"']/g, function (c) {
+    return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
+  });
 }
 
 function setStatus(text) {
@@ -50,6 +51,21 @@ function setStatus(text) {
 
 function materialOf(id) {
   return materialById[id] || materials[0] || { ledgerId: 201, name: 'Bullder', tier: 2 };
+}
+
+// Имя вещества — латиница с тировым префиксом (T1_Protium). Номер — запасной вариант.
+function substanceLabel(id) {
+  var material = materialById[id];
+  return (material && material.name) || ('#' + id);
+}
+
+// 1 ячейка, 2 ячейки, 5 ячеек.
+function cellsWord(count) {
+  var mod10 = count % 10;
+  var mod100 = count % 100;
+  if (mod10 === 1 && mod100 !== 11) return 'ячейка';
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return 'ячейки';
+  return 'ячеек';
 }
 
 function fillSubstanceSelect() {
@@ -232,6 +248,8 @@ function renderAll() {
   renderLinks();
   renderInspector();
   renderSummary();
+  // Смена вещества в слоте меняет число ячеек, которые кормят свойство.
+  renderPropertyEditor();
 }
 
 function renderLinks() {
@@ -281,7 +299,7 @@ function renderObjectStats(stats, scores) {
   if (!stats && (!scores || !scores.length)) { box.innerHTML = ''; return; }
   var props = (scores || []).map(function(p) {
     var mark = p.pending ? ' · ждёт метод хода' : (p.active ? '' : ' · нет способности');
-    return '<div class="stat-row"><span>' + p.title + '</span><span>' + p.score + mark + '</span></div>';
+    return '<div class="stat-row"><span>' + escapeHtml(p.title) + '</span><span>' + p.amount + mark + '</span></div>';
   }).join('');
   if (!stats) { box.innerHTML = props; return; }
   box.innerHTML = props +
@@ -445,43 +463,23 @@ function renderPropertyEditor() {
   if (!box) return;
   var attached = state.properties.map(function(use) {
     var prop = propertyCatalog.find(function(p) { return p.id === use.propertyId; });
-    var weights = (use.weights || []).map(function(w) {
-      return '<label class="field">' + w.axis +
-        '<input data-prop="' + use.propertyId + '" data-axis="' + w.axis + '" type="number" min="0" max="1000" value="' + w.weight + '"></label>';
-    }).join('');
-    var cells = state.nodes.map(function(n) {
-      var on = (use.nodeIds || []).indexOf(n.id) !== -1;
-      return '<label class="field"><input type="checkbox" data-cell="' + use.propertyId + '" data-node="' + n.id + '" ' + (on ? 'checked' : '') + '> #' + n.id + ' ' + n.label + '</label>';
-    }).join('');
-    return '<div class="stat-row"><span>' + (prop ? prop.title : use.propertyId) + '</span>' +
-      '<button type="button" data-drop="' + use.propertyId + '">снять</button></div>' + weights +
-      '<div class="note">Кормят свойство:</div>' + cells;
+    var title = prop ? prop.title : use.propertyId;
+    // Вещества свойства приходят строками (LedgerId сериализуется строкой).
+    var ids = ((prop && prop.substances) || []).map(Number);
+    var names = ids.map(substanceLabel).join(', ');
+    var cells = ids.length
+      ? state.nodes.filter(function(n) { return ids.indexOf(Number(n.ledgerId)) !== -1; }).length
+      : 0;
+    var cellsText = cells ? cells + ' ' + cellsWord(cells) : 'нет ячеек';
+    var cellsClass = cells ? 'prop-cells' : 'prop-cells none';
+    return '<div class="stat-row"><span>' + escapeHtml(title) + ' ← ' + escapeHtml(names || '(вещества не выбраны)') +
+      ': <span class="' + cellsClass + '">' + cellsText + '</span></span>' +
+      '<button type="button" data-drop="' + escapeHtml(use.propertyId) + '">снять</button></div>';
   }).join('');
   var options = propertyCatalog.filter(function(p) { return !state.properties.some(function(u) { return u.propertyId === p.id; }); })
-    .map(function(p) { return '<option value="' + p.id + '">' + p.title + (p.draft ? ' · процесс' : '') + '</option>'; }).join('');
+    .map(function(p) { return '<option value="' + escapeHtml(p.id) + '">' + escapeHtml(p.title) + (p.draft ? ' · процесс' : '') + '</option>'; }).join('');
   box.innerHTML = attached +
     '<div class="field"><select id="addProperty"><option value="">Подключить свойство</option>' + options + '</select></div>';
-  box.querySelectorAll('input[data-axis]').forEach(function(input) {
-    input.addEventListener('change', function() {
-      var use = state.properties.find(function(u) { return u.propertyId === input.dataset.prop; });
-      var weight = use && use.weights.find(function(w) { return w.axis === input.dataset.axis; });
-      if (weight) weight.weight = Number(input.value);
-    });
-  });
-  box.querySelectorAll('input[data-cell]').forEach(function(box2) {
-    box2.addEventListener('change', function() {
-      var use = state.properties.find(function(u) { return u.propertyId === box2.dataset.cell; });
-      if (!use) return;
-      var id = Number(box2.dataset.node);
-      use.nodeIds = use.nodeIds || [];
-      if (box2.checked) {
-        if (use.nodeIds.indexOf(id) === -1) use.nodeIds.push(id);
-      } else {
-        use.nodeIds = use.nodeIds.filter(function(x) { return x !== id; });
-      }
-      renderSummary();
-    });
-  });
   box.querySelectorAll('button[data-drop]').forEach(function(btn) {
     btn.addEventListener('click', function() {
       state.properties = state.properties.filter(function(u) { return u.propertyId !== btn.dataset.drop; });
@@ -493,13 +491,7 @@ function renderPropertyEditor() {
   if (select) select.addEventListener('change', function() {
     var prop = propertyCatalog.find(function(p) { return p.id === select.value; });
     if (!prop) return;
-    state.properties.push({
-      propertyId: prop.id,
-      nodeIds: [],
-      weights: (prop.starterWeights && prop.starterWeights.length ? prop.starterWeights : prop.axes.map(function(a, i) {
-        return { axis: a.axis, weight: i === 0 ? 1000 : 0 };
-      })).map(function(w) { return { axis: w.axis, weight: w.weight }; })
-    });
+    state.properties.push({ propertyId: prop.id });
     renderPropertyEditor();
     renderSummary();
   });

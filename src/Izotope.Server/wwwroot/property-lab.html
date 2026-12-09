@@ -93,30 +93,31 @@
     .note { font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); line-height: 1.45; margin-bottom: 8px; }
     .field { margin-bottom: 10px; }
     .field label { font-size: 12px; display: block; margin-bottom: 2px; }
-    .field input, .field select { width: 100%; }
-    .field .inline { display: flex; gap: 12px; align-items: center; margin-top: 4px; }
-    .field .inline input[type=number] { width: 70px; }
-    .field .inline .tiny { font-size: 11px; display: flex; gap: 4px; align-items: center; margin: 0; }
-    .axis-toggle { display: block; margin-bottom: 2px; }
-    .axis-help { font-size: 10px; color: var(--accent-amber); margin-left: 4px; }
-    .weight-sum {
-      display: flex;
-      gap: 12px;
-      align-items: center;
-      flex-wrap: wrap;
-      margin-top: 10px;
-      font-family: var(--font-mono);
-      font-size: 12px;
-    }
-    .sum-ok { color: var(--accent-green); }
-    .sum-bad { color: var(--accent-red); }
+    .field input { width: 100%; }
     .status { font-family: var(--font-mono); font-size: 11px; color: var(--accent-green); margin-top: 8px; }
     hr { border: none; border-top: 1px solid var(--border-dim); margin: 12px 0; }
     .card-title { font-size: 18px; font-weight: 700; margin-bottom: 8px; }
-    .formula { font-size: 13px; color: var(--accent-amber); margin: 8px 0; }
-    .substance-hint { font-size: 11px; color: var(--text-muted); margin: 8px 0; white-space: pre-line; line-height: 1.5; }
-    .mode-hint { font-size: 11px; color: var(--text-muted); margin: 4px 0; }
+    .formula { font-size: 18px; color: var(--accent-amber); margin: 8px 0; line-height: 1.35; }
+    .substance-hint { font-size: 11px; color: var(--text-muted); margin: 8px 0; line-height: 1.5; }
     .link-btn { display: inline-block; font-family: var(--font-mono); font-size: 12px; color: var(--accent-amber); text-decoration: none; margin-top: 8px; }
+    .selected-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; min-height: 22px; }
+    .chip {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 3px 6px;
+      border: 1px solid var(--accent-amber);
+      color: var(--accent-amber);
+      background: var(--bg-elevated);
+    }
+    .chip.empty { border-color: var(--border-dim); color: var(--text-muted); }
+    .substance-picker {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    .substance-picker select { font-family: var(--font-mono); font-size: 12px; flex: 1 1 160px; }
   </style>
 </head>
 <body>
@@ -129,7 +130,7 @@
       <a href="/blueprint-lab.html">Чертежи</a>
       <a href="/blueprints.html">Каталог</a>
     </div>
-    <div class="note" style="margin:0">Свойство — это правило: «Скорость = Энергоотдача × 700 + (1000 − Плотность) × 300». Потом в чертеже ты укажешь, какие ячейки его кормят.</div>
+    <div class="note" style="margin:0">Свойство — это список веществ. Ячейки чертежа с этими веществами кормят свойство. Формула зависимости задаётся отдельно.</div>
   </header>
   <div class="workspace">
     <aside class="list-pane" id="listPane"></aside>
@@ -141,8 +142,7 @@
       <div id="detailBox" style="display:none">
         <div class="card-title" id="cardTitle">Новое свойство</div>
         <div class="formula" id="cardFormula"></div>
-        <div class="substance-hint" id="cardSubstances"></div>
-        <div class="mode-hint" id="cardMode"></div>
+        <div class="substance-hint" id="cardSubstances">Ячейки с этими веществами кормят свойство. Зависимость задаётся отдельно.</div>
 
         <hr>
 
@@ -150,27 +150,23 @@
           <span>Название</span>
           <input id="propTitle" type="text" placeholder="Скорость" value="">
         </label>
-        <label class="field">
-          <span>Режим</span>
-          <select id="propMode" onchange="toggleThreshold()">
-            <option value="ratio">Доля ÷ масса (для скорости, манёвренности)</option>
-            <option value="threshold">Порог (для посадки, взлёта)</option>
-            <option value="capacity">Ёмкость (для бака, трюма)</option>
-          </select>
-        </label>
-        <label class="field" id="thresholdField" style="display:none">
-          <span>Порог включения (0–1000)</span>
-          <input id="propThreshold" type="number" min="0" max="1000" value="0">
-        </label>
 
-        <div class="tier-title">Какие оси вещества влияют на свойство</div>
-        <div id="axesForm"></div>
-        <div class="weight-sum">
-          <span id="weightSumDisplay" class="sum-bad">Сумма весов: 0 / 1000</span>
-          <button type="button" onclick="distributeEvenly()">Разложить поровну</button>
+        <div class="tier-title">Выбранные вещества</div>
+        <div class="selected-chips" id="selectedSubstances"></div>
+
+        <div class="tier-title">Добавить вещество</div>
+        <div class="substance-picker">
+          <select id="substanceTier" aria-label="Тир веществ">
+            <option value="0" selected>0 — Прекурсоры</option>
+            <option value="1">1 — Соединения</option>
+            <option value="2">2 — Материалы</option>
+            <option value="3">3 — Конгломераты</option>
+          </select>
+          <select id="substancePick" aria-label="Вещество"></select>
+          <button class="accent" type="button" id="substanceAdd">Добавить</button>
         </div>
 
-        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:12px;">
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; align-items:center;">
           <button class="accent" type="button" onclick="saveDraft()">Сохранить</button>
           <button type="button" id="deleteBtn" onclick="deleteDraft()" style="display:none">Удалить</button>
           <a class="link-btn" href="/blueprint-lab.html">→ Перейти к чертежу</a>
@@ -180,6 +176,6 @@
     </section>
   </div>
   <link rel="icon" href="data:,">
-  <script src="/property-lab.js?v=20261209-1"></script>
+  <script src="/property-lab.js?v=20261209-3"></script>
 </body>
 </html>

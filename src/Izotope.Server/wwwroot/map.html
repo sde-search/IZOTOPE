@@ -36,34 +36,34 @@
       <select id="densitySelect" class="map-select" onchange="onDensityChange()">
         <option value="0">Все ресурсы (общая масса)</option>
         <optgroup label="Ярус 0 — Прекурсоры">
-          <option value="1">1 · Anchor (Опора)</option>
-          <option value="2">2 · Flow (Поток)</option>
-          <option value="3">3 · Bond (Связь)</option>
-          <option value="4">4 · Boundary (Граница)</option>
-          <option value="5">5 · Impulse (Импульс)</option>
-          <option value="6">6 · Decay (Распад)</option>
-          <option value="7">7 · Signal (Сигнал)</option>
-          <option value="8">8 · Anomaly (Аномалия · редк.)</option>
+          <option value="1">1 · T0_Anchor</option>
+          <option value="2">2 · T0_Flow</option>
+          <option value="3">3 · T0_Bond</option>
+          <option value="4">4 · T0_Boundary</option>
+          <option value="5">5 · T0_Impulse</option>
+          <option value="6">6 · T0_Decay</option>
+          <option value="7">7 · T0_Signal</option>
+          <option value="8">8 · T0_Anomaly</option>
         </optgroup>
         <optgroup label="Ярус 3 — Звёзды">
-          <option value="301">301 · SolarCore</option>
-          <option value="302">302 · CoronaPlasma</option>
-          <option value="303">303 · MagnetarCrust (редк.)</option>
-          <option value="304">304 · DwarfAsh</option>
+          <option value="301">301 · T3_SolarCore</option>
+          <option value="302">302 · T3_CoronaPlasma</option>
+          <option value="303">303 · T3_MagnetarCrust</option>
+          <option value="304">304 · T3_DwarfAsh</option>
         </optgroup>
         <optgroup label="Ярус 3 — Каменные планеты">
-          <option value="305">305 · BasaltRegolith</option>
-          <option value="306">306 · IronVeins</option>
-          <option value="307">307 · SilicateSand</option>
-          <option value="308">308 · RadShale (редк.)</option>
-          <option value="309">309 · FertileSilt</option>
-          <option value="310">310 · Permafrost</option>
+          <option value="305">305 · T3_BasaltRegolith</option>
+          <option value="306">306 · T3_IronVeins</option>
+          <option value="307">307 · T3_SilicateSand</option>
+          <option value="308">308 · T3_RadShale</option>
+          <option value="309">309 · T3_FertileSilt</option>
+          <option value="310">310 · T3_Permafrost</option>
         </optgroup>
         <optgroup label="Ярус 3 — Газовые гиганты">
-          <option value="311">311 · CloudGas</option>
-          <option value="312">312 · StormAmmonia</option>
-          <option value="313">313 · MetallicHydrogen (редк.)</option>
-          <option value="314">314 · DeepCoreSlurry</option>
+          <option value="311">311 · T3_CloudGas</option>
+          <option value="312">312 · T3_StormAmmonia</option>
+          <option value="313">313 · T3_MetallicHydrogen</option>
+          <option value="314">314 · T3_DeepCoreSlurry</option>
         </optgroup>
       </select>
       <label class="map-check"><input type="checkbox" id="chkHotspots" onchange="onHotspotsToggle()"> Очаги</label>

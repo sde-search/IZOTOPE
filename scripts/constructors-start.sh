@@ -12,10 +12,9 @@ cd "$REPO_DIR"
 
 if lsof -i ":$PORT" &>/dev/null; then
     echo "[IZOTOPE] Конструкторы уже запущены: $URL"
-    if command -v xdg-open &>/dev/null; then
-        xdg-open "$URL" 2>/dev/null &
-    fi
-    exit 0
+    echo "[IZOTOPE] Перезапускаю, чтобы подхватить свежую сборку и правки."
+    "$REPO_DIR/scripts/constructors-stop.sh" || true
+    sleep 1
 fi
 
 echo "[IZOTOPE] Запуск конструкторов: $URL"

@@ -1,15 +1,4 @@
-var RU = {
-  1: 'Опора', 2: 'Поток', 3: 'Связь', 4: 'Граница', 5: 'Импульс', 6: 'Распад', 7: 'Сигнал', 8: 'Аномалия',
-  101: 'Протий', 102: 'Аква', 103: 'Феррум', 104: 'Силиций', 105: 'Карбон', 106: 'Небулит', 107: 'Плазмит', 108: 'Изотоп',
-  109: 'Эгида', 110: 'Катализатор', 111: 'Криоген', 112: 'Ксениум',
-  201: 'Булдер', 202: 'Контур', 203: 'Литос', 204: 'Субстрат', 205: 'Вита', 206: 'Гелиос', 207: 'Полимер', 208: 'Сверхпроводник',
-  209: 'Рад-ядро', 210: 'Аэрогель', 211: 'Биогель', 212: 'Синтез-газ', 213: 'Бронеплита', 214: 'Квантовая линза', 215: 'Гипертопливо', 216: 'Шлак',
-  301: 'Звёздное ядро', 302: 'Корональная плазма', 303: 'Магнетаровая корка', 304: 'Пепел карлика', 305: 'Базальтовый реголит',
-  306: 'Железная жила', 307: 'Силикатный песок', 308: 'Радиоактивный сланец', 309: 'Плодородный ил', 310: 'Вечная мерзлота',
-  311: 'Облачный газ', 312: 'Штормовой аммиак', 313: 'Металлический водород', 314: 'Глубинный шлам', 315: 'Хондрит',
-  316: 'Кометный лёд', 317: 'Межзвёздная пыль', 318: 'Орбитальный лом', 319: 'Ксенокристалл', 320: 'Споровый янтарь',
-  321: 'Тахионный конденсат', 322: 'Осколок энтропии'
-};
+
 
 var FIELDS = [
   ['density', 'Плотность'],
@@ -44,7 +33,14 @@ function recipeBudget(tier) {
 var _recipeSliderMuting = false; // предохранитель для ползунков рецепта
 
 function titleOf(id) {
-  return RU[id] || byId[id]?.name || ('#' + id);
+  return byId[id]?.name || ('#' + id);
+}
+
+// Названия веществ приходят с API: экранируем их перед вставкой в разметку.
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, function(c) {
+    return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
+  });
 }
 
 function setStatus(text) {
@@ -59,7 +55,7 @@ function renderList() {
       html += '<button type="button" class="mat-item' + (m.ledgerId === selectedId ? ' active' : '') +
         '" onclick="selectMaterial(' + m.ledgerId + ')">' +
         '<img src="/api/icon/-' + m.ledgerId + '" width="16" height="16" alt="">' +
-        '<span>#' + m.ledgerId + ' ' + (RU[m.ledgerId] || m.name) + '</span>' +
+        '<span>#' + m.ledgerId + ' ' + escapeHtml(m.name) + '</span>' +
         (m.overridden ? '<i class="dot-edit" title="Есть правка traits"></i>' : '') +
         (m.recipeOverridden ? '<i class="dot-recipe" title="Изменён рецепт"></i>' : '') +
         '</button>';
@@ -76,7 +72,7 @@ function renderTreeNode(id, amount) {
   }).join('');
   return '<li><button type="button" onclick="selectMaterial(' + id + ')">' +
     '<img src="/api/icon/-' + id + '" width="16" height="16" alt=""> ' +
-    titleOf(id) +
+    escapeHtml(titleOf(id)) +
     (amount ? ' <span class="amt">× ' + amount + '</span>' : '') +
     '</button>' + (kids ? '<ul>' + kids + '</ul>' : '') + '</li>';
 }
@@ -92,7 +88,7 @@ function renderTree() {
   }
   box.innerHTML = '<p class="note">Партия ' + row.batch + ' квантов раскладывается на прекурсоры:</p>' +
     row.precursors.map(function(p) {
-      return '<div class="prec-row"><span>' + titleOf(p.ledgerId) + '</span><span>' + p.amount + '</span></div>';
+      return '<div class="prec-row"><span>' + escapeHtml(titleOf(p.ledgerId)) + '</span><span>' + p.amount + '</span></div>';
     }).join('');
 }
 
@@ -312,9 +308,9 @@ function renderRecipeEditor(row) {
 
   ingIds.forEach(function(id) {
     var val = inputMap[id] || 0;
-    var label = RU[id] || ('#' + id);
+    var label = byId[id]?.name || ('#' + id);
     html += '<div class="field">' +
-      '<div class="label-wrap"><label for="r_' + id + '">' + label + '</label></div>' +
+      '<div class="label-wrap"><label for="r_' + id + '">' + escapeHtml(label) + '</label></div>' +
       '<div class="slider-row">' +
       '<input id="r_' + id + '" type="range" min="0" max="' + budget + '" value="' + val +
       '" oninput="onRecipeSliderChange(' + id + ', ' + budget + ')">' +
