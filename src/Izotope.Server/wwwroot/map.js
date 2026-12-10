@@ -904,8 +904,9 @@ async function init() {
   await syncMapClock(false);
   setInterval(renderMapClock, 1000);
   setInterval(function() { syncMapClock(true); }, 30000);
-  if (state.ship) focusShip();
-  else fitAll();
+  // Стартовый вид — вся галактика: при приближении на корабле вокруг часто
+  // пусто (ближайшая звезда бывает в сотнях тысяч единиц), и карта кажется пустой.
+  fitAll();
 }
 
 init();

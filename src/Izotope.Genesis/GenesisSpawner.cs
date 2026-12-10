@@ -94,6 +94,9 @@ public static class GenesisSpawner
         }
 
         var (ship, shipMass) = CreatePlayerShip(config, catalog, legacy.Ship);
+        // Ставим корабль рядом с настоящей планетой, а не с планетой старого генератора:
+        // иначе старт оказывается в пустоте в сотнях тысяч единиц от всего.
+        ship = AnchorToPlanet(ship, bodies, config);
         targetMasses[(ulong)ship.Id] = shipMass;
 
         return new GenesisSpawnResult
@@ -166,6 +169,48 @@ public static class GenesisSpawner
                 $"playerShip: нет Ship-чертежа с ролью '{shipConfig.Role}'."),
             _ => throw new InvalidOperationException(
                 $"playerShip: роль '{shipConfig.Role}' у {matches.Count} Ship-чертежей, нужен ровно один."),
+        };
+    }
+
+    /// <summary>
+    /// Сажает корабль в 2000 единиц от планеты среднего пояса (0.4 радиуса галактики),
+    /// чтобы на старте был контакт. Позицию legacy-генератора не используем: его планеты
+    /// не попадают в мир.
+    /// </summary>
+    private static WorldEntityRecord AnchorToPlanet(
+        WorldEntityRecord ship,
+        IReadOnlyList<WorldEntityRecord> bodies,
+        GenesisConfig config)
+    {
+        WorldEntityRecord? anchor = null;
+        var targetRadius = config.SpiralGalaxy.Radius * 4 / 10;
+        var bestScore = long.MaxValue;
+        foreach (var body in bodies)
+        {
+            if (body.TemplateName != EntityTemplates.Planet)
+                continue;
+            var d = (long)Math.Sqrt((double)body.X * body.X + (double)body.Y * body.Y);
+            var score = Math.Abs(d - targetRadius);
+            if (score >= bestScore)
+                continue;
+            bestScore = score;
+            anchor = body;
+        }
+
+        if (anchor == null)
+            return ship;
+
+        return new WorldEntityRecord
+        {
+            Id = ship.Id,
+            TemplateName = ship.TemplateName,
+            DisplayName = ship.DisplayName,
+            X = Math.Clamp(anchor.X - 2_000L, config.World.MinX, config.World.MaxX),
+            Y = anchor.Y,
+            SlotsJson = ship.SlotsJson,
+            BlueprintId = ship.BlueprintId,
+            Properties = ship.Properties,
+            ParentEntityId = ship.ParentEntityId,
         };
     }
 
