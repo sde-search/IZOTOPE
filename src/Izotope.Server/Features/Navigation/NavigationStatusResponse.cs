@@ -29,6 +29,15 @@ public sealed class NavigationStatusResponse
     [JsonPropertyName("speed")]
     public long Speed { get; init; }
 
+    [JsonPropertyName("maxSpeed")]
+    public long MaxSpeed { get; init; }
+
+    [JsonPropertyName("speedUnit")]
+    public string SpeedUnit { get; init; } = "ед./ч";
+
+    [JsonPropertyName("speedIcon")]
+    public string SpeedIcon { get; init; } = "speed";
+
     [JsonPropertyName("remainingDistance")]
     public required QuantumMass RemainingDistance { get; init; }
 

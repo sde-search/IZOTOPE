@@ -64,12 +64,16 @@ function jsonResponse(ok, body) {
 // страница больше не подключает `/substance-names.js` с русским словарём.
 function installFetch(window, {
   properties, mechanics, materials, blueprints, blueprintDetails, preview, onRequest,
-  authMe, catalog, constructionPlan, constructionStatus, onConstructionExecute, speedCalc
+  authMe, catalog, constructionPlan, constructionStatus, onConstructionExecute, speedCalc, events
 }) {
   window.fetch = async (url, opts) => {
     const target = String(url);
     const method = (opts && opts.method) || 'GET';
     const body = opts && opts.body ? JSON.parse(opts.body) : null;
+
+    if (target.includes('/api/events')) {
+      return jsonResponse(true, events || []);
+    }
 
     if (target.includes('/api/auth/me')) {
       return authMe ? jsonResponse(true, authMe) : jsonResponse(false, { error: 'Unauthorized' });
@@ -185,6 +189,7 @@ async function createLab(options = {}) {
     constructionStatus = null,
     onConstructionExecute = null,
     speedCalc = null,
+    events = [],
     // jsdom не реализует confirm(): по умолчанию соглашаемся, а тест может отказать.
     confirmResult = true,
     settleMs = 300
@@ -202,7 +207,7 @@ async function createLab(options = {}) {
   if (apiKey) window.localStorage.setItem('izo_api_key', apiKey);
   installFetch(window, {
     properties, mechanics, materials, blueprints, blueprintDetails, preview, onRequest,
-    authMe, catalog, constructionPlan, constructionStatus, onConstructionExecute, speedCalc
+    authMe, catalog, constructionPlan, constructionStatus, onConstructionExecute, speedCalc, events
   });
   window.confirm = () => confirmResult;
 

@@ -13,7 +13,7 @@ namespace Izotope.Server.Services;
 /// Если у корабля есть свойство `speed`, скорость считается законом SpeedMath;
 /// иначе прежний EntityStatsCalculator/BlueprintObjectStats/фолбэк.
 /// </summary>
-public sealed class ShipStatsProvider
+public sealed class ShipStatsProvider : IShipStatsProvider
 {
     private readonly WorldRepository _worldRepo;
     private readonly LabBlueprintFileStore? _lab;

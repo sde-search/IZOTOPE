@@ -62,6 +62,16 @@ public static class NavigationMath
         var stepX = dxBig * speedU128 / distance;
         var stepY = dyBig * speedU128 / distance;
 
+        // При малой скорости целочисленное деление может дать 0/0.
+        // Положительная скорость обязана сдвинуть корабль хотя бы на 1 по доминирующей оси.
+        if (stepX == UInt128.Zero && stepY == UInt128.Zero)
+        {
+            if (dxAbs >= dyAbs)
+                stepX = UInt128.One;
+            else
+                stepY = UInt128.One;
+        }
+
         // Применяем знак
         long newX = currentX;
         long newY = currentY;

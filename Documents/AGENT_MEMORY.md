@@ -56,6 +56,7 @@
 - События механик идут в `world_events` (не `player_events`); приватные данные — `mechanic_records` (`IMechanicRecordStore`).
 - `GameProperty.Description` (≤1000) — напоминание автору, в расчётах не участвует; правится в `/property-lab.html`, видно в `/blueprint-lab.html`.
 - `/blueprint-lab.html`: подключение свойства автоматически добавляет недостающие ячейки под его вещества (`mass: "1"`, до `MAX_CELLS = 48`, без дублей).
+- `ui-components.js|css` и `docs/ui_contract.md`: `UI_ICONS`, `uiStat`, `uiButton`, `speedUnit/speedIcon`; мостик показывает скорость всегда; `MovementAndFuelPhase` берёт актуальный `MaxSpeed` каждый тик.
 - `/construction.html` + `construction.js`: план (`/api/mechanics/construction/plan`), статус очереди, таблица минимум/есть/хватает, увеличение массы, кнопка «Построить»; API пригодно для Unity.
 - `speed`: закон `SpeedMath` (base/min/max, reference_mass, mass_mode total/dry/withoutCargo, curve ratio/amount/sqrt, useful_factor, cargo_penalty); `ShipStatsProvider` применяет его к кораблю, иначе 42; калькулятор `POST /api/dev/mechanics/speed/calc`; в `/property-lab.html` блок «Проверить скорость».
 - `cargo`: `capacity` (default 1000), команды `put`/`take` (`action`, `substance`, `amount`), один `TransferEffect`; `IWorldView.GetBalancesAsync` — 58 веществ; `GET /api/ship/cargo` — `capacitySource` (`property`/`hull`).
@@ -79,8 +80,8 @@
 
 ```
 dotnet build
-dotnet test                 # 286 на момент записи
-cd tests/ui && npm test     # 73 на момент записи
+dotnet test                 # 291 на момент записи
+cd tests/ui && npm test     # 75 на момент записи
 ```
 
 Индекс символов: `grep -P '^Имя\t' .tags`; пересборка:

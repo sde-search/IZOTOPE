@@ -1,6 +1,7 @@
 using Izotope.Core.Simulation;
 using Izotope.Infrastructure.Glyphs;
 using Izotope.Infrastructure.Postgres;
+using Izotope.Server.Services;
 
 namespace Izotope.Server.Features.Turns;
 
@@ -16,20 +17,37 @@ public sealed class MovementAndFuelPhase : IServerTurnPhase
     private readonly ExploredSectorRepository? _exploredRepo;
     private readonly PlayerEventRepository? _eventsRepo;
     private readonly GlyphCodec? _codec;
+    private readonly IShipStatsProvider? _shipStats;
 
     public MovementAndFuelPhase(
         NavigationRepository? navRepo = null,
         FuelTurnHandler? fuelHandler = null,
         ExploredSectorRepository? exploredRepo = null,
         PlayerEventRepository? eventsRepo = null,
-        GlyphCodec? codec = null)
+        GlyphCodec? codec = null,
+        IShipStatsProvider? shipStats = null)
     {
         _navRepo = navRepo;
         _fuelHandler = fuelHandler;
         _exploredRepo = exploredRepo;
         _eventsRepo = eventsRepo;
         _codec = codec;
+        _shipStats = shipStats;
     }
+
+    /// <summary>Актуальная скорость с учётом свойства; без провайдера — сохранённая в курсе.</summary>
+    public static async Task<long> ResolveSpeedAsync(
+        long shipId,
+        long savedSpeed,
+        IShipStatsProvider? shipStats,
+        CancellationToken ct = default)
+    {
+        if (shipStats == null)
+            return savedSpeed;
+        return (await shipStats.GetShipStatsAsync(shipId, ct)).MaxSpeed;
+    }
+
+    public static bool CanMove(long speed) => speed > 0;
 
     public async Task ExecuteAsync(TurnTickContext context, CancellationToken ct = default)
     {
@@ -46,18 +64,22 @@ public sealed class MovementAndFuelPhase : IServerTurnPhase
 
             context.MovedShipIds.Add(c.ShipId);
 
+            var speed = await ResolveSpeedAsync(c.ShipId, c.Speed, _shipStats, ct);
+            if (!CanMove(speed))
+                continue;
+
             NavigationStepResult step;
             long? nextRemaining = null;
 
             if (c.Mode == "heading" && c.HeadingDeg.HasValue)
             {
                 var rem = c.RemainingHours ?? 1;
-                step = NavigationMath.CalculateHeadingStep(c.X, c.Y, c.HeadingDeg.Value, c.Speed, rem);
+                step = NavigationMath.CalculateHeadingStep(c.X, c.Y, c.HeadingDeg.Value, speed, rem);
                 nextRemaining = step.Arrived ? null : Math.Max(0, rem - 1);
             }
             else
             {
-                step = NavigationMath.CalculateStep(c.X, c.Y, c.TargetX, c.TargetY, c.Speed);
+                step = NavigationMath.CalculateStep(c.X, c.Y, c.TargetX, c.TargetY, speed);
             }
 
             context.ShipsMoved++;

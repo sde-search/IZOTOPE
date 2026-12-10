@@ -73,6 +73,8 @@ if (!string.IsNullOrWhiteSpace(pgConnectionString))
         sp => new Izotope.Server.Services.WorldView(
             sp.GetRequiredService<WorldRepository>(),
             sp.GetService<TigerBeetleLedgerService>()));
+    builder.Services.AddSingleton<IShipStatsProvider>(
+        sp => sp.GetRequiredService<ShipStatsProvider>());
     builder.Services.AddSingleton<Izotope.Core.Mechanics.IMechanicRecordStore>(
         new MechanicRecordRepository(pgConnectionString));
     builder.Services.AddSingleton(new CustomBlueprintRepository(pgConnectionString));
@@ -83,6 +85,8 @@ if (!string.IsNullOrWhiteSpace(pgConnectionString))
         labBlueprints,
         propertyStore,
         sp.GetService<TigerBeetleLedgerService>()));
+    builder.Services.AddSingleton<IShipStatsProvider>(
+        sp => sp.GetRequiredService<ShipStatsProvider>());
 }
 
 var glyphSecret = builder.Configuration["Glyphs:Secret"]

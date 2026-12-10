@@ -48,7 +48,7 @@ public static class GlyphEndpoint
                 : null;
 
             var stats = await shipStats.GetShipStatsAsync(player.ShipEntityId, ct);
-            var speed = status.Speed > 0 ? status.Speed : stats.MaxSpeed;
+            var speed = stats.MaxSpeed;
 
             UInt128 remainingDistance = UInt128.Zero;
             long estimatedHours = 0;
@@ -57,7 +57,7 @@ public static class GlyphEndpoint
             {
                 remainingDistance = IntegerMath.Sqrt(WaveGeometry.DistSq(status.X, status.Y, status.TargetX, status.TargetY));
                 var remLong = (long)remainingDistance;
-                estimatedHours = (remLong + speed - 1) / speed;
+                estimatedHours = speed > 0 ? (remLong + speed - 1) / speed : 0;
             }
             else if (status.Mode == "heading")
             {
@@ -77,6 +77,9 @@ public static class GlyphEndpoint
                 remainingDistance = remainingDistance.ToString(),
                 estimatedHours,
                 speed,
+                maxSpeed = stats.MaxSpeed,
+                speedUnit = "ед./ч",
+                speedIcon = "speed",
                 currentTurn = turn,
             });
         });

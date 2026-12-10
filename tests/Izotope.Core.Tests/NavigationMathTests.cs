@@ -101,6 +101,15 @@ public sealed class NavigationMathTests
     }
 
     [Fact]
+    public void Step_small_speed_moves_at_least_one_unit()
+    {
+        var result = NavigationMath.CalculateStep(0, 0, 100, 1, 1);
+        Assert.False(result.Arrived);
+        Assert.Equal(1, result.NewX);
+        Assert.Equal(0, result.NewY);
+    }
+
+    [Fact]
     public void DirectionTable_cardinal_and_diagonal_vectors_are_integer_exact()
     {
         Assert.Equal((10_000L, 0L), DirectionTable.GetVector(0));

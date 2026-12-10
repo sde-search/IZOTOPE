@@ -1,6 +1,21 @@
 
 var state = { shipId: '', blueprints: [], plan: null };
 
+function initBuildButton() {
+  var slot = byId('buildButtonSlot');
+  if (!slot) return;
+  slot.innerHTML = uiButton({
+    id: 'buildButton',
+    action: 'buildOrder',
+    icon: 'build',
+    label: 'Построить',
+    primary: true,
+    disabled: true
+  });
+}
+
+initBuildButton();
+
 function byId(id) { return document.getElementById(id); }
 
 function escapeHtml(value) {

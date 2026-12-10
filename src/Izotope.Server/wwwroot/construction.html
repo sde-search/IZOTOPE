@@ -7,6 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Jura:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/ui-components.css">
   <style>
     :root {
       --bg-void: #07090d; --bg-panel: #0f141c; --bg-elevated: #161d28;
@@ -87,7 +88,7 @@
       <div id="planSummary"></div>
       <div class="note">Можно взять больше минимума — масса и характеристики объекта вырастут.</div>
       <div style="margin-top:14px;">
-        <button class="accent" id="buildButton" type="button" onclick="buildOrder()">Построить</button>
+        <span id="buildButtonSlot"></span>
       </div>
       <div id="message"></div>
     </section>
@@ -97,6 +98,7 @@
       <div id="statusBox"></div>
     </section>
   </main>
-  <script src="/construction.js?v=20261210-1"></script>
+  <script src="/ui-components.js"></script>
+  <script src="/construction.js?v=20261211-ui"></script>
 </body>
 </html>

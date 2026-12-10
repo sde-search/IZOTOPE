@@ -87,10 +87,13 @@ function renderBanner() {
     ? escapeHtml(antennaLabel(a.mode)) + ' · ' + (a.online ? '<span class="status-ok">ONLINE</span>' : '<span class="status-warn">перестройка до #' + formatInt(a.offlineUntilTurn) + '</span>')
     : '—';
 
+  var speed = Number(g.maxSpeed || g.speed || 42);
   banner.innerHTML =
     portraitImg(null, 48) +
     '<div class="banner-item">' + statusPill + '<span class="banner-turn">Ход #' + formatInt(g.currentTurn) + '</span></div>' +
     '<div class="banner-item"><label>До цели:</label><span>' + distText + '</span></div>' +
+    '<div class="banner-item"><label>Скорость:</label><span>' + formatInt(speed) +
+      ' ' + escapeHtml(g.speedUnit || 'ед./ч') + '</span></div>' +
     '<div class="banner-item"><label>Топливо:</label><span>' + fuelText + '</span></div>' +
     '<div class="banner-item"><label>Антенна:</label><span>' + antText + '</span></div>';
 }
@@ -115,9 +118,19 @@ function renderShipInfo() {
         formatInt(g.speed || 42) + ' ед/ч</span></div>'
     : '<div class="panel-row"><label>Движение</label><span class="status-ok">Стоит в дрейфе</span></div>';
 
+  var speed = Number(g.maxSpeed || g.speed || 42);
+  var speedStat = uiStat({
+    icon: g.speedIcon || 'speed',
+    label: 'Максимальная скорость',
+    value: formatInt(speed),
+    unit: g.speedUnit || 'ед./ч',
+    hint: 'Любое направление 0–359°, точность 1°. Скорость от угла не зависит.',
+    tone: 'accent'
+  });
+
   block.innerHTML =
     '<div class="panel-row"><label>Текущий сектор</label>' + glyphUnit(g.glyph, g.explored) + '</div>' +
-    target + distRow;
+    target + distRow + speedStat;
 }
 
 function renderNavControls() {
@@ -272,10 +285,10 @@ function buildCockpitHtml() {
     '<section class="panel"><h3><span>02 // Курс</span></h3><div class="panel-body">' +
       '<div id="navLockNotice" class="lock-notice" style="display:none;">Корабль в полёте — новый курс заблокирован до прибытия или исчерпания топлива.</div>' +
       '<div class="input-group"><input type="text" id="navGlyph" placeholder="⟨глиф цели⟩" />' +
-      '<button class="primary" id="flyBtn" onclick="navFly()">Лететь</button></div>' +
+      uiButton({ id: 'flyBtn', action: 'navFly', icon: 'course', label: 'Лететь', primary: true }) + '</div>' +
       '<div class="input-group"><input type="number" id="navHeadingDeg" min="0" max="359" step="1" placeholder="Азимут 0–359°" style="max-width:140px;" />' +
       '<input type="number" id="navHeadingHours" min="1" max="720" step="1" value="24" placeholder="Часы" style="max-width:90px;" />' +
-      '<button id="headingBtn" onclick="navHeading()">По азимуту</button></div>' +
+      uiButton({ id: 'headingBtn', action: 'navHeading', icon: 'heading', label: 'По азимуту' }) + '</div>' +
       '<div id="navFeedback" class="action-feedback"></div>' +
     '</div></section>' +
     '<section class="panel"><h3><span>03 // Антенна и связь</span></h3><div class="panel-body">' +
@@ -286,7 +299,7 @@ function buildCockpitHtml() {
         '<button data-antenna="transmit" onclick="setAntenna(\'transmit\')">Передача</button>' +
         '<button data-antenna="radar-passive" onclick="setAntenna(\'radar-passive\')">Радар</button>' +
         '<button data-antenna="radar-active" onclick="setAntenna(\'radar-active\')">Импульс</button>' +
-        '<button id="scanBtn" class="primary" onclick="scanSpace()">Сканер</button>' +
+        uiButton({ id: 'scanBtn', action: 'scanSpace', icon: 'scan', label: 'Сканер', primary: true }) +
       '</div>' +
       '<div class="input-group">' +
         '<input type="number" id="beamStart" min="0" max="359" value="0" title="Угол начала луча" style="max-width:78px;" />' +

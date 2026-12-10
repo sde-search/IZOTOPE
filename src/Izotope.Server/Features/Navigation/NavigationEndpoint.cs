@@ -45,7 +45,7 @@ public static class NavigationEndpoint
             var inTransit = targetX.HasValue;
             long remainingDist = 0;
             long estimatedTicks = 0;
-            var sp = speed ?? stats.MaxSpeed;
+            var sp = stats.MaxSpeed;
 
             if (inTransit)
             {
@@ -69,6 +69,7 @@ public static class NavigationEndpoint
                 TargetX = targetX,
                 TargetY = targetY,
                 Speed = sp,
+                MaxSpeed = stats.MaxSpeed,
                 RemainingDistance = new QuantumMass(new UInt128(0, (ulong)remainingDist)),
                 EstimatedTicks = estimatedTicks,
                 CurrentTurn = currentTurn,
