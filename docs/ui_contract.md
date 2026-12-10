@@ -95,6 +95,24 @@
 `GET /api/mechanics` и `/api/dev/mechanics` отдают оба поля. UI обязан
 показывать `optionLabels`, если они заданы, и `unit` рядом со значением.
 
+## Топливо
+
+Свойство `fuel` задаёт параметры топлива (число или `RandomSpec`):
+
+- `burn_per_hour` — квант/ч, `receive_penalty_permille` — ‰;
+- `harvest_silence`/`harvest_active` — квант/ч, `pulse_cost` — квант;
+- `burn_substance`/`waste_substance`/`harvest_substance` — LedgerId (`kind: "ledger"` в API);
+- `harvest_radius` — ед., 0 — без ограничения;
+- `mass_mode` — `off`/`total`/`cargo` (`kind: "select"`, подписи «Выключено/Вся масса/Только груз»);
+- `reference_mass` — квант, `curve` — `ratio`/`amount`/`sqrt` («Доля/Количество/Корень»);
+- `cargo_penalty_permille` — ‰.
+
+`GET /api/ship/fuel` отдаёт `burnPerHour`, `harvestPerHour`, LedgerId-поля,
+`massMode`, `mass`, `totalMass`, `cargoMass`, `modifiers`.
+`GET /api/mechanics` отдаёт `unit` и `optionLabels` у параметров.
+
+`fuel.economy` — свойство-модификатор: `delta_permille` (‰, `-200` — экономия 20%, `+50` — перерасход 5%); несколько свойств складываются.
+
 ## Топливный бак
 
 `tank.capacity` — ёмкость бака в квантах (default 10000). Несколько свойств — максимум.

@@ -24,6 +24,8 @@ public class MechanicRegistrationTests
         Assert.IsType<SpeedMechanic>(registry.Find("speed"));
         Assert.NotNull(mechanics.Find("speed"));
         Assert.NotNull(mechanics.Find("tank"));
+        Assert.NotNull(mechanics.Find("fuel"));
+        Assert.NotNull(mechanics.Find("fuel.economy"));
     }
 
     [Fact]
@@ -61,6 +63,18 @@ public class MechanicRegistrationTests
 
         var aging = new Izotope.Server.Features.Mechanics.Aging.AgingMechanic();
         Assert.Equal("тик", aging.Parameters.Single().Unit);
+
+        var fuel = new Izotope.Server.Features.Mechanics.Fuel.FuelMechanic();
+        Assert.Equal("квант/ч", fuel.Parameters.Single(p => p.Name == "burn_per_hour").Unit);
+        Assert.Equal("квант", fuel.Parameters.Single(p => p.Name == "pulse_cost").Unit);
+        Assert.Equal(MechanicParameterKind.Ledger,
+            fuel.Parameters.Single(p => p.Name == "burn_substance").Kind);
+        Assert.Equal(["Выключено", "Вся масса", "Только груз"],
+            fuel.Parameters.Single(p => p.Name == "mass_mode").OptionLabels);
+
+        var economy = new Izotope.Server.Features.Mechanics.Fuel.FuelEconomyMechanic();
+        Assert.Equal("‰", economy.Parameters.Single().Unit);
+        Assert.Equal("0", economy.Parameters.Single().DefaultValue);
     }
 
     [Fact]

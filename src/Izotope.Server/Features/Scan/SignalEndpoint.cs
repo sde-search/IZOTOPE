@@ -30,11 +30,12 @@ public static class SignalEndpoint
             PlayerEventRepository eventsRepo,
             RadarOptions options,
             ShipStatsProvider shipStats,
+            ShipFuelProfile fuelProfile,
             CancellationToken ct) =>
         {
             return await LaunchWaveAsync(
                 http, req, "scan_pulse",
-                navRepo, antennaRepo, turns, waves, eventsRepo, options, shipStats, ct);
+                navRepo, antennaRepo, turns, waves, eventsRepo, options, shipStats, fuelProfile, ct);
         });
 
         app.MapPost("/api/scan/chat", async (
@@ -47,6 +48,7 @@ public static class SignalEndpoint
             PlayerEventRepository eventsRepo,
             RadarOptions options,
             ShipStatsProvider shipStats,
+            ShipFuelProfile fuelProfile,
             CancellationToken ct) =>
         {
             if (string.IsNullOrWhiteSpace(req.Message))
@@ -56,7 +58,7 @@ public static class SignalEndpoint
 
             return await LaunchWaveAsync(
                 http, req, "chat_message",
-                navRepo, antennaRepo, turns, waves, eventsRepo, options, shipStats, ct);
+                navRepo, antennaRepo, turns, waves, eventsRepo, options, shipStats, fuelProfile, ct);
         });
 
         app.MapGet("/api/scan/waves", async (SignalWaveRepository waves, CancellationToken ct) =>
@@ -90,6 +92,7 @@ public static class SignalEndpoint
         PlayerEventRepository eventsRepo,
         RadarOptions options,
         ShipStatsProvider shipStats,
+        ShipFuelProfile fuelProfile,
         CancellationToken ct)
     {
         if (http.Items["Player"] is not AuthenticatedPlayer player)
@@ -118,21 +121,25 @@ public static class SignalEndpoint
         var baseShipSpeed = stats.MaxSpeed;
         var speed = ScannerPhysics.ComputeSignalSpeed(baseShipSpeed, spec);
         var maxRange = ScannerPhysics.ComputeBeamRange(spec, width, options.PassiveRadius);
-        var energyCost = ScannerPhysics.ComputePulseEnergyCost(spec, new UInt128(0, FuelPhysics.BasePulseFuelCost));
+        var profile = await fuelProfile.GetAsync(player.ShipEntityId, ct);
+        var settings = profile.Settings;
+        var energyCost = ScannerPhysics.ComputePulseEnergyCost(spec, FuelMath.PulseCost(settings));
+        var burnLedger = new LedgerId(settings.BurnSubstance);
+        var wasteLedger = new LedgerId(settings.WasteSubstance);
 
         var ledger = http.RequestServices.GetService<TigerBeetleLedgerService>();
         if (ledger != null && energyCost > UInt128.Zero)
         {
             var shipEid = new EntityId((ulong)player.ShipEntityId);
-            var balance = await ledger.GetBalanceAsync(AccountId.From(shipEid, SubstanceLedgers.Protium));
+            var balance = await ledger.GetBalanceAsync(AccountId.From(shipEid, burnLedger));
             if (balance.Value < energyCost)
                 return Results.Conflict(new { error = $"Недостаточно топлива (нужно {energyCost}, в баке {balance.Value})" });
 
             await ledger.ConvertSubstanceAsync(
                 debitEntity: shipEid,
-                debitLedger: SubstanceLedgers.Protium,
+                debitLedger: burnLedger,
                 creditEntity: shipEid,
-                creditLedger: SubstanceLedgers.Slag,
+                creditLedger: wasteLedger,
                 amount: new QuantumMass(energyCost),
                 idempotencyKey: $"signal:{kind}:{player.PlayerId}:{idem.Trim()}");
         }

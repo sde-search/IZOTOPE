@@ -24,6 +24,7 @@ public static class FuelEndpoint
             AntennaRepository antennaRepo,
             IServiceProvider services,
             ShipStatsProvider shipStats,
+            ShipFuelProfile fuelProfile,
             CancellationToken ct) =>
         {
             if (http.Items["Player"] is not AuthenticatedPlayer player)
@@ -48,14 +49,21 @@ public static class FuelEndpoint
             var (antennaMode, _) = await antennaRepo.GetAsync(player.ShipEntityId, ct);
             var stats = await shipStats.GetShipStatsAsync(player.ShipEntityId, ct);
             var tankCap = stats.TankCapacity;
-            var modifiers = services.GetServices<IFuelConsumptionModifier>();
+            var profile = await fuelProfile.GetAsync(player.ShipEntityId, ct);
+            var settings = profile.Settings;
 
             var burnPerHour = inTransit
-                ? FuelPhysics.ComputeFlightBurn(antennaMode, modifiers).FuelToBurn
+                ? FuelMath.ComputeFlightBurn(
+                    settings,
+                    antennaMode,
+                    profile.Modifiers,
+                    profile.Mass,
+                    profile.TotalMass,
+                    profile.CargoMass).FuelToBurn
                 : UInt128.Zero;
             var harvestPerHour = inTransit
                 ? UInt128.Zero
-                : FuelPhysics.ComputeIdleHarvest(protium, tankCap, antennaMode);
+                : FuelMath.ComputeIdleHarvest(settings, protium, tankCap, antennaMode);
 
             return Results.Ok(new
             {
@@ -66,6 +74,15 @@ public static class FuelEndpoint
                 antennaMode,
                 burnPerHour = burnPerHour.ToString(),
                 harvestPerHour = harvestPerHour.ToString(),
+                burnSubstance = settings.BurnSubstance,
+                wasteSubstance = settings.WasteSubstance,
+                harvestSubstance = settings.HarvestSubstance,
+                harvestRadius = settings.HarvestRadius,
+                massMode = settings.MassMode,
+                mass = profile.Mass.ToString(),
+                totalMass = profile.TotalMass.ToString(),
+                cargoMass = profile.CargoMass.ToString(),
+                modifiers = profile.Modifiers.Count,
             });
         });
 

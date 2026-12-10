@@ -220,6 +220,14 @@ public static class PropertyRules
                 {
                     errors.Add($"Параметр «{definition.Title}»: допустимые значения — {string.Join(", ", definition.Options)}.");
                 }
+
+                if (definition.Kind == MechanicParameterKind.Ledger
+                    && !string.IsNullOrWhiteSpace(value)
+                    && (!uint.TryParse(value.Trim(), out var ledgerId)
+                        || !SubstanceLedgers.AllSubstances.Any(substance => substance.Value == ledgerId)))
+                {
+                    errors.Add($"Параметр «{definition.Title}»: нужно LedgerId вещества из реестра.");
+                }
             }
         }
 

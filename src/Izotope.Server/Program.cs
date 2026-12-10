@@ -50,6 +50,11 @@ builder.Services.AddSingleton(labBlueprints);
 var propertyFile = Path.Combine(builder.Environment.ContentRootPath, "Data", "game_properties.json");
 var propertyStore = new PropertyFileStore(propertyFile);
 builder.Services.AddSingleton(propertyStore);
+builder.Services.AddSingleton(sp => new Izotope.Server.Services.ShipFuelProfile(
+    sp.GetService<WorldRepository>(),
+    propertyStore,
+    sp.GetService<TigerBeetleLedgerService>(),
+    sp.GetServices<IFuelConsumptionModifier>()));
 
 // Auth
 if (!string.IsNullOrWhiteSpace(pgConnectionString))

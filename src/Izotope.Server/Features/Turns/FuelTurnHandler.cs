@@ -7,10 +7,13 @@ using Izotope.Server.Services;
 namespace Izotope.Server.Features.Turns;
 
 /// <summary>
-/// Топливная обработка в часовом тике (через TigerBeetle):
-/// - в полёте: Protium (101) → Slag (216) в трюм корабля (+3% за receive); при пустом баке — стоп в дрейф;
-/// - на стоянке: сбор CoronaPlasma (302) с ближайшей звезды → Protium (101) в бак.
-/// Ёмкость бака (TankCapacity) берётся из дерева слотов корабля (EntityStatsCalculator).
+/// Топливная обработка в часовом тике (через TigerBeetle).
+/// Профиль берётся из свойства `fuel` корабля (иначе дефолты FuelSettings),
+/// модификаторы — из свойств `fuel.economy` и глобальных DI:
+/// - в полёте: burn_substance → waste_substance (+надбавка за receive и массу); при пустом баке — дрейф;
+/// - на стоянке: harvest_substance с ближайшей звезды → burn_substance в бак;
+/// - harvest_radius ограничивает дистанцию до звезды (0 — без ограничения).
+/// Ёмкость бака (TankCapacity) берётся из ShipStatsProvider (свойство tank).
 /// </summary>
 public sealed class FuelTurnHandler
 {
@@ -18,23 +21,23 @@ public sealed class FuelTurnHandler
     private readonly AntennaRepository? _antennaRepo;
     private readonly WorldRepository? _worldRepo;
     private readonly PlayerEventRepository? _eventsRepo;
-    private readonly IEnumerable<IFuelConsumptionModifier> _modifiers;
     private readonly ShipStatsProvider? _shipStats;
+    private readonly ShipFuelProfile? _fuelProfile;
 
     public FuelTurnHandler(
-        IEnumerable<IFuelConsumptionModifier> modifiers,
         TigerBeetleLedgerService? ledger = null,
         AntennaRepository? antennaRepo = null,
         WorldRepository? worldRepo = null,
         PlayerEventRepository? eventsRepo = null,
-        ShipStatsProvider? shipStats = null)
+        ShipStatsProvider? shipStats = null,
+        ShipFuelProfile? fuelProfile = null)
     {
-        _modifiers = modifiers;
         _ledger = ledger;
         _antennaRepo = antennaRepo;
         _worldRepo = worldRepo;
         _eventsRepo = eventsRepo;
         _shipStats = shipStats;
+        _fuelProfile = fuelProfile;
     }
 
     /// <summary>
@@ -46,8 +49,16 @@ public sealed class FuelTurnHandler
 
         var shipEid = new EntityId((ulong)shipId);
         var mode = _antennaRepo != null ? (await _antennaRepo.GetAsync(shipId, ct)).Mode : "silence";
-        var plan = FuelPhysics.ComputeFlightBurn(mode, _modifiers);
-        var balance = await _ledger.GetBalanceAsync(AccountId.From(shipEid, SubstanceLedgers.Protium));
+        var profile = await ProfileAsync(shipId, ct);
+        var plan = FuelMath.ComputeFlightBurn(
+            profile.Settings,
+            mode,
+            profile.Modifiers,
+            profile.Mass,
+            profile.TotalMass,
+            profile.CargoMass);
+        var burnLedger = new LedgerId(profile.Settings.BurnSubstance);
+        var balance = await _ledger.GetBalanceAsync(AccountId.From(shipEid, burnLedger));
 
         if (balance.Value < plan.FuelToBurn)
         {
@@ -66,9 +77,9 @@ public sealed class FuelTurnHandler
         var opKey = DeterministicTransferId.BuildTurnOperationKey(currentTurn, 100, shipEid, "flight-burn");
         await _ledger.ConvertSubstanceAsync(
             debitEntity: shipEid,
-            debitLedger: SubstanceLedgers.Protium,
+            debitLedger: burnLedger,
             creditEntity: shipEid,
-            creditLedger: SubstanceLedgers.Slag,
+            creditLedger: new LedgerId(profile.Settings.WasteSubstance),
             amount: new QuantumMass(plan.FuelToBurn),
             idempotencyKey: opKey);
 
@@ -77,7 +88,7 @@ public sealed class FuelTurnHandler
 
     /// <summary>
     /// Накопление топлива на стоянке (со счёта ближайшей звезды в TigerBeetle).
-    /// Ёмкость бака рассчитывается по дереву слотов каждого корабля.
+    /// Ёмкость бака рассчитывается по свойству tank; радиус сбора — из свойства fuel.
     /// </summary>
     public async Task ProcessIdleHarvestAsync(
         HashSet<long> movingShipIds,
@@ -94,32 +105,55 @@ public sealed class FuelTurnHandler
 
             var shipEid = new EntityId((ulong)shipId);
             var mode = _antennaRepo != null ? (await _antennaRepo.GetAsync(shipId, ct)).Mode : "silence";
-            var balance = await _ledger.GetBalanceAsync(AccountId.From(shipEid, SubstanceLedgers.Protium));
+            var profile = await ProfileAsync(shipId, ct);
+            var settings = profile.Settings;
+            var burnLedger = new LedgerId(settings.BurnSubstance);
+            var harvestLedger = new LedgerId(settings.HarvestSubstance);
+            var balance = await _ledger.GetBalanceAsync(AccountId.From(shipEid, burnLedger));
 
             // Ёмкость бака из дерева слотов (с фолбэком при отсутствии ShipStatsProvider)
             var tankCap = _shipStats != null
                 ? (await _shipStats.GetShipStatsAsync(shipId, ct)).TankCapacity
                 : new UInt128(0, FuelPhysics.DefaultTankCapacity);
 
-            var harvest = FuelPhysics.ComputeIdleHarvest(balance.Value, tankCap, mode);
+            var harvest = FuelMath.ComputeIdleHarvest(settings, balance.Value, tankCap, mode);
             if (harvest == UInt128.Zero) continue;
 
-            var starId = await _worldRepo.FindNearestStarIdAsync(x, y, ct);
-            if (!starId.HasValue) continue;
+            long starId;
+            if (settings.HarvestRadius > 0)
+            {
+                var nearest = await _worldRepo.FindNearestStarAsync(x, y, ct);
+                if (!nearest.HasValue
+                    || !FuelMath.WithinHarvestRadius(settings, nearest.Value.DistanceSquared))
+                    continue;
+                starId = nearest.Value.Id;
+            }
+            else
+            {
+                var found = await _worldRepo.FindNearestStarIdAsync(x, y, ct);
+                if (!found.HasValue) continue;
+                starId = found.Value;
+            }
 
-            var starEid = new EntityId((ulong)starId.Value);
-            var starCorona = await _ledger.GetBalanceAsync(AccountId.From(starEid, SubstanceLedgers.CoronaPlasma));
+            var starEid = new EntityId((ulong)starId);
+            var starCorona = await _ledger.GetBalanceAsync(AccountId.From(starEid, harvestLedger));
             var actual = starCorona.Value < harvest ? starCorona.Value : harvest;
             if (actual == UInt128.Zero) continue;
 
             var opKey = DeterministicTransferId.BuildTurnOperationKey(currentTurn, 200, shipEid, "idle-harvest");
             await _ledger.ConvertSubstanceAsync(
                 debitEntity: starEid,
-                debitLedger: SubstanceLedgers.CoronaPlasma,
+                debitLedger: harvestLedger,
                 creditEntity: shipEid,
-                creditLedger: SubstanceLedgers.Protium,
+                creditLedger: burnLedger,
                 amount: new QuantumMass(actual),
                 idempotencyKey: opKey);
         }
     }
+
+    private Task<ShipFuelProfileData> ProfileAsync(long shipId, CancellationToken ct) =>
+        _fuelProfile != null
+            ? _fuelProfile.GetAsync(shipId, ct)
+            : Task.FromResult(new ShipFuelProfileData(
+                FuelSettings.Default, [], UInt128.Zero, UInt128.Zero, UInt128.Zero));
 }

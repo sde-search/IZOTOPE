@@ -1,0 +1,120 @@
+using Izotope.Core.Blueprints;
+using Izotope.Core.Constants;
+using Izotope.Core.Mechanics;
+using Izotope.Core.Simulation;
+using Izotope.Infrastructure.Blueprints;
+using Izotope.Infrastructure.Postgres;
+using Izotope.Infrastructure.TigerBeetle;
+using Izotope.Server.Features.Mechanics.Fuel;
+
+namespace Izotope.Server.Services;
+
+/// <summary>
+/// Топливный профиль корабля: FuelSettings из свойства `fuel`, модификаторы
+/// из свойств `fuel.economy` (складываются) плюс глобальные из DI,
+/// и масса/груз для закона расхода. При `mass_mode = off` балансы не читаются.
+/// </summary>
+public sealed class ShipFuelProfile
+{
+    private readonly WorldRepository? _worldRepo;
+    private readonly PropertyFileStore? _properties;
+    private readonly TigerBeetleLedgerService? _ledger;
+    private readonly IReadOnlyList<IFuelConsumptionModifier> _globalModifiers;
+
+    public ShipFuelProfile(
+        WorldRepository? worldRepo = null,
+        PropertyFileStore? properties = null,
+        TigerBeetleLedgerService? ledger = null,
+        IEnumerable<IFuelConsumptionModifier>? globalModifiers = null)
+    {
+        _worldRepo = worldRepo;
+        _properties = properties;
+        _ledger = ledger;
+        _globalModifiers = (globalModifiers ?? []).ToList();
+    }
+
+    public async Task<ShipFuelProfileData> GetAsync(long shipId, CancellationToken ct = default)
+    {
+        if (_worldRepo == null || _properties == null)
+            return new ShipFuelProfileData(
+                FuelSettings.Default, _globalModifiers, UInt128.Zero, UInt128.Zero, UInt128.Zero);
+
+        var record = await _worldRepo.GetEntityWithSlotsAsync(shipId, ct);
+        if (record == null)
+            return new ShipFuelProfileData(
+                FuelSettings.Default, _globalModifiers, UInt128.Zero, UInt128.Zero, UInt128.Zero);
+
+        var catalog = _properties.Catalog();
+        var properties = record.Properties
+            .Select(id => catalog.GetValueOrDefault(id))
+            .Where(property => property != null)
+            .Select(property => property!)
+            .ToList();
+
+        var settings = FuelSettings.Resolve(properties, Randomizer.Default, (ulong)shipId);
+        var modifiers = new List<IFuelConsumptionModifier>(_globalModifiers);
+        foreach (var property in properties)
+        {
+            if (!string.Equals(
+                    PropertyRules.NormalizeKey(property.Reader),
+                    FuelEconomyMechanic.KeyName,
+                    StringComparison.Ordinal))
+                continue;
+
+            modifiers.Add(new PermilleFuelModifier(
+                FuelEconomyMechanic.Delta(property.Parameters, Randomizer.Default, (ulong)shipId)));
+        }
+
+        if (settings.MassMode == FuelSettings.OffMassMode)
+            return new ShipFuelProfileData(
+                settings, modifiers, UInt128.Zero, UInt128.Zero, UInt128.Zero);
+
+        var node = BlueprintSerializer.Deserialize(record.SlotsJson)
+            ?? new SlotNode { BlueprintId = record.BlueprintId ?? "" };
+        var materials = BlueprintValidator.FlattenTotalMaterials(node);
+        UInt128 slotsMass = UInt128.Zero;
+        foreach (var fill in materials.Values)
+            slotsMass += fill;
+
+        var balances = _ledger != null
+            ? await BalancesAsync(shipId, ct)
+            : new Dictionary<LedgerId, UInt128>();
+
+        UInt128 totalMass = slotsMass;
+        if (balances.Count > 0)
+        {
+            totalMass = UInt128.Zero;
+            foreach (var balance in balances.Values)
+                totalMass += balance;
+        }
+
+        var hull = EntityStatsCalculator.Default.Calculate(node);
+        var tank = TankCapacity.Resolve(
+            properties, hull.TankCapacity, Randomizer.Default, (ulong)shipId).Capacity;
+        var fuel = balances.GetValueOrDefault(SubstanceLedgers.Protium);
+        if (fuel > tank)
+            fuel = tank;
+
+        var cargoMass = CargoBook.Used(CargoBook.Stacks(balances, materials, fuel));
+        var mass = settings.MassMode == "cargo" ? cargoMass : totalMass;
+
+        return new ShipFuelProfileData(settings, modifiers, mass, totalMass, cargoMass);
+    }
+
+    private async Task<IReadOnlyDictionary<LedgerId, UInt128>> BalancesAsync(
+        long shipId,
+        CancellationToken ct)
+    {
+        var entity = new EntityId((ulong)shipId);
+        var accounts = SubstanceLedgers.AllSubstances
+            .Select(id => AccountId.From(entity, id))
+            .ToList();
+        var posted = await _ledger!.GetBalancesAsync(accounts);
+        var result = new Dictionary<LedgerId, UInt128>();
+        foreach (var id in SubstanceLedgers.AllSubstances)
+            result[id] = posted.TryGetValue(AccountId.From(entity, id), out var mass)
+                ? mass.Value
+                : UInt128.Zero;
+        return result;
+    }
+}

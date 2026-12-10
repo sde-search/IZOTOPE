@@ -61,8 +61,14 @@ public static class GenesisSynthesisPlanner
                 if (inputNeed == UInt128.Zero)
                     continue;
 
-                mintToFreeSpace[sub] = mintToFreeSpace.GetValueOrDefault(sub, UInt128.Zero) + inputNeed;
-                ExpandOneStep(sub, inputNeed, toVault);
+                // Спрос мог прийти не кратно партии рецепта (переопределённые рецепты).
+                // Округляем вверх до целой партии, иначе синтез потеряет остаток.
+                var aligned = AlignToBatch(sub, inputNeed);
+                if (aligned != inputNeed)
+                    toVault[sub] = aligned;
+
+                mintToFreeSpace[sub] = mintToFreeSpace.GetValueOrDefault(sub, UInt128.Zero) + aligned;
+                ExpandOneStep(sub, aligned, toVault);
             }
         }
 
@@ -138,6 +144,18 @@ public static class GenesisSynthesisPlanner
             if (parts[i] > UInt128.Zero)
                 target.Add((list[i].EntityId, substance, parts[i]));
         }
+    }
+
+    private static UInt128 AlignToBatch(LedgerId compound, UInt128 amount)
+    {
+        var recipe = RecipeRegistry.GetRecipe(compound);
+        if (recipe == null || recipe.OutputAmount == UInt128.Zero)
+            return amount;
+
+        var remainder = amount % recipe.OutputAmount;
+        return remainder == UInt128.Zero
+            ? amount
+            : amount + (recipe.OutputAmount - remainder);
     }
 
     private static void ExpandOneStep(LedgerId compound, UInt128 amount, Dictionary<LedgerId, UInt128> target)

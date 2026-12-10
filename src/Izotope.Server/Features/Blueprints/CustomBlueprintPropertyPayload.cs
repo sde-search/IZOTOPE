@@ -157,6 +157,7 @@ internal static class CustomBlueprintPropertyPayload
             {
                 MechanicParameterKind.Number => "number",
                 MechanicParameterKind.Select => "select",
+                MechanicParameterKind.Ledger => "ledger",
                 _ => "text",
             },
             defaultValue = parameter.DefaultValue,

@@ -333,6 +333,63 @@ public sealed class WorldRepository : IWorldRepository, IMechanicEntityStore
     }
 
     /// <summary>
+    /// Ближайшая звезда с квадратом расстояния (целые числа). Используется радиусом сбора топлива.
+    /// </summary>
+    public async Task<(long Id, long DistanceSquared)?> FindNearestStarAsync(
+        long x,
+        long y,
+        CancellationToken ct = default)
+    {
+        await using var conn = new NpgsqlConnection(_connectionString);
+        await conn.OpenAsync(ct);
+
+        long[] radii = [100_000L, 350_000L, 1_200_000L];
+        const string boxSql = """
+            SELECT id,
+                   ((x - @x)::numeric * (x - @x)::numeric + (y - @y)::numeric * (y - @y)::numeric)::bigint AS dist
+            FROM world_entities
+            WHERE template_name = @tpl
+              AND x BETWEEN @minX AND @maxX
+              AND y BETWEEN @minY AND @maxY
+            ORDER BY dist ASC
+            LIMIT 1
+            """;
+
+        foreach (var r in radii)
+        {
+            await using var cmd = new NpgsqlCommand(boxSql, conn);
+            cmd.Parameters.AddWithValue("tpl", EntityTemplates.Star);
+            cmd.Parameters.AddWithValue("minX", x - r);
+            cmd.Parameters.AddWithValue("maxX", x + r);
+            cmd.Parameters.AddWithValue("minY", y - r);
+            cmd.Parameters.AddWithValue("maxY", y + r);
+            cmd.Parameters.AddWithValue("x", x);
+            cmd.Parameters.AddWithValue("y", y);
+            await using var reader = await cmd.ExecuteReaderAsync(ct);
+            if (await reader.ReadAsync(ct))
+                return (reader.GetInt64(0), reader.GetInt64(1));
+        }
+
+        const string fallbackSql = """
+            SELECT id,
+                   ((x - @x)::numeric * (x - @x)::numeric + (y - @y)::numeric * (y - @y)::numeric)::bigint AS dist
+            FROM world_entities
+            WHERE template_name = @tpl
+            ORDER BY dist ASC
+            LIMIT 1
+            """;
+
+        await using var fb = new NpgsqlCommand(fallbackSql, conn);
+        fb.Parameters.AddWithValue("tpl", EntityTemplates.Star);
+        fb.Parameters.AddWithValue("x", x);
+        fb.Parameters.AddWithValue("y", y);
+        await using var fbReader = await fb.ExecuteReaderAsync(ct);
+        return await fbReader.ReadAsync(ct)
+            ? (fbReader.GetInt64(0), fbReader.GetInt64(1))
+            : null;
+    }
+
+    /// <summary>
     /// Возвращает сущность по ID вместе с деревом слотов (slots::text) и parent_entity_id.
     /// </summary>
     public async Task<WorldEntityRecord?> GetEntityWithSlotsAsync(long entityId, CancellationToken ct = default)
