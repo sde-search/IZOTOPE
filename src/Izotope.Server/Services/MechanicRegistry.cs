@@ -33,16 +33,26 @@ public sealed class MechanicRegistry
             {
                 name = parameter.Name,
                 title = parameter.Title,
-                kind = parameter.Kind == MechanicParameterKind.Number ? "number" : "text",
+                kind = parameter.Kind switch
+                {
+                    MechanicParameterKind.Number => "number",
+                    MechanicParameterKind.Select => "select",
+                    _ => "text",
+                },
                 defaultValue = parameter.DefaultValue,
                 description = parameter.Description,
+                options = parameter.Options,
             }),
             commands = mechanic is ICommandMechanic command
                 ? command.CommandSchema.Select(field => new
                 {
                     name = field.Name,
                     title = field.Title,
-                    kind = field.Kind.ToString().ToLowerInvariant(),
+                    kind = field.Kind switch
+                    {
+                        CommandFieldKind.LedgerMap => "ledgerMap",
+                        _ => field.Kind.ToString().ToLowerInvariant(),
+                    },
                     required = field.Required,
                     description = field.Description,
                 })

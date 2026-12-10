@@ -405,6 +405,26 @@ public sealed class WorldRepository : IWorldRepository, IMechanicEntityStore
         return await cmd.ExecuteNonQueryAsync(ct) > 0;
     }
 
+    /// <summary>Выделяет следующий id сущности из world_state (монотонно, переживает перезапуск).</summary>
+    public async Task<long> AllocateEntityIdAsync(CancellationToken ct = default)
+    {
+        await using var conn = new NpgsqlConnection(_connectionString);
+        await conn.OpenAsync(ct);
+
+        const string sql = """
+            UPDATE world_state
+            SET next_entity_id = next_entity_id + 1
+            WHERE id = 1
+            RETURNING next_entity_id - 1
+            """;
+
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        var result = await cmd.ExecuteScalarAsync(ct);
+        return result is long value
+            ? value
+            : throw new InvalidOperationException("world_state.next_entity_id не настроен.");
+    }
+
     /// <summary>Ближайшие сущности в квадрате (для IWorldView механик).</summary>
     public async Task<IReadOnlyList<WorldEntityRecord>> FindNearbyAsync(
         long x, long y, long radius, int limit, CancellationToken ct = default)

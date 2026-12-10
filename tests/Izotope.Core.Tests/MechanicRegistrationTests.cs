@@ -1,5 +1,6 @@
 using Izotope.Core.Blueprints;
 using Izotope.Core.Mechanics;
+using Izotope.Infrastructure.Mechanics;
 using Izotope.Server.DI;
 using Izotope.Server.Features.Properties.Mechanics;
 using Izotope.Server.Services;
@@ -22,6 +23,20 @@ public class MechanicRegistrationTests
         Assert.NotNull(registry.Find("speed"));
         Assert.IsType<SpeedMechanic>(registry.Find("speed"));
         Assert.NotNull(mechanics.Find("speed"));
+    }
+
+    [Fact]
+    public void Add_property_mechanics_registers_construction_and_build_handler()
+    {
+        var services = new ServiceCollection();
+        services.AddPropertyMechanics();
+        using var provider = services.BuildServiceProvider();
+
+        var registry = provider.GetRequiredService<MechanicRegistry>();
+        Assert.IsType<Izotope.Server.Features.Mechanics.Construction.ConstructionMechanic>(
+            registry.Find("construction"));
+        Assert.Contains(provider.GetServices<IEffectHandler>(),
+            handler => handler.EffectType == typeof(BuildEntityEffect));
     }
 
     [Fact]

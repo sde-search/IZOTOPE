@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using Izotope.Core.Constants;
 using Izotope.Core.Mechanics;
 using Izotope.Infrastructure.Mechanics;
@@ -27,6 +28,7 @@ public static class MechanicCommandEndpoint
             HttpContext http,
             MechanicRegistry registry,
             PropertyFileStore properties,
+            BlueprintCatalogProvider blueprints,
             WorldRepository? world,
             WorldEventRepository? events,
             PlayerRepository? players,
@@ -46,38 +48,55 @@ public static class MechanicCommandEndpoint
             if (mechanic is not ICommandMechanic command)
                 return Results.NotFound(new { error = $"Механика '{key}' не найдена" });
 
-            var entity = await world.GetEntityWithSlotsAsync(player.ShipEntityId, ct);
+            var builderId = player.ShipEntityId;
+            if (!string.IsNullOrWhiteSpace(req.EntityId))
+            {
+                if (!ulong.TryParse(req.EntityId, out var requested) || requested == 0)
+                    return Results.BadRequest(new { error = "entityId: нужен EntityId строкой." });
+                builderId = checked((long)requested);
+            }
+
+            var entity = await world.GetEntityWithSlotsAsync(builderId, ct);
             if (entity == null)
-                return Results.NotFound(new { error = "Корабль не найден" });
+                return Results.NotFound(new { error = "Строитель не найден" });
 
             var catalog = properties.Catalog();
             var property = entity.Properties
                 .Select(id => catalog.GetValueOrDefault(id))
                 .FirstOrDefault(candidate => candidate != null
-                    && string.Equals(candidate.Reader, mechanic.Key, StringComparison.Ordinal));
+                    && string.Equals(
+                        Izotope.Core.Blueprints.PropertyRules.NormalizeKey(candidate.Reader),
+                        mechanic.Key,
+                        StringComparison.Ordinal));
             if (property == null)
-                return Results.BadRequest(new { error = $"У корабля нет свойства механики '{mechanic.Key}'" });
+                return Results.BadRequest(new { error = $"У строителя нет свойства механики '{mechanic.Key}'" });
 
-            var turn = turns == null ? 0 : await turns.GetCurrentTurnAsync(ct);
-            var fields = req.Fields ?? new Dictionary<string, string>();
-            var errors = Validate(command, fields);
+            var rawFields = req.Fields ?? new Dictionary<string, JsonElement>();
+            var errors = MechanicCommandValidation.Validate(command, rawFields);
             if (errors.Count > 0)
                 return Results.BadRequest(new { error = errors[0], errors });
 
+            var turn = turns == null ? 0 : await turns.GetCurrentTurnAsync(ct);
+            var blueprintView = await blueprints.LoadAsync(ct);
             var runtime = new MechanicRuntimeContext
             {
-                Context = MechanicContextBuilder.Build(entity, property),
+                Context = MechanicContextBuilder.Build(entity, property, catalog),
                 EntityId = new EntityId((ulong)entity.Id),
                 BlueprintId = entity.BlueprintId,
                 StateJson = MechanicContextBuilder.ReadState(entity.State, mechanic.Key),
                 Turn = turn,
                 World = new WorldView(world),
+                AllProperties = MechanicContextBuilder.ResolveProperties(entity, property, catalog),
+                AllCells = MechanicContextBuilder.ReadMaterials(entity.SlotsJson),
+                Blueprints = blueprintView,
             };
+
             var commandContext = new MechanicCommandContext
             {
                 Runtime = runtime,
                 Actor = new EntityId((ulong)player.PlayerId),
-                Fields = fields,
+                SourceEntity = new EntityId((ulong)player.ShipEntityId),
+                Fields = MechanicCommandValidation.ToFields(rawFields),
             };
 
             var effectContext = new EffectContext
@@ -88,47 +107,30 @@ public static class MechanicCommandEndpoint
                 Players = players,
                 Ledger = ledger,
             };
-            var list = command.Execute(commandContext);
+
+            IReadOnlyList<MechanicEffect> list;
+            try
+            {
+                list = command is IAsyncCommandMechanic asyncCommand
+                    ? await asyncCommand.ExecuteAsync(commandContext, ct)
+                    : command.Execute(commandContext);
+            }
+            catch (MechanicCommandException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+
             await effects.ExecuteAsync(list, effectContext, ct);
 
             return Results.Ok(new
             {
                 mechanic = mechanic.Key,
+                entityId = builderId.ToString(CultureInfo.InvariantCulture),
                 applied = list.Count,
                 playerKeys = effectContext.CreatedPlayerKeys,
             });
         });
 
         return app;
-    }
-
-    public static IReadOnlyList<string> Validate(ICommandMechanic mechanic, IReadOnlyDictionary<string, string> fields)
-    {
-        var errors = new List<string>();
-        foreach (var field in mechanic.CommandSchema)
-        {
-            fields.TryGetValue(field.Name, out var value);
-            if (string.IsNullOrWhiteSpace(value))
-            {
-                if (field.Required)
-                    errors.Add($"Поле «{field.Title}» обязательно.");
-                continue;
-            }
-
-            switch (field.Kind)
-            {
-                case CommandFieldKind.Number when !long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out _):
-                    errors.Add($"Поле «{field.Title}»: нужно целое число.");
-                    break;
-                case CommandFieldKind.Entity when !ulong.TryParse(value, out _):
-                    errors.Add($"Поле «{field.Title}»: нужен EntityId.");
-                    break;
-                case CommandFieldKind.Ledger when !uint.TryParse(value, out _):
-                    errors.Add($"Поле «{field.Title}»: нужен LedgerId.");
-                    break;
-            }
-        }
-
-        return errors;
     }
 }

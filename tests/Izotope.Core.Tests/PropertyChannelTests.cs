@@ -49,6 +49,18 @@ public class PropertyChannelTests
     }
 
     [Fact]
+    public void Select_parameter_accepts_only_declared_options()
+    {
+        var schema = Izotope.Server.Features.Mechanics.Construction.ConstructionSettings.Schema;
+
+        Assert.Empty(PropertyRules.ValidateParameters(
+            new Dictionary<string, string> { ["domain"] = "ground", ["tick_unit"] = "day" }, schema));
+        Assert.Contains(PropertyRules.ValidateParameters(
+            new Dictionary<string, string> { ["domain"] = "water" }, schema),
+            error => error.Contains("Домен", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Channel_sums_two_properties_with_the_same_key()
     {
         var graph = Graph((SubstanceLedgers.Protium.Value, 1000), (SubstanceLedgers.Helios.Value, 1000));

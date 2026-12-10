@@ -20,16 +20,17 @@
 | Слой | Файлы | Ответственность |
 |---|---|---|
 | Core/Blueprints | `GameProperty` (+`Description`), `PropertyRules`, `PropertyValue`, `PropertyChannel`, `MechanicContext`, `MechanicResult`, `MechanicParameter`, `PropertyCatalog` | свойство-канал, покрытие, превью |
-| Core/Mechanics | `IMechanic`, `IStatefulMechanic`, `ITurnMechanic`, `ICommandMechanic`, `CommandField`, `MechanicRuntimeContext`, `MechanicCommandContext`, `MechanicEffect` + 5 эффектов, `IWorldView` | контракты подключаемых механик |
+| Core/Mechanics | `IMechanic`, `IStatefulMechanic`, `ITurnMechanic`, `ICommandMechanic`, `IAsyncCommandMechanic`, `IAsyncTurnMechanic`, `CommandField` (+`LedgerMap`), `MechanicRuntimeContext`, `MechanicCommandContext`, `MechanicEffect` + `BuildEntityEffect`, `IWorldView`, `IBlueprintView`/`BlueprintInfo`, `MechanicChannels` | контракты подключаемых механик |
 | Core/Blueprints | `BlueprintGraphNode` (`UInt128 Mass`), `BlueprintGraphRules` (`Validate`, `ToSlotNode`), `BlueprintSerializer`, `SlotNode` | чертёж и экземпляр |
 | Core/Simulation | `SubstanceComposition` (доли), `RecipeRegistry`, `Tier1/2/3Recipes`, `IntegerShareDistributor`, `GenesisSynthesisPlanner`-входы | физика и рецепты |
 | Core/Constants | `SubstanceNames` (дефолт + override), `SubstanceLedgers`, `UInt128StringJsonConverter` | реестр 58 и сериализация |
 | Genesis | `GenesisComposition`, `GenesisSynthesisPlanner`, `GenesisSlotPopulator`, `GenesisSpawner`, `LabBlueprintCatalog` | составы, spawn, общий план, слоты |
 | Infrastructure | `CustomBlueprintJson`, `Postgres/*Repository` (+`WorldEventRepository`, `MechanicRecordRepository`), `TigerBeetle/*` | хранение, леджер |
-| Infrastructure/Mechanics | `IEffectHandler`, `EffectExecutor`, `EffectContext`, 5 обработчиков эффектов | атомарное применение эффектов |
+| Infrastructure/Mechanics | `IEffectHandler`, `EffectExecutor`, `EffectContext`, обработчики эффектов (`BuildEntityEffectHandler`, `BuildEntityPlanner`, `Transfer`, `SetState`, `EmitEvent`, `CreatePlayer`, `DeleteEntity`) | атомарное применение эффектов |
 | Server/Features/Properties | `PropertyEndpoint`, `MechanicEndpoint`, `Mechanics/SpeedMechanic` | каналы и параметры |
-| Server/Services | `MechanicRegistry`, `PropertyMechanics` (обёртка превью), `PropertyFileStore`, `WorldView`, `MechanicContextBuilder` | механики, файл свойств, мир |
+| Server/Services | `MechanicRegistry`, `PropertyMechanics` (обёртка превью), `PropertyFileStore`, `WorldView`, `MechanicContextBuilder`, `BlueprintCatalogProvider` | механики, файл свойств, мир, чертежи |
 | Server/Features/Blueprints | `CustomBlueprintEndpoint`, `CustomBlueprintPayload`, `BlueprintEndpoint` (install) | чертежи, превью, установка |
+| Server/Features/Mechanics | `MechanicCommandEndpoint`, `Construction/ConstructionMechanic`, `ConstructionState`, `ConstructionMath`, `ConstructionSettings` | команды и механика постройки |
 | Server/Features/Materials | `MaterialTraitEndpoint`, `MaterialNameEndpoint`, `RecipeEndpoint` | traits, имена, рецепты |
 | Server/Services | `PropertyFileStore`, `SubstanceNameFileStore`, `LabBlueprintFileStore`, `ShipStatsProvider` | файлы данных и ТТХ |
 | wwwroot | `property-lab.*`, `property-lab-composition.js`, `blueprint-lab.*`, `material-lab.*`, `map.*` | конструкторы и карта |
@@ -52,6 +53,8 @@
 - Механика только возвращает `MechanicEffect` (`Transfer/SetState/DeleteEntity/EmitEvent/CreatePlayer`); мир меняет `EffectExecutor` + обработчики, переводы `TransferFlags.Linked`, при ошибке — откат применённого.
 - События механик идут в `world_events` (не `player_events`); приватные данные — `mechanic_records` (`IMechanicRecordStore`).
 - `GameProperty.Description` (≤1000) — напоминание автору, в расчётах не участвует; правится в `/property-lab.html`, видно в `/blueprint-lab.html`.
+- `construction`: параметры `domain` (`space`/`ground`), `tick_unit` (`hour`/`day`), `rate`, `queue`, `radius`; команда `blueprintId` + `components` (JSON `LedgerId → количество`) + `targetEntityId`; `space → Ship`, `ground → Base`; очередь в `state.construction.orders`; прогресс `rate × (1000 + efficiency(construction.speed) − efficiency(construction.slow)) / 1000`; `day` — раз в 24 хода.
+- `BuildEntityEffect` создаёт запись и переводит компоненты со строителя; id — `world_state.next_entity_id`; `Base` — категория чертежа и шаблон сущности.
 - Имена веществ: `T{tier}_{slug}{NN}`, правится хвост после `T{n}_`, файл `Data/substance_names.json`.
 
 ## Что работает / что заглушка
@@ -60,7 +63,7 @@
 
 **Заглушки/пробелы:**
 - `POST /api/blueprints/install` пишет только `blueprintId`, `applied: false`; массы ячеек не материализуются, переводов в TigerBeetle нет.
-- Механики считаются в превью; каркас тика и команд готов (`MechanicTurnPhase`, `POST /api/mechanics/{key}/execute`), но конкретных механик, кроме `speed`, нет; командных механик нет — `execute` отдаёт `404`.
+- Механики: `speed` (превью) и `construction` (команда + тик, создание объекта). Командный эндпоинт живой; с реальным `construction`-свойством не прогонялся (ключ в `game_properties.json` не выставлялся).
 - Статы по ролям `engine`/`tank`/`scanner`/`hull` — легаси; плоские ячейки их не задают, скорость в старом расчёте = 42.
 - Координаты тел даёт `EntityCoordinateGenerator`; звёзды/планеты с lab-чертежом получают слоты из `MintToEntity`, остальные — старый `CelestialBlueprintCatalog`.
 - `PropertyFileStore` читает файл при старте; игровой сервер видит новые свойства после рестарта.
@@ -70,8 +73,8 @@
 
 ```
 dotnet build
-dotnet test                 # 236 на момент записи
-cd tests/ui && npm test     # 58 на момент записи
+dotnet test                 # 251 на момент записи
+cd tests/ui && npm test     # 60 на момент записи
 ```
 
 Индекс символов: `grep -P '^Имя\t' .tags`; пересборка:
@@ -82,6 +85,6 @@ cd tests/ui && npm test     # 58 на момент записи
 ## Ближайшие шаги
 
 1. Материализовать ячейки чертежа в TigerBeetle (`TransferFlags.Linked`, сверка сумм) — тогда канал заработает в полёте.
-2. Механики `tank`, `scanner`, `cargo`, `shield`, `bio` — тот же контракт `IMechanic` (+`ITurnMechanic`/`ICommandMechanic` при необходимости).
+2. Механики `tank`, `scanner`, `cargo`, `shield`, `bio` — тот же контракт `IMechanic` (+`ITurnMechanic`/`ICommandMechanic` при необходимости); `construction` — первый пример команды и тика.
 3. Свести `CelestialBlueprintCatalog` и лабораторные чертежи; рождение мира из чертежей.
 4. Кэш долей 58×58 и тесты серверного payload (P2 из ревью).

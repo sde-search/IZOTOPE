@@ -324,15 +324,22 @@ function renderMechanicFields(reset) {
 
   box.innerHTML = '<div class="tier-title">Параметры механики</div>' + parameters.map(function (p) {
     var value = parameterValues[p.name] === undefined ? (p.defaultValue || '') : parameterValues[p.name];
+    var control = p.kind === 'select'
+      ? '<select data-param="' + escapeHtml(p.name) + '">' +
+        (p.options || []).map(function (option) {
+          return '<option value="' + escapeHtml(option) + '"' +
+            (option === value ? ' selected' : '') + '>' + escapeHtml(option) + '</option>';
+        }).join('') + '</select>'
+      : '<input data-param="' + escapeHtml(p.name) + '" type="text" value="' + escapeHtml(value) +
+        '" placeholder="' + escapeHtml(p.defaultValue || '') + '">';
     return '<label class="field"><span>' + escapeHtml(p.title) + ' (' + escapeHtml(p.name) + ')</span>' +
-      '<input data-param="' + escapeHtml(p.name) + '" type="text" value="' + escapeHtml(value) +
-      '" placeholder="' + escapeHtml(p.defaultValue || '') + '">' +
+      control +
       '<span class="note">' + escapeHtml(p.description || '') + '</span></label>';
   }).join('');
 
-  box.querySelectorAll('input[data-param]').forEach(function (input) {
-    input.addEventListener('input', function () {
-      parameterValues[input.dataset.param] = input.value;
+  box.querySelectorAll('[data-param]').forEach(function (control) {
+    control.addEventListener(control.tagName === 'SELECT' ? 'change' : 'input', function () {
+      parameterValues[control.dataset.param] = control.value;
     });
   });
 }

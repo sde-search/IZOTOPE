@@ -42,6 +42,22 @@ function mechanics() {
   }];
 }
 
+
+function constructionMechanics() {
+  return [{
+    key: 'construction',
+    title: 'Постройка',
+    description: 'Очередь строителя',
+    parameters: [
+      { name: 'domain', title: 'Домен', kind: 'select', options: ['space', 'ground'], defaultValue: 'space', description: '' },
+      { name: 'tick_unit', title: 'Единица тика', kind: 'select', options: ['hour', 'day'], defaultValue: 'hour', description: '' },
+      { name: 'rate', title: 'Скорость', kind: 'number', defaultValue: '100', description: '' },
+      { name: 'queue', title: 'Очередь', kind: 'number', defaultValue: '3', description: '' },
+      { name: 'radius', title: 'Радиус', kind: 'number', defaultValue: '5000', description: '' }
+    ]
+  }];
+}
+
 function materialCatalogue() {
   return [
     { ledgerId: 1, name: 'T0_Anchor', tier: 0, traits: { density: 1000 } },
@@ -576,6 +592,50 @@ describe('конструктор свойств: канал и свободны�
     assert.equal(sent.length, 1);
     assert.equal(sent[0].method, 'DELETE');
     assert.equal(sent[0].url, '/api/dev/properties/prop_n_abc');
+  });
+
+
+  test('по ключу construction рисуются select domain/tick_unit и сохраняются', async () => {
+    let sentRequest = null;
+
+    const { window, document } = await createLab({
+      properties: [],
+      mechanics: constructionMechanics(),
+      materials: materialCatalogue(),
+      onRequest: (url, opts, method) => {
+        sentRequest = { url, method, body: JSON.parse(opts.body) };
+        return {
+          id: 'prop_construction',
+          title: 'Стройка',
+          draft: false,
+          reader: 'construction',
+          params: sentRequest.body.params,
+          substances: ['101']
+        };
+      }
+    });
+
+    window.selectDraft('');
+    document.getElementById('propTitle').value = 'Стройка';
+    addSubstance(window, document, 101);
+    setKey(window, document, 'construction');
+
+    const domain = document.querySelector('#mechanicParams select[data-param="domain"]');
+    const tick = document.querySelector('#mechanicParams select[data-param="tick_unit"]');
+    assert.ok(domain, 'домен — выпадающий список');
+    assert.ok(tick, 'единица тика — выпадающий список');
+    assert.deepEqual(Array.from(domain.options).map((option) => option.value), ['space', 'ground']);
+    assert.deepEqual(Array.from(tick.options).map((option) => option.value), ['hour', 'day']);
+    assert.equal(document.querySelectorAll('#mechanicParams input[data-param]').length, 3,
+      'rate/queue/radius остаются числовыми полями');
+
+    domain.value = 'ground';
+    domain.dispatchEvent(new window.Event('change', { bubbles: true }));
+
+    await window.saveDraft();
+
+    assert.equal(sentRequest.body.params.domain, 'ground');
+    assert.equal(sentRequest.body.params.tick_unit, 'hour');
   });
 
   test('старых элементов и деления на встроенные больше нет', async () => {

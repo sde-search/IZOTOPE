@@ -68,6 +68,8 @@ if (!string.IsNullOrWhiteSpace(pgConnectionString))
     builder.Services.AddSingleton<Izotope.Core.Mechanics.IMechanicRecordStore>(
         new MechanicRecordRepository(pgConnectionString));
     builder.Services.AddSingleton(new CustomBlueprintRepository(pgConnectionString));
+    builder.Services.AddSingleton(sp => new Izotope.Server.Services.BlueprintCatalogProvider(
+        labBlueprints, sp.GetRequiredService<CustomBlueprintRepository>()));
     builder.Services.AddSingleton(new ShipStatsProvider(
         new WorldRepository(pgConnectionString), labBlueprints));
 }

@@ -11,19 +11,45 @@ namespace Izotope.Server.Services;
 /// <summary>Собирает MechanicContext из записи мира и свойства.</summary>
 public static class MechanicContextBuilder
 {
-    public static MechanicContext Build(WorldEntityRecord entity, GameProperty property)
+    public static MechanicContext Build(
+        WorldEntityRecord entity,
+        GameProperty property,
+        IReadOnlyDictionary<string, GameProperty>? catalog = null)
     {
         var materials = ReadMaterials(entity.SlotsJson);
         return new MechanicContext
         {
             Cells = materials,
             TotalMass = Sum(materials),
-            Properties = [property],
+            Properties = ResolveProperties(entity, property, catalog),
             Parameters = property.Parameters,
             Traits = MaterialTraitRegistry.Default,
             StateJson = ReadState(entity.State, property.Reader),
             Channel = ChannelOf(materials, property),
         };
+    }
+
+    /// <summary>Все свойства сущности, включая активное, в порядке подключения.</summary>
+    public static IReadOnlyList<GameProperty> ResolveProperties(
+        WorldEntityRecord entity,
+        GameProperty property,
+        IReadOnlyDictionary<string, GameProperty>? catalog)
+    {
+        if (catalog == null)
+            return [property];
+
+        var result = new List<GameProperty>();
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var id in entity.Properties)
+        {
+            if (!ids.Add(id) || !catalog.TryGetValue(id, out var candidate))
+                continue;
+            result.Add(candidate);
+        }
+
+        if (result.All(candidate => candidate.Id != property.Id))
+            result.Add(property);
+        return result;
     }
 
     public static string ReadState(string stateJson, string key)
@@ -42,7 +68,7 @@ public static class MechanicContextBuilder
         return "{}";
     }
 
-    private static List<MaterialFill> ReadMaterials(string slotsJson)
+    public static IReadOnlyList<MaterialFill> ReadMaterials(string slotsJson)
     {
         var node = BlueprintSerializer.Deserialize(slotsJson);
         if (node == null)

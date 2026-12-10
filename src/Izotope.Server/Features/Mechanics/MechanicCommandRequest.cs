@@ -1,7 +1,12 @@
+using System.Text.Json;
+
 namespace Izotope.Server.Features.Mechanics;
 
-/// <summary>Тело команды механики: поля по её CommandSchema.</summary>
+/// <summary>Тело команды механики: сущность и поля по её CommandSchema.</summary>
 public sealed class MechanicCommandRequest
 {
-    public Dictionary<string, string>? Fields { get; init; }
+    /// <summary>Строитель; пусто — корабль игрока.</summary>
+    public string? EntityId { get; init; }
+
+    public Dictionary<string, JsonElement>? Fields { get; init; }
 }

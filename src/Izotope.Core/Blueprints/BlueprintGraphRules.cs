@@ -16,7 +16,7 @@ public static class BlueprintGraphRules
     public static readonly string[] Categories =
     [
         "Ship", "Hull", "Engine", "Scanner", "Tank", "LifeSupport", "Utility", "Custom",
-        "Star", "Planet",
+        "Star", "Planet", "Base",
     ];
 
     private static readonly HashSet<uint> KnownLedgers = SubstanceLedgers.AllSubstances.Select(s => s.Value).ToHashSet();
@@ -26,6 +26,7 @@ public static class BlueprintGraphRules
         "Ship" => EntityTemplates.PlayerShip,
         "Star" => EntityTemplates.Star,
         "Planet" => EntityTemplates.RockyPlanet,
+        "Base" => EntityTemplates.Base,
         _ => "ShipModule",
     };
 

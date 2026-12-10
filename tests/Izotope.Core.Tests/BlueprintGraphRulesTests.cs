@@ -35,6 +35,14 @@ public class BlueprintGraphRulesTests
     }
 
     [Fact]
+    public void Base_is_a_known_category_and_maps_to_base_template()
+    {
+        Assert.Contains("Base", BlueprintGraphRules.Categories);
+        Assert.Equal(EntityTemplates.Base, BlueprintGraphRules.TemplateFor("Base"));
+        Assert.Empty(BlueprintGraphRules.Validate(Sample(), "Base"));
+    }
+
+    [Fact]
     public void Zero_mass_cell_is_rejected()
     {
         var graph = new BlueprintGraph

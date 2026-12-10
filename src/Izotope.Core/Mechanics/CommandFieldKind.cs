@@ -7,4 +7,5 @@ public enum CommandFieldKind
     Number,
     Entity,
     Ledger,
+    LedgerMap,
 }

@@ -57,7 +57,7 @@ public class MechanicsFrameworkTests
             ["entity"] = "not-a-number",
         };
 
-        var errors = MechanicCommandEndpoint.Validate(command, fields);
+        var errors = MechanicCommandValidation.Validate(command, fields);
 
         Assert.Contains(errors, e => e.Contains("обязательно", StringComparison.Ordinal));
         Assert.Contains(errors, e => e.Contains("целое", StringComparison.Ordinal));

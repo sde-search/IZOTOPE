@@ -61,10 +61,17 @@ public sealed class SchemaInitializer
             );
 
             ALTER TABLE world_state ADD COLUMN IF NOT EXISTS next_tick_utc TIMESTAMPTZ NULL;
+            ALTER TABLE world_state ADD COLUMN IF NOT EXISTS next_entity_id BIGINT NOT NULL DEFAULT 0;
 
             INSERT INTO world_state (id, current_turn)
             VALUES (1, 0)
             ON CONFLICT (id) DO NOTHING;
+
+            UPDATE world_state
+            SET next_entity_id = GREATEST(
+                next_entity_id,
+                (SELECT COALESCE(MAX(id), 999) + 1 FROM world_entities))
+            WHERE id = 1;
 
             CREATE TABLE IF NOT EXISTS ship_navigation (
                 ship_entity_id  BIGINT PRIMARY KEY,

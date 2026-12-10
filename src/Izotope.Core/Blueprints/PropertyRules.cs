@@ -211,6 +211,13 @@ public static class PropertyRules
                 {
                     errors.Add($"Параметр «{definition.Title}»: нужно целое число.");
                 }
+
+                if (definition.Kind == MechanicParameterKind.Select
+                    && !string.IsNullOrWhiteSpace(value)
+                    && !definition.Options.Contains(value.Trim(), StringComparer.Ordinal))
+                {
+                    errors.Add($"Параметр «{definition.Title}»: допустимые значения — {string.Join(", ", definition.Options)}.");
+                }
             }
         }
 

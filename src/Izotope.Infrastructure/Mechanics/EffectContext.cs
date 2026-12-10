@@ -15,4 +15,8 @@ public sealed class EffectContext
 
     /// <summary>Ключи, созданные CreatePlayerEffect, для вывода игроку.</summary>
     public List<(long PlayerId, string ApiKey)> CreatedPlayerKeys { get; init; } = [];
+
+    /// <summary>Сущности, созданные BuildEntityEffect (эффект → id), для отката.</summary>
+    public Dictionary<Izotope.Core.Mechanics.MechanicEffect, long> CreatedEntities { get; } =
+        new(ReferenceEqualityComparer.Instance);
 }

@@ -34,9 +34,15 @@ public sealed class PropertyMechanics
             {
                 name = parameter.Name,
                 title = parameter.Title,
-                kind = parameter.Kind == MechanicParameterKind.Number ? "number" : "text",
+                kind = parameter.Kind switch
+                {
+                    MechanicParameterKind.Number => "number",
+                    MechanicParameterKind.Select => "select",
+                    _ => "text",
+                },
                 defaultValue = parameter.DefaultValue,
                 description = parameter.Description,
+                options = parameter.Options,
             }),
         });
 }

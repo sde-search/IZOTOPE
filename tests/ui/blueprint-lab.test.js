@@ -92,6 +92,13 @@ function badgesOf(document, cellId) {
 }
 
 describe('лаборатория чертежей: ячейки с массой', () => {
+  test('категория Base доступна в списке', async () => {
+    const { document } = await createLab(labOptions());
+
+    const option = document.querySelector('#bpCategory option[value="Base"]');
+    assert.ok(option, 'Base должна быть в списке категорий');
+  });
+
   test('ячейка уходит в PUT с веществом и количеством строкой', async () => {
     let sent = null;
 
