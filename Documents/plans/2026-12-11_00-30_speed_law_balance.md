@@ -84,3 +84,10 @@ speed = clamp(raw, min, max); нет покрытия → 0
 - **UI:** под параметрами выводится `description`; для `speed` — блок «Проверить скорость» с пересчётом при изменении параметров/масс. В `/construction.html` — подсказка, что излишек массы меняет характеристики. Описания `Construction`/`Cargo` переписаны человеческим языком.
 - **Тесты:** 285 ядра (SpeedMath/провайдер/калькулятор), 73 UI (пояснения, калькулятор, подсказка).
 - **Живой прогон:** калькулятор вернул `21` для base42/useful1000/mass2000; `/api/ship/blueprint` отдаёт `maxSpeed`; страницы и версии JS обновлены.
+
+## Уточнение штрафа груза (2026-12-11)
+
+- `cargo_penalty` — доля груза от **общей массы**: `penalty = cargoMass × cargoPenalty / totalMass` (cap 1000), не зависит от `reference_mass`.
+- `reference_mass` участвует только в `curve=amount` и `curve=sqrt`; в `ratio` и штрафе не используется.
+- `SpeedMath.Compute(settings, usefulMass, mass, totalMass, cargoMass)`; `ShipStatsProvider` передаёт базу массы и общую массу отдельно; калькулятор принимает `totalMass`.
+- Живой прогон: корабль 33720 — `maxSpeed`/`speed` = 4 (было 1), курс после тика движется по актуальной скорости.

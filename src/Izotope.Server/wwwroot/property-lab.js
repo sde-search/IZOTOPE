@@ -353,10 +353,12 @@ function renderMechanicFields(reset) {
       '<input id="speedCalcUseful" type="text" value="1000"></label>' +
       '<label class="field"><span>Масса корабля</span>' +
       '<input id="speedCalcMass" type="text" value="1000"></label>' +
+      '<label class="field"><span>Общая масса</span>' +
+      '<input id="speedCalcTotalMass" type="text" value="1000"></label>' +
       '<label class="field"><span>Масса груза</span>' +
       '<input id="speedCalcCargo" type="text" value="0"></label>' +
       '<div class="note" id="speedCalcResult">—</div>');
-    ['speedCalcUseful', 'speedCalcMass', 'speedCalcCargo'].forEach(function (id) {
+    ['speedCalcUseful', 'speedCalcMass', 'speedCalcTotalMass', 'speedCalcCargo'].forEach(function (id) {
       var input = document.getElementById(id);
       if (input) input.addEventListener('input', scheduleSpeedCalc);
     });
@@ -378,6 +380,7 @@ async function runSpeedCalc() {
     params: schemaParams(),
     usefulMass: document.getElementById('speedCalcUseful').value.trim(),
     mass: document.getElementById('speedCalcMass').value.trim(),
+    totalMass: document.getElementById('speedCalcTotalMass').value.trim(),
     cargoMass: document.getElementById('speedCalcCargo').value.trim()
   };
   try {

@@ -102,7 +102,7 @@ public sealed class ShipStatsProvider : IShipStatsProvider
             _ => totalMass,
         };
 
-        return SpeedMath.Compute(settings, useful, mass, cargo);
+        return SpeedMath.Compute(settings, useful, mass, totalMass, cargo);
     }
 
     private static UInt128 UsefulMass(

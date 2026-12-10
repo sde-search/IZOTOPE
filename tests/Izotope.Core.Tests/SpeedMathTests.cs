@@ -23,18 +23,18 @@ public class SpeedMathTests
     [Fact]
     public void Ratio_depends_on_useful_mass_and_total_mass()
     {
-        Assert.Equal(42, SpeedMath.Compute(Settings(), Mass(1000), Mass(1000), UInt128.Zero));
-        Assert.Equal(21, SpeedMath.Compute(Settings(), Mass(1000), Mass(2000), UInt128.Zero));
-        Assert.Equal(21, SpeedMath.Compute(Settings(usefulFactor: 500), Mass(1000), Mass(1000), UInt128.Zero));
+        Assert.Equal(42, SpeedMath.Compute(Settings(), Mass(1000), Mass(1000), Mass(1000), UInt128.Zero));
+        Assert.Equal(21, SpeedMath.Compute(Settings(), Mass(1000), Mass(2000), Mass(2000), UInt128.Zero));
+        Assert.Equal(21, SpeedMath.Compute(Settings(usefulFactor: 500), Mass(1000), Mass(1000), Mass(1000), UInt128.Zero));
     }
 
     [Fact]
     public void Amount_and_sqrt_curves_are_integer()
     {
         Assert.Equal(21, SpeedMath.Compute(
-            Settings(curve: "amount"), Mass(500), Mass(9999), UInt128.Zero));
+            Settings(curve: "amount"), Mass(500), Mass(9999), Mass(9999), UInt128.Zero));
         Assert.Equal(42, SpeedMath.Compute(
-            Settings(curve: "sqrt", max: 1000), Mass(1000), Mass(1000), UInt128.Zero));
+            Settings(curve: "sqrt", max: 1000), Mass(1000), Mass(1000), Mass(1000), UInt128.Zero));
     }
 
     [Fact]
@@ -42,16 +42,53 @@ public class SpeedMathTests
     {
         Assert.Equal(50, SpeedMath.Compute(
             Settings(baseValue: 100, max: 1000, cargoPenalty: 1000),
-            Mass(1000), Mass(1000), Mass(500)));
+            Mass(1000), Mass(1000), Mass(1000), Mass(500)));
+    }
+
+    [Fact]
+    public void Cargo_penalty_is_share_of_total_mass_not_reference_mass()
+    {
+        var settings = Settings(baseValue: 42, max: 1000, referenceMass: 999_999, cargoPenalty: 200);
+        var speed = SpeedMath.Compute(
+            settings,
+            Mass(543_500),
+            Mass(5_280_000),
+            Mass(5_280_000),
+            Mass(284_428));
+
+        Assert.True(speed > 1);
+        Assert.Equal(3, speed);
+    }
+
+    [Fact]
+    public void Ratio_ignores_reference_mass_but_amount_and_sqrt_use_it()
+    {
+        var ratioLow = SpeedMath.Compute(
+            Settings(referenceMass: 1000), Mass(1000), Mass(1000), Mass(1000), UInt128.Zero);
+        var ratioHigh = SpeedMath.Compute(
+            Settings(referenceMass: 100_000), Mass(1000), Mass(1000), Mass(1000), UInt128.Zero);
+        Assert.Equal(ratioLow, ratioHigh);
+
+        var amountLow = SpeedMath.Compute(
+            Settings(curve: "amount", referenceMass: 1000), Mass(1000), Mass(1000), Mass(1000), UInt128.Zero);
+        var amountHigh = SpeedMath.Compute(
+            Settings(curve: "amount", referenceMass: 10_000), Mass(1000), Mass(1000), Mass(1000), UInt128.Zero);
+        Assert.NotEqual(amountLow, amountHigh);
+
+        var sqrtLow = SpeedMath.Compute(
+            Settings(curve: "sqrt", referenceMass: 1000), Mass(1000), Mass(1000), Mass(1000), UInt128.Zero);
+        var sqrtHigh = SpeedMath.Compute(
+            Settings(curve: "sqrt", referenceMass: 10_000), Mass(1000), Mass(1000), Mass(1000), UInt128.Zero);
+        Assert.NotEqual(sqrtLow, sqrtHigh);
     }
 
     [Fact]
     public void Clamps_and_zero_without_coverage()
     {
-        Assert.Equal(1, SpeedMath.Compute(Settings(baseValue: 0), Mass(1000), Mass(1000), UInt128.Zero));
-        Assert.Equal(420, SpeedMath.Compute(Settings(baseValue: 1000), Mass(1000), Mass(1000), UInt128.Zero));
-        Assert.Equal(0, SpeedMath.Compute(Settings(), UInt128.Zero, Mass(1000), UInt128.Zero));
-        Assert.Equal(0, SpeedMath.Compute(Settings(), Mass(1000), UInt128.Zero, UInt128.Zero));
+        Assert.Equal(1, SpeedMath.Compute(Settings(baseValue: 0), Mass(1000), Mass(1000), Mass(1000), UInt128.Zero));
+        Assert.Equal(420, SpeedMath.Compute(Settings(baseValue: 1000), Mass(1000), Mass(1000), Mass(1000), UInt128.Zero));
+        Assert.Equal(0, SpeedMath.Compute(Settings(), UInt128.Zero, Mass(1000), Mass(1000), UInt128.Zero));
+        Assert.Equal(0, SpeedMath.Compute(Settings(), Mass(1000), UInt128.Zero, UInt128.Zero, UInt128.Zero));
     }
 
     [Fact]

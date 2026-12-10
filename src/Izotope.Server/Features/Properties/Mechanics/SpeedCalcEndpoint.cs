@@ -32,7 +32,8 @@ public static class SpeedCalcEndpoint
         error = null;
         if (!TryMass(request.UsefulMass, out var useful)
             || !TryMass(request.Mass, out var mass)
-            || !TryMass(request.CargoMass, out var cargo))
+            || !TryMass(request.CargoMass, out var cargo)
+            || !TryMass(request.TotalMass, out _))
         {
             error = "usefulMass, mass, cargoMass: целые неотрицательные.";
             return false;
@@ -47,7 +48,10 @@ public static class SpeedCalcEndpoint
             return false;
         }
 
-        speed = SpeedMath.Compute(SpeedSettings.From(parameters), useful, mass, cargo);
+        var total = request.TotalMass.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null
+            ? mass
+            : (TryMass(request.TotalMass, out var parsedTotal) ? parsedTotal : mass);
+        speed = SpeedMath.Compute(SpeedSettings.From(parameters), useful, mass, total, cargo);
         return true;
     }
 

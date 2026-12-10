@@ -9,4 +9,5 @@ public sealed class SpeedCalcRequest
     public JsonElement UsefulMass { get; init; }
     public JsonElement Mass { get; init; }
     public JsonElement CargoMass { get; init; }
+    public JsonElement TotalMass { get; init; }
 }

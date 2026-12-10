@@ -43,7 +43,7 @@ public sealed class SpeedMechanic : IMechanic
             Title = "Эталонная масса",
             Kind = MechanicParameterKind.Number,
             DefaultValue = "1000",
-            Description = "Масса, на которую настроена базовая скорость; также масштаб штрафа за груз.",
+            Description = "Эталонная масса только для кривых amount и sqrt; в ratio не участвует.",
         },
         new()
         {
@@ -77,7 +77,7 @@ public sealed class SpeedMechanic : IMechanic
             Title = "Штраф за груз",
             Kind = MechanicParameterKind.Number,
             DefaultValue = "0",
-            Description = "Насколько сильно груз снижает скорость: промилле на эталонную массу.",
+            Description = "Штраф как доля груза от общей массы: 200 при грузе 10% массы даёт 20‰.",
         },
     ];
 
@@ -95,6 +95,7 @@ public sealed class SpeedMechanic : IMechanic
         var speed = SpeedMath.Compute(
             settings,
             context.Channel.UsefulMass,
+            context.TotalMass,
             context.TotalMass,
             UInt128.Zero);
         return MechanicResult.Number(speed, Unit);

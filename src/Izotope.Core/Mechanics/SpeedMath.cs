@@ -10,6 +10,7 @@ public static class SpeedMath
         SpeedSettings settings,
         UInt128 usefulMass,
         UInt128 mass,
+        UInt128 totalMass,
         UInt128 cargoMass)
     {
         if (mass == UInt128.Zero || usefulMass == UInt128.Zero || settings.UsefulFactor <= 0)
@@ -32,9 +33,9 @@ public static class SpeedMath
             _ => (Int128)settings.Base * (Int128)useful / (Int128)mass,
         };
 
-        var penalty = settings.ReferenceMass <= 0
+        var penalty = totalMass == UInt128.Zero
             ? 0
-            : (long)(cargoMass * (UInt128)settings.CargoPenalty / (UInt128)settings.ReferenceMass);
+            : (long)(cargoMass * (UInt128)settings.CargoPenalty / totalMass);
         if (penalty > 1000)
             penalty = 1000;
         raw = raw * (1000 - penalty) / 1000;

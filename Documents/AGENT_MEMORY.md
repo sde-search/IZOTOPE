@@ -80,7 +80,7 @@
 
 ```
 dotnet build
-dotnet test                 # 291 на момент записи
+dotnet test                 # 293 на момент записи
 cd tests/ui && npm test     # 75 на момент записи
 ```
 
