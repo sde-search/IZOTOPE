@@ -51,6 +51,21 @@ internal static class ConstructionCommand
                 throw new MechanicCommandException("Площадка за пределами радиуса строителя.");
         }
 
+        var payer = context.SourceEntity.Value != 0 && context.SourceEntity != runtime.EntityId
+            ? context.SourceEntity
+            : runtime.EntityId;
+        var balances = await runtime.World.GetBalancesAsync(checked((long)payer.Value), ct);
+        foreach (var (ledger, amount) in components)
+        {
+            var have = balances.GetValueOrDefault(new LedgerId(ledger));
+            if (have < amount)
+            {
+                throw new MechanicCommandException(
+                    $"Не хватает вещества {SubstanceNames.GetName(new LedgerId(ledger))}: "
+                    + $"нужно {amount}, есть {have}.");
+            }
+        }
+
         var order = new ConstructionOrder
         {
             Id = "c" + state.NextId++,

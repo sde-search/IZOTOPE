@@ -133,6 +133,26 @@ public class ConstructionMechanicTests
     }
 
     [Fact]
+    public async Task Command_rejects_missing_components()
+    {
+        var mechanic = new ConstructionMechanic();
+        var world = new FakeWorld(Entity(10, 0, 0))
+            .WithBalances(10, (new LedgerId(1), new UInt128(0, 10)));
+        var runtime = Runtime(
+            mechanic,
+            Parameters(domain: "space"),
+            "{}",
+            blueprints: new FakeBlueprints(BaseBlueprint),
+            world: world);
+
+        var error = await Assert.ThrowsAsync<MechanicCommandException>(() =>
+            mechanic.ExecuteAsync(Command(runtime, BaseBlueprint.Id, "{\"1\":\"1000\"}")));
+
+        Assert.Contains("Не хватает вещества", error.Message, StringComparison.Ordinal);
+        Assert.Contains("нужно 1000, есть 10", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Command_rejects_partial_components()
     {
         var mechanic = new ConstructionMechanic();
@@ -511,10 +531,19 @@ public class ConstructionMechanicTests
     private sealed class FakeWorld : IWorldView
     {
         private readonly Dictionary<long, WorldEntityRecord> _entities;
+        private readonly Dictionary<long, IReadOnlyDictionary<LedgerId, UInt128>> _balances = new();
 
         public FakeWorld(params WorldEntityRecord[] entities)
         {
             _entities = entities.ToDictionary(entity => entity.Id);
+        }
+
+        public FakeWorld WithBalances(
+            long entityId,
+            params (LedgerId Ledger, UInt128 Amount)[] balances)
+        {
+            _balances[entityId] = balances.ToDictionary(pair => pair.Ledger, pair => pair.Amount);
+            return this;
         }
 
         public Task<WorldEntityRecord?> GetEntityAsync(long entityId, CancellationToken ct = default) =>
@@ -525,8 +554,14 @@ public class ConstructionMechanicTests
             Task.FromResult<IReadOnlyList<WorldEntityRecord>>([]);
 
         public Task<IReadOnlyDictionary<LedgerId, UInt128>> GetBalancesAsync(
-            long entityId, CancellationToken ct = default) =>
-            Task.FromResult<IReadOnlyDictionary<LedgerId, UInt128>>(
-                new Dictionary<LedgerId, UInt128>());
+            long entityId, CancellationToken ct = default)
+        {
+            if (_balances.TryGetValue(entityId, out var known))
+                return Task.FromResult(known);
+
+            var all = SubstanceLedgers.AllSubstances
+                .ToDictionary(substance => substance, _ => UInt128.MaxValue);
+            return Task.FromResult<IReadOnlyDictionary<LedgerId, UInt128>>(all);
+        }
     }
 }

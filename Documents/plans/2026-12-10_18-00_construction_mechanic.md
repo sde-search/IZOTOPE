@@ -113,3 +113,5 @@
 - **Не проверено живьём:** команда с реальным `construction`-свойством и тик — в пользовательских данных ключ не выставлен (по указанию); сценарий покрыт unit-тестами с фейками.
 
 - **`space` + `Base` (`[Изменено 2026-12-10]`):** `ConstructionMath.AllowedCategories` разрешает `space: Ship/Base`, `ground: Base`; `EntityTemplates.GetMapKind(Base) = MapKindPlayerShip`. Временный чертёж для живой проверки: `bp_lab_316_93108cde` («Тестовая база 316», категория `Base`, ячейка 316×1), создан через `PUT /api/dev/blueprints` на 5180.
+
+- **Проверка компонентов (`[Изменено 2026-12-10]`):** перед созданием заказа `ConstructionCommand` читает `GetBalancesAsync` у плательщика (`SourceEntity`, если задан и не строитель, иначе `runtime.EntityId`) и требует `components[ledger] >= amount`; иначе `MechanicCommandException` «Не хватает вещества X: нужно N, есть M».
