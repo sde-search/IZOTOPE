@@ -465,5 +465,10 @@ public class ConstructionMechanicTests
         public Task<IReadOnlyList<WorldEntityRecord>> FindNearbyAsync(
             long x, long y, long radius, int limit, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<WorldEntityRecord>>([]);
+
+        public Task<IReadOnlyDictionary<LedgerId, UInt128>> GetBalancesAsync(
+            long entityId, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyDictionary<LedgerId, UInt128>>(
+                new Dictionary<LedgerId, UInt128>());
     }
 }

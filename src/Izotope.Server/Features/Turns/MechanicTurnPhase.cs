@@ -59,7 +59,7 @@ public sealed class MechanicTurnPhase : IServerTurnPhase
 
         var entities = await _store.GetEntitiesWithPropertiesAsync(ct);
         var catalog = _properties.Catalog();
-        var view = _worldView ?? (_world != null ? new WorldView(_world) : null);
+        var view = _worldView ?? (_world != null ? new WorldView(_world, _ledger) : null);
         var blueprints = _blueprints == null
             ? EmptyBlueprintView.Instance
             : await _blueprints.LoadAsync(ct);

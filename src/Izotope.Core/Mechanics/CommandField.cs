@@ -8,4 +8,7 @@ public sealed class CommandField
     public CommandFieldKind Kind { get; init; } = CommandFieldKind.Text;
     public bool Required { get; init; }
     public string Description { get; init; } = "";
+
+    /// <summary>Допустимые значения для <see cref="CommandFieldKind.Select"/>.</summary>
+    public IReadOnlyList<string> Options { get; init; } = [];
 }

@@ -1,3 +1,4 @@
+using Izotope.Core.Constants;
 using Izotope.Core.Storage;
 
 namespace Izotope.Core.Mechanics;
@@ -12,5 +13,10 @@ public interface IWorldView
         long y,
         long radius,
         int limit,
+        CancellationToken ct = default);
+
+    /// <summary>Балансы всех 58 веществ сущности в TigerBeetle.</summary>
+    Task<IReadOnlyDictionary<LedgerId, UInt128>> GetBalancesAsync(
+        long entityId,
         CancellationToken ct = default);
 }

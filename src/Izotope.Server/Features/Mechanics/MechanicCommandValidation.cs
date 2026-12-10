@@ -41,6 +41,11 @@ public static class MechanicCommandValidation
                 case CommandFieldKind.LedgerMap:
                     ValidateLedgerMap(field, value, errors);
                     break;
+                case CommandFieldKind.Select:
+                    if (value.ValueKind != JsonValueKind.String
+                        || !field.Options.Contains(value.GetString() ?? "", StringComparer.Ordinal))
+                        errors.Add($"Поле «{field.Title}»: допустимые значения — {string.Join(", ", field.Options)}.");
+                    break;
             }
         }
 
@@ -85,6 +90,9 @@ public static class MechanicCommandValidation
                         errors.Add($"Поле «{field.Title}»: нужен объект «LedgerId → количество».");
                     }
 
+                    break;
+                case CommandFieldKind.Select when !field.Options.Contains(value, StringComparer.Ordinal):
+                    errors.Add($"Поле «{field.Title}»: допустимые значения — {string.Join(", ", field.Options)}.");
                     break;
             }
         }

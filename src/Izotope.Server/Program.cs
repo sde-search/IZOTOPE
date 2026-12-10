@@ -1,5 +1,6 @@
 using Izotope.Infrastructure.Glyphs;
 using Izotope.Infrastructure.Postgres;
+using Izotope.Infrastructure.TigerBeetle;
 using Izotope.Server.DI;
 using Izotope.Server.Features.Antenna;
 using Izotope.Server.Features.Auth;
@@ -64,7 +65,9 @@ if (!string.IsNullOrWhiteSpace(pgConnectionString))
     builder.Services.AddSingleton<Izotope.Core.Storage.IMechanicEntityStore>(
         sp => sp.GetRequiredService<WorldRepository>());
     builder.Services.AddSingleton<Izotope.Core.Mechanics.IWorldView>(
-        sp => new Izotope.Server.Services.WorldView(sp.GetRequiredService<WorldRepository>()));
+        sp => new Izotope.Server.Services.WorldView(
+            sp.GetRequiredService<WorldRepository>(),
+            sp.GetService<TigerBeetleLedgerService>()));
     builder.Services.AddSingleton<Izotope.Core.Mechanics.IMechanicRecordStore>(
         new MechanicRecordRepository(pgConnectionString));
     builder.Services.AddSingleton(new CustomBlueprintRepository(pgConnectionString));

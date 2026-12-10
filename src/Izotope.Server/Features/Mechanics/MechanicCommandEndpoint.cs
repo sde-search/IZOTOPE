@@ -85,7 +85,7 @@ public static class MechanicCommandEndpoint
                 BlueprintId = entity.BlueprintId,
                 StateJson = MechanicContextBuilder.ReadState(entity.State, mechanic.Key),
                 Turn = turn,
-                World = new WorldView(world),
+                World = new WorldView(world, ledger),
                 AllProperties = MechanicContextBuilder.ResolveProperties(entity, property, catalog),
                 AllCells = MechanicContextBuilder.ReadMaterials(entity.SlotsJson),
                 Blueprints = blueprintView,

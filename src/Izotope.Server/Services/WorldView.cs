@@ -1,17 +1,21 @@
+using Izotope.Core.Constants;
 using Izotope.Core.Mechanics;
 using Izotope.Core.Storage;
 using Izotope.Infrastructure.Postgres;
+using Izotope.Infrastructure.TigerBeetle;
 
 namespace Izotope.Server.Services;
 
-/// <summary>Реализация IWorldView поверх world_entities.</summary>
+/// <summary>Реализация IWorldView поверх world_entities и TigerBeetle.</summary>
 public sealed class WorldView : IWorldView
 {
     private readonly WorldRepository _world;
+    private readonly TigerBeetleLedgerService? _ledger;
 
-    public WorldView(WorldRepository world)
+    public WorldView(WorldRepository world, TigerBeetleLedgerService? ledger = null)
     {
         _world = world;
+        _ledger = ledger;
     }
 
     public Task<WorldEntityRecord?> GetEntityAsync(long entityId, CancellationToken ct = default) =>
@@ -20,4 +24,27 @@ public sealed class WorldView : IWorldView
     public Task<IReadOnlyList<WorldEntityRecord>> FindNearbyAsync(
         long x, long y, long radius, int limit, CancellationToken ct = default) =>
         _world.FindNearbyAsync(x, y, radius, limit, ct);
+
+    public async Task<IReadOnlyDictionary<LedgerId, UInt128>> GetBalancesAsync(
+        long entityId,
+        CancellationToken ct = default)
+    {
+        var result = new Dictionary<LedgerId, UInt128>();
+        if (_ledger == null)
+            return result;
+
+        var entity = new EntityId((ulong)entityId);
+        var accounts = SubstanceLedgers.AllSubstances
+            .Select(id => AccountId.From(entity, id))
+            .ToList();
+        var posted = await _ledger.GetBalancesAsync(accounts);
+        foreach (var id in SubstanceLedgers.AllSubstances)
+        {
+            result[id] = posted.TryGetValue(AccountId.From(entity, id), out var mass)
+                ? mass.Value
+                : UInt128.Zero;
+        }
+
+        return result;
+    }
 }

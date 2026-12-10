@@ -55,6 +55,7 @@ public sealed class MechanicRegistry
                     },
                     required = field.Required,
                     description = field.Description,
+                    options = field.Options,
                 })
                 : null,
             stateful = mechanic is IStatefulMechanic,

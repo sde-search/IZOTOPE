@@ -23,6 +23,7 @@ public static class CargoEndpoint
             HttpContext http,
             WorldRepository world,
             ShipStatsProvider shipStats,
+            PropertyFileStore properties,
             IServiceProvider services,
             CancellationToken ct) =>
         {
@@ -34,9 +35,19 @@ public static class CargoEndpoint
             var installed = node == null
                 ? new Dictionary<LedgerId, UInt128>()
                 : BlueprintValidator.FlattenTotalMaterials(node);
-            var capacity = node == null
+            var hullCapacity = node == null
                 ? UInt128.Zero
                 : CargoHoldMath.Capacity(node, MaterialTraitRegistry.Default);
+            var catalog = properties.Catalog();
+            var attached = record == null
+                ? []
+                : record.Properties
+                    .Select(id => catalog.GetValueOrDefault(id))
+                    .Where(property => property != null)
+                    .Select(property => property!)
+                    .ToList();
+            var resolved = CargoCapacity.Resolve(attached, hullCapacity);
+            var capacity = resolved.Capacity;
 
             var balances = new Dictionary<LedgerId, UInt128>();
             var ledger = services.GetService<TigerBeetleLedgerService>();
@@ -63,6 +74,7 @@ public static class CargoEndpoint
             return Results.Ok(new
             {
                 capacity = capacity.ToString(),
+                capacitySource = resolved.Source,
                 used = used.ToString(),
                 overCapacity = used > capacity,
                 lines = stacks.Select(stack => new
