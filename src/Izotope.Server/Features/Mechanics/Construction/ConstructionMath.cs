@@ -61,20 +61,27 @@ public static class ConstructionMath
         }
     }
 
-    public static IReadOnlyList<string> CompareComponents(
+    /// <summary>Ячейки чертежа — минимум; больше того же вещества разрешено, чужие — нет.</summary>
+    public static IReadOnlyList<string> ValidateMinimum(
         IReadOnlyDictionary<uint, UInt128> expected,
         IReadOnlyDictionary<uint, UInt128> actual)
     {
-        if (expected.Count != actual.Count)
-            return ["Состав компонентов не совпадает с чертежом."];
-
-        foreach (var (ledger, mass) in expected)
+        var errors = new List<string>();
+        foreach (var (ledger, minMass) in expected.OrderBy(pair => pair.Key))
         {
-            if (!actual.TryGetValue(ledger, out var other) || other != mass)
-                return [$"Компонент LedgerId {ledger}: нужно ровно {mass}."];
+            var have = actual.GetValueOrDefault(ledger);
+            if (have < minMass)
+            {
+                errors.Add(
+                    $"Не хватает вещества {SubstanceNames.GetName(new LedgerId(ledger))}: "
+                    + $"нужно минимум {minMass}, есть {have}.");
+            }
         }
 
-        return [];
+        foreach (var ledger in actual.Keys.Where(ledger => !expected.ContainsKey(ledger)))
+            errors.Add($"Вещества {ledger} нет в чертеже.");
+
+        return errors;
     }
 
     public static UInt128 Total(IReadOnlyDictionary<uint, UInt128> components)

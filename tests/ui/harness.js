@@ -62,11 +62,33 @@ function jsonResponse(ok, body) {
 //   POST/PUT/DELETE                     → onRequest(url, opts, method), ответ с id
 // Имена веществ (`name`) приходят с API по-английски (Protium, Anchor):
 // страница больше не подключает `/substance-names.js` с русским словарём.
-function installFetch(window, { properties, mechanics, materials, blueprints, blueprintDetails, preview, onRequest }) {
+function installFetch(window, {
+  properties, mechanics, materials, blueprints, blueprintDetails, preview, onRequest,
+  authMe, catalog, constructionPlan, constructionStatus, onConstructionExecute
+}) {
   window.fetch = async (url, opts) => {
     const target = String(url);
     const method = (opts && opts.method) || 'GET';
     const body = opts && opts.body ? JSON.parse(opts.body) : null;
+
+    if (target.includes('/api/auth/me')) {
+      return authMe ? jsonResponse(true, authMe) : jsonResponse(false, { error: 'Unauthorized' });
+    }
+
+    if (target.includes('/api/mechanics/construction/plan')) {
+      if (typeof constructionPlan === 'function') return jsonResponse(true, await constructionPlan(target));
+      return jsonResponse(true, constructionPlan || {});
+    }
+
+    if (target.includes('/api/mechanics/construction/status')) {
+      if (typeof constructionStatus === 'function') return jsonResponse(true, await constructionStatus(target));
+      return jsonResponse(true, constructionStatus || { orders: [], queue: { used: 0, max: 3 } });
+    }
+
+    if (target.includes('/api/mechanics/construction/execute') && method === 'POST') {
+      const answer = onConstructionExecute ? await onConstructionExecute(target, opts, method) : { applied: 1 };
+      return jsonResponse(true, answer);
+    }
 
     if (target.includes('/api/dev/blueprints/preview')) {
       if (typeof preview === 'function') return jsonResponse(true, await preview(body));
@@ -99,6 +121,9 @@ function installFetch(window, { properties, mechanics, materials, blueprints, bl
     }
     if (target.includes('/api/dev/blueprints')) {
       return jsonResponse(true, blueprints || []);
+    }
+    if (/\/api\/blueprints(?:\?|$)/.test(target)) {
+      return jsonResponse(true, catalog || []);
     }
     if (target.includes('/api/dev/properties')) {
       return jsonResponse(true, { properties });
@@ -148,6 +173,12 @@ async function createLab(options = {}) {
     blueprintDetails = {},
     preview = null,
     onRequest = null,
+    apiKey = '',
+    authMe = null,
+    catalog = [],
+    constructionPlan = null,
+    constructionStatus = null,
+    onConstructionExecute = null,
     // jsdom не реализует confirm(): по умолчанию соглашаемся, а тест может отказать.
     confirmResult = true,
     settleMs = 300
@@ -162,7 +193,11 @@ async function createLab(options = {}) {
 
   const { window } = dom;
   installCrypto(window);
-  installFetch(window, { properties, mechanics, materials, blueprints, blueprintDetails, preview, onRequest });
+  if (apiKey) window.localStorage.setItem('izo_api_key', apiKey);
+  installFetch(window, {
+    properties, mechanics, materials, blueprints, blueprintDetails, preview, onRequest,
+    authMe, catalog, constructionPlan, constructionStatus, onConstructionExecute
+  });
   window.confirm = () => confirmResult;
 
   for (const script of scriptsOf(html)) {

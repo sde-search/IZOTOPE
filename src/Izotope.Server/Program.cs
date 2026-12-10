@@ -12,6 +12,7 @@ using Izotope.Server.Features.Icons;
 using Izotope.Server.Features.Materials;
 using Izotope.Server.Features.Properties;
 using Izotope.Server.Features.Mechanics;
+using Izotope.Server.Features.Mechanics.Construction;
 using Izotope.Server.Features.Glyphs;
 using Izotope.Server.Features.Navigation;
 using Izotope.Server.Features.Scan;
@@ -158,6 +159,7 @@ app.MapRecipeEndpoints();
 app.MapPropertyEndpoints();
 app.MapMechanicEndpoints();
 app.MapMechanicCommandEndpoints();
+app.MapConstructionEndpoints();
 app.MapIconsEndpoints();
 
 app.Run();

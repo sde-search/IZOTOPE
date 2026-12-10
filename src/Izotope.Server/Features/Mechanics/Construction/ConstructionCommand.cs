@@ -30,7 +30,7 @@ internal static class ConstructionCommand
 
         if (!ConstructionMath.TryParseComponents(Field(context, "components"), out var components))
             throw new MechanicCommandException("Компоненты: ожидается объект «LedgerId → количество».");
-        var mismatches = ConstructionMath.CompareComponents(
+        var mismatches = ConstructionMath.ValidateMinimum(
             ConstructionMath.ExpectedComponents(blueprint), components);
         if (mismatches.Count > 0)
             throw new MechanicCommandException(mismatches[0]);

@@ -161,7 +161,38 @@ public class ConstructionMechanicTests
         var error = await Assert.ThrowsAsync<MechanicCommandException>(() =>
             mechanic.ExecuteAsync(Command(runtime, ShipBlueprint.Id, "{\"101\":\"600\"}")));
 
-        Assert.Contains("Состав", error.Message, StringComparison.Ordinal);
+        Assert.Contains("минимум", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Command_accepts_more_of_the_same_substance()
+    {
+        var mechanic = new ConstructionMechanic();
+        var runtime = Runtime(
+            mechanic, Parameters(domain: "space"), "{}",
+            blueprints: new FakeBlueprints(BaseBlueprint));
+
+        var effects = await mechanic.ExecuteAsync(
+            Command(runtime, BaseBlueprint.Id, "{\"1\":\"1500\"}"));
+
+        var state = ConstructionStateJson.Parse(effects.OfType<SetStateEffect>().Single().Json);
+        Assert.Single(state.Orders);
+        Assert.Equal("1500", state.Orders[0].Components["1"]);
+        Assert.Equal("1500", state.Orders[0].TotalMass);
+    }
+
+    [Fact]
+    public async Task Command_rejects_substance_absent_in_blueprint()
+    {
+        var mechanic = new ConstructionMechanic();
+        var runtime = Runtime(
+            mechanic, Parameters(domain: "space"), "{}",
+            blueprints: new FakeBlueprints(BaseBlueprint));
+
+        var error = await Assert.ThrowsAsync<MechanicCommandException>(() =>
+            mechanic.ExecuteAsync(Command(runtime, BaseBlueprint.Id, "{\"1\":\"1000\",\"2\":\"1\"}")));
+
+        Assert.Contains("нет в чертеже", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
