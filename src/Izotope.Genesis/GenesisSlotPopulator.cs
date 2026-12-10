@@ -92,7 +92,9 @@ public static class GenesisSlotPopulator
 
             var parts = IntegerShareDistributor.DistributeExactParts(
                 total,
-                cells.Select(node => node.Mass).ToList());
+                cells.Select(node => node.Mass > UInt128.Zero
+                    ? node.Mass
+                    : node.RandomMass?.Min ?? UInt128.One).ToList());
             for (var i = 0; i < cells.Count; i++)
             {
                 if (parts[i] == UInt128.Zero)

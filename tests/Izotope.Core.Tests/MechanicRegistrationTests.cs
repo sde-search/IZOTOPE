@@ -23,6 +23,7 @@ public class MechanicRegistrationTests
         Assert.NotNull(registry.Find("speed"));
         Assert.IsType<SpeedMechanic>(registry.Find("speed"));
         Assert.NotNull(mechanics.Find("speed"));
+        Assert.NotNull(mechanics.Find("tank"));
     }
 
     [Fact]

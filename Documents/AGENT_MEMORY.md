@@ -63,6 +63,7 @@
 - `/construction.html` + `construction.js`: план (`/api/mechanics/construction/plan`), статус очереди, таблица минимум/есть/хватает, увеличение массы, кнопка «Построить»; API пригодно для Unity.
 - material-lab: ползунки без связей, числовые окна, бюджет 1000/рецепта, блокировка сохранения при превышении.
 - Параметры: `unit`/`optionLabels` в `MechanicParameter` и `CommandField`; единицы в property-lab/construction/blueprint/map/material-lab.
+- `tank`: `TankCapacity` (default 10000, число/random, максимум), `TankMechanic`, `ShipStatsProvider` клампит топливо; `prop_n_f7e8cc0d` → tank/50000.
 - `aging`: `lifetime_ticks` (тики), state `{lifetime,progress,expired}`, тик +1, одно событие; `prop_n_ca009e77` переведён в reader=aging.
 - Свойства: Number-параметр может быть числом или JSON `RandomSpec`; редактор random в blueprint/property lab компактный, с русскими подписями и строками значений; `IRandomizer`/`Seed` в контекстах, `SpeedSettings`/`ConstructionSettings`/`CargoCapacity` разрешают random; UI property-lab — «случайно».
 - Чертежи: `BlueprintGraphNode.RandomMass` (`range`/`weighted`/`choice`), seed `(worldSeed, entityId, blueprintId, cellId)`; Genesis бросает массу, samples API, UI «случайная масса»; этап 3 (свойства) не начат.
@@ -88,7 +89,7 @@
 
 ```
 dotnet build
-dotnet test                 # 312 на момент записи
+dotnet test                 # 317 на момент записи
 cd tests/ui && npm test     # 90 на момент записи
 ```
 

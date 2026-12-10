@@ -56,10 +56,15 @@ public sealed class ShipStatsProvider : IShipStatsProvider
             ? await BalancesAsync(shipEntityId, ct)
             : new Dictionary<LedgerId, UInt128>();
 
-        var law = ComputeMaxSpeed(properties, node, balances, massStats.TankCapacity, (ulong)shipEntityId);
         var profile = await ProfileAsync(node.BlueprintId, ct);
         var baseStats = BlueprintObjectStats.ForObject(massStats, profile);
-        return law == null ? baseStats : WithSpeed(baseStats, law.Value);
+        var tank = TankCapacity.Resolve(
+            properties, baseStats.TankCapacity, Randomizer.Default, (ulong)shipEntityId);
+        var tankStats = tank.Source == "property"
+            ? WithTankCapacity(baseStats, tank.Capacity)
+            : baseStats;
+        var law = ComputeMaxSpeed(properties, node, balances, tankStats.TankCapacity, (ulong)shipEntityId);
+        return law == null ? tankStats : WithSpeed(tankStats, law.Value);
     }
 
     /// <summary>Скорость по закону; null — свойства speed нет, нужен прежний путь.</summary>
@@ -146,6 +151,17 @@ public sealed class ShipStatsProvider : IShipStatsProvider
                 : UInt128.Zero;
         return result;
     }
+
+    private static EntityComputedStats WithTankCapacity(EntityComputedStats stats, UInt128 capacity) => new()
+    {
+        TotalMass = stats.TotalMass,
+        MaxSpeed = stats.MaxSpeed,
+        TankCapacity = capacity,
+        ScannerSpec = stats.ScannerSpec,
+        FuelDeltaPermille = stats.FuelDeltaPermille,
+        ShieldRating = stats.ShieldRating,
+        BioSupportRating = stats.BioSupportRating,
+    };
 
     private static EntityComputedStats WithSpeed(EntityComputedStats stats, long speed) => new()
     {
