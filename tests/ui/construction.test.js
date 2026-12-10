@@ -62,6 +62,7 @@ describe('страница постройки', () => {
     assert.equal(document.querySelector('#planRows input.amount').value, '1');
     assert.ok(document.getElementById('planSummary').textContent.includes('масса: 1'));
     assert.equal(document.getElementById('buildButton').disabled, false);
+    assert.ok(document.body.textContent.includes('больше минимума'), 'подсказка про излишек массы');
   });
 
   test('кнопка отправляет минимум компонентов', async () => {

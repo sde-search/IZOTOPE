@@ -21,23 +21,32 @@ public sealed class PropertyFileStore
     private readonly string _path;
     private readonly object _gate = new();
     private List<GameProperty> _properties = [];
+    private DateTime _lastWriteUtc;
+    private long _lastLength;
 
     public PropertyFileStore(string path)
     {
         _path = path;
         _properties = Read();
+        CaptureStamp();
     }
 
     public IReadOnlyDictionary<string, GameProperty> Catalog()
     {
         lock (_gate)
+        {
+            RefreshIfChanged();
             return _properties.ToDictionary(p => p.Id, StringComparer.Ordinal);
+        }
     }
 
     public IReadOnlyList<GameProperty> List()
     {
         lock (_gate)
+        {
+            RefreshIfChanged();
             return _properties.ToList();
+        }
     }
 
     public GameProperty Add(
@@ -58,6 +67,7 @@ public sealed class PropertyFileStore
         };
         lock (_gate)
         {
+            RefreshIfChanged();
             _properties.RemoveAll(p => p.Id == property.Id);
             _properties.Add(property);
             Write();
@@ -76,6 +86,7 @@ public sealed class PropertyFileStore
     {
         lock (_gate)
         {
+            RefreshIfChanged();
             var index = _properties.FindIndex(p => p.Id == id);
             if (index < 0)
                 return null;
@@ -96,6 +107,7 @@ public sealed class PropertyFileStore
     {
         lock (_gate)
         {
+            RefreshIfChanged();
             var removed = _properties.RemoveAll(p => p.Id == id) > 0;
             if (removed)
                 Write();
@@ -108,6 +120,7 @@ public sealed class PropertyFileStore
     {
         lock (_gate)
         {
+            RefreshIfChanged();
             var known = _properties.Select(p => p.Id).ToHashSet(StringComparer.Ordinal);
             var proposed = new List<GameProperty>(_properties);
             var additions = new List<GameProperty>();
@@ -146,6 +159,7 @@ public sealed class PropertyFileStore
     {
         lock (_gate)
         {
+            RefreshIfChanged();
             var cleared = _properties.Count;
             if (cleared == 0)
                 return 0;
@@ -153,6 +167,40 @@ public sealed class PropertyFileStore
             Write();
             return cleared;
         }
+    }
+
+    /// <summary>
+    /// Перечитывает файл, если он изменился извне (конструкторы на 5180).
+    /// Вызывается только под <see cref="_gate"/>.
+    /// </summary>
+    private void RefreshIfChanged()
+    {
+        var info = new FileInfo(_path);
+        if (!info.Exists)
+        {
+            if (_properties.Count > 0 || _lastLength != 0)
+            {
+                _properties = [];
+                _lastWriteUtc = default;
+                _lastLength = 0;
+            }
+
+            return;
+        }
+
+        if (info.LastWriteTimeUtc == _lastWriteUtc && info.Length == _lastLength)
+            return;
+
+        _properties = Read();
+        _lastWriteUtc = info.LastWriteTimeUtc;
+        _lastLength = info.Length;
+    }
+
+    private void CaptureStamp()
+    {
+        var info = new FileInfo(_path);
+        _lastWriteUtc = info.Exists ? info.LastWriteTimeUtc : default;
+        _lastLength = info.Exists ? info.Length : 0;
     }
 
     private List<GameProperty> Read()
@@ -208,6 +256,7 @@ public sealed class PropertyFileStore
         }).ToList();
         Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
         File.WriteAllText(_path, JsonSerializer.Serialize(body, Json));
+        CaptureStamp();
     }
 
     private sealed class StoredBody

@@ -11,6 +11,7 @@ using Izotope.Server.Features.Fuel;
 using Izotope.Server.Features.Icons;
 using Izotope.Server.Features.Materials;
 using Izotope.Server.Features.Properties;
+using Izotope.Server.Features.Properties.Mechanics;
 using Izotope.Server.Features.Mechanics;
 using Izotope.Server.Features.Mechanics.Construction;
 using Izotope.Server.Features.Glyphs;
@@ -46,6 +47,9 @@ builder.Services.AddWorldOverview(pgConnectionString, tbAddress, substanceLedger
 
 var labBlueprints = new LabBlueprintFileStore(Path.Combine(builder.Environment.ContentRootPath, "Data", "lab_blueprints.json"));
 builder.Services.AddSingleton(labBlueprints);
+var propertyFile = Path.Combine(builder.Environment.ContentRootPath, "Data", "game_properties.json");
+var propertyStore = new PropertyFileStore(propertyFile);
+builder.Services.AddSingleton(propertyStore);
 
 // Auth
 if (!string.IsNullOrWhiteSpace(pgConnectionString))
@@ -74,8 +78,11 @@ if (!string.IsNullOrWhiteSpace(pgConnectionString))
     builder.Services.AddSingleton(new CustomBlueprintRepository(pgConnectionString));
     builder.Services.AddSingleton(sp => new Izotope.Server.Services.BlueprintCatalogProvider(
         labBlueprints, sp.GetRequiredService<CustomBlueprintRepository>()));
-    builder.Services.AddSingleton(new ShipStatsProvider(
-        new WorldRepository(pgConnectionString), labBlueprints));
+    builder.Services.AddSingleton(sp => new ShipStatsProvider(
+        sp.GetRequiredService<WorldRepository>(),
+        labBlueprints,
+        propertyStore,
+        sp.GetService<TigerBeetleLedgerService>()));
 }
 
 var glyphSecret = builder.Configuration["Glyphs:Secret"]
@@ -94,8 +101,6 @@ var traitFile = Path.Combine(builder.Environment.ContentRootPath, "Data", "mater
 var traitStore = new MaterialTraitFileStore(traitFile);
 traitStore.LoadAndApply(Izotope.Core.Blueprints.MaterialTraitRegistry.Default);
 builder.Services.AddSingleton(traitStore);
-var propertyFile = Path.Combine(builder.Environment.ContentRootPath, "Data", "game_properties.json");
-builder.Services.AddSingleton(new PropertyFileStore(propertyFile));
 builder.Services.AddPropertyMechanics();
 
 var nameFile = Path.Combine(builder.Environment.ContentRootPath, "Data", "substance_names.json");
@@ -158,6 +163,7 @@ app.MapMaterialNameEndpoints();
 app.MapRecipeEndpoints();
 app.MapPropertyEndpoints();
 app.MapMechanicEndpoints();
+app.MapSpeedCalcEndpoint();
 app.MapMechanicCommandEndpoints();
 app.MapConstructionEndpoints();
 app.MapIconsEndpoints();

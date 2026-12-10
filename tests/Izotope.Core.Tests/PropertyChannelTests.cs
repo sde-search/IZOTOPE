@@ -247,7 +247,10 @@ public class PropertyChannelTests
             Properties = [],
             Parameters = parameters.ToDictionary(pair => pair.Key, pair => pair.Value),
             Traits = MaterialTraitRegistry.Default,
-            Channel = new PropertyChannel(new UInt128(0, 300), new UInt128(0, 1000), efficiencyPermille),
+            Channel = new PropertyChannel(
+                new UInt128(0, (ulong)efficiencyPermille),
+                new UInt128(0, 1000),
+                efficiencyPermille),
         };
 
     [Fact]

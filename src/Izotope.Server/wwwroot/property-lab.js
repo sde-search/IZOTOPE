@@ -340,8 +340,59 @@ function renderMechanicFields(reset) {
   box.querySelectorAll('[data-param]').forEach(function (control) {
     control.addEventListener(control.tagName === 'SELECT' ? 'change' : 'input', function () {
       parameterValues[control.dataset.param] = control.value;
+      scheduleSpeedCalc();
     });
   });
+
+  if (mechanic && mechanic.key === 'speed') {
+    box.insertAdjacentHTML('beforeend',
+      '<div class="tier-title">Проверить скорость</div>' +
+      '<label class="field"><span>Полезная масса</span>' +
+      '<input id="speedCalcUseful" type="text" value="1000"></label>' +
+      '<label class="field"><span>Масса корабля</span>' +
+      '<input id="speedCalcMass" type="text" value="1000"></label>' +
+      '<label class="field"><span>Масса груза</span>' +
+      '<input id="speedCalcCargo" type="text" value="0"></label>' +
+      '<div class="note" id="speedCalcResult">—</div>');
+    ['speedCalcUseful', 'speedCalcMass', 'speedCalcCargo'].forEach(function (id) {
+      var input = document.getElementById(id);
+      if (input) input.addEventListener('input', scheduleSpeedCalc);
+    });
+    scheduleSpeedCalc();
+  }
+}
+
+var speedCalcTimer = 0;
+
+function scheduleSpeedCalc() {
+  clearTimeout(speedCalcTimer);
+  speedCalcTimer = setTimeout(runSpeedCalc, 250);
+}
+
+async function runSpeedCalc() {
+  var result = document.getElementById('speedCalcResult');
+  if (!result || !mechanicByKey('speed')) return;
+  var body = {
+    params: schemaParams(),
+    usefulMass: document.getElementById('speedCalcUseful').value.trim(),
+    mass: document.getElementById('speedCalcMass').value.trim(),
+    cargoMass: document.getElementById('speedCalcCargo').value.trim()
+  };
+  try {
+    var res = await fetch('/api/dev/mechanics/speed/calc', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    var data = await res.json().catch(function () { return {}; });
+    if (!res.ok) {
+      result.textContent = data.error || 'Не удалось посчитать.';
+      return;
+    }
+    result.textContent = 'скорость: ' + data.speed + ' ед/ч';
+  } catch (err) {
+    result.textContent = 'Ошибка сети: ' + err;
+  }
 }
 
 async function seedExamples() {

@@ -57,6 +57,7 @@
 - `GameProperty.Description` (≤1000) — напоминание автору, в расчётах не участвует; правится в `/property-lab.html`, видно в `/blueprint-lab.html`.
 - `/blueprint-lab.html`: подключение свойства автоматически добавляет недостающие ячейки под его вещества (`mass: "1"`, до `MAX_CELLS = 48`, без дублей).
 - `/construction.html` + `construction.js`: план (`/api/mechanics/construction/plan`), статус очереди, таблица минимум/есть/хватает, увеличение массы, кнопка «Построить»; API пригодно для Unity.
+- `speed`: закон `SpeedMath` (base/min/max, reference_mass, mass_mode total/dry/withoutCargo, curve ratio/amount/sqrt, useful_factor, cargo_penalty); `ShipStatsProvider` применяет его к кораблю, иначе 42; калькулятор `POST /api/dev/mechanics/speed/calc`; в `/property-lab.html` блок «Проверить скорость».
 - `cargo`: `capacity` (default 1000), команды `put`/`take` (`action`, `substance`, `amount`), один `TransferEffect`; `IWorldView.GetBalancesAsync` — 58 веществ; `GET /api/ship/cargo` — `capacitySource` (`property`/`hull`).
 - `construction`: параметры `domain` (`space`/`ground`), `tick_unit` (`hour`/`day`), `rate`, `queue`, `radius`; команда `blueprintId` + `components` (JSON `LedgerId → количество`) + `targetEntityId`; `space: Ship/Base`, `ground: Base`; ячейки — минимум (`ValidateMinimum`), больше того же вещества разрешено и меняет массу/ТТХ, чужие запрещены; перед заказом проверяется баланс (`SourceEntity`/строитель); очередь в `state.construction.orders`; прогресс `rate × (1000 + efficiency(construction.speed) − efficiency(construction.slow)) / 1000`; `day` — раз в 24 хода.
 - `BuildEntityEffect` создаёт запись и переводит компоненты со строителя; id — `world_state.next_entity_id`; `Base` — категория чертежа и шаблон сущности.
@@ -71,15 +72,15 @@
 - Механики: `speed` (превью) и `construction` (команда + тик, создание объекта). Командный эндпоинт живой; с реальным `construction`-свойством не прогонялся (ключ в `game_properties.json` не выставлялся).
 - Статы по ролям `engine`/`tank`/`scanner`/`hull` — легаси; плоские ячейки их не задают, скорость в старом расчёте = 42.
 - Координаты тел даёт `EntityCoordinateGenerator`; звёзды/планеты с lab-чертежом получают слоты из `MintToEntity`, остальные — старый `CelestialBlueprintCatalog`.
-- `PropertyFileStore` читает файл при старте; игровой сервер видит новые свойства после рестарта.
+- `PropertyFileStore` перечитывает `game_properties.json` по mtime+размеру: новые свойства из конструктора видны игровому серверу без рестарта.
 - Серверный payload без тестов; `CustomBlueprintPayload`/`CustomBlueprintPropertyPayload` разделены.
 
 ## Проверки
 
 ```
 dotnet build
-dotnet test                 # 279 на момент записи
-cd tests/ui && npm test     # 71 на момент записи
+dotnet test                 # 286 на момент записи
+cd tests/ui && npm test     # 73 на момент записи
 ```
 
 Индекс символов: `grep -P '^Имя\t' .tags`; пересборка:

@@ -4,8 +4,8 @@ using Izotope.Core.Mechanics;
 namespace Izotope.Server.Features.Properties.Mechanics;
 
 /// <summary>
-/// Первая механика: скорость из канала. Параметры приходят из свойства,
-/// дефолты заданы схемой; ноль без покрытия.
+/// Скорость из канала свойства `speed`: коэффициенты задаются свойством,
+/// в коде только целочисленный закон.
 /// </summary>
 public sealed class SpeedMechanic : IMechanic
 {
@@ -19,7 +19,7 @@ public sealed class SpeedMechanic : IMechanic
             Title = "Базовая скорость",
             Kind = MechanicParameterKind.Number,
             DefaultValue = "42",
-            Description = "Скорость при полном покрытии канала, ед/ч.",
+            Description = "С какой скоростью объект летит при полном покрытии и эталонной массе, ед/ч.",
         },
         new()
         {
@@ -27,7 +27,7 @@ public sealed class SpeedMechanic : IMechanic
             Title = "Минимум",
             Kind = MechanicParameterKind.Number,
             DefaultValue = "1",
-            Description = "Нижний предел при покрытии.",
+            Description = "Ниже этой скорости объект не опускается, пока свойство работает.",
         },
         new()
         {
@@ -35,13 +35,55 @@ public sealed class SpeedMechanic : IMechanic
             Title = "Максимум",
             Kind = MechanicParameterKind.Number,
             DefaultValue = "420",
-            Description = "Верхний предел.",
+            Description = "Выше этой скорости объект не разгоняется, даже если масса позволяет.",
+        },
+        new()
+        {
+            Name = "reference_mass",
+            Title = "Эталонная масса",
+            Kind = MechanicParameterKind.Number,
+            DefaultValue = "1000",
+            Description = "Масса, на которую настроена базовая скорость; также масштаб штрафа за груз.",
+        },
+        new()
+        {
+            Name = "mass_mode",
+            Title = "Что считать массой",
+            Kind = MechanicParameterKind.Select,
+            Options = ["total", "dry", "withoutCargo"],
+            DefaultValue = "total",
+            Description = "total — все балансы; dry — только установленный состав; withoutCargo — состав и топливо бака.",
+        },
+        new()
+        {
+            Name = "curve",
+            Title = "Кривая массы",
+            Kind = MechanicParameterKind.Select,
+            Options = ["ratio", "amount", "sqrt"],
+            DefaultValue = "ratio",
+            Description = "ratio — скорость падает от отношения полезной массы к массе; amount — только от количества полезной массы; sqrt — мягкое падение.",
+        },
+        new()
+        {
+            Name = "useful_factor",
+            Title = "Доля полезной массы",
+            Kind = MechanicParameterKind.Number,
+            DefaultValue = "1000",
+            Description = "Сколько промилле полезной массы учитывать: 1000 — вся, 500 — половина.",
+        },
+        new()
+        {
+            Name = "cargo_penalty",
+            Title = "Штраф за груз",
+            Kind = MechanicParameterKind.Number,
+            DefaultValue = "0",
+            Description = "Насколько сильно груз снижает скорость: промилле на эталонную массу.",
         },
     ];
 
     public string Key => "speed";
     public string Title => "движение";
-    public string Description => "Скорость объекта, ед/ч";
+    public string Description => "Скорость объекта по свойству speed, ед/ч.";
     public IReadOnlyList<MechanicParameter> Parameters => Schema;
 
     public MechanicResult Evaluate(MechanicContext context)
@@ -49,38 +91,15 @@ public sealed class SpeedMechanic : IMechanic
         if (context.Channel.CellsMass == UInt128.Zero || context.Channel.EfficiencyPermille <= 0)
             return MechanicResult.Number(0, Unit);
 
-        var baseValue = Read(context.Parameters, "base", 42);
-        var min = Read(context.Parameters, "min", 1);
-        var max = Read(context.Parameters, "max", 420);
-        if (max < min)
-            max = min;
-
-        var raw = (Int128)baseValue * context.Channel.EfficiencyPermille / 1000;
-        if (raw < min)
-            raw = min;
-        if (raw > max)
-            raw = max;
-
-        return MechanicResult.Number((long)raw, Unit);
+        var settings = SpeedSettings.From(context.Parameters);
+        var speed = SpeedMath.Compute(
+            settings,
+            context.Channel.UsefulMass,
+            context.TotalMass,
+            UInt128.Zero);
+        return MechanicResult.Number(speed, Unit);
     }
 
-    public IReadOnlyList<string> ValidateParameters(IReadOnlyDictionary<string, string> parameters)
-    {
-        var errors = new List<string>();
-        var baseValue = Read(parameters, "base", 42);
-        var min = Read(parameters, "min", 1);
-        var max = Read(parameters, "max", 420);
-
-        if (baseValue < 0)
-            errors.Add("Параметр «Базовая скорость»: не может быть отрицательным.");
-        if (min < 0)
-            errors.Add("Параметр «Минимум»: не может быть отрицательным.");
-        if (max < min)
-            errors.Add("Параметр «Максимум»: должен быть не меньше минимума.");
-
-        return errors;
-    }
-
-    private static long Read(IReadOnlyDictionary<string, string> parameters, string name, long fallback) =>
-        Schema.First(parameter => parameter.Name == name).ParseNumber(parameters) ?? fallback;
+    public IReadOnlyList<string> ValidateParameters(IReadOnlyDictionary<string, string> parameters) =>
+        SpeedSettings.Validate(parameters);
 }

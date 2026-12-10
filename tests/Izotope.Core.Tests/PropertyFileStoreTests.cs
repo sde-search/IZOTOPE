@@ -37,6 +37,38 @@ public class PropertyFileStoreTests
     }
 
     [Fact]
+    public void Catalog_rereads_file_changed_after_store_creation()
+    {
+        var path = TempPath();
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path,
+                """
+                [{"id":"first","title":"Первое","substances":[101]}]
+                """);
+
+            var store = new PropertyFileStore(path);
+            Assert.Single(store.Catalog());
+
+            File.WriteAllText(path,
+                """
+                [
+                  {"id":"first","title":"Первое","substances":[101]},
+                  {"id":"second","title":"Второе","reader":"speed","substances":[101]}
+                ]
+                """);
+
+            Assert.Equal(2, store.Catalog().Count);
+            Assert.Equal("Второе", store.Catalog()["second"].Title);
+        }
+        finally
+        {
+            Cleanup(path);
+        }
+    }
+
+    [Fact]
     public void Substances_read_numbers_and_strings_the_same_and_skip_garbage()
     {
         var path = TempPath();

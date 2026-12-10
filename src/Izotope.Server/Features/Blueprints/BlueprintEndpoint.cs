@@ -79,6 +79,7 @@ public static class BlueprintEndpoint
         app.MapGet("/api/ship/blueprint", async (
             HttpContext http,
             WorldRepository worldRepo,
+            ShipStatsProvider shipStats,
             CancellationToken ct) =>
         {
             if (http.Items["Player"] is not AuthenticatedPlayer player)
@@ -98,7 +99,7 @@ public static class BlueprintEndpoint
                 });
             }
 
-            var stats = EntityStatsCalculator.Default.Calculate(node);
+            var stats = await shipStats.GetShipStatsAsync(player.ShipEntityId, ct);
             var tree = BuildResponseTree(node, stats);
             return Results.Ok(tree);
         });

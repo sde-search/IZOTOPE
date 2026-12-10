@@ -183,6 +183,57 @@ describe('конструктор свойств: канал и свободны�
     assert.ok(document.getElementById('consumerStatus').textContent.includes('Потребителя нет'));
   });
 
+  test('под параметрами механики видны человеческие пояснения', async () => {
+    const fullMechanics = [{
+      key: 'speed',
+      title: 'движение',
+      description: 'Скорость объекта',
+      parameters: [
+        { name: 'base', title: 'Базовая скорость', kind: 'number', defaultValue: '42', description: 'Скорость при полном покрытии, ед/ч.' },
+        { name: 'min', title: 'Минимум', kind: 'number', defaultValue: '1', description: 'Ниже не опускается.' },
+        { name: 'max', title: 'Максимум', kind: 'number', defaultValue: '420', description: 'Выше не поднимается.' }
+      ]
+    }];
+    const { window, document } = await createLab({
+      properties: [speedProperty()],
+      mechanics: fullMechanics,
+      materials: materialCatalogue()
+    });
+
+    window.selectDraft('');
+    setKey(window, document, 'speed');
+
+    const text = document.getElementById('mechanicParams').textContent;
+    assert.ok(text.includes('Скорость при полном покрытии'));
+    assert.ok(text.includes('Ниже не опускается'));
+    assert.ok(text.includes('Выше не поднимается'));
+  });
+
+  test('калькулятор скорости отправляет параметры и показывает результат', async () => {
+    let sent = null;
+    const { window, document } = await createLab({
+      properties: [speedProperty()],
+      mechanics: mechanics(),
+      materials: materialCatalogue(),
+      speedCalc: (body) => {
+        sent = body;
+        return { speed: 21 };
+      }
+    });
+
+    window.selectDraft('speed');
+    document.getElementById('speedCalcUseful').value = '500';
+    document.getElementById('speedCalcMass').value = '1000';
+    document.getElementById('speedCalcCargo').value = '0';
+    await window.runSpeedCalc();
+
+    assert.ok(sent, 'калькулятор вызвал сервер');
+    assert.equal(sent.usefulMass, '500');
+    assert.equal(sent.mass, '1000');
+    assert.equal(sent.params.base, '42');
+    assert.ok(document.getElementById('speedCalcResult').textContent.includes('21'));
+  });
+
   test('по ключу speed появляются поля base/min/max с дефолтами', async () => {
     const { window, document } = await createLab({
       properties: [speedProperty()],
