@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>IZOTOPE — Схема сборки объекта</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Jura:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/ui-components.css">
+  <link rel="stylesheet" href="/flow.css">
+</head>
+<body class="flow-page">
+  <header class="flow-header">
+    <div class="flow-brand">
+      <h1>Схема сборки</h1>
+      <a href="/">Мостик</a>
+      <a href="/map.html">Карта</a>
+      <a href="/material-lab.html">Вещества</a>
+      <a href="/property-lab.html">Свойства</a>
+      <a href="/blueprint-lab.html">Чертежи</a>
+      <a href="/substances.html">58 веществ</a>
+    </div>
+    <div class="flow-tools">
+      <span class="flow-status" id="flowStatus">Читаю API…</span>
+      <button type="button" onclick="load()">Обновить</button>
+    </div>
+  </header>
+
+  <main class="flow-main">
+    <section class="flow-section">
+      <h2>1. Схема: от предтечи до тика</h2>
+      <p class="flow-lead">
+        Семь уровней. Ниже — что именно передаётся на каждом шаге и где это задаётся.
+        Слева номер уровня, справа ссылка на страницу-конструктор.
+      </p>
+
+      <div class="flow-chain" id="flowChain">
+        <article class="flow-level" data-level="1">
+          <span class="level-num">1</span>
+          <div class="level-body">
+            <div class="level-title">Предтечи</div>
+            <div class="level-note">
+              Восемь веществ <code>LedgerId 1..8</code> — четыре пары осей. Из них состоит всё,
+              новых квантов не появляется.
+            </div>
+            <div class="flow-mini">
+              <span class="chip">1 Опора</span>
+              <span class="chip">2 Поток</span>
+              <span class="chip">3 Связь</span>
+              <span class="chip">4 Граница</span>
+              <span class="chip">5 Импульс</span>
+              <span class="chip">6 Распад</span>
+              <span class="chip">7 Сигнал</span>
+              <span class="chip">8 Аномалия</span>
+            </div>
+          </div>
+          <a class="level-where" href="/substances.html">реестр 58 веществ</a>
+        </article>
+
+        <div class="flow-arrow" data-arrow="recipe"><span>рецепт</span> — из предтеч синтезируется вещество по дереву рецепта T0 → T3</div>
+
+        <article class="flow-level" data-level="2">
+          <span class="level-num">2</span>
+          <div class="level-body">
+            <div class="level-title">Вещество (T0–T3)</div>
+            <div class="level-note">
+              Рецепт синтеза и восемь характеристик <code>0..1000</code>: плотность, проводимость,
+              теплостойкость, экран, энерговыход, квантовость, биосовместимость, распад.
+            </div>
+          </div>
+          <a class="level-where" href="/material-lab.html">/material-lab.html</a>
+        </article>
+
+        <div class="flow-arrow" data-arrow="mass"><span>масса</span> — вещество кладётся в ячейку чертежа с количеством в квантах</div>
+
+        <article class="flow-level" data-level="3">
+          <span class="level-num">3</span>
+          <div class="level-body">
+            <div class="level-title">Ячейка чертежа</div>
+            <div class="level-note">
+              Пара «вещество + масса». Из набора ячеек и состоит объект; пустых ячеек нет,
+              масса каждой больше нуля.
+            </div>
+          </div>
+          <a class="level-where" href="/blueprint-lab.html">/blueprint-lab.html</a>
+        </article>
+
+        <div class="flow-arrow" data-arrow="coverage"><span>покрытие ≥1%</span> — ячейка кормит свойство, если содержит его вещество с долей от 1%</div>
+
+        <article class="flow-level" data-level="4">
+          <span class="level-num">4</span>
+          <div class="level-body">
+            <div class="level-title">Свойство</div>
+            <div class="level-note">
+              Канал <code>reader</code> + вещества, которые его кормят, + параметры → механика.
+              Ключ <code>speed</code> читает механика «движение», <code>tank</code> — бак.
+            </div>
+          </div>
+          <a class="level-where" href="/property-lab.html">/property-lab.html</a>
+        </article>
+
+        <div class="flow-arrow" data-arrow="assembly"><span>сборка</span> — ячейки и свойства складываются в чертёж с категорией и ролью</div>
+
+        <article class="flow-level" data-level="5">
+          <span class="level-num">5</span>
+          <div class="level-body">
+            <div class="level-title">Чертёж</div>
+            <div class="level-note">
+              Ячейки + подключённые свойства + категория (<code>Ship</code>, <code>Base</code>,
+              <code>Star</code>…) + роли (<code>player_start</code>). Роль выбирает, кем чертёж
+              родится в мире.
+            </div>
+          </div>
+          <a class="level-where" href="/blueprint-lab.html">/blueprint-lab.html</a>
+        </article>
+
+        <div class="flow-arrow" data-arrow="genesis"><span>генезис</span> — у экземпляра бросается масса, ячейки ложатся в БД, вещество — на счёт TigerBeetle</div>
+
+        <article class="flow-level" data-level="6">
+          <span class="level-num">6</span>
+          <div class="level-body">
+            <div class="level-title">Экземпляр</div>
+            <div class="level-note">
+              <code>world_entities.slots</code> — какие вещества и сколько,
+              <code>world_entities.properties</code> — какие свойства подключены,
+              счёт <code>entityId &lt;&lt; 32 | ledgerId</code> в TigerBeetle держит баланс.
+            </div>
+          </div>
+          <a class="level-where" href="/map.html">карточка на карте</a>
+        </article>
+
+        <div class="flow-arrow" data-arrow="tick"><span>тик</span> — механика читает состояние и меняет мир через эффекты</div>
+
+        <article class="flow-level" data-level="7">
+          <span class="level-num">7</span>
+          <div class="level-body">
+            <div class="level-title">Тик</div>
+            <div class="level-note">
+              Раз в час <code>MechanicTurnPhase</code> обходит экземпляры: механика читает
+              <code>world_entities.state</code>, эффекты меняют балансы TigerBeetle и записи PostgreSQL.
+            </div>
+          </div>
+          <a class="level-where" href="/index.html">мостик и часы</a>
+        </article>
+      </div>
+    </section>
+
+    <section class="flow-section">
+      <h2>2. Три живых примера</h2>
+      <p class="flow-lead">
+        Данные только из API текущего мира. Если свойства или чертежа нет — карточка так и пишет,
+        остальные блоки продолжают работать.
+      </p>
+
+      <div class="example-grid">
+        <article class="example-card" id="exampleFuel" data-example="fuel">
+          <div class="example-head">
+            <span class="example-icon" id="fuelIcon" aria-hidden="true"></span>
+            <h3>Топливо</h3>
+            <span class="example-tag" id="fuelTag">—</span>
+          </div>
+          <div class="example-body" id="fuelBody">
+            <div class="empty">Читаю топливо…</div>
+          </div>
+        </article>
+
+        <article class="example-card" id="exampleSpeed" data-example="speed">
+          <div class="example-head">
+            <span class="example-icon" id="speedIcon" aria-hidden="true"></span>
+            <h3>Скорость</h3>
+            <span class="example-tag" id="speedTag">—</span>
+          </div>
+          <div class="example-body" id="speedBody">
+            <div class="empty">Читаю скорость…</div>
+          </div>
+        </article>
+
+        <article class="example-card" id="exampleShip" data-example="ship">
+          <div class="example-head">
+            <span class="example-icon" id="shipIcon" aria-hidden="true"></span>
+            <h3>Корабль</h3>
+            <span class="example-tag" id="shipTag">—</span>
+          </div>
+          <div class="example-body" id="shipBody">
+            <div class="empty">Читаю чертёж…</div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="flow-section">
+      <h2>3. Где что хранится</h2>
+      <p class="flow-lead">
+        Конструкторы пишут файлы, сервер их читает. Живые количества вещества — только TigerBeetle,
+        PostgreSQL держит адреса и состояние.
+      </p>
+      <table class="storage-table" id="storageTable">
+        <thead>
+          <tr><th>Где</th><th>Что лежит</th><th>Кто пишет</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>Data/game_properties.json</code></td>
+            <td>Свойства: <code>reader</code>, вещества, параметры, описание</td>
+            <td><a href="/property-lab.html">конструктор свойств</a></td>
+          </tr>
+          <tr>
+            <td><code>Data/lab_blueprints.json</code></td>
+            <td>Чертежи: ячейки «вещество + масса», свойства, категория, роли</td>
+            <td><a href="/blueprint-lab.html">лаборатория чертежей</a></td>
+          </tr>
+          <tr>
+            <td><code>Data/material_traits.json</code></td>
+            <td>Восемь характеристик веществ <code>0..1000</code></td>
+            <td><a href="/material-lab.html">редактор веществ</a></td>
+          </tr>
+          <tr>
+            <td><code>Data/substance_names.json</code></td>
+            <td>Имена 58 веществ поверх тирового префикса</td>
+            <td><a href="/material-lab.html">редактор веществ</a></td>
+          </tr>
+          <tr>
+            <td><code>world_entities.slots</code></td>
+            <td>Ячейки экземпляра: какие вещества и сколько квантов</td>
+            <td>генезис, сборка, механики</td>
+          </tr>
+          <tr>
+            <td><code>world_entities.properties</code></td>
+            <td>Какие свойства подключены к экземпляру</td>
+            <td>генезис, сборка</td>
+          </tr>
+          <tr>
+            <td><code>world_entities.state</code></td>
+            <td>JSON состояния механик: прогресс, заказы, срок жизни</td>
+            <td>тик (<code>MechanicTurnPhase</code>)</td>
+          </tr>
+          <tr>
+            <td>TigerBeetle</td>
+            <td>Балансы вещества, счёт <code>entityId &lt;&lt; 32 | ledgerId</code></td>
+            <td>переводы тика и команд</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+  </main>
+
+  <link rel="icon" href="data:,">
+  <script src="/ui-components.js"></script>
+  <script src="/flow.js?v=20261211-flow"></script>
+</body>
+</html>
