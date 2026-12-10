@@ -9,6 +9,23 @@ namespace Izotope.Core.Blueprints;
 public static class BlueprintGraphRules
 {
     public const int MaxNodes = 48;
+    public const int MaxRoles = 10;
+    public const int MaxRoleLength = 40;
+
+    /// <summary>Роль либо пустая строка (если роли не заданы), либо `[a-z0-9_.-]{1,40}`.</summary>
+    public static bool IsValidRole(string? role)
+    {
+        if (string.IsNullOrEmpty(role) || role.Length > MaxRoleLength)
+            return false;
+        foreach (var ch in role)
+        {
+            if (ch is >= 'a' and <= 'z' or >= '0' and <= '9' or '_' or '.' or '-')
+                continue;
+            return false;
+        }
+
+        return true;
+    }
 
     /// <summary>Потолок массы одной ячейки: 10^30 квантов. Защищает суммы и массу×плотность от переполнения.</summary>
     public static readonly UInt128 MaxCellMass = UInt128.Parse("1000000000000000000000000000000");
@@ -42,6 +59,17 @@ public static class BlueprintGraphRules
 
         if (graph.Nodes.Count is < 1 or > MaxNodes)
             errors.Add($"В чертеже от 1 до {MaxNodes} ячеек.");
+
+        if (graph.Roles.Count > MaxRoles)
+            errors.Add($"Ролей не больше {MaxRoles}.");
+        var roles = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var role in graph.Roles)
+        {
+            if (!IsValidRole(role))
+                errors.Add($"Роль «{role}»: только a-z, 0-9, _, ., - (до {MaxRoleLength} символов).");
+            else if (!roles.Add(role))
+                errors.Add($"Роль «{role}» повторяется.");
+        }
 
         var ids = new HashSet<int>();
         foreach (var node in graph.Nodes)

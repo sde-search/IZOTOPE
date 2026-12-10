@@ -40,7 +40,10 @@
     "minDistanceBetweenPlanets": 500
   },
   "playerShip": {
-    "spawnRadius": 50000
+    "spawnRadius": 50000,
+    "role": "player_start",
+    "blueprintId": "",
+    "mass": "5000000"
   },
   "spiralGalaxy": {
     "radius": 5000000,

@@ -23,6 +23,7 @@ public static class CustomBlueprintJson
         {
             Nodes = graph.Nodes.ToList(),
             Properties = graph.Properties.ToList(),
+            Roles = graph.Roles.ToList(),
         }, Json);
 
     public static BlueprintGraph? Deserialize(string displayName, string graphJson)
@@ -36,6 +37,7 @@ public static class CustomBlueprintJson
             Name = displayName,
             Nodes = body.Nodes,
             Properties = body.Properties ?? [],
+            Roles = body.Roles ?? [],
         };
     }
 
@@ -43,5 +45,6 @@ public static class CustomBlueprintJson
     {
         public List<BlueprintGraphNode> Nodes { get; set; } = [];
         public List<BlueprintPropertyUse>? Properties { get; set; }
+        public List<string>? Roles { get; set; }
     }
 }

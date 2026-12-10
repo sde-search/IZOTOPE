@@ -12,4 +12,5 @@ public sealed class LabBlueprintRequest
     public string Category { get; init; } = "Custom";
     public List<BlueprintGraphNode> Nodes { get; init; } = [];
     public List<BlueprintPropertyUse> Properties { get; init; } = [];
+    public List<string>? Roles { get; init; }
 }

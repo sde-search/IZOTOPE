@@ -10,4 +10,7 @@ public sealed class BlueprintGraph
     public required IReadOnlyList<BlueprintGraphNode> Nodes { get; init; }
     public IReadOnlyList<BlueprintGraphLink> Links { get; init; } = [];
     public IReadOnlyList<BlueprintPropertyUse> Properties { get; init; } = [];
+
+    /// <summary>Необязательные роли чертежа (`player_start`, `builder`, `base`, ...).</summary>
+    public IReadOnlyList<string> Roles { get; init; } = [];
 }

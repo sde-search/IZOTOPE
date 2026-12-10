@@ -66,6 +66,7 @@ public static class CustomBlueprintEndpoint
                 name = row.DisplayName,
                 category = row.Category,
                 resultTemplate = row.ResultTemplate,
+                roles = RolesOf(row),
             }));
         });
 
@@ -195,7 +196,20 @@ public static class CustomBlueprintEndpoint
         Name = preview && string.IsNullOrWhiteSpace(req.Name) ? "Просмотр" : req.Name ?? "",
         Nodes = req.Nodes ?? [],
         Properties = req.Properties ?? [],
+        Roles = req.Roles ?? [],
     };
+
+    private static IReadOnlyList<string> RolesOf(StoredCustomBlueprint row)
+    {
+        try
+        {
+            return CustomBlueprintJson.Deserialize(row.DisplayName, row.GraphJson)?.Roles ?? [];
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
+    }
 
     private static List<string> ErrorsOf(
         BlueprintGraph graph,

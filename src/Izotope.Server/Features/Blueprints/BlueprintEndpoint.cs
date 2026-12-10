@@ -30,7 +30,8 @@ public static class BlueprintEndpoint
         app.MapGet("/api/blueprints", (LabBlueprintFileStore? lab) =>
         {
             var defs = BlueprintRegistry.Default.All
-                .Select(def => (Def: def, Name: (string?)null, Source: "builtin"))
+                .Select(def => (Def: def, Name: (string?)null, Source: "builtin",
+                    Roles: (IReadOnlyList<string>)[]))
                 .ToList();
 
             if (lab != null)
@@ -44,7 +45,8 @@ public static class BlueprintEndpoint
                     defs.Add((
                         BlueprintGraphRules.ToDefinition(row.BlueprintId, row.Category, graph),
                         row.DisplayName,
-                        "lab"));
+                        "lab",
+                        graph.Roles));
                 }
             }
 
@@ -55,6 +57,7 @@ public static class BlueprintEndpoint
                 Category = item.Def.Category,
                 ResultTemplate = item.Def.ResultTemplate,
                 Source = item.Source,
+                Roles = item.Roles,
                 Slots = item.Def.Slots.Select(s => new BlueprintSlotDto
                 {
                     SlotId = s.SlotId,

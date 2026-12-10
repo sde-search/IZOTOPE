@@ -17,22 +17,24 @@ public sealed class WorldGenerator
     private readonly PlayerRepository? _playerRepo;
     private readonly TigerBeetleLedgerService? _ledger;
     private readonly string? _agentApiKey;
+    private readonly LabBlueprintCatalog? _labCatalog;
     private readonly EntityCoordinateGenerator _coordGen;
     private ulong _transferSeq = 1;
 
     public WorldGenerator(GenesisConfig config, WorldRepository? repository = null,
         PlayerRepository? playerRepo = null, TigerBeetleLedgerService? ledger = null,
-        string? agentApiKey = null)
+        string? agentApiKey = null, LabBlueprintCatalog? labCatalog = null)
     {
         _config = config; _repository = repository; _playerRepo = playerRepo; _ledger = ledger;
         _agentApiKey = agentApiKey;
+        _labCatalog = labCatalog;
         _coordGen = new EntityCoordinateGenerator(config);
     }
 
     public async Task<WorldGenerationResult> GenerateAsync()
     {
         Console.WriteLine("  Phase 1: generating coordinates...");
-        var labCatalog = LabBlueprintCatalog.Load();
+        var labCatalog = _labCatalog ?? LabBlueprintCatalog.Load();
         List<WorldEntityRecord> stars;
         List<WorldEntityRecord> planets;
         WorldEntityRecord ship;

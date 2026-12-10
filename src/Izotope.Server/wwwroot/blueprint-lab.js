@@ -377,11 +377,19 @@ function schedulePreview() {
   previewTimer = setTimeout(refreshPreview, 250);
 }
 
+function roleList() {
+  return document.getElementById('bpRoles').value
+    .split(',')
+    .map(function (role) { return role.trim(); })
+    .filter(function (role) { return role.length > 0; });
+}
+
 function requestBody(fallbackName) {
   return {
     blueprintId: currentId || null,
     name: document.getElementById('bpName').value.trim() || fallbackName,
     category: document.getElementById('bpCategory').value,
+    roles: roleList(),
     nodes: state.cells.map(nodePayload),
     properties: state.properties.map(function (use) { return { propertyId: use.propertyId }; })
   };
@@ -492,6 +500,19 @@ function validateLocal() {
   if (state.cells.length > MAX_CELLS)
     errors.push('В чертеже от 1 до ' + MAX_CELLS + ' ячеек.');
 
+  var roles = roleList();
+  if (roles.length > 10)
+    errors.push('Ролей не больше 10.');
+  var seenRoles = {};
+  roles.forEach(function (role) {
+    if (!/^[a-z0-9_.-]{1,40}$/.test(role))
+      errors.push('Роль «' + role + '»: только a-z, 0-9, _, ., - (до 40 символов).');
+    else if (seenRoles[role])
+      errors.push('Роль «' + role + '» повторяется.');
+    else
+      seenRoles[role] = true;
+  });
+
   state.cells.forEach(function (cell) {
     var label = String(cell.label || '').trim();
     if (label.length < 1 || label.length > 40)
@@ -585,6 +606,7 @@ async function openSaved(id) {
   currentId = data.blueprintId || id;
   document.getElementById('bpName').value = data.name || '';
   document.getElementById('bpCategory').value = data.category || 'Custom';
+  document.getElementById('bpRoles').value = (data.roles || []).join(', ');
   state.cells = (data.nodes || []).map(function (node) {
     return {
       id: Number(node.id),
@@ -612,7 +634,10 @@ async function deleteSaved(id) {
     method: 'DELETE',
     headers: { 'Idempotency-Key': idemKey() }
   });
-  if (currentId === id) currentId = '';
+  if (currentId === id) {
+    currentId = '';
+    document.getElementById('bpRoles').value = '';
+  }
   await loadSaved();
   setStatus('Удалён ' + id + '.');
 }

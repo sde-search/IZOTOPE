@@ -19,12 +19,12 @@
 
 | Слой | Файлы | Ответственность |
 |---|---|---|
-| Core/Blueprints | `GameProperty` (+`Description`), `PropertyRules`, `PropertyValue`, `PropertyChannel`, `MechanicContext`, `MechanicResult`, `MechanicParameter`, `PropertyCatalog` | свойство-канал, покрытие, превью |
+| Core/Blueprints | `GameProperty` (+`Description`), `PropertyRules`, `PropertyValue`, `PropertyChannel`, `MechanicContext`, `MechanicResult`, `MechanicParameter`, `PropertyCatalog`, `BlueprintGraph.Roles` | свойство-канал, покрытие, роли чертежа |
 | Core/Mechanics | `IMechanic`, `IStatefulMechanic`, `ITurnMechanic`, `ICommandMechanic`, `IAsyncCommandMechanic`, `IAsyncTurnMechanic`, `CommandField` (+`LedgerMap`), `MechanicRuntimeContext`, `MechanicCommandContext`, `MechanicEffect` + `BuildEntityEffect`, `IWorldView`, `IBlueprintView`/`BlueprintInfo`, `MechanicChannels` | контракты подключаемых механик |
 | Core/Blueprints | `BlueprintGraphNode` (`UInt128 Mass`), `BlueprintGraphRules` (`Validate`, `ToSlotNode`), `BlueprintSerializer`, `SlotNode` | чертёж и экземпляр |
 | Core/Simulation | `SubstanceComposition` (доли), `RecipeRegistry`, `Tier1/2/3Recipes`, `IntegerShareDistributor`, `GenesisSynthesisPlanner`-входы | физика и рецепты |
 | Core/Constants | `SubstanceNames` (дефолт + override), `SubstanceLedgers`, `UInt128StringJsonConverter` | реестр 58 и сериализация |
-| Genesis | `GenesisComposition`, `GenesisSynthesisPlanner`, `GenesisSlotPopulator`, `GenesisSpawner`, `LabBlueprintCatalog` | составы, spawn, общий план, слоты |
+| Genesis | `GenesisComposition`, `GenesisSynthesisPlanner`, `GenesisSlotPopulator`, `GenesisSpawner` (выбор корабля по роли), `LabBlueprintCatalog` (`FindByRole`, `ComposeAligned`) | составы, spawn, общий план, слоты |
 | Infrastructure | `CustomBlueprintJson`, `Postgres/*Repository` (+`WorldEventRepository`, `MechanicRecordRepository`), `TigerBeetle/*` | хранение, леджер |
 | Infrastructure/Mechanics | `IEffectHandler`, `EffectExecutor`, `EffectContext`, обработчики эффектов (`BuildEntityEffectHandler`, `BuildEntityPlanner`, `Transfer`, `SetState`, `EmitEvent`, `CreatePlayer`, `DeleteEntity`) | атомарное применение эффектов |
 | Server/Features/Properties | `PropertyEndpoint`, `MechanicEndpoint`, `Mechanics/SpeedMechanic` | каналы и параметры |
@@ -43,6 +43,8 @@
 - Чертёж — плоский список; `Links` читаются и игнорируются.
 - Свойство = канал: `Id + Title + Substances + Reader + Parameters`. Ключ свободный `^[a-z0-9_.-]{1,40}$` или пусто.
 - `world_entities` хранит `blueprint_id` и `properties` (id свойств); `spawn` в `genesis_config.json` создаёт экземпляры по lab-чертежам.
+- Чертёж хранит необязательные `roles` (`player_start`, `builder`, `base`; формат `^[a-z0-9_.-]{1,40}$`, ≤10, без дублей); пусто — допустимо.
+- Корабль игрока: `playerShip.blueprintId` (dev) → `playerShip.role` (ровно один Ship, иначе Genesis стоп) → `bp_ship_starter`; `mass` масштабирует ячейки, `ComposeAligned` выравнивает по партиям рецептов, слоты сходятся с массой.
 - Ячейка кормит свойство, если вещество содержит цель с долей ≥ 1% (`SharePermille ≥ 10`, шкала 1000).
 - Полезная масса = `Σ масса × доля / 1000`; остаток — балласт, входит в общую массу.
 - `CellShare` — максимум доли по веществам свойства (не сумма).
@@ -73,8 +75,8 @@
 
 ```
 dotnet build
-dotnet test                 # 251 на момент записи
-cd tests/ui && npm test     # 60 на момент записи
+dotnet test                 # 262 на момент записи
+cd tests/ui && npm test     # 62 на момент записи
 ```
 
 Индекс символов: `grep -P '^Имя\t' .tags`; пересборка:

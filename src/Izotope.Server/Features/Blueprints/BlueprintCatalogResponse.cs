@@ -26,5 +26,6 @@ public sealed class BlueprintCatalogResponse
     public required string Category { get; init; }
     public required string ResultTemplate { get; init; }
     public string Source { get; init; } = "builtin";
+    public IReadOnlyList<string> Roles { get; init; } = [];
     public required IReadOnlyList<BlueprintSlotDto> Slots { get; init; }
 }

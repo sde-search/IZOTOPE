@@ -44,6 +44,19 @@ public sealed class LabBlueprintCatalog
         _ => null,
     };
 
+    /// <summary>Чертежи с ролью (необязательно ограничение категории).</summary>
+    public IReadOnlyList<LabBlueprintEntry> FindByRole(string? role, string? category = null)
+    {
+        if (string.IsNullOrWhiteSpace(role))
+            return [];
+        return ById.Values
+            .Where(entry => entry.Graph.Roles.Contains(role, StringComparer.Ordinal))
+            .Where(entry => category == null || string.Equals(entry.Category, category, StringComparison.Ordinal))
+            .GroupBy(entry => entry.BlueprintId, StringComparer.Ordinal)
+            .Select(group => group.First())
+            .ToList();
+    }
+
     public static LabBlueprintCatalog Load(string? path = null)
     {
         path ??= Environment.GetEnvironmentVariable("IZOTOPE_LAB_BLUEPRINTS");
@@ -100,6 +113,86 @@ public sealed class LabBlueprintCatalog
             .Select(node => (new LedgerId(node.LedgerId), node.Mass))
             .ToList();
         return IntegerShareDistributor.DistributeExact(totalMass, weights);
+    }
+
+    /// <summary>
+    /// Раскладывает массу по ячейкам и выравнивает количества по партиям рецептов,
+    /// чтобы синтез не терял остаток и сумма слотов точно равнялась totalMass.
+    /// </summary>
+    public static IReadOnlyDictionary<LedgerId, UInt128> ComposeAligned(
+        BlueprintGraph graph,
+        UInt128 totalMass)
+    {
+        var exact = Compose(graph, totalMass);
+        if (exact.Count == 0)
+            return exact;
+
+        var batches = exact.Keys.ToDictionary(
+            substance => substance,
+            substance => RecipeRegistry.GetExactBatch(substance).BatchSize);
+        var aligned = new Dictionary<LedgerId, UInt128>();
+        var allocated = UInt128.Zero;
+        foreach (var (substance, amount) in exact)
+        {
+            var batch = batches[substance];
+            var part = amount - amount % batch;
+            aligned[substance] = part;
+            allocated += part;
+        }
+
+        var remainder = totalMass - allocated;
+        if (remainder == UInt128.Zero)
+            return aligned;
+        if (remainder > (UInt128)int.MaxValue)
+            return exact;
+
+        var coins = batches.Values.Distinct().OrderByDescending(value => value).ToList();
+        if (coins.Any(coin => coin > (UInt128)int.MaxValue))
+            return exact;
+
+        var target = (int)remainder;
+        var reachable = new bool[target + 1];
+        var choice = new int[target + 1];
+        reachable[0] = true;
+        for (var coinIndex = 0; coinIndex < coins.Count; coinIndex++)
+        {
+            var coin = (int)coins[coinIndex];
+            for (var sum = coin; sum <= target; sum++)
+            {
+                if (reachable[sum] || !reachable[sum - coin])
+                    continue;
+                reachable[sum] = true;
+                choice[sum] = coinIndex;
+            }
+        }
+
+        if (!reachable[target])
+            return exact;
+
+        var counts = new int[coins.Count];
+        var cursor = target;
+        while (cursor > 0)
+        {
+            var coinIndex = choice[cursor];
+            counts[coinIndex]++;
+            cursor -= (int)coins[coinIndex];
+        }
+
+        for (var coinIndex = 0; coinIndex < coins.Count; coinIndex++)
+        {
+            var batch = coins[coinIndex];
+            var extra = (UInt128)counts[coinIndex] * batch;
+            if (extra == UInt128.Zero)
+                continue;
+            var receiver = aligned
+                .Where(pair => batches[pair.Key] == batch)
+                .OrderByDescending(pair => pair.Value)
+                .Select(pair => pair.Key)
+                .First();
+            aligned[receiver] += extra;
+        }
+
+        return aligned;
     }
 
     public static string DefaultPath()

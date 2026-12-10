@@ -42,7 +42,7 @@ public static class GenesisComposition
                 var byId = labCatalog?.Find(entity.BlueprintId);
                 if (byId != null)
                 {
-                    result[(ulong)entity.Id] = LabBlueprintCatalog.Compose(byId.Graph, mass);
+                    result[(ulong)entity.Id] = ComposeLab(byId.Graph, mass, entity.TemplateName);
                     continue;
                 }
             }
@@ -50,7 +50,7 @@ public static class GenesisComposition
             var labEntry = entity.BlueprintId == null ? null : labCatalog?.Find(entity.BlueprintId);
             if (labEntry != null)
             {
-                result[(ulong)entity.Id] = LabBlueprintCatalog.Compose(labEntry.Graph, mass);
+                result[(ulong)entity.Id] = ComposeLab(labEntry.Graph, mass, entity.TemplateName);
                 continue;
             }
 
@@ -81,6 +81,15 @@ public static class GenesisComposition
 
         return result;
     }
+
+    /// <summary>Корабль обязан прийти в слоты без потерь остатка: количества выровнены по партиям рецептов.</summary>
+    private static IReadOnlyDictionary<LedgerId, UInt128> ComposeLab(
+        BlueprintGraph graph,
+        UInt128 mass,
+        string templateName) =>
+        templateName == EntityTemplates.Ship
+            ? LabBlueprintCatalog.ComposeAligned(graph, mass)
+            : LabBlueprintCatalog.Compose(graph, mass);
 
     public static List<(EntityId EntityId, IReadOnlyDictionary<LedgerId, UInt128> Composition)> Environments(
         GenesisConfig config)

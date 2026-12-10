@@ -50,6 +50,29 @@ public class CustomBlueprintJsonTests
         Assert.Equal(2, graph!.Nodes.Count);
         Assert.All(graph.Nodes, node => Assert.Equal(UInt128.Zero, node.Mass));
         Assert.Empty(graph.Links);
+        Assert.Empty(graph.Roles);
+    }
+
+    [Fact]
+    public void Roles_round_trip_and_empty_roles_stay_empty()
+    {
+        var graph = new BlueprintGraph
+        {
+            Name = "Корабль",
+            Nodes = [new() { Id = 1, Label = "Корпус", LedgerId = 214, Mass = 1 }],
+            Roles = ["player_start", "builder"],
+        };
+
+        var json = CustomBlueprintJson.Serialize(graph);
+        var restored = CustomBlueprintJson.Deserialize("Корабль", json);
+
+        Assert.NotNull(restored);
+        Assert.Equal(["player_start", "builder"], restored!.Roles);
+
+        var noRoles = CustomBlueprintJson.Deserialize(
+            "Без ролей", """{"nodes":[{"id":1,"label":"Корпус","ledgerId":214,"mass":"1"}]}""");
+        Assert.NotNull(noRoles);
+        Assert.Empty(noRoles!.Roles);
     }
 
     [Fact]

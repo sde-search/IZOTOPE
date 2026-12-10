@@ -211,6 +211,250 @@ public class GenesisBlueprintTests
         Assert.Equal(minted, planetFlat);
     }
 
+    [Fact]
+    public void Player_ship_uses_starter_when_blueprint_is_empty()
+    {
+        var config = ShipConfig(blueprintId: "", mass: "");
+        var result = GenesisSpawner.Spawn(config, new LabBlueprintCatalog());
+
+        Assert.Equal(BlueprintRegistry.ShipStarterId, result.Ship.BlueprintId);
+        Assert.Empty(result.Ship.Properties);
+        Assert.Equal(EntityTemplates.Ship, result.Ship.TemplateName);
+        Assert.Equal(new UInt128(0, 5_000_000), result.TargetMasses[(ulong)result.Ship.Id]);
+    }
+
+    [Fact]
+    public void Player_ship_uses_lab_blueprint_scaled_to_mass()
+    {
+        var config = ShipConfig("bp_lab_ship_test", "5000000");
+        var catalog = ShipCatalog();
+
+        var result = GenesisSpawner.Spawn(config, catalog);
+
+        Assert.Equal("bp_lab_ship_test", result.Ship.BlueprintId);
+        Assert.Equal(["prop_ship_test"], result.Ship.Properties);
+        Assert.Equal(EntityTemplates.Ship, result.Ship.TemplateName);
+        Assert.Equal(new UInt128(0, 5_000_000), result.TargetMasses[(ulong)result.Ship.Id]);
+
+        var entities = result.Bodies.Append(result.Ship).ToList();
+        var compositions = GenesisComposition.Build(
+            config, entities, labCatalog: catalog, targetMasses: result.TargetMasses);
+        var composition = compositions[(ulong)result.Ship.Id];
+
+        Assert.Equal(new UInt128(0, 5_000_000),
+            composition.Values.Aggregate(UInt128.Zero, (sum, amount) => sum + amount));
+        Assert.DoesNotContain(SubstanceLedgers.Protium, composition.Keys);
+        Assert.Contains(new LedgerId(214), composition.Keys);
+        Assert.Contains(new LedgerId(210), composition.Keys);
+        Assert.Contains(new LedgerId(316), composition.Keys);
+
+        var plan = GenesisSynthesisPlanner.Build(
+            compositions.Select(pair => (new EntityId(pair.Key), pair.Value)).ToList(), []);
+        var minted = plan.MintToEntity
+            .Where(item => item.EntityId.Value == (ulong)result.Ship.Id)
+            .ToList();
+        Assert.Equal(new UInt128(0, 5_000_000),
+            minted.Aggregate(UInt128.Zero, (sum, item) => sum + item.Amount));
+
+        var populated = GenesisSlotPopulator.Populate(entities, plan, catalog)
+            .First(entity => entity.Id == result.Ship.Id);
+        Assert.Equal("bp_lab_ship_test", populated.BlueprintId);
+        Assert.Equal(["prop_ship_test"], populated.Properties);
+
+        var node = BlueprintSerializer.Deserialize(populated.SlotsJson);
+        Assert.NotNull(node);
+        var flat = BlueprintValidator.FlattenTotalMaterials(node!);
+        Assert.Equal(new UInt128(0, 5_000_000),
+            flat.Values.Aggregate(UInt128.Zero, (sum, amount) => sum + amount));
+        Assert.Equal(composition, flat);
+    }
+
+    [Fact]
+    public void Player_ship_mass_defaults_to_blueprint_cells()
+    {
+        var config = ShipConfig("bp_lab_ship_test", "");
+        var catalog = ShipCatalog();
+
+        var result = GenesisSpawner.Spawn(config, catalog);
+
+        Assert.Equal(new UInt128(0, 149), result.TargetMasses[(ulong)result.Ship.Id]);
+    }
+
+    [Fact]
+    public void Player_ship_selects_blueprint_by_role()
+    {
+        var config = ShipConfig("", "5000000", role: "player_start");
+        var catalog = ShipCatalog("player_start");
+
+        var result = GenesisSpawner.Spawn(config, catalog);
+
+        Assert.Equal("bp_lab_ship_test", result.Ship.BlueprintId);
+        Assert.Equal(["prop_ship_test"], result.Ship.Properties);
+        Assert.Equal(new UInt128(0, 5_000_000), result.TargetMasses[(ulong)result.Ship.Id]);
+    }
+
+    [Fact]
+    public void Player_ship_role_without_match_fails()
+    {
+        var config = ShipConfig("", "5000000", role: "player_start");
+
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            GenesisSpawner.Spawn(config, ShipCatalog()));
+        Assert.Contains("нет Ship-чертежа", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Player_ship_role_with_two_matches_fails()
+    {
+        var config = ShipConfig("", "5000000", role: "player_start");
+        var first = ShipEntry("bp_lab_ship_a", "player_start");
+        var second = ShipEntry("bp_lab_ship_b", "player_start");
+        var catalog = new LabBlueprintCatalog
+        {
+            ById = new Dictionary<string, LabBlueprintEntry>(StringComparer.Ordinal)
+            {
+                [first.BlueprintId] = first,
+                [second.BlueprintId] = second,
+            },
+        };
+
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            GenesisSpawner.Spawn(config, catalog));
+        Assert.Contains("ровно один", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Player_ship_explicit_blueprint_overrides_role()
+    {
+        var config = ShipConfig("bp_lab_ship_b", "5000000", role: "player_start");
+        var first = ShipEntry("bp_lab_ship_a", "player_start");
+        var second = ShipEntry("bp_lab_ship_b");
+        var catalog = new LabBlueprintCatalog
+        {
+            ById = new Dictionary<string, LabBlueprintEntry>(StringComparer.Ordinal)
+            {
+                [first.BlueprintId] = first,
+                [second.BlueprintId] = second,
+            },
+        };
+
+        var result = GenesisSpawner.Spawn(config, catalog);
+
+        Assert.Equal("bp_lab_ship_b", result.Ship.BlueprintId);
+    }
+
+    [Fact]
+    public void Player_ship_rejects_non_ship_blueprint()
+    {
+        var entry = new LabBlueprintEntry
+        {
+            BlueprintId = "bp_lab_planet_test",
+            Category = "Planet",
+            Graph = ShipGraph(),
+        };
+        var catalog = new LabBlueprintCatalog
+        {
+            ById = new Dictionary<string, LabBlueprintEntry>(StringComparer.Ordinal)
+            {
+                [entry.BlueprintId] = entry,
+            },
+        };
+
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            GenesisSpawner.Spawn(ShipConfig(entry.BlueprintId, "5000000"), catalog));
+        Assert.Contains("нужен Ship", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Player_ship_rejects_invalid_blueprint()
+    {
+        var graph = new BlueprintGraph
+        {
+            Name = "Плохой корабль",
+            Nodes = [new() { Id = 1, Label = "Пусто", LedgerId = 214, Mass = 0 }],
+        };
+        var entry = new LabBlueprintEntry
+        {
+            BlueprintId = "bp_lab_bad_ship",
+            Category = "Ship",
+            Graph = graph,
+        };
+        var catalog = new LabBlueprintCatalog
+        {
+            ById = new Dictionary<string, LabBlueprintEntry>(StringComparer.Ordinal)
+            {
+                [entry.BlueprintId] = entry,
+            },
+        };
+
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            GenesisSpawner.Spawn(ShipConfig(entry.BlueprintId, "5000000"), catalog));
+        Assert.Contains("невалиден", error.Message, StringComparison.Ordinal);
+    }
+
+    private static GenesisConfig ShipConfig(string blueprintId, string mass, string role = "") => new()
+    {
+        Seed = 42,
+        StarterShipProtium = "0",
+        PlayerShip = new GenesisConfig.PlayerShipConfig
+        {
+            BlueprintId = blueprintId,
+            Role = role,
+            Mass = mass,
+        },
+        SpiralGalaxy = new GenesisConfig.SpiralGalaxyConfig
+        {
+            Radius = 500_000,
+            CoreRadius = 100_000,
+            CoreStars = 20,
+            ArmStars = 20,
+            BridgeStars = 5,
+        },
+        PlanetGeneration = new GenesisConfig.PlanetGenerationConfig
+        {
+            MinOrbitRadius = 1_000,
+            MaxOrbitRadius = 2_000,
+            MinDistanceBetweenPlanets = 100,
+        },
+    };
+
+    private static LabBlueprintCatalog ShipCatalog(params string[] roles)
+    {
+        var entry = new LabBlueprintEntry
+        {
+            BlueprintId = "bp_lab_ship_test",
+            Category = "Ship",
+            Graph = ShipGraph(roles),
+        };
+        return new LabBlueprintCatalog
+        {
+            ById = new Dictionary<string, LabBlueprintEntry>(StringComparer.Ordinal)
+            {
+                [entry.BlueprintId] = entry,
+            },
+        };
+    }
+
+    private static LabBlueprintEntry ShipEntry(string blueprintId, params string[] roles) => new()
+    {
+        BlueprintId = blueprintId,
+        Category = "Ship",
+        Graph = ShipGraph(roles),
+    };
+
+    private static BlueprintGraph ShipGraph(params string[] roles) => new()
+    {
+        Name = "Корабль игрока",
+        Nodes =
+        [
+            new() { Id = 1, Label = "Корпус", LedgerId = 214, Mass = 123 },
+            new() { Id = 2, Label = "Кабина", LedgerId = 210, Mass = 12 },
+            new() { Id = 3, Label = "Двигатель", LedgerId = 316, Mass = 14 },
+        ],
+        Properties = [new() { PropertyId = "prop_ship_test" }],
+        Roles = roles,
+    };
+
     private static GenesisConfig Config() => new()
     {
         StarterShipProtium = "0",

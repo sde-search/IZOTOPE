@@ -93,20 +93,8 @@ public static class GenesisSpawner
             }
         }
 
-        var ship = new WorldEntityRecord
-        {
-            Id = legacy.Ship.Id,
-            TemplateName = EntityTemplates.Ship,
-            DisplayName = legacy.Ship.DisplayName,
-            X = legacy.Ship.X,
-            Y = legacy.Ship.Y,
-            SlotsJson = "{}",
-            BlueprintId = BlueprintRegistry.ShipStarterId,
-            Properties = [],
-        };
-        targetMasses[(ulong)ship.Id] = BlueprintValidator.FlattenTotalMaterials(
-            StarterShipBlueprintFactory.CreateStarterShip())
-            .Aggregate(UInt128.Zero, (sum, pair) => sum + pair.Value);
+        var (ship, shipMass) = CreatePlayerShip(config, catalog, legacy.Ship);
+        targetMasses[(ulong)ship.Id] = shipMass;
 
         return new GenesisSpawnResult
         {
@@ -114,6 +102,100 @@ public static class GenesisSpawner
             Ship = ship,
             TargetMasses = targetMasses,
         };
+    }
+
+    private static (WorldEntityRecord Ship, UInt128 Mass) CreatePlayerShip(
+        GenesisConfig config,
+        LabBlueprintCatalog catalog,
+        WorldEntityRecord legacyShip)
+    {
+        var shipConfig = config.PlayerShip;
+        var entry = ResolveShipBlueprint(shipConfig, catalog);
+        if (entry == null)
+        {
+            var starter = StarterShipBlueprintFactory.CreateStarterShip();
+            var starterMass = BlueprintValidator.FlattenTotalMaterials(starter)
+                .Aggregate(UInt128.Zero, (sum, pair) => sum + pair.Value);
+            return (ShipRecord(legacyShip, BlueprintRegistry.ShipStarterId, []),
+                ResolveMass(shipConfig.Mass, starterMass, "playerShip"));
+        }
+
+        if (!string.Equals(entry.Category, "Ship", StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException(
+                $"playerShip: чертёж '{entry.BlueprintId}' категории {entry.Category}, нужен Ship.");
+        }
+
+        var validation = BlueprintGraphRules.Validate(entry.Graph, entry.Category);
+        if (validation.Count > 0)
+        {
+            throw new InvalidOperationException(
+                $"playerShip: чертёж '{entry.BlueprintId}' невалиден: {string.Join("; ", validation)}");
+        }
+
+        var graphMass = entry.Graph.Nodes
+            .Aggregate(UInt128.Zero, (sum, node) => sum + node.Mass);
+        var properties = entry.Graph.Properties
+            .Select(use => use.PropertyId)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        return (ShipRecord(legacyShip, entry.BlueprintId, properties),
+            ResolveMass(shipConfig.Mass, graphMass, "playerShip"));
+    }
+
+    /// <summary>Приоритет: явный blueprintId → роль (ровно один Ship) → null (стартер).</summary>
+    private static LabBlueprintEntry? ResolveShipBlueprint(
+        GenesisConfig.PlayerShipConfig shipConfig,
+        LabBlueprintCatalog catalog)
+    {
+        if (!string.IsNullOrWhiteSpace(shipConfig.BlueprintId))
+        {
+            return catalog.Find(shipConfig.BlueprintId)
+                ?? throw new InvalidOperationException(
+                    $"playerShip: чертёж '{shipConfig.BlueprintId}' не найден или невалиден.");
+        }
+
+        if (string.IsNullOrWhiteSpace(shipConfig.Role))
+            return null;
+
+        var matches = catalog.FindByRole(shipConfig.Role, "Ship");
+        return matches.Count switch
+        {
+            1 => matches[0],
+            0 => throw new InvalidOperationException(
+                $"playerShip: нет Ship-чертежа с ролью '{shipConfig.Role}'."),
+            _ => throw new InvalidOperationException(
+                $"playerShip: роль '{shipConfig.Role}' у {matches.Count} Ship-чертежей, нужен ровно один."),
+        };
+    }
+
+    private static WorldEntityRecord ShipRecord(
+        WorldEntityRecord legacyShip,
+        string blueprintId,
+        IReadOnlyList<string> properties) => new()
+    {
+        Id = legacyShip.Id,
+        TemplateName = EntityTemplates.Ship,
+        DisplayName = legacyShip.DisplayName,
+        X = legacyShip.X,
+        Y = legacyShip.Y,
+        SlotsJson = "{}",
+        BlueprintId = blueprintId,
+        Properties = properties,
+    };
+
+    private static UInt128 ResolveMass(string? configured, UInt128 fallback, string scope)
+    {
+        if (string.IsNullOrWhiteSpace(configured))
+        {
+            if (fallback == UInt128.Zero)
+                throw new InvalidOperationException($"{scope}: масса не задана и чертёж пуст.");
+            return fallback;
+        }
+
+        if (!UInt128.TryParse(configured, out var mass) || mass == UInt128.Zero)
+            throw new InvalidOperationException($"{scope}: масса должна быть положительным целым.");
+        return mass;
     }
 
     private static (long X, long Y) ResolvePosition(

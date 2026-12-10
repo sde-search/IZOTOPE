@@ -29,6 +29,7 @@ internal static class CustomBlueprintPayload
             category,
             resultTemplate = BlueprintGraphRules.TemplateFor(category),
             nodes = graph.Nodes,
+            roles = graph.Roles,
             cells = Cells(graph, catalog),
             properties = graph.Properties,
             totalMass = stats.TotalMass.ToString(),

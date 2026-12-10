@@ -43,6 +43,29 @@ public class BlueprintGraphRulesTests
     }
 
     [Fact]
+    public void Roles_are_optional_but_checked_for_format_limit_and_duplicates()
+    {
+        var empty = Sample();
+        Assert.Empty(BlueprintGraphRules.Validate(empty, "Ship"));
+
+        var valid = WithRoles(Sample(), "player_start", "builder");
+        Assert.Empty(BlueprintGraphRules.Validate(valid, "Ship"));
+
+        var badFormat = WithRoles(Sample(), "Player Start");
+        Assert.Contains(BlueprintGraphRules.Validate(badFormat, "Ship"),
+            error => error.Contains("Роль", StringComparison.Ordinal));
+
+        var duplicate = WithRoles(Sample(), "player_start", "player_start");
+        Assert.Contains(BlueprintGraphRules.Validate(duplicate, "Ship"),
+            error => error.Contains("повторяется", StringComparison.Ordinal));
+
+        var tooMany = WithRoles(Sample(),
+            "r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11");
+        Assert.Contains(BlueprintGraphRules.Validate(tooMany, "Ship"),
+            error => error.Contains("10", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Zero_mass_cell_is_rejected()
     {
         var graph = new BlueprintGraph
@@ -142,6 +165,14 @@ public class BlueprintGraphRulesTests
             graph.Nodes.Aggregate(UInt128.Zero, (total, cell) => total + cell.Mass),
             after.Values.Aggregate(UInt128.Zero, (total, mass) => total + mass));
     }
+
+    private static BlueprintGraph WithRoles(BlueprintGraph graph, params string[] roles) => new()
+    {
+        Name = graph.Name,
+        Nodes = graph.Nodes,
+        Properties = graph.Properties,
+        Roles = roles,
+    };
 
     private static BlueprintGraph Sample() => new()
     {

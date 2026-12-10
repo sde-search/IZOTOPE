@@ -114,6 +114,15 @@ public sealed class GenesisConfig
     public sealed class PlayerShipConfig
     {
         public long SpawnRadius { get; init; } = 50_000;
+
+        /// <summary>Явный lab-чертёж корабля игрока (dev-переопределение).</summary>
+        public string BlueprintId { get; init; } = "";
+
+        /// <summary>Роль чертежа для выбора корабля. Пусто — встроенный стартер.</summary>
+        public string Role { get; init; } = "";
+
+        /// <summary>Целевая масса корабля. Пусто — сумма ячеек чертежа (стартер — 5 000 000).</summary>
+        public string Mass { get; init; } = "";
     }
 
     public sealed class SpiralGalaxyConfig

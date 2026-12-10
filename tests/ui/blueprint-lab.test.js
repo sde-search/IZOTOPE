@@ -418,6 +418,62 @@ describe('лаборатория чертежей: ячейки с массой'
     assert.equal(window.__pwned, undefined, 'обработчик из имени не выполнился');
   });
 
+  test('роли необязательны: пустое поле сохраняется как []', async () => {
+    let sent = null;
+
+    const { window, document } = await createLab(labOptions({
+      onRequest: (url, opts, method) => {
+        sent = { method, body: JSON.parse(opts.body) };
+        return { blueprintId: 'bp_lab_saved_00000001', roles: [] };
+      }
+    }));
+
+    const id = addCell(window, document);
+    setSubstance(window, document, id, 101);
+    setMass(window, document, id, '500');
+
+    await window.saveBlueprint();
+
+    assert.equal(sent.method, 'PUT');
+    assert.deepEqual(sent.body.roles, [], 'пустые роли — пустой массив');
+    assert.equal(document.getElementById('bpRoles').value, '', 'поле ролей не заполняется');
+  });
+
+  test('роли сохраняются через запятую и открываются обратно', async () => {
+    let sent = null;
+    const detail = {
+      blueprintId: 'bp_lab_saved_00000001',
+      name: 'Корабль',
+      category: 'Ship',
+      roles: ['player_start', 'builder'],
+      nodes: [{ id: 1, label: 'Корпус', ledgerId: 214, mass: '100' }],
+      properties: [],
+      totalMass: '100',
+      stats: { maxSpeed: 42, tankCapacity: '10000' }
+    };
+
+    const { window, document } = await createLab(labOptions({
+      blueprintDetails: { 'bp_lab_saved_00000001': detail },
+      onRequest: (url, opts, method) => {
+        sent = { method, body: JSON.parse(opts.body) };
+        return detail;
+      }
+    }));
+
+    const id = addCell(window, document);
+    setSubstance(window, document, id, 214);
+    setMass(window, document, id, '100');
+    document.getElementById('bpRoles').value = 'player_start, builder';
+
+    await window.saveBlueprint();
+
+    assert.deepEqual(sent.body.roles, ['player_start', 'builder']);
+
+    await window.openSaved('bp_lab_saved_00000001');
+    assert.equal(document.getElementById('bpRoles').value, 'player_start, builder',
+      'открытый чертёж показывает роли');
+  });
+
   test('сохранённый чертёж открывается ячейками с массой', async () => {
     const detail = {
       blueprintId: 'bp_lab_saved_00000001',
