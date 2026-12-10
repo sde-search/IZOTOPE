@@ -10,6 +10,7 @@ using Izotope.Server.Features.Fuel;
 using Izotope.Server.Features.Icons;
 using Izotope.Server.Features.Materials;
 using Izotope.Server.Features.Properties;
+using Izotope.Server.Features.Mechanics;
 using Izotope.Server.Features.Glyphs;
 using Izotope.Server.Features.Navigation;
 using Izotope.Server.Features.Scan;
@@ -55,10 +56,17 @@ if (!string.IsNullOrWhiteSpace(pgConnectionString))
     builder.Services.AddSingleton(new RadarContactQuery(pgConnectionString));
     builder.Services.AddSingleton(new ExploredSectorRepository(pgConnectionString));
     builder.Services.AddSingleton(new PlayerEventRepository(pgConnectionString));
+    builder.Services.AddSingleton(new WorldEventRepository(pgConnectionString));
     builder.Services.AddSingleton(new SignalWaveRepository(pgConnectionString));
     builder.Services.AddSingleton(new WorldMetadataRepository(pgConnectionString));
     builder.Services.AddSingleton(new IdempotencyRepository(pgConnectionString));
     builder.Services.AddSingleton(new WorldRepository(pgConnectionString));
+    builder.Services.AddSingleton<Izotope.Core.Storage.IMechanicEntityStore>(
+        sp => sp.GetRequiredService<WorldRepository>());
+    builder.Services.AddSingleton<Izotope.Core.Mechanics.IWorldView>(
+        sp => new Izotope.Server.Services.WorldView(sp.GetRequiredService<WorldRepository>()));
+    builder.Services.AddSingleton<Izotope.Core.Mechanics.IMechanicRecordStore>(
+        new MechanicRecordRepository(pgConnectionString));
     builder.Services.AddSingleton(new CustomBlueprintRepository(pgConnectionString));
     builder.Services.AddSingleton(new ShipStatsProvider(
         new WorldRepository(pgConnectionString), labBlueprints));
@@ -144,6 +152,7 @@ app.MapMaterialNameEndpoints();
 app.MapRecipeEndpoints();
 app.MapPropertyEndpoints();
 app.MapMechanicEndpoints();
+app.MapMechanicCommandEndpoints();
 app.MapIconsEndpoints();
 
 app.Run();

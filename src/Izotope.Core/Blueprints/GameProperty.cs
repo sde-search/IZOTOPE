@@ -19,13 +19,17 @@ public sealed class GameProperty
     public IReadOnlyDictionary<string, string> Parameters { get; init; } =
         new Dictionary<string, string>(StringComparer.Ordinal);
 
+    /// <summary>Описание механики (напоминание автору, 0–1000 символов).</summary>
+    public string Description { get; init; } = "";
+
     public bool IsDraft => string.IsNullOrWhiteSpace(Reader);
 
     public GameProperty With(
         string title,
         IReadOnlyList<LedgerId> substances,
         string reader,
-        IReadOnlyDictionary<string, string>? parameters = null) =>
+        IReadOnlyDictionary<string, string>? parameters = null,
+        string? description = null) =>
         new()
         {
             Id = Id,
@@ -33,5 +37,6 @@ public sealed class GameProperty
             Substances = substances,
             Reader = PropertyRules.NormalizeKey(reader),
             Parameters = parameters ?? Parameters,
+            Description = description ?? Description,
         };
 }

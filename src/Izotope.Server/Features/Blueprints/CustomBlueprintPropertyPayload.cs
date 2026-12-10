@@ -82,6 +82,7 @@ internal static class CustomBlueprintPropertyPayload
                 cellsMass = cellsMass.ToString(),
                 efficiencyPermille = PropertyValue.EfficiencyPermille(graph, property),
                 reader = key,
+                description = property.Description,
                 parameters = property.Parameters,
                 mechanic = mechanic == null ? null : new
                 {

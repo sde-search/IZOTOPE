@@ -83,4 +83,4 @@ ALTER TABLE world_entities ADD COLUMN IF NOT EXISTS properties JSONB NOT NULL DE
 - **Genesis:** `GenesisConfig.spawn` (`blueprintId/count/mass/placement`) + `GenesisSpawner`; координаты `star` берутся из спирали, `planet` — орбита выбранной звезды с `parent_entity_id`, `random` — около центра. Для lab-чертежа состав масштабируется на `mass`; для `bp_ship_starter` используется `StarterShipBlueprintFactory`. В записи идут `blueprint_id`, список id свойств, `template_name`-категория. Старый путь без `spawn` не менялся.
 - **План/слоты:** `GenesisSynthesisPlanner` не знает типов; `GenesisSlotPopulator` для lab-чертежа собирает слоты из `MintToEntity` и сверяет суммы, для `bp_ship_starter` — готовая фабрика.
 - **Карта:** `/api/world/map` отдаёт шестым элементом `blueprintId`; старые индексы `map.js` не сломаны.
-- **Тесты:** 231/231 ядра, 57/57 UI.
+- **Тесты:** 236/236 ядра, 58/58 UI.

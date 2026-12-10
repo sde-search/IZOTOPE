@@ -1,36 +1,31 @@
 using Izotope.Core.Blueprints;
+using Izotope.Core.Mechanics;
 
 namespace Izotope.Server.Services;
 
 /// <summary>
-/// Реестр реализованных механик. Только подсказка: конструктор принимает любой ключ,
+/// Обёртка превью над <see cref="MechanicRegistry"/>: конструктор принимает любой ключ,
 /// а оценку получают лишь известные механики.
 /// </summary>
 public sealed class PropertyMechanics
 {
-    private readonly IReadOnlyList<IGameMechanic> _all;
+    private readonly MechanicRegistry _registry;
 
-    public PropertyMechanics(IEnumerable<IGameMechanic> mechanics)
+    public PropertyMechanics(MechanicRegistry registry)
     {
-        _all = mechanics.ToList();
+        _registry = registry;
     }
 
-    public IReadOnlyList<IGameMechanic> All => _all;
+    public IReadOnlyList<IMechanic> All => _registry.All;
 
-    public IGameMechanic? Find(string? key)
-    {
-        var normalized = PropertyRules.NormalizeKey(key);
-        return normalized.Length == 0
-            ? null
-            : _all.FirstOrDefault(mechanic => string.Equals(mechanic.Key, normalized, StringComparison.Ordinal));
-    }
+    public IMechanic? Find(string? key) => _registry.Find(key);
 
     /// <summary>Результат механики или null, если ключ не реализован.</summary>
     public MechanicResult? Evaluate(string? key, MechanicContext context) => Find(key)?.Evaluate(context);
 
     /// <summary>Схема для конструктора: ключ, название, описание и параметры.</summary>
     public IEnumerable<object> Describe() =>
-        _all.Select(mechanic => new
+        _registry.All.Select(mechanic => new
         {
             key = mechanic.Key,
             title = mechanic.Title,

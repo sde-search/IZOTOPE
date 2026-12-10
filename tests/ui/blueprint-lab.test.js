@@ -26,6 +26,7 @@ function speedProperty() {
     title: 'Скорость',
     draft: false,
     reader: 'speed',
+    description: 'Свойство для теста',
     params: { base: '42', min: '1', max: '420' },
     substances: ['101']
   };
@@ -336,6 +337,8 @@ describe('лаборатория чертежей: ячейки с массой'
     const panel = document.getElementById('propertyEditor').textContent;
     assert.ok(panel.includes('канал: speed → движение'), 'панель показывает канал и механика');
     assert.ok(panel.includes('base=42'), 'панель показывает параметры свойства');
+    assert.ok(panel.includes('Свойство для теста'), 'панель показывает описание свойства');
+    assert.ok(panel.includes('Скорость объекта'), 'панель показывает описание механики');
 
     await window.refreshPreview();
 

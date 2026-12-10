@@ -1,11 +1,13 @@
 using Izotope.Core.Blueprints;
+using Izotope.Core.Mechanics;
 using Izotope.Server.Features.Properties.Mechanics;
 using Izotope.Server.Services;
+using Izotope.Infrastructure.Mechanics;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Izotope.Server.DI;
 
-/// <summary>Авторегистрация всех реализаций <see cref="IGameMechanic"/> из сборки сервера.</summary>
+/// <summary>Авторегистрация всех реализаций <see cref="IMechanic"/> из сборки сервера.</summary>
 public static class PropertyMechanicRegistration
 {
     public static IServiceCollection AddPropertyMechanics(this IServiceCollection services)
@@ -15,12 +17,23 @@ public static class PropertyMechanicRegistration
         {
             if (type.IsAbstract || type.IsInterface)
                 continue;
-            if (!typeof(IGameMechanic).IsAssignableFrom(type))
+            if (!typeof(IMechanic).IsAssignableFrom(type))
                 continue;
-            services.AddSingleton(typeof(IGameMechanic), type);
+            services.AddSingleton(typeof(IMechanic), type);
         }
 
         services.AddSingleton<PropertyMechanics>();
+        services.AddSingleton<MechanicRegistry>();
+        services.AddSingleton<EffectExecutor>();
+
+        var infrastructure = typeof(TransferEffectHandler).Assembly;
+        foreach (var type in infrastructure.GetTypes())
+        {
+            if (type.IsAbstract || type.IsInterface || !typeof(IEffectHandler).IsAssignableFrom(type))
+                continue;
+            services.AddSingleton(typeof(IEffectHandler), type);
+        }
+
         return services;
     }
 }

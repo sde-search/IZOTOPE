@@ -39,6 +39,16 @@ public class PropertyChannelTests
     }
 
     [Fact]
+    public void Draft_description_is_limited_to_one_thousand_characters()
+    {
+        var errors = PropertyRules.ValidateDraft(
+            "Скорость", [SubstanceLedgers.Protium], "speed",
+            description: new string('a', 1001));
+
+        Assert.Contains(errors, e => e.Contains("Описание", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Channel_sums_two_properties_with_the_same_key()
     {
         var graph = Graph((SubstanceLedgers.Protium.Value, 1000), (SubstanceLedgers.Helios.Value, 1000));

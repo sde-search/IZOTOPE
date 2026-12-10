@@ -38,6 +38,9 @@ public sealed class WorldEntityRecord
 
     /// <summary>Id свойств, подключённых в графе чертежа.</summary>
     public IReadOnlyList<string> Properties { get; init; } = [];
+
+    /// <summary>JSON состояния механик (ключ механики → данные).</summary>
+    public string State { get; init; } = "{}";
 }
 
 /// <summary>

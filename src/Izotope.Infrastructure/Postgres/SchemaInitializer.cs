@@ -32,7 +32,8 @@ public sealed class SchemaInitializer
                 y               BIGINT      NOT NULL,
                 slots           JSONB       NOT NULL DEFAULT '{}'::jsonb,
                 blueprint_id    TEXT        NULL,
-                properties      JSONB       NOT NULL DEFAULT '[]'::jsonb
+                properties      JSONB       NOT NULL DEFAULT '[]'::jsonb,
+                state           JSONB       NOT NULL DEFAULT '{}'::jsonb
             );
 
             CREATE INDEX IF NOT EXISTS idx_world_entities_template
@@ -153,10 +154,30 @@ public sealed class SchemaInitializer
             ALTER TABLE world_entities ADD COLUMN IF NOT EXISTS parent_entity_id BIGINT NULL;
             ALTER TABLE world_entities ADD COLUMN IF NOT EXISTS blueprint_id TEXT NULL;
             ALTER TABLE world_entities ADD COLUMN IF NOT EXISTS properties JSONB NOT NULL DEFAULT '[]'::jsonb;
+            ALTER TABLE world_entities ADD COLUMN IF NOT EXISTS state JSONB NOT NULL DEFAULT '{}'::jsonb;
 
             CREATE INDEX IF NOT EXISTS idx_world_entities_parent
                 ON world_entities (parent_entity_id)
                 WHERE parent_entity_id IS NOT NULL;
+
+            CREATE TABLE IF NOT EXISTS world_events (
+                id          BIGSERIAL   PRIMARY KEY,
+                turn        BIGINT      NOT NULL,
+                kind        TEXT        NOT NULL,
+                message     TEXT        NOT NULL,
+                entity_id   BIGINT      NULL,
+                created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_world_events_turn
+                ON world_events (turn, id);
+
+            CREATE TABLE IF NOT EXISTS mechanic_records (
+                mechanic_key TEXT   NOT NULL,
+                entity_id    BIGINT NOT NULL,
+                data         JSONB  NOT NULL DEFAULT '{}'::jsonb,
+                PRIMARY KEY (mechanic_key, entity_id)
+            );
 
             CREATE TABLE IF NOT EXISTS turn_phase_log (
                 turn          BIGINT      NOT NULL,

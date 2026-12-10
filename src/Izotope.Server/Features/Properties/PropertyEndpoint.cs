@@ -34,7 +34,7 @@ public static class PropertyEndpoint
             var substances = SubstancesOf(req);
             var mechanic = mechanics?.Find(req.Reader);
             var parameters = PropertyRules.NormalizeParameters(req.Parameters);
-            var errors = PropertyRules.ValidateDraft(req.Title, substances, req.Reader, parameters, mechanic?.Parameters);
+            var errors = PropertyRules.ValidateDraft(req.Title, substances, req.Reader, parameters, mechanic?.Parameters, req.Description);
             errors = errors.Concat(mechanic?.ValidateParameters(parameters) ?? []).ToList();
             if (errors.Count > 0)
                 return Results.BadRequest(new { error = errors[0], errors });
@@ -53,7 +53,7 @@ public static class PropertyEndpoint
             if (channelErrors.Count > 0)
                 return Results.BadRequest(new { error = channelErrors[0], errors = channelErrors });
 
-            return Results.Ok(Describe(store.Add(req.Title, substances, req.Reader ?? "", parameters)));
+            return Results.Ok(Describe(store.Add(req.Title, substances, req.Reader ?? "", parameters, req.Description)));
         });
 
         app.MapPut("/api/dev/properties/{id}", (
@@ -75,7 +75,7 @@ public static class PropertyEndpoint
             var parameters = req.Parameters == null
                 ? current.Parameters
                 : PropertyRules.NormalizeParameters(req.Parameters);
-            var errors = PropertyRules.ValidateDraft(req.Title, substances, req.Reader, parameters, mechanic?.Parameters);
+            var errors = PropertyRules.ValidateDraft(req.Title, substances, req.Reader, parameters, mechanic?.Parameters, req.Description);
             errors = errors.Concat(mechanic?.ValidateParameters(parameters) ?? []).ToList();
             if (errors.Count > 0)
                 return Results.BadRequest(new { error = errors[0], errors });
@@ -94,7 +94,7 @@ public static class PropertyEndpoint
             if (channelErrors.Count > 0)
                 return Results.BadRequest(new { error = channelErrors[0], errors = channelErrors });
 
-            var saved = store.Update(id, req.Title, substances, req.Reader ?? "", req.Parameters);
+            var saved = store.Update(id, req.Title, substances, req.Reader ?? "", req.Parameters, req.Description);
             return saved == null
                 ? Results.NotFound(new { error = "Свойство не найдено" })
                 : Results.Ok(Describe(saved));
@@ -157,6 +157,7 @@ public static class PropertyEndpoint
         title = property.Title,
         draft = property.IsDraft,
         reader = property.Reader,
+        description = property.Description,
         @params = property.Parameters,
         substances = property.Substances,
     };

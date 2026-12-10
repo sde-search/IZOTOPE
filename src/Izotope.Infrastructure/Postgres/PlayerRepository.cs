@@ -93,6 +93,17 @@ public sealed class PlayerRepository
         return ReadPlayer(reader);
     }
 
+    /// <summary>Следующий свободный id игрока (после максимального в таблице).</summary>
+    public async Task<long> GetNextIdAsync(CancellationToken ct = default)
+    {
+        await using var conn = new NpgsqlConnection(_connectionString);
+        await conn.OpenAsync(ct);
+
+        await using var cmd = new NpgsqlCommand("SELECT COALESCE(MAX(id), 1000) + 1 FROM players", conn);
+        var result = await cmd.ExecuteScalarAsync(ct);
+        return Convert.ToInt64(result);
+    }
+
     /// <summary>
     /// Очищает таблицу players (для перегенерации мира).
     /// </summary>

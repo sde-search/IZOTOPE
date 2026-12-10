@@ -86,10 +86,13 @@ public class PropertyFileStoreTests
             Assert.Empty(store.Catalog()["legacy"].Parameters);
 
             var saved = store.Add("Скорость 100", [new LedgerId(101)], "speed",
-                new Dictionary<string, string> { ["base"] = "100" });
+                new Dictionary<string, string> { ["base"] = "100" },
+                "Описание механики");
 
             var reopened = new PropertyFileStore(path);
             Assert.Equal("100", reopened.Catalog()[saved.Id].Parameters["base"]);
+            Assert.Equal("Описание механики", reopened.Catalog()[saved.Id].Description);
+            Assert.Empty(store.Catalog()["legacy"].Description);
         }
         finally
         {
@@ -133,7 +136,7 @@ public class PropertyFileStoreTests
             var store = new PropertyFileStore(path);
 
             Assert.Throws<InvalidOperationException>(() =>
-                store.SeedExamples(new PropertyMechanics([new SpeedMechanic()])));
+                store.SeedExamples(new PropertyMechanics(new MechanicRegistry([new SpeedMechanic()]))));
         }
         finally
         {
@@ -144,7 +147,7 @@ public class PropertyFileStoreTests
     [Fact]
     public void Registry_evaluates_known_key_and_returns_null_for_unknown()
     {
-        var registry = new PropertyMechanics([new SpeedMechanic()]);
+        var registry = new PropertyMechanics(new MechanicRegistry([new SpeedMechanic()]));
         var context = new MechanicContext
         {
             Cells = [],

@@ -93,7 +93,16 @@
     .note { font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); line-height: 1.45; margin-bottom: 8px; }
     .field { margin-bottom: 10px; }
     .field label { font-size: 12px; display: block; margin-bottom: 2px; }
-    .field input { width: 100%; }
+    .field input, .field textarea {
+      width: 100%;
+      background: var(--bg-elevated);
+      color: var(--text-main);
+      border: 1px solid var(--border-bright);
+      padding: 6px 8px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      resize: vertical;
+    }
     .status { font-family: var(--font-mono); font-size: 11px; color: var(--accent-green); margin-top: 8px; }
     hr { border: none; border-top: 1px solid var(--border-dim); margin: 12px 0; }
     .card-title { font-size: 18px; font-weight: 700; margin-bottom: 8px; }
@@ -191,6 +200,10 @@
           <datalist id="consumerHints"></datalist>
         </label>
         <div class="note" id="consumerStatus"></div>
+        <label class="field">
+          <span>Описание механики</span>
+          <textarea id="propDescription" rows="3" maxlength="1000" placeholder="Что делает механика и зачем"></textarea>
+        </label>
         <div id="mechanicParams"></div>
 
         <div class="tier-title">Выбранные вещества</div>
@@ -223,6 +236,6 @@
   </div>
   <link rel="icon" href="data:,">
   <script src="/property-lab-composition.js?v=20261209-4"></script>
-  <script src="/property-lab.js?v=20261210-3"></script>
+  <script src="/property-lab.js?v=20261210-4"></script>
 </body>
 </html>

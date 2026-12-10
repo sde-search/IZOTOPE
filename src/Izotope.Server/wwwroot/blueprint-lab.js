@@ -330,6 +330,8 @@ function renderProperties() {
         ' · обязательно: </span>' + mark + '</div>' +
       '<div class="stat-row"><span>' + escapeHtml(channelText) + '</span></div>' +
       (paramsText ? '<div class="stat-row"><span>параметры: ' + escapeHtml(paramsText) + '</span></div>' : '') +
+      (property.description ? '<div class="note">свойство: ' + escapeHtml(property.description) + '</div>' : '') +
+      (mechanic && mechanic.description ? '<div class="note">механика: ' + escapeHtml(mechanic.description) + '</div>' : '') +
       '</div>';
   }).join('');
 

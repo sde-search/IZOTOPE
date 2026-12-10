@@ -44,7 +44,8 @@ public sealed class PropertyFileStore
         string title,
         IReadOnlyList<LedgerId> substances,
         string reader,
-        IReadOnlyDictionary<string, string>? parameters)
+        IReadOnlyDictionary<string, string>? parameters,
+        string? description = null)
     {
         var property = new GameProperty
         {
@@ -53,6 +54,7 @@ public sealed class PropertyFileStore
             Substances = substances.ToList(),
             Reader = PropertyRules.NormalizeKey(reader),
             Parameters = PropertyRules.NormalizeParameters(parameters),
+            Description = (description ?? "").Trim(),
         };
         lock (_gate)
         {
@@ -69,7 +71,8 @@ public sealed class PropertyFileStore
         string title,
         IReadOnlyList<LedgerId> substances,
         string reader,
-        IReadOnlyDictionary<string, string>? parameters)
+        IReadOnlyDictionary<string, string>? parameters,
+        string? description = null)
     {
         lock (_gate)
         {
@@ -80,7 +83,9 @@ public sealed class PropertyFileStore
             var nextParameters = parameters == null
                 ? _properties[index].Parameters
                 : PropertyRules.NormalizeParameters(parameters);
-            var updated = _properties[index].With(title, substances, reader, nextParameters);
+            var updated = _properties[index].With(
+                title, substances, reader, nextParameters,
+                description ?? _properties[index].Description);
             _properties[index] = updated;
             Write();
             return updated;
@@ -169,6 +174,7 @@ public sealed class PropertyFileStore
             Substances = ParseSubstances(row.Substances),
             Reader = PropertyRules.NormalizeKey(row.Reader),
             Parameters = PropertyRules.NormalizeParameters(row.Params),
+            Description = row.Description ?? "",
         };
     }
 
@@ -197,6 +203,7 @@ public sealed class PropertyFileStore
             Title = p.Title,
             Reader = p.Reader,
             Params = p.Parameters.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal),
+            Description = p.Description,
             Substances = p.Substances.ToList(),
         }).ToList();
         Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
@@ -208,6 +215,7 @@ public sealed class PropertyFileStore
         public string Id { get; set; } = "";
         public string Title { get; set; } = "";
         public string? Reader { get; set; }
+        public string? Description { get; set; }
         public Dictionary<string, string>? Params { get; set; }
         public List<JsonElement>? Substances { get; set; }
     }
@@ -217,6 +225,7 @@ public sealed class PropertyFileStore
         public string Id { get; set; } = "";
         public string Title { get; set; } = "";
         public string Reader { get; set; } = "";
+        public string Description { get; set; } = "";
         public Dictionary<string, string> Params { get; set; } = new(StringComparer.Ordinal);
         public List<LedgerId> Substances { get; set; } = [];
     }

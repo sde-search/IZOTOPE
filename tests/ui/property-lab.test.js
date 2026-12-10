@@ -223,6 +223,30 @@ describe('конструктор свойств: канал и свободны�
     assert.deepEqual(Object.keys(sentRequest.body.params).sort(), ['base', 'max', 'min']);
   });
 
+  test('описание механики видно в списке и сохраняется', async () => {
+    let sentRequest = null;
+    const property = Object.assign(speedProperty(), { description: 'Греет корпус' });
+
+    const { window, document } = await createLab({
+      properties: [property],
+      mechanics: mechanics(),
+      materials: materialCatalogue(),
+      onRequest: (url, opts, method) => {
+        sentRequest = { url, method, body: JSON.parse(opts.body) };
+        return Object.assign(property, { description: 'Новое описание' });
+      }
+    });
+
+    assert.ok(document.getElementById('listPane').textContent.includes('Греет корпус'));
+    window.selectDraft('speed');
+    assert.equal(document.getElementById('propDescription').value, 'Греет корпус');
+
+    document.getElementById('propDescription').value = 'Новое описание';
+    await window.saveDraft();
+
+    assert.equal(sentRequest.body.description, 'Новое описание');
+  });
+
   test('сохранение отправляет изменённые params', async () => {
     let sentRequest = null;
     const properties = [];
@@ -274,7 +298,7 @@ describe('конструктор свойств: канал и свободны�
     assert.ok(document.getElementById('cardFormula').textContent.includes('T1_compound00'));
     await window.saveDraft();
 
-    assert.deepEqual(sentRequest.body, { title: 'Скорость', reader: 'speed', params: { base: '42', min: '1', max: '420' }, substances: [101] });
+    assert.deepEqual(sentRequest.body, { title: 'Скорость', reader: 'speed', description: '', params: { base: '42', min: '1', max: '420' }, substances: [101] });
   });
 
   test('кнопка «Добавить» кладёт вещество в формулу и в чипы', async () => {
@@ -430,7 +454,7 @@ describe('конструктор свойств: канал и свободны�
 
     assert.equal(sentRequest.method, 'POST');
     assert.equal(sentRequest.url, '/api/dev/properties');
-    assert.deepEqual(sentRequest.body, { title: 'Моё свойство', reader: 'my_key', params: {}, substances: [101] });
+    assert.deepEqual(sentRequest.body, { title: 'Моё свойство', reader: 'my_key', description: '', params: {}, substances: [101] });
   });
 
   test('правка существующего свойства: PUT с ключом', async () => {
@@ -452,7 +476,7 @@ describe('конструктор свойств: канал и свободны�
 
     assert.equal(sentRequest.method, 'PUT');
     assert.equal(sentRequest.url, '/api/dev/properties/speed');
-    assert.deepEqual(sentRequest.body, { title: 'Скорость', reader: 'speed', params: { base: '42', min: '1', max: '420' }, substances: [101, 5] });
+    assert.deepEqual(sentRequest.body, { title: 'Скорость', reader: 'speed', description: '', params: { base: '42', min: '1', max: '420' }, substances: [101, 5] });
   });
 
   test('«Загрузить примеры» шлёт POST и перечитывает список', async () => {

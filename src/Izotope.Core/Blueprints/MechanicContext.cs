@@ -15,4 +15,7 @@ public sealed class MechanicContext
 
     /// <summary>Сводка канала (полезная масса, масса ячеек, КПД).</summary>
     public PropertyChannel Channel { get; init; } = PropertyChannel.Empty;
+
+    /// <summary>JSON состояния механики (для чистого превью и миграций).</summary>
+    public string StateJson { get; init; } = "{}";
 }

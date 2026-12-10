@@ -1,4 +1,5 @@
 using Izotope.Core.Blueprints;
+using Izotope.Core.Mechanics;
 
 namespace Izotope.Server.Features.Properties.Mechanics;
 
@@ -6,7 +7,7 @@ namespace Izotope.Server.Features.Properties.Mechanics;
 /// Первая механика: скорость из канала. Параметры приходят из свойства,
 /// дефолты заданы схемой; ноль без покрытия.
 /// </summary>
-public sealed class SpeedMechanic : IGameMechanic
+public sealed class SpeedMechanic : IMechanic
 {
     public const string Unit = "ед/ч";
 

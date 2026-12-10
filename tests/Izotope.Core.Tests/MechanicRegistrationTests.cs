@@ -1,4 +1,5 @@
 using Izotope.Core.Blueprints;
+using Izotope.Core.Mechanics;
 using Izotope.Server.DI;
 using Izotope.Server.Features.Properties.Mechanics;
 using Izotope.Server.Services;
@@ -16,15 +17,17 @@ public class MechanicRegistrationTests
         using var provider = services.BuildServiceProvider();
 
         var registry = provider.GetRequiredService<PropertyMechanics>();
+        var mechanics = provider.GetRequiredService<MechanicRegistry>();
 
         Assert.NotNull(registry.Find("speed"));
         Assert.IsType<SpeedMechanic>(registry.Find("speed"));
+        Assert.NotNull(mechanics.Find("speed"));
     }
 
     [Fact]
     public void Flag_mechanic_returns_flag_and_registry_evaluates_it()
     {
-        var registry = new PropertyMechanics([new FlagMechanic()]);
+        var registry = new PropertyMechanics(new MechanicRegistry([new FlagMechanic()]));
         var context = new MechanicContext
         {
             Cells = [],
@@ -41,7 +44,7 @@ public class MechanicRegistrationTests
         Assert.Equal("", result.Value.Unit);
     }
 
-    private sealed class FlagMechanic : IGameMechanic
+    private sealed class FlagMechanic : IMechanic
     {
         public string Key => "trade";
         public string Title => "торговля";

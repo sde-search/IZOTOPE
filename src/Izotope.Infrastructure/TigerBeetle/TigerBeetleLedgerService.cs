@@ -62,9 +62,11 @@ public sealed class TigerBeetleLedgerService : IAsyncDisposable
     /// <summary>
     /// Создаёт счёт для указанной сущности и леджера вещества.
     /// </summary>
-    public async Task CreateAccountAsync(EntityId entityId, LedgerId ledgerId)
+    public async Task CreateAccountAsync(EntityId entityId, LedgerId ledgerId) =>
+        await CreateAccountAsync(AccountId.From(entityId, ledgerId), ledgerId);
+
+    public async Task CreateAccountAsync(AccountId accountId, LedgerId ledgerId)
     {
-        var accountId = AccountId.From(entityId, ledgerId);
         var tbAccount = new TB.Account
         {
             Id = accountId.Value,
@@ -79,7 +81,7 @@ public sealed class TigerBeetleLedgerService : IAsyncDisposable
             if (result.Status != TB.CreateAccountStatus.Created && result.Status != TB.CreateAccountStatus.Exists)
             {
                 throw new InvalidOperationException(
-                    $"Failed to create account for entity {entityId}, ledger {ledgerId}: {result.Status}");
+                    $"Failed to create account {accountId}, ledger {ledgerId}: {result.Status}");
             }
         }
     }

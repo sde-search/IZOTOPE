@@ -41,8 +41,9 @@ function renderList() {
     '<button type="button" class="mat-item' + (activeNew ? ' active' : '') + '" onclick="selectDraft(\'\')">+ Свойство</button>' +
     '<div class="tier-title">Сохранённые свойства</div>' +
     properties.map(function (p) {
+      var hint = p.description ? ' · ' + p.description.slice(0, 40) : '';
       return '<button type="button" class="mat-item' + (p.id === selectedId ? ' active' : '') + '" onclick="selectDraft(\'' + jsArg(p.id) + '\')">' +
-        escapeHtml(p.title) + (p.reader ? ' · ' + escapeHtml(p.reader) : ' · без ключа') + '</button>';
+        escapeHtml(p.title) + (p.reader ? ' · ' + escapeHtml(p.reader) : ' · без ключа') + escapeHtml(hint) + '</button>';
     }).join('');
 }
 function showDetail() {
@@ -177,6 +178,7 @@ function renderForm() {
   var titleInput = document.getElementById('propTitle');
   titleInput.value = (!isNew && prop) ? prop.title : '';
   document.getElementById('propKey').value = (!isNew && prop) ? (prop.reader || '') : '';
+  document.getElementById('propDescription').value = (!isNew && prop) ? (prop.description || '') : '';
   parameterValues = (!isNew && prop && prop.params) ? Object.assign({}, prop.params) : {};
   selectedSubstances = (!isNew && prop)
     ? (prop.substances || []).map(Number)
@@ -219,7 +221,13 @@ async function saveDraft() {
     return;
   }
 
-  var body = { title: title, reader: reader, params: schemaParams(), substances: selectedSubstances.slice() };
+  var body = {
+    title: title,
+    reader: reader,
+    description: document.getElementById('propDescription').value.trim(),
+    params: schemaParams(),
+    substances: selectedSubstances.slice()
+  };
   var updating = !!prop;
   var url = updating ? '/api/dev/properties/' + encodeURIComponent(prop.id) : '/api/dev/properties';
   try {

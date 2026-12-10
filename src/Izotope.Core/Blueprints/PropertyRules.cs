@@ -13,13 +13,16 @@ public static class PropertyRules
         IReadOnlyList<LedgerId> substances,
         string? reader,
         IReadOnlyDictionary<string, string>? parameters = null,
-        IReadOnlyList<MechanicParameter>? schema = null)
+        IReadOnlyList<MechanicParameter>? schema = null,
+        string? description = null)
     {
         var errors = new List<string>();
         if (string.IsNullOrWhiteSpace(title) || title.Trim().Length > 80)
             errors.Add("Название свойства: от 1 до 80 символов.");
         if (substances.Count == 0)
             errors.Add("Выберите хотя бы одно вещество.");
+        if ((description ?? "").Length > 1000)
+            errors.Add("Описание механики: не больше 1000 символов.");
 
         var key = NormalizeKey(reader);
         if (key.Length > 0 && !IsValidKey(key))
