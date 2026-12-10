@@ -64,8 +64,8 @@ public static class GenesisSynthesisPlanner
                 // Спрос мог прийти не кратно партии рецепта (переопределённые рецепты).
                 // Округляем вверх до целой партии, иначе синтез потеряет остаток.
                 var aligned = AlignToBatch(sub, inputNeed);
-                if (aligned != inputNeed)
-                    toVault[sub] = aligned;
+                // В сейф идёт ровно спрос: излишек партии остаётся в свободном
+                // пространстве, иначе проверка сохранения (vault == mint) врёт.
 
                 mintToFreeSpace[sub] = mintToFreeSpace.GetValueOrDefault(sub, UInt128.Zero) + aligned;
                 ExpandOneStep(sub, aligned, toVault);
