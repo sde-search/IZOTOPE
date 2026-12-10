@@ -179,6 +179,49 @@ describe('лаборатория чертежей: ячейки с массой'
     assert.ok(document.getElementById('cellSample-' + id).textContent.includes('140'));
   });
 
+  test('случайная масса: русские правила, добавление и удаление значений', async () => {
+    let sent = null;
+    const { window, document } = await createLab(labOptions({
+      onRequest: (url, opts, method) => {
+        sent = { body: JSON.parse(opts.body) };
+        return { blueprintId: 'bp_lab_random_00000002', cells: [] };
+      }
+    }));
+
+    const id = addCell(window, document);
+    setSubstance(window, document, id, 316);
+    const toggle = document.querySelector('.cell-random-toggle input[data-cell-id="' + id + '"]');
+    toggle.checked = true;
+    toggle.dispatchEvent(new window.Event('change', { bubbles: true }));
+
+    const rule = document.querySelector('.random-rule[data-cell-id="' + id + '"]');
+    assert.ok(rule.textContent.includes('Диапазон (ОТ–ДО)'));
+    assert.ok(rule.textContent.includes('Значения с весами'));
+    assert.ok(rule.textContent.includes('Выбор из вариантов'));
+
+    rule.value = 'weighted';
+    rule.dispatchEvent(new window.Event('change', { bubbles: true }));
+
+    document.querySelector('.random-add[data-cell-id="' + id + '"]').click();
+    let rows = document.querySelectorAll('.random-value-row');
+    assert.equal(rows.length, 1, 'добавлена строка значения');
+    const value = document.querySelector('.random-value[data-cell-id="' + id + '"]');
+    const weight = document.querySelector('.random-weight[data-cell-id="' + id + '"]');
+    value.value = '50'; value.dispatchEvent(new window.Event('input', { bubbles: true }));
+    weight.value = '3'; weight.dispatchEvent(new window.Event('input', { bubbles: true }));
+
+    document.querySelector('.random-remove[data-cell-id="' + id + '"]').click();
+    assert.equal(document.querySelectorAll('.random-value-row').length, 0, 'строка удалена');
+
+    document.querySelector('.random-add[data-cell-id="' + id + '"]').click();
+    const value2 = document.querySelector('.random-value[data-cell-id="' + id + '"]');
+    value2.value = '70'; value2.dispatchEvent(new window.Event('input', { bubbles: true }));
+    await window.saveBlueprint();
+
+    assert.equal(sent.body.nodes[0].randomMass.rule, 'weighted');
+    assert.deepEqual(sent.body.nodes[0].randomMass.values, [{ value: '70', weight: '1' }]);
+  });
+
   test('нулевая масса блокирует сохранение сообщением', async () => {
     let sent = null;
 

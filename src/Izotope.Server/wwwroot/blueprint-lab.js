@@ -179,32 +179,34 @@ function ensureCellsForProperty(property) {
   return added;
 }
 
+var RANDOM_RULE_LABELS = {
+  range: 'Диапазон (ОТ–ДО)',
+  weighted: 'Значения с весами',
+  choice: 'Выбор из вариантов'
+};
+
 function defaultRandom() {
-  return { rule: 'range', min: '1', max: '10', step: '1', valuesText: '' };
+  return { rule: 'range', min: '1', max: '10', step: '1', values: [] };
 }
 
 function randomFromNode(node) {
   var random = node.randomMass;
   if (!random) return null;
-  var values = (random.values || []).map(function (item) {
-    return item.value + ':' + item.weight;
-  }).join(', ');
   return {
     rule: random.rule || 'range',
     min: random.min || '0',
     max: random.max || '0',
     step: random.step || '1',
-    valuesText: values
+    values: (random.values || []).map(function (item) {
+      return { value: String(item.value || ''), weight: String(item.weight || '1') };
+    })
   };
 }
 
 function randomValues(cell) {
-  return String(cell.random.valuesText || '').split(',')
-    .map(function (part) {
-      var pair = part.split(':');
-      return { value: String(pair[0] || '').trim(), weight: String(pair[1] || '1').trim() };
-    })
-    .filter(function (item) { return item.value.length > 0; });
+  return (cell.random.values || []).filter(function (item) {
+    return String(item.value || '').trim().length > 0;
+  });
 }
 
 function randomPayload(cell) {
@@ -221,33 +223,10 @@ function randomPayload(cell) {
 function randomSummary(cell) {
   var random = cell.random;
   if (random.rule === 'range')
-    return 'range ' + random.min + '…' + random.max + ' шаг ' + random.step;
-  return random.rule + ': ' + randomValues(cell).map(function (item) {
-    return item.value + '×' + item.weight;
+    return 'Диапазон ' + random.min + '…' + random.max + ' шаг ' + random.step;
+  return RANDOM_RULE_LABELS[random.rule] + ': ' + randomValues(cell).map(function (item) {
+    return item.value + (random.rule === 'weighted' ? '×' + item.weight : '');
   }).join(', ');
-}
-
-async function rollCellSample(id) {
-  var cell = cellById(id);
-  if (!cell || cell.mode !== 'random') return;
-  if (!currentId) {
-    setStatus('Сохраните чертёж, чтобы бросать примеры.');
-    return;
-  }
-  var res = await fetch('/api/dev/blueprints/' + encodeURIComponent(currentId) +
-    '/samples?count=1&seed=' + Date.now());
-  var data = await res.json().catch(function () { return {}; });
-  if (!res.ok || !data.samples || !data.samples.length) {
-    setStatus(data.error || 'Не удалось получить пример.');
-    return;
-  }
-  var sample = data.samples[0];
-  var match = (sample.cells || []).find(function (item) { return Number(item.id) === id; });
-  if (match) {
-    cell.sampleMass = String(match.mass);
-    var el = document.getElementById('cellSample-' + id);
-    if (el) el.textContent = 'пример: ' + match.mass;
-  }
 }
 
 function addCell() {
@@ -278,24 +257,65 @@ function removeCell(id) {
   schedulePreview();
 }
 
+async function rollCellSample(id) {
+  var cell = cellById(id);
+  if (!cell || cell.mode !== 'random') return;
+  if (!currentId) {
+    setStatus('Сохраните чертёж, чтобы бросать примеры.');
+    return;
+  }
+  var res = await fetch('/api/dev/blueprints/' + encodeURIComponent(currentId) +
+    '/samples?count=1&seed=' + Date.now());
+  var data = await res.json().catch(function () { return {}; });
+  if (!res.ok || !data.samples || !data.samples.length) {
+    setStatus(data.error || 'Не удалось получить пример.');
+    return;
+  }
+  var sample = data.samples[0];
+  var match = (sample.cells || []).find(function (item) { return Number(item.id) === id; });
+  if (match) {
+    cell.sampleMass = String(match.mass);
+    var el = document.getElementById('cellSample-' + id);
+    if (el) el.textContent = match.mass;
+  }
+}
+
 function randomEditor(cell) {
   var random = cell.random;
-  var values = random.rule === 'range' ? '' :
-    '<input class="random-values" type="text" data-cell-id="' + cell.id + '" ' +
-    'value="' + escapeHtml(random.valuesText) + '" placeholder="значение:вес, например 100:1, 200:2">';
-  return '<div class="cell-random" data-random="' + cell.id + '">' +
-    '<select class="random-rule" data-cell-id="' + cell.id + '">' +
-      ['range', 'weighted', 'choice'].map(function (rule) {
-        return '<option value="' + rule + '"' + (random.rule === rule ? ' selected' : '') + '>' + rule + '</option>';
-      }).join('') + '</select>' +
-    (random.rule === 'range'
-      ? '<input class="random-min" type="text" data-cell-id="' + cell.id + '" value="' + escapeHtml(random.min) + '" placeholder="min">' +
-        '<input class="random-max" type="text" data-cell-id="' + cell.id + '" value="' + escapeHtml(random.max) + '" placeholder="max">' +
-        '<input class="random-step" type="text" data-cell-id="' + cell.id + '" value="' + escapeHtml(random.step) + '" placeholder="step">'
-      : values) +
-    '<div class="note" id="cellSample-' + cell.id + '">пример: ' +
-      (cell.sampleMass == null ? '—' : escapeHtml(cell.sampleMass)) + '</div>' +
-    '<button type="button" class="random-roll" data-cell-id="' + cell.id + '">ещё бросок</button>' +
+  var isRange = random.rule === 'range';
+  var fields = isRange
+    ? '<div class="random-fields">' +
+        '<label class="random-field">ОТ<input class="random-min" type="text" data-cell-id="' + cell.id + '" value="' + escapeHtml(random.min) + '"></label>' +
+        '<label class="random-field">ДО<input class="random-max" type="text" data-cell-id="' + cell.id + '" value="' + escapeHtml(random.max) + '"></label>' +
+        '<label class="random-field">ШАГ<input class="random-step" type="text" data-cell-id="' + cell.id + '" value="' + escapeHtml(random.step) + '"></label>' +
+      '</div>' +
+      '<div class="random-note">Случайное целое от ОТ до ДО с шагом ШАГ.</div>' +
+      '<div class="random-range"><span>ОТ</span><div class="random-range-track"><i></i></div><span>ДО</span></div>'
+    : '<div class="random-values-list">' +
+        (random.values || []).map(function (item, index) {
+          return '<div class="random-value-row" data-index="' + index + '">' +
+            '<input class="random-value" type="text" data-cell-id="' + cell.id + '" data-index="' + index + '" value="' + escapeHtml(item.value) + '" placeholder="значение">' +
+            (random.rule === 'weighted'
+              ? '<input class="random-weight" type="text" data-cell-id="' + cell.id + '" data-index="' + index + '" value="' + escapeHtml(item.weight) + '" placeholder="вес">'
+              : '') +
+            '<button class="random-remove" type="button" data-cell-id="' + cell.id + '" data-index="' + index + '">×</button>' +
+          '</div>';
+        }).join('') +
+      '</div>' +
+      '<button class="random-add" type="button" data-cell-id="' + cell.id + '">+ значение</button>' +
+      '<div class="random-note">' + (random.rule === 'weighted'
+        ? 'Чем больше вес, тем чаще выпадает значение.'
+        : 'Все варианты равновероятны.') + '</div>';
+  return '<div class="random-editor" data-random="' + cell.id + '">' +
+    '<label class="random-field">Правило<select class="random-rule" data-cell-id="' + cell.id + '">' +
+      Object.keys(RANDOM_RULE_LABELS).map(function (rule) {
+        return '<option value="' + rule + '"' + (random.rule === rule ? ' selected' : '') + '>' +
+          RANDOM_RULE_LABELS[rule] + '</option>';
+      }).join('') + '</select></label>' +
+    fields +
+    '<div class="random-preview">Пример: <b id="cellSample-' + cell.id + '">' +
+      (cell.sampleMass == null ? '—' : escapeHtml(cell.sampleMass)) + '</b>' +
+      '<button class="random-roll" type="button" data-cell-id="' + cell.id + '">Ещё бросок</button></div>' +
     '</div>';
 }
 
@@ -381,18 +401,47 @@ function renderCells() {
       schedulePreview();
     });
   });
-  list.querySelectorAll('.random-min, .random-max, .random-step, .random-values').forEach(function (input) {
+  list.querySelectorAll('.random-min, .random-max, .random-step').forEach(function (input) {
     input.addEventListener('input', function () {
       var cell = cellById(Number(input.dataset.cellId));
       if (!cell) return;
       if (input.classList.contains('random-min')) cell.random.min = input.value;
       if (input.classList.contains('random-max')) cell.random.max = input.value;
       if (input.classList.contains('random-step')) cell.random.step = input.value;
-      if (input.classList.contains('random-values')) cell.random.valuesText = input.value;
-      if (cell.random.rule === 'range') cell.mass = cell.random.min || '0';
+      cell.mass = cell.random.min || '0';
       cell.sampleMass = null;
       renderProperties();
       renderBadges();
+      schedulePreview();
+    });
+  });
+  list.querySelectorAll('.random-value, .random-weight').forEach(function (input) {
+    input.addEventListener('input', function () {
+      var cell = cellById(Number(input.dataset.cellId));
+      if (!cell) return;
+      var index = Number(input.dataset.index);
+      if (!cell.random.values[index]) return;
+      if (input.classList.contains('random-value')) cell.random.values[index].value = input.value;
+      else cell.random.values[index].weight = input.value;
+      cell.sampleMass = null;
+      schedulePreview();
+    });
+  });
+  list.querySelectorAll('.random-add').forEach(function (button) {
+    button.addEventListener('click', function () {
+      var cell = cellById(Number(button.dataset.cellId));
+      if (!cell) return;
+      cell.random.values.push({ value: '1', weight: '1' });
+      renderCells();
+      schedulePreview();
+    });
+  });
+  list.querySelectorAll('.random-remove').forEach(function (button) {
+    button.addEventListener('click', function () {
+      var cell = cellById(Number(button.dataset.cellId));
+      if (!cell) return;
+      cell.random.values.splice(Number(button.dataset.index), 1);
+      renderCells();
       schedulePreview();
     });
   });
@@ -423,7 +472,7 @@ function applyServerCells(data) {
     if (local && cell.sampleMass !== undefined) {
       local.sampleMass = cell.sampleMass;
       var el = document.getElementById('cellSample-' + local.id);
-      if (el) el.textContent = 'пример: ' + cell.sampleMass;
+      if (el) el.textContent = cell.sampleMass;
     }
   });
   state.serverShares = map;

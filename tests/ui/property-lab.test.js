@@ -230,6 +230,9 @@ describe('конструктор свойств: канал и свободны�
     const min = document.querySelector('[data-random-min="base"]');
     const max = document.querySelector('[data-random-max="base"]');
     assert.ok(min && max, 'поля диапазона появились');
+    assert.ok(document.querySelector('[data-random-rule="base"]').textContent.includes('Диапазон (ОТ–ДО)'));
+    const editorText = document.querySelector('[data-random-editor="base"]').textContent;
+    assert.ok(editorText.includes('ОТ') && editorText.includes('ДО') && editorText.includes('ШАГ'));
     min.value = '10';
     min.dispatchEvent(new window.Event('input', { bubbles: true }));
     max.value = '20';

@@ -146,3 +146,32 @@ aside { overflow: auto; border-left: 1px solid var(--border-dim); background: va
 .saved-item { display: flex; justify-content: space-between; gap: 6px; border: 1px solid var(--border-dim); padding: 6px; margin-bottom: 6px; font-family: var(--font-mono); font-size: 11px; }
 .saved-item button { padding: 2px 6px; }
 .note { font-family: var(--font-mono); font-size: 10px; color: var(--text-muted); line-height: 1.4; }
+
+/* Редактор случайных значений */
+.random-editor {
+  max-width: 420px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 0;
+  padding: 10px;
+  border: 1px solid var(--border-dim);
+  background: var(--bg-panel);
+}
+.random-field { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--text-muted); }
+.random-field select { width: 100%; }
+.random-fields { display: flex; gap: 8px; flex-wrap: wrap; }
+.random-fields .random-field input { width: 90px; }
+.random-note { color: var(--text-muted); font-size: 11px; line-height: 1.35; }
+.random-values-list { display: flex; flex-direction: column; gap: 6px; }
+.random-value-row { display: flex; align-items: center; gap: 6px; }
+.random-value-row input { width: 110px; }
+.random-value-row input.random-weight { width: 80px; }
+.random-value-row button { width: 28px; padding: 4px; }
+.random-add { align-self: flex-start; font-size: 11px; }
+.random-preview { display: flex; align-items: center; gap: 8px; color: var(--text-main); font-size: 12px; }
+.random-preview b { color: var(--accent-amber); font-family: var(--font-mono); }
+.random-preview button { font-size: 11px; }
+.random-range { display: flex; align-items: center; gap: 6px; font-size: 10px; color: var(--text-muted); }
+.random-range-track { flex: 1; height: 6px; background: var(--border-dim); position: relative; }
+.random-range-track i { display: block; height: 100%; width: 100%; background: var(--accent-amber); opacity: 0.7; }

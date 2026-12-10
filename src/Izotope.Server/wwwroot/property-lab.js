@@ -338,22 +338,47 @@ function randomExample(spec) {
   return String(values[values.length - 1].value);
 }
 
+var RANDOM_RULE_LABELS = {
+  range: 'Диапазон (ОТ–ДО)',
+  weighted: 'Значения с весами',
+  choice: 'Выбор из вариантов'
+};
+
 function randomEditorHtml(name, spec) {
-  var valuesText = (spec.values || []).map(function (item) {
-    return item.value + ':' + (item.weight || '1');
-  }).join(', ');
-  return '<div class="random-param" data-random-editor="' + escapeHtml(name) + '">' +
-    '<select data-random-rule="' + escapeHtml(name) + '">' +
-      ['range', 'weighted', 'choice'].map(function (rule) {
-        return '<option value="' + rule + '"' + (spec.rule === rule ? ' selected' : '') + '>' + rule + '</option>';
-      }).join('') + '</select>' +
-    (spec.rule === 'range'
-      ? '<input data-random-min="' + escapeHtml(name) + '" type="text" value="' + escapeHtml(spec.min || '') + '" placeholder="min">' +
-        '<input data-random-max="' + escapeHtml(name) + '" type="text" value="' + escapeHtml(spec.max || '') + '" placeholder="max">' +
-        '<input data-random-step="' + escapeHtml(name) + '" type="text" value="' + escapeHtml(spec.step || '1') + '" placeholder="step">'
-      : '<input data-random-values="' + escapeHtml(name) + '" type="text" value="' + escapeHtml(valuesText) + '" placeholder="значение:вес, 100:1, 200:2">') +
-    '<span class="note" data-random-example="' + escapeHtml(name) + '">пример: ' + escapeHtml(randomExample(spec)) + '</span>' +
-    '<span class="note">У каждого экземпляра своё значение.</span>' +
+  var isRange = spec.rule === 'range';
+  var fields = isRange
+    ? '<div class="random-fields">' +
+        '<label class="random-field">ОТ<input data-random-min="' + escapeHtml(name) + '" type="text" value="' + escapeHtml(spec.min || '') + '"></label>' +
+        '<label class="random-field">ДО<input data-random-max="' + escapeHtml(name) + '" type="text" value="' + escapeHtml(spec.max || '') + '"></label>' +
+        '<label class="random-field">ШАГ<input data-random-step="' + escapeHtml(name) + '" type="text" value="' + escapeHtml(spec.step || '1') + '"></label>' +
+      '</div>' +
+      '<div class="random-note">Случайное целое от ОТ до ДО с шагом ШАГ.</div>' +
+      '<div class="random-range"><span>ОТ</span><div class="random-range-track"><i></i></div><span>ДО</span></div>'
+    : '<div class="random-values-list">' +
+        (spec.values || []).map(function (item, index) {
+          return '<div class="random-value-row" data-index="' + index + '">' +
+            '<input data-random-value="' + escapeHtml(name) + '" data-index="' + index + '" type="text" value="' + escapeHtml(item.value || '') + '" placeholder="значение">' +
+            (spec.rule === 'weighted'
+              ? '<input data-random-weight="' + escapeHtml(name) + '" data-index="' + index + '" type="text" value="' + escapeHtml(item.weight || '1') + '" placeholder="вес">'
+              : '') +
+            '<button type="button" data-random-remove="' + escapeHtml(name) + '" data-index="' + index + '">×</button>' +
+          '</div>';
+        }).join('') +
+      '</div>' +
+      '<button type="button" data-random-add="' + escapeHtml(name) + '">+ значение</button>' +
+      '<div class="random-note">' + (spec.rule === 'weighted'
+        ? 'Чем больше вес, тем чаще выпадает значение.'
+        : 'Все варианты равновероятны.') + '</div>';
+  return '<div class="random-editor" data-random-editor="' + escapeHtml(name) + '">' +
+    '<label class="random-field">Правило<select data-random-rule="' + escapeHtml(name) + '">' +
+      Object.keys(RANDOM_RULE_LABELS).map(function (rule) {
+        return '<option value="' + rule + '"' + (spec.rule === rule ? ' selected' : '') + '>' +
+          RANDOM_RULE_LABELS[rule] + '</option>';
+      }).join('') + '</select></label>' +
+    fields +
+    '<div class="random-preview">Пример: <b data-random-example="' + escapeHtml(name) + '">' +
+      escapeHtml(randomExample(spec)) + '</b>' +
+      '<button type="button" data-random-roll="' + escapeHtml(name) + '">Ещё бросок</button></div>' +
     '</div>';
 }
 
@@ -443,14 +468,37 @@ function renderMechanicFields(reset) {
       });
     });
   });
-  box.querySelectorAll('[data-random-values]').forEach(function (input) {
+  box.querySelectorAll('[data-random-value], [data-random-weight]').forEach(function (input) {
     input.addEventListener('input', function () {
-      updateRandom(input.dataset.randomValues, function (spec) {
-        spec.values = input.value.split(',').map(function (part) {
-          var pair = part.split(':');
-          return { value: String(pair[0] || '').trim(), weight: String(pair[1] || '1').trim() };
-        }).filter(function (item) { return item.value.length > 0; });
+      var name = input.dataset.randomValue || input.dataset.randomWeight;
+      updateRandom(name, function (spec) {
+        var item = spec.values[Number(input.dataset.index)];
+        if (!item) return;
+        if (input.dataset.randomValue) item.value = input.value;
+        else item.weight = input.value;
       });
+    });
+  });
+  box.querySelectorAll('[data-random-add]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      var name = button.dataset.randomAdd;
+      updateRandom(name, function (spec) { spec.values.push({ value: '1', weight: '1' }); });
+      renderMechanicFields(false);
+    });
+  });
+  box.querySelectorAll('[data-random-remove]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      var name = button.dataset.randomRemove;
+      updateRandom(name, function (spec) { spec.values.splice(Number(button.dataset.index), 1); });
+      renderMechanicFields(false);
+    });
+  });
+  box.querySelectorAll('[data-random-roll]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      var name = button.dataset.randomRoll;
+      var spec = tryRandomSpec(parameterValues[name]) || defaultRandomSpec();
+      var example = box.querySelector('[data-random-example="' + name + '"]');
+      if (example) example.textContent = randomExample(spec);
     });
   });
 
