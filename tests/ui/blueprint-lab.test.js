@@ -139,6 +139,46 @@ describe('лаборатория чертежей: ячейки с массой'
       'статус показывает сохранённый id');
   });
 
+  test('случайная масса: переключатель, поля, сохранение и пример', async () => {
+    let sent = null;
+    const { window, document } = await createLab(labOptions({
+      onRequest: (url, opts, method) => {
+        sent = { method, body: JSON.parse(opts.body) };
+        return { blueprintId: 'bp_lab_random_00000001', name: 'Случайный', category: 'Planet', cells: [] };
+      },
+      blueprintSamples: { samples: [{ cells: [{ id: 1, mass: '140' }] }] }
+    }));
+
+    const id = addCell(window, document);
+    setSubstance(window, document, id, 316);
+    const toggle = document.querySelector('.cell-random-toggle input[data-cell-id="' + id + '"]');
+    toggle.checked = true;
+    toggle.dispatchEvent(new window.Event('change', { bubbles: true }));
+
+    const min = document.querySelector('.random-min[data-cell-id="' + id + '"]');
+    const max = document.querySelector('.random-max[data-cell-id="' + id + '"]');
+    const step = document.querySelector('.random-step[data-cell-id="' + id + '"]');
+    assert.ok(min && max && step, 'поля диапазона появились');
+    min.value = '100'; min.dispatchEvent(new window.Event('input', { bubbles: true }));
+    max.value = '200'; max.dispatchEvent(new window.Event('input', { bubbles: true }));
+    step.value = '10'; step.dispatchEvent(new window.Event('input', { bubbles: true }));
+
+    assert.ok(badgesOf(document, id).includes('разброс'), 'бейдж разброса');
+
+    await window.saveBlueprint();
+
+    const node = sent.body.nodes[0];
+    assert.equal(node.mass, '0');
+    assert.equal(node.randomMass.rule, 'range');
+    assert.equal(node.randomMass.min, '100');
+    assert.equal(node.randomMass.max, '200');
+    assert.equal(node.randomMass.step, '10');
+
+    document.querySelector('.random-roll[data-cell-id="' + id + '"]').click();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.ok(document.getElementById('cellSample-' + id).textContent.includes('140'));
+  });
+
   test('нулевая масса блокирует сохранение сообщением', async () => {
     let sent = null;
 

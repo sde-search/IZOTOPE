@@ -1,5 +1,6 @@
 using Izotope.Core.Blueprints;
 using Izotope.Core.Constants;
+using Izotope.Core.Mechanics;
 using Izotope.Core.Simulation;
 using Izotope.Server.Services;
 
@@ -75,12 +76,21 @@ internal static class CustomBlueprintPayload
                 });
             }
 
+            var sample = node.Mass > UInt128.Zero
+                ? node.Mass
+                : node.RandomMass == null
+                    ? UInt128.Zero
+                    : Randomizer.Roll(
+                        node.RandomMass,
+                        RandomSeed.FromText(graph.Name, (ulong)node.Id));
             return (object)new
             {
                 id = node.Id,
                 label = node.Label,
                 ledgerId = node.LedgerId,
                 mass = node.Mass.ToString(),
+                randomMass = node.RandomMass,
+                sampleMass = sample.ToString(),
                 shares,
             };
         });
@@ -93,6 +103,11 @@ internal static class CustomBlueprintPayload
             {
                 ledgerId = group.Key,
                 name = SubstanceNames.GetName(new LedgerId(group.Key)),
-                mass = group.Aggregate(UInt128.Zero, (total, node) => checked(total + node.Mass)).ToString(),
+                mass = group.Aggregate(UInt128.Zero, (total, node) => checked(total + EffectiveMass(graph, node))).ToString(),
             });
+
+    private static UInt128 EffectiveMass(BlueprintGraph graph, BlueprintGraphNode node) =>
+        node.Mass > UInt128.Zero || node.RandomMass == null
+            ? node.Mass
+            : Randomizer.Roll(node.RandomMass, RandomSeed.FromText(graph.Name, (ulong)node.Id));
 }

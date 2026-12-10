@@ -67,7 +67,7 @@ function jsonResponse(ok, body) {
 function installFetch(window, {
   properties, mechanics, materials, blueprints, blueprintDetails, preview, onRequest,
   authMe, catalog, constructionPlan, constructionStatus, onConstructionExecute, speedCalc, events,
-  worldMap, worldEntity
+  blueprintSamples, worldMap, worldEntity
 }) {
   window.fetch = async (url, opts) => {
     const target = String(url);
@@ -149,6 +149,12 @@ function installFetch(window, {
       return jsonResponse(true, { id: 'prop_n_saved', draft: true, reader: '', substances: [] });
     }
 
+    const samples = /\/api\/dev\/blueprints\/([^/?]+)\/samples/.exec(target);
+    if (samples) {
+      if (typeof blueprintSamples === 'function') return jsonResponse(true, await blueprintSamples(target));
+      return jsonResponse(true, blueprintSamples || { samples: [] });
+    }
+
     const detail = /\/api\/dev\/blueprints\/([^/?]+)$/.exec(target);
     if (detail) {
       const id = decodeURIComponent(detail[1]);
@@ -217,6 +223,7 @@ async function createLab(options = {}) {
     onConstructionExecute = null,
     speedCalc = null,
     events = [],
+    blueprintSamples = null,
     worldMap = null,
     worldEntity = null,
     // jsdom не реализует canvas: страница с getContext('2d') падает без заглушки.
@@ -239,7 +246,7 @@ async function createLab(options = {}) {
   installFetch(window, {
     properties, mechanics, materials, blueprints, blueprintDetails, preview, onRequest,
     authMe, catalog, constructionPlan, constructionStatus, onConstructionExecute, speedCalc, events,
-    worldMap, worldEntity
+    blueprintSamples, worldMap, worldEntity
   });
   window.confirm = () => confirmResult;
   if (beforeScripts) beforeScripts(window);

@@ -161,7 +161,10 @@ function ensureCellsForProperty(property) {
       id: state.nextId++,
       label: substanceLabel(substance),
       ledgerId: Number(substance),
-      mass: '1'
+      mass: '1',
+      mode: 'fixed',
+      random: defaultRandom(),
+      sampleMass: null
     });
     added++;
   });
@@ -176,6 +179,77 @@ function ensureCellsForProperty(property) {
   return added;
 }
 
+function defaultRandom() {
+  return { rule: 'range', min: '1', max: '10', step: '1', valuesText: '' };
+}
+
+function randomFromNode(node) {
+  var random = node.randomMass;
+  if (!random) return null;
+  var values = (random.values || []).map(function (item) {
+    return item.value + ':' + item.weight;
+  }).join(', ');
+  return {
+    rule: random.rule || 'range',
+    min: random.min || '0',
+    max: random.max || '0',
+    step: random.step || '1',
+    valuesText: values
+  };
+}
+
+function randomValues(cell) {
+  return String(cell.random.valuesText || '').split(',')
+    .map(function (part) {
+      var pair = part.split(':');
+      return { value: String(pair[0] || '').trim(), weight: String(pair[1] || '1').trim() };
+    })
+    .filter(function (item) { return item.value.length > 0; });
+}
+
+function randomPayload(cell) {
+  var random = cell.random;
+  return {
+    rule: random.rule,
+    min: random.min,
+    max: random.max,
+    step: random.step,
+    values: random.rule === 'range' ? [] : randomValues(cell)
+  };
+}
+
+function randomSummary(cell) {
+  var random = cell.random;
+  if (random.rule === 'range')
+    return 'range ' + random.min + '…' + random.max + ' шаг ' + random.step;
+  return random.rule + ': ' + randomValues(cell).map(function (item) {
+    return item.value + '×' + item.weight;
+  }).join(', ');
+}
+
+async function rollCellSample(id) {
+  var cell = cellById(id);
+  if (!cell || cell.mode !== 'random') return;
+  if (!currentId) {
+    setStatus('Сохраните чертёж, чтобы бросать примеры.');
+    return;
+  }
+  var res = await fetch('/api/dev/blueprints/' + encodeURIComponent(currentId) +
+    '/samples?count=1&seed=' + Date.now());
+  var data = await res.json().catch(function () { return {}; });
+  if (!res.ok || !data.samples || !data.samples.length) {
+    setStatus(data.error || 'Не удалось получить пример.');
+    return;
+  }
+  var sample = data.samples[0];
+  var match = (sample.cells || []).find(function (item) { return Number(item.id) === id; });
+  if (match) {
+    cell.sampleMass = String(match.mass);
+    var el = document.getElementById('cellSample-' + id);
+    if (el) el.textContent = 'пример: ' + match.mass;
+  }
+}
+
 function addCell() {
   if (state.cells.length >= MAX_CELLS) {
     setStatus('В чертеже не больше ' + MAX_CELLS + ' ячеек.');
@@ -186,7 +260,10 @@ function addCell() {
     id: id,
     label: 'Ячейка ' + id,
     ledgerId: Number(materialOf(null).ledgerId),
-    mass: '1'
+    mass: '1',
+    mode: 'fixed',
+    random: defaultRandom(),
+    sampleMass: null
   });
   renderCells();
   renderProperties();
@@ -199,6 +276,27 @@ function removeCell(id) {
   renderCells();
   renderProperties();
   schedulePreview();
+}
+
+function randomEditor(cell) {
+  var random = cell.random;
+  var values = random.rule === 'range' ? '' :
+    '<input class="random-values" type="text" data-cell-id="' + cell.id + '" ' +
+    'value="' + escapeHtml(random.valuesText) + '" placeholder="значение:вес, например 100:1, 200:2">';
+  return '<div class="cell-random" data-random="' + cell.id + '">' +
+    '<select class="random-rule" data-cell-id="' + cell.id + '">' +
+      ['range', 'weighted', 'choice'].map(function (rule) {
+        return '<option value="' + rule + '"' + (random.rule === rule ? ' selected' : '') + '>' + rule + '</option>';
+      }).join('') + '</select>' +
+    (random.rule === 'range'
+      ? '<input class="random-min" type="text" data-cell-id="' + cell.id + '" value="' + escapeHtml(random.min) + '" placeholder="min">' +
+        '<input class="random-max" type="text" data-cell-id="' + cell.id + '" value="' + escapeHtml(random.max) + '" placeholder="max">' +
+        '<input class="random-step" type="text" data-cell-id="' + cell.id + '" value="' + escapeHtml(random.step) + '" placeholder="step">'
+      : values) +
+    '<div class="note" id="cellSample-' + cell.id + '">пример: ' +
+      (cell.sampleMass == null ? '—' : escapeHtml(cell.sampleMass)) + '</div>' +
+    '<button type="button" class="random-roll" data-cell-id="' + cell.id + '">ещё бросок</button>' +
+    '</div>';
 }
 
 function renderCells() {
@@ -218,9 +316,13 @@ function renderCells() {
             substanceOptions(cell.ledgerId) +
           '</select>' +
           '<input class="cell-mass" type="text" inputmode="numeric" data-cell-id="' + cell.id + '" ' +
-            'value="' + escapeHtml(massText(cell.mass)) + '" aria-label="Количество, кванты">' +
+            'value="' + escapeHtml(massText(cell.mass)) + '" aria-label="Количество, кванты"' +
+            (cell.mode === 'random' ? ' disabled' : '') + '>' +
           '<button class="danger cell-remove" type="button" data-cell-id="' + cell.id + '" aria-label="Удалить ячейку">×</button>' +
         '</div>' +
+        '<label class="cell-random-toggle"><input type="checkbox" data-cell-id="' + cell.id + '"' +
+          (cell.mode === 'random' ? ' checked' : '') + '> случайная масса</label>' +
+        (cell.mode === 'random' ? randomEditor(cell) : '') +
         '<div class="cell-badges" data-badges="' + cell.id + '"></div>' +
       '</div>';
   }).join('');
@@ -258,6 +360,47 @@ function renderCells() {
       schedulePreview();
     });
   });
+  list.querySelectorAll('.cell-random-toggle input').forEach(function (input) {
+    input.addEventListener('change', function () {
+      var cell = cellById(Number(input.dataset.cellId));
+      if (!cell) return;
+      cell.mode = input.checked ? 'random' : 'fixed';
+      if (cell.mode === 'random') cell.mass = cell.random.min || '1';
+      cell.sampleMass = null;
+      renderCells();
+      renderProperties();
+      schedulePreview();
+    });
+  });
+  list.querySelectorAll('.random-rule').forEach(function (select) {
+    select.addEventListener('change', function () {
+      var cell = cellById(Number(select.dataset.cellId));
+      if (!cell) return;
+      cell.random.rule = select.value;
+      renderCells();
+      schedulePreview();
+    });
+  });
+  list.querySelectorAll('.random-min, .random-max, .random-step, .random-values').forEach(function (input) {
+    input.addEventListener('input', function () {
+      var cell = cellById(Number(input.dataset.cellId));
+      if (!cell) return;
+      if (input.classList.contains('random-min')) cell.random.min = input.value;
+      if (input.classList.contains('random-max')) cell.random.max = input.value;
+      if (input.classList.contains('random-step')) cell.random.step = input.value;
+      if (input.classList.contains('random-values')) cell.random.valuesText = input.value;
+      if (cell.random.rule === 'range') cell.mass = cell.random.min || '0';
+      cell.sampleMass = null;
+      renderProperties();
+      renderBadges();
+      schedulePreview();
+    });
+  });
+  list.querySelectorAll('.random-roll').forEach(function (button) {
+    button.addEventListener('click', function () {
+      rollCellSample(Number(button.dataset.cellId));
+    });
+  });
   list.querySelectorAll('.cell-remove').forEach(function (button) {
     button.addEventListener('click', function () {
       removeCell(Number(button.dataset.cellId));
@@ -276,6 +419,12 @@ function applyServerCells(data) {
   var map = {};
   data.cells.forEach(function (cell) {
     map[Number(cell.id)] = Array.isArray(cell.shares) ? cell.shares : [];
+    var local = cellById(Number(cell.id));
+    if (local && cell.sampleMass !== undefined) {
+      local.sampleMass = cell.sampleMass;
+      var el = document.getElementById('cellSample-' + local.id);
+      if (el) el.textContent = 'пример: ' + cell.sampleMass;
+    }
   });
   state.serverShares = map;
   renderBadges();
@@ -311,12 +460,15 @@ function renderBadges() {
       });
     }
 
+    var scatter = cell.mode === 'random'
+      ? '<span class="badge scatter">разброс · ' + escapeHtml(randomSummary(cell)) + '</span>'
+      : '';
     if (!shares.length) {
-      box.innerHTML = '<span class="badge ballast">балласт</span>';
+      box.innerHTML = scatter + '<span class="badge ballast">балласт</span>';
       return;
     }
 
-    box.innerHTML = shares.map(function (share) {
+    box.innerHTML = scatter + shares.map(function (share) {
       return '<span class="badge">' + escapeHtml(share.title) + ': ' +
         (Number(share.sharePermille) / 10) + '% (' + escapeHtml(share.usefulMass) + ' полезных)</span>';
     }).join('');
@@ -430,12 +582,14 @@ function requestBody(fallbackName) {
 }
 
 function nodePayload(cell) {
-  return {
+  var payload = {
     id: cell.id,
     label: String(cell.label || '').trim(),
     ledgerId: Number(cell.ledgerId),
-    mass: cellMass(cell) || '0'
+    mass: cell.mode === 'random' ? '0' : (cellMass(cell) || '0')
   };
+  if (cell.mode === 'random') payload.randomMass = randomPayload(cell);
+  return payload;
 }
 
 function renderPreview(data) {
@@ -551,11 +705,30 @@ function validateLocal() {
     var label = String(cell.label || '').trim();
     if (label.length < 1 || label.length > 40)
       errors.push('Метка ячейки #' + cell.id + ': от 1 до 40 символов.');
-    var raw = String(cell.mass == null ? '' : cell.mass).trim();
-    if (!/^[0-9]+$/.test(raw))
-      errors.push('Количество в ячейке #' + cell.id + ': только цифры.');
-    else if (cellMass(cell) === null)
-      errors.push('Количество в ячейке #' + cell.id + ' должно быть больше нуля.');
+    if (cell.mode === 'random') {
+      if (!['range', 'weighted', 'choice'].includes(cell.random.rule))
+        errors.push('Ячейка #' + cell.id + ': неизвестное правило случайности.');
+      if (cell.random.rule === 'range') {
+        if (!/^[0-9]+$/.test(String(cell.random.min)) || !/^[0-9]+$/.test(String(cell.random.max)))
+          errors.push('Ячейка #' + cell.id + ': min и max — целые числа.');
+        if (!/^[0-9]+$/.test(String(cell.random.step)) || Number(cell.random.step) <= 0)
+          errors.push('Ячейка #' + cell.id + ': шаг больше нуля.');
+        if (Number(cell.random.min) <= 0 || Number(cell.random.min) > Number(cell.random.max))
+          errors.push('Ячейка #' + cell.id + ': min больше нуля и не больше max.');
+      } else if (!randomValues(cell).length) {
+        errors.push('Ячейка #' + cell.id + ': нужен хотя бы один вариант.');
+      } else if (randomValues(cell).some(function (item) {
+        return !/^[0-9]+$/.test(item.value) || !/^[0-9]+$/.test(item.weight) || Number(item.weight) <= 0;
+      })) {
+        errors.push('Ячейка #' + cell.id + ': значения и веса — целые, веса больше нуля.');
+      }
+    } else {
+      var raw = String(cell.mass == null ? '' : cell.mass).trim();
+      if (!/^[0-9]+$/.test(raw))
+        errors.push('Количество в ячейке #' + cell.id + ': только цифры.');
+      else if (cellMass(cell) === null)
+        errors.push('Количество в ячейке #' + cell.id + ' должно быть больше нуля.');
+    }
   });
 
   state.properties.forEach(function (use) {
@@ -641,12 +814,20 @@ async function openSaved(id) {
   document.getElementById('bpName').value = data.name || '';
   document.getElementById('bpCategory').value = data.category || 'Custom';
   document.getElementById('bpRoles').value = (data.roles || []).join(', ');
+  var sampleById = {};
+  (data.cells || []).forEach(function (cell) {
+    sampleById[Number(cell.id)] = cell.sampleMass;
+  });
   state.cells = (data.nodes || []).map(function (node) {
+    var random = randomFromNode(node);
     return {
       id: Number(node.id),
       label: node.label || ('Ячейка ' + node.id),
       ledgerId: Number(node.ledgerId),
-      mass: massText(node.mass)
+      mass: massText(node.mass),
+      mode: random ? 'random' : 'fixed',
+      random: random || defaultRandom(),
+      sampleMass: sampleById[Number(node.id)] || null
     };
   });
   state.properties = (data.properties || []).map(function (use) {

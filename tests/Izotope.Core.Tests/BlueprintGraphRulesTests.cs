@@ -74,7 +74,7 @@ public class BlueprintGraphRulesTests
             Nodes = [new() { Id = 1, Label = "Рама", LedgerId = SubstanceLedgers.Bullder.Value }],
         };
 
-        Assert.Contains(BlueprintGraphRules.Validate(graph, "Hull"), e => e.Contains("больше нуля", StringComparison.Ordinal));
+        Assert.Contains(BlueprintGraphRules.Validate(graph, "Hull"), e => e.Contains("масса или случайная масса", StringComparison.Ordinal));
     }
 
     [Fact]

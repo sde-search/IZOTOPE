@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Izotope.Core.Blueprints;
 using Izotope.Core.Constants;
+using Izotope.Core.Mechanics;
 using Izotope.Core.Simulation;
 using Izotope.Infrastructure.Blueprints;
 using Izotope.Infrastructure.Postgres;
@@ -107,12 +108,34 @@ public sealed class LabBlueprintCatalog
     }
 
     /// <summary>Раскладывает массу шаблона по весам ячеек; сумма строго равна totalMass.</summary>
-    public static IReadOnlyDictionary<LedgerId, UInt128> Compose(BlueprintGraph graph, UInt128 totalMass)
+    public static IReadOnlyDictionary<LedgerId, UInt128> Compose(
+        BlueprintGraph graph,
+        UInt128 totalMass,
+        ulong worldSeed = 0,
+        ulong entityId = 0,
+        string blueprintId = "")
     {
         var weights = graph.Nodes
-            .Select(node => (new LedgerId(node.LedgerId), node.Mass))
+            .Select(node => (new LedgerId(node.LedgerId), MassFor(node, worldSeed, entityId, blueprintId)))
             .ToList();
         return IntegerShareDistributor.DistributeExact(totalMass, weights);
+    }
+
+    private static UInt128 MassFor(
+        BlueprintGraphNode node,
+        ulong worldSeed,
+        ulong entityId,
+        string blueprintId)
+    {
+        if (node.Mass > UInt128.Zero || node.RandomMass == null)
+            return node.Mass;
+        var context = new RandomContext
+        {
+            WorldSeed = worldSeed,
+            EntityId = entityId,
+            BlueprintId = blueprintId,
+        };
+        return Randomizer.Roll(node.RandomMass, context.SeedFor("mass", node.Id));
     }
 
     /// <summary>
@@ -121,9 +144,12 @@ public sealed class LabBlueprintCatalog
     /// </summary>
     public static IReadOnlyDictionary<LedgerId, UInt128> ComposeAligned(
         BlueprintGraph graph,
-        UInt128 totalMass)
+        UInt128 totalMass,
+        ulong worldSeed = 0,
+        ulong entityId = 0,
+        string blueprintId = "")
     {
-        var exact = Compose(graph, totalMass);
+        var exact = Compose(graph, totalMass, worldSeed, entityId, blueprintId);
         if (exact.Count == 0)
             return exact;
 

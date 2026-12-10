@@ -42,7 +42,9 @@ public static class GenesisComposition
                 var byId = labCatalog?.Find(entity.BlueprintId);
                 if (byId != null)
                 {
-                    result[(ulong)entity.Id] = ComposeLab(byId.Graph, mass, entity.TemplateName);
+                    result[(ulong)entity.Id] = ComposeLab(
+                        byId.Graph, mass, entity.TemplateName,
+                        (ulong)config.Seed, (ulong)entity.Id, entity.BlueprintId ?? "");
                     continue;
                 }
             }
@@ -50,7 +52,9 @@ public static class GenesisComposition
             var labEntry = entity.BlueprintId == null ? null : labCatalog?.Find(entity.BlueprintId);
             if (labEntry != null)
             {
-                result[(ulong)entity.Id] = ComposeLab(labEntry.Graph, mass, entity.TemplateName);
+                result[(ulong)entity.Id] = ComposeLab(
+                    labEntry.Graph, mass, entity.TemplateName,
+                    (ulong)config.Seed, (ulong)entity.Id, entity.BlueprintId ?? "");
                 continue;
             }
 
@@ -86,10 +90,13 @@ public static class GenesisComposition
     private static IReadOnlyDictionary<LedgerId, UInt128> ComposeLab(
         BlueprintGraph graph,
         UInt128 mass,
-        string templateName) =>
+        string templateName,
+        ulong worldSeed,
+        ulong entityId,
+        string blueprintId) =>
         templateName == EntityTemplates.Ship
-            ? LabBlueprintCatalog.ComposeAligned(graph, mass)
-            : LabBlueprintCatalog.Compose(graph, mass);
+            ? LabBlueprintCatalog.ComposeAligned(graph, mass, worldSeed, entityId, blueprintId)
+            : LabBlueprintCatalog.Compose(graph, mass, worldSeed, entityId, blueprintId);
 
     public static List<(EntityId EntityId, IReadOnlyDictionary<LedgerId, UInt128> Composition)> Environments(
         GenesisConfig config)

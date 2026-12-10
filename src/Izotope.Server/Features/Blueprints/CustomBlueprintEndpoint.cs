@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Izotope.Core.Blueprints;
 using Izotope.Core.Constants;
+using Izotope.Core.Mechanics;
 using Izotope.Core.Simulation;
 using Izotope.Infrastructure.Blueprints;
 using Izotope.Infrastructure.Postgres;
@@ -94,6 +95,68 @@ public static class CustomBlueprintEndpoint
                 return Results.BadRequest(new { error = errors[0], errors });
 
             return Results.Ok(CustomBlueprintPayload.ToPayload(row.BlueprintId, row.Category, graph, properties, mechanics));
+        });
+
+        app.MapGet("/api/dev/blueprints/{id}/samples", (
+            string id,
+            int? count,
+            ulong? seed,
+            LabBlueprintFileStore? files) =>
+        {
+            if (files == null)
+                return Results.Json(new { error = "Файл чертежей не подключён" }, statusCode: StatusCodes.Status503ServiceUnavailable);
+            var row = files.Find(id);
+            if (row == null)
+                return Results.NotFound(new { error = "Лабораторный чертёж не найден" });
+            var graph = TryDeserialize(row.DisplayName, row.GraphJson);
+            if (graph == null)
+                return Results.BadRequest(new { error = "Чертёж повреждён" });
+
+            var take = Math.Clamp(count ?? 3, 1, 10);
+            var baseSeed = seed ?? 0;
+            var samples = new List<object>();
+            for (var index = 0; index < take; index++)
+            {
+                var cells = graph.Nodes.OrderBy(node => node.Id).Select(node =>
+                {
+                    var mass = node.Mass > UInt128.Zero || node.RandomMass == null
+                        ? node.Mass
+                        : Randomizer.Roll(
+                            node.RandomMass,
+                            RandomSeed.FromText(id, baseSeed, (ulong)index, (ulong)node.Id));
+                    return (node, mass);
+                }).ToList();
+                var byLedger = cells
+                    .GroupBy(pair => pair.node.LedgerId)
+                    .OrderBy(group => group.Key)
+                    .Select(group => new
+                    {
+                        ledgerId = group.Key,
+                        name = SubstanceNames.GetName(new LedgerId(group.Key)),
+                        mass = group.Aggregate(UInt128.Zero, (sum, pair) => sum + pair.mass).ToString(),
+                    });
+                samples.Add(new
+                {
+                    index,
+                    totalMass = cells.Aggregate(UInt128.Zero, (sum, pair) => sum + pair.mass).ToString(),
+                    cells = cells.Select(pair => new
+                    {
+                        id = pair.node.Id,
+                        label = pair.node.Label,
+                        ledgerId = pair.node.LedgerId,
+                        mass = pair.mass.ToString(),
+                    }),
+                    byLedger,
+                });
+            }
+
+            return Results.Ok(new
+            {
+                blueprintId = id,
+                count = take,
+                seed = baseSeed,
+                samples,
+            });
         });
 
         app.MapPost("/api/dev/blueprints/preview", (

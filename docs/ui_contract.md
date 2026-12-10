@@ -68,6 +68,23 @@
 - `data-icon` — ключ иконки;
 - `disabled` — действие недоступно; клиент не должен отправлять команду.
 
+## Случайные значения чертежа
+
+`BlueprintGraphNode.randomMass` (JSON `randomMass`):
+
+```json
+{ "rule": "range", "min": "100", "max": "500", "step": "10" }
+{ "rule": "weighted", "values": [{ "value": "100", "weight": "1" }] }
+{ "rule": "choice", "values": [{ "value": "100", "weight": "1" }] }
+```
+
+- `mass > 0` — фиксированная масса; `randomMass` при этом не используется.
+- `mass = 0` + `randomMass` — масса бросается при рождении экземпляра.
+- Seed: `(worldSeed, entityId, blueprintId, cellId)`; один объект — одно значение.
+- Превью: `cells[].randomMass`, `cells[].sampleMass`.
+- Примеры: `GET /api/dev/blueprints/{id}/samples?count=3&seed=...` →
+  `{ blueprintId, count, seed, samples: [{ index, totalMass, cells, byLedger }] }`.
+
 ## Как использовать в Unity
 
 1. Читать те же JSON-поля (`maxSpeed`, `speedUnit`, `speedIcon`).

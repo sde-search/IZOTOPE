@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using Izotope.Core.Constants;
+using Izotope.Core.Mechanics;
 
 namespace Izotope.Core.Blueprints;
 
@@ -16,4 +17,7 @@ public sealed class BlueprintGraphNode
     /// <summary>Количество вещества в ячейке, кванты. Ноль — ячейка не заполнена.</summary>
     [JsonConverter(typeof(UInt128StringJsonConverter))]
     public UInt128 Mass { get; init; }
+
+    /// <summary>Случайная масса ячейки; используется, когда Mass = 0.</summary>
+    public RandomSpec? RandomMass { get; init; }
 }

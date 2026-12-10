@@ -1,4 +1,5 @@
 using Izotope.Core.Constants;
+using Izotope.Core.Mechanics;
 
 namespace Izotope.Core.Blueprints;
 
@@ -81,9 +82,24 @@ public static class BlueprintGraphRules
             if (!KnownLedgers.Contains(node.LedgerId))
                 errors.Add($"Ячейка #{node.Id}: вещество {node.LedgerId} не из реестра 58.");
             if (node.Mass == UInt128.Zero)
-                errors.Add($"Ячейка #{node.Id}: количество должно быть больше нуля.");
-            if (node.Mass > MaxCellMass)
+            {
+                if (node.RandomMass == null)
+                    errors.Add($"Ячейка #{node.Id}: нужна масса или случайная масса.");
+                else
+                {
+                    errors.AddRange(RandomRules.Validate(node.RandomMass)
+                        .Select(error => $"Ячейка #{node.Id}: {error}"));
+                    if (node.RandomMass.Min == UInt128.Zero
+                        || node.RandomMass.Values.Any(value => value.Value == UInt128.Zero))
+                        errors.Add($"Ячейка #{node.Id}: случайная масса должна быть больше нуля.");
+                    if (node.RandomMass.Max > MaxCellMass)
+                        errors.Add($"Ячейка #{node.Id}: масса не больше 10^30 квантов.");
+                }
+            }
+            else if (node.Mass > MaxCellMass)
+            {
                 errors.Add($"Ячейка #{node.Id}: масса не больше 10^30 квантов.");
+            }
         }
 
         return errors;
@@ -93,14 +109,18 @@ public static class BlueprintGraphRules
     {
         var slots = graph.Nodes
             .OrderBy(n => n.Id)
-            .Select(n => new BlueprintSlotDef
+            .Select(n =>
             {
-                SlotId = "n" + n.Id,
-                Kind = SlotKind.Material,
-                Required = true,
-                AllowedLedgers = [new LedgerId(n.LedgerId)],
-                MinMass = UInt128.One,
-                MaxMass = UInt128.MaxValue,
+                var random = n.Mass == UInt128.Zero ? n.RandomMass : null;
+                return new BlueprintSlotDef
+                {
+                    SlotId = "n" + n.Id,
+                    Kind = SlotKind.Material,
+                    Required = true,
+                    AllowedLedgers = [new LedgerId(n.LedgerId)],
+                    MinMass = random?.Min ?? UInt128.One,
+                    MaxMass = random?.Max ?? UInt128.MaxValue,
+                };
             })
             .ToList();
 
@@ -121,7 +141,12 @@ public static class BlueprintGraphRules
     {
         var materials = new Dictionary<string, MaterialFill>(StringComparer.Ordinal);
         foreach (var node in graph.Nodes.OrderBy(n => n.Id))
-            materials["n" + node.Id] = new MaterialFill(new LedgerId(node.LedgerId), node.Mass);
+        {
+            var mass = node.Mass == UInt128.Zero && node.RandomMass != null
+                ? node.RandomMass.Min
+                : node.Mass;
+            materials["n" + node.Id] = new MaterialFill(new LedgerId(node.LedgerId), mass);
+        }
 
         return new SlotNode
         {
