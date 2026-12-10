@@ -20,6 +20,18 @@ function catalogue() {
   ];
 }
 
+function holdProperty() {
+  return {
+    id: 'hold',
+    title: 'ТРЮМ',
+    draft: false,
+    reader: 'cargo',
+    description: '',
+    params: {},
+    substances: ['1', '5']
+  };
+}
+
 function speedProperty() {
   return {
     id: 'speed',
@@ -165,6 +177,12 @@ describe('лаборатория чертежей: ячейки с массой'
     assert.ok(picker, 'должен быть выбор свойства');
     picker.value = 'speed';
     picker.dispatchEvent(new window.Event('change', { bubbles: true }));
+    // Автодобавление покрыло свойство; для этого сценария снова делаем его непокрытым.
+    document.querySelectorAll('.cell-substance').forEach(function (select) {
+      if (select.value !== '101') return;
+      select.value = '201';
+      select.dispatchEvent(new window.Event('change', { bubbles: true }));
+    });
 
     assert.ok(document.getElementById('propertyEditor').textContent.includes('не заполнено'),
       'у свойства нет ячейки с его веществом — статус «не заполнено»');
@@ -302,6 +320,12 @@ describe('лаборатория чертежей: ячейки с массой'
     setSubstance(window, document, id, 201);
     setMass(window, document, id, '1000');
     attachProperty(window, document, 'speed');
+    // Убираем автодобавленную ячейку протия, чтобы проверить непокрытое свойство.
+    document.querySelectorAll('.cell-substance').forEach(function (select) {
+      if (select.value !== '101') return;
+      select.value = '201';
+      select.dispatchEvent(new window.Event('change', { bubbles: true }));
+    });
 
     assert.ok(badgesOf(document, id).includes('балласт'),
       'ячейка без вещества свойства помечена балластом');
@@ -472,6 +496,74 @@ describe('лаборатория чертежей: ячейки с массой'
     await window.openSaved('bp_lab_saved_00000001');
     assert.equal(document.getElementById('bpRoles').value, 'player_start, builder',
       'открытый чертёж показывает роли');
+  });
+
+  test('подключение свойства добавляет ячейки под его вещества', async () => {
+    const { window, document } = await createLab(labOptions({
+      properties: [holdProperty()]
+    }));
+
+    attachProperty(window, document, 'hold');
+
+    const rows = document.querySelectorAll('#cellList .cell-row');
+    assert.equal(rows.length, 2, 'на два вещества — две ячейки');
+    const first = document.querySelector('.cell-substance[data-cell-id="1"]');
+    const second = document.querySelector('.cell-substance[data-cell-id="2"]');
+    assert.equal(first.value, '1');
+    assert.equal(second.value, '5');
+    assert.equal(document.querySelector('.cell-mass[data-cell-id="1"]').value, '1');
+    assert.equal(document.querySelector('.cell-mass[data-cell-id="2"]').value, '1');
+    assert.ok(document.getElementById('statusPill').textContent.includes('Добавлено ячеек для свойства: 2'));
+  });
+
+  test('повторное покрытие не добавляет ячейки', async () => {
+    const { window, document } = await createLab(labOptions({
+      properties: [holdProperty()]
+    }));
+
+    attachProperty(window, document, 'hold');
+    const before = document.querySelectorAll('#cellList .cell-row').length;
+    const added = window.ensureCellsForProperty(holdProperty());
+
+    assert.equal(added, 0);
+    assert.equal(document.querySelectorAll('#cellList .cell-row').length, before);
+  });
+
+  test('лимит MAX_CELLS соблюдается при автодобавлении', async () => {
+    const { window, document } = await createLab(labOptions({
+      properties: [holdProperty()]
+    }));
+
+    for (let i = 0; i < 48; i++) window.addCell();
+    attachProperty(window, document, 'hold');
+
+    assert.equal(document.querySelectorAll('#cellList .cell-row').length, 48);
+  });
+
+  test('сохранение отправляет автодобавленные ячейки с массой 1', async () => {
+    const requests = [];
+    const { window, document } = await createLab(labOptions({
+      properties: [holdProperty()],
+      onRequest: (url, opts, method) => {
+        requests.push({ url, method, body: JSON.parse(opts.body) });
+        return {
+          blueprintId: 'bp_lab_saved_00000001',
+          name: 'ТРЮМ',
+          category: 'Ship',
+          roles: [],
+          nodes: [],
+          properties: [],
+          totalMass: '2'
+        };
+      }
+    }));
+
+    attachProperty(window, document, 'hold');
+    await window.saveBlueprint();
+
+    const put = requests.find((request) => request.method === 'PUT');
+    assert.ok(put, 'сохранение ушло');
+    assert.deepEqual(put.body.nodes.map((node) => [node.ledgerId, node.mass]), [[1, '1'], [5, '1']]);
   });
 
   test('сохранённый чертёж открывается ячейками с массой', async () => {

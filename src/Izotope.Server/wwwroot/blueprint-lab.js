@@ -146,6 +146,36 @@ function substanceOptions(selectedId) {
   return html;
 }
 
+// Добавляет по ячейке на каждое вещество свойства, если оно ещё не покрыто.
+function ensureCellsForProperty(property) {
+  var added = 0;
+  propertySubstances(property).forEach(function (substance) {
+    if (state.cells.length >= MAX_CELLS) return;
+    var covered = state.cells.some(function (cell) {
+      return cellMass(cell) !== null
+        && bestShare(cell, { substances: [substance] }) >= MIN_SHARE;
+    });
+    if (covered) return;
+
+    state.cells.push({
+      id: state.nextId++,
+      label: substanceLabel(substance),
+      ledgerId: Number(substance),
+      mass: '1'
+    });
+    added++;
+  });
+
+  if (added > 0) {
+    renderCells();
+    renderProperties();
+    renderBadges();
+    schedulePreview();
+    setStatus('Добавлено ячеек для свойства: ' + added);
+  }
+  return added;
+}
+
 function addCell() {
   if (state.cells.length >= MAX_CELLS) {
     setStatus('В чертеже не больше ' + MAX_CELLS + ' ячеек.');
@@ -359,11 +389,15 @@ function renderProperties() {
   if (select) {
     select.addEventListener('change', function () {
       if (!select.value) return;
+      var property = propertyById(select.value);
       state.properties.push({ propertyId: select.value });
       state.serverShares = {};
-      renderProperties();
-      renderBadges();
-      schedulePreview();
+      var added = property ? ensureCellsForProperty(property) : 0;
+      if (!added) {
+        renderProperties();
+        renderBadges();
+        schedulePreview();
+      }
     });
   }
 }
