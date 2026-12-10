@@ -247,6 +247,38 @@ describe('конструктор свойств: канал и свободны�
     assert.equal(spec.max, '20');
   });
 
+  test('срок жизни показывается в тиках и поддерживает random', async () => {
+    const aging = [{
+      key: 'aging',
+      title: 'Старение',
+      description: 'Срок жизни объекта',
+      parameters: [{
+        name: 'lifetime_ticks',
+        title: 'Срок жизни, тиков',
+        kind: 'number',
+        defaultValue: '48',
+        description: 'Сколько часов (тиков) живёт объект.'
+      }]
+    }];
+    const { window, document } = await createLab({
+      properties: [],
+      mechanics: aging,
+      materials: materialCatalogue()
+    });
+
+    window.selectDraft('');
+    setKey(window, document, 'aging');
+    const text = document.getElementById('mechanicParams').textContent;
+    assert.ok(text.includes('Срок жизни, тиков'));
+    assert.ok(text.includes('Сколько часов (тиков) живёт объект'));
+
+    const toggle = document.querySelector('[data-random-toggle="lifetime_ticks"]');
+    assert.ok(toggle);
+    toggle.checked = true;
+    toggle.dispatchEvent(new window.Event('change', { bubbles: true }));
+    assert.ok(document.querySelector('[data-random-rule="lifetime_ticks"]').textContent.includes('Диапазон'));
+  });
+
   test('калькулятор скорости отправляет параметры и показывает результат', async () => {
     let sent = null;
     const { window, document } = await createLab({

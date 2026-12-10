@@ -61,6 +61,7 @@
 - `ui-components.js|css` и `docs/ui_contract.md`: `UI_ICONS`, `uiStat`, `uiButton`, `speedUnit/speedIcon`; мостик показывает скорость всегда; `MovementAndFuelPhase` берёт актуальный `MaxSpeed` каждый тик.
 - Карточка сущности: `GET /api/world/entity/{id}` (публичный) → `id/name/templateName/blueprintId/parentEntityId/x/y/totalMass/composition[{ledgerId,name,amount}]/properties`; `id` и `UInt128` строками; пустые слоты → `composition: []`, `totalMass: "0"`, неизвестный id → `404`. `/map.html`: выбор точки догружает состав (`state.entityCache`), `compositionHtml`, «Проложить курс» рядом.
 - `/construction.html` + `construction.js`: план (`/api/mechanics/construction/plan`), статус очереди, таблица минимум/есть/хватает, увеличение массы, кнопка «Построить»; API пригодно для Unity.
+- `aging`: `lifetime_ticks` (тики), state `{lifetime,progress,expired}`, тик +1, одно событие; `prop_n_ca009e77` переведён в reader=aging.
 - Свойства: Number-параметр может быть числом или JSON `RandomSpec`; редактор random в blueprint/property lab компактный, с русскими подписями и строками значений; `IRandomizer`/`Seed` в контекстах, `SpeedSettings`/`ConstructionSettings`/`CargoCapacity` разрешают random; UI property-lab — «случайно».
 - Чертежи: `BlueprintGraphNode.RandomMass` (`range`/`weighted`/`choice`), seed `(worldSeed, entityId, blueprintId, cellId)`; Genesis бросает массу, samples API, UI «случайная масса»; этап 3 (свойства) не начат.
 - `speed`: закон `SpeedMath` (base/min/max, reference_mass, mass_mode total/dry/withoutCargo, curve ratio/amount/sqrt, useful_factor, cargo_penalty); `ShipStatsProvider` применяет его к кораблю, иначе 42; калькулятор `POST /api/dev/mechanics/speed/calc`; в `/property-lab.html` блок «Проверить скорость».
@@ -85,8 +86,8 @@
 
 ```
 dotnet build
-dotnet test                 # 307 на момент записи
-cd tests/ui && npm test     # 83 на момент записи
+dotnet test                 # 311 на момент записи
+cd tests/ui && npm test     # 84 на момент записи
 ```
 
 Индекс символов: `grep -P '^Имя\t' .tags`; пересборка:

@@ -96,6 +96,7 @@
 ```
 
 - `PropertyRules.ValidateParameters` принимает оба варианта для `kind=number`; Select/Text — как раньше.
+- `aging.lifetime_ticks` измеряется в **тиках** (часах); в UI единица «тиков».
 - Seed сущности — `entityId`; превью — от id чертежа; калькулятор принимает `seed`.
 - В превью чертежа `parameterSamples` показывает диапазон random-параметра.
 
