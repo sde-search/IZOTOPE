@@ -25,6 +25,7 @@ public sealed class AgingMechanic : IMechanic, IStatefulMechanic, ITurnMechanic
             Title = "Срок жизни, тиков",
             Kind = MechanicParameterKind.Number,
             DefaultValue = "48",
+            Unit = "тик",
             Description = "Сколько часов (тиков) живёт объект.",
         },
     ];

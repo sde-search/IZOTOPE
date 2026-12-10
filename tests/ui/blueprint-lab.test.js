@@ -134,6 +134,7 @@ describe('лаборатория чертежей: ячейки с массой'
       { id: id, label: 'Ячейка ' + id, ledgerId: 101, mass: '500' }
     ], 'вещество — числом, количество — строкой');
     assert.equal(typeof sent.body.nodes[0].mass, 'string', 'масса обязана быть строкой');
+    assert.ok(document.getElementById('cellList').textContent.includes('Масса, квант'));
     assert.match(sent.headers['Idempotency-Key'] || '', /^[0-9a-f-]{36}$/, 'Idempotency-Key — UUID');
     assert.ok(document.getElementById('statusPill').textContent.includes('bp_lab_saved_00000001'),
       'статус показывает сохранённый id');
@@ -196,6 +197,7 @@ describe('лаборатория чертежей: ячейки с массой'
 
     const rule = document.querySelector('.random-rule[data-cell-id="' + id + '"]');
     assert.ok(rule.textContent.includes('Диапазон (ОТ–ДО)'));
+    assert.ok(document.querySelector('.random-editor').textContent.includes('ОТ, квант'));
     assert.ok(rule.textContent.includes('Значения с весами'));
     assert.ok(rule.textContent.includes('Выбор из вариантов'));
 

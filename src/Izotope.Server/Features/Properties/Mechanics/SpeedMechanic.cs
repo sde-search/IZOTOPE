@@ -9,7 +9,7 @@ namespace Izotope.Server.Features.Properties.Mechanics;
 /// </summary>
 public sealed class SpeedMechanic : IMechanic
 {
-    public const string Unit = "ед/ч";
+    public const string Unit = "ед./ч";
 
     private static readonly IReadOnlyList<MechanicParameter> Schema =
     [
@@ -19,6 +19,7 @@ public sealed class SpeedMechanic : IMechanic
             Title = "Базовая скорость, ед./ч",
             Kind = MechanicParameterKind.Number,
             DefaultValue = "42",
+            Unit = "ед./ч",
             Description = "С какой скоростью объект летит при полном покрытии и эталонной массе, ед./ч.",
         },
         new()
@@ -27,6 +28,7 @@ public sealed class SpeedMechanic : IMechanic
             Title = "Минимум, ед./ч",
             Kind = MechanicParameterKind.Number,
             DefaultValue = "1",
+            Unit = "ед./ч",
             Description = "Ниже этой скорости объект не опускается, пока свойство работает, ед./ч.",
         },
         new()
@@ -35,6 +37,7 @@ public sealed class SpeedMechanic : IMechanic
             Title = "Максимум, ед./ч",
             Kind = MechanicParameterKind.Number,
             DefaultValue = "420",
+            Unit = "ед./ч",
             Description = "Выше этой скорости объект не разгоняется, даже если масса позволяет, ед./ч.",
         },
         new()
@@ -43,6 +46,7 @@ public sealed class SpeedMechanic : IMechanic
             Title = "Эталонная масса",
             Kind = MechanicParameterKind.Number,
             DefaultValue = "1000",
+            Unit = "квант",
             Description = "Эталонная масса только для кривых amount и sqrt; в ratio не участвует.",
         },
         new()
@@ -51,6 +55,7 @@ public sealed class SpeedMechanic : IMechanic
             Title = "Что считать массой",
             Kind = MechanicParameterKind.Select,
             Options = ["total", "dry", "withoutCargo"],
+            OptionLabels = ["Вся масса", "Корпус", "Корпус + топливо"],
             DefaultValue = "total",
             Description = "total — все балансы; dry — только установленный состав; withoutCargo — состав и топливо бака.",
         },
@@ -60,6 +65,7 @@ public sealed class SpeedMechanic : IMechanic
             Title = "Кривая массы",
             Kind = MechanicParameterKind.Select,
             Options = ["ratio", "amount", "sqrt"],
+            OptionLabels = ["Доля", "Количество", "Корень"],
             DefaultValue = "ratio",
             Description = "ratio — скорость падает от отношения полезной массы к массе; amount — только от количества полезной массы; sqrt — мягкое падение.",
         },
@@ -69,7 +75,8 @@ public sealed class SpeedMechanic : IMechanic
             Title = "Доля полезной массы",
             Kind = MechanicParameterKind.Number,
             DefaultValue = "1000",
-            Description = "Сколько промилле полезной массы учитывать: 1000 — вся, 500 — половина.",
+            Unit = "%",
+            Description = "Сколько процентов полезной массы учитывать: 100 — вся, 50 — половина.",
         },
         new()
         {
@@ -77,7 +84,8 @@ public sealed class SpeedMechanic : IMechanic
             Title = "Штраф за груз",
             Kind = MechanicParameterKind.Number,
             DefaultValue = "0",
-            Description = "Штраф как доля груза от общей массы: 200 при грузе 10% массы даёт 20‰.",
+            Unit = "%",
+            Description = "Штраф как доля груза от общей массы: 20 при грузе 10% массы даёт 2%.",
         },
     ];
 

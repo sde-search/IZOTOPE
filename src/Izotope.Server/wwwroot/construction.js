@@ -166,8 +166,10 @@ function updateTotals() {
   var rate = Number(state.plan.rate || 0);
   var ticks = valid && rate > 0 ? Number((total + BigInt(rate) - 1n) / BigInt(rate)) : 0;
   byId('planSummary').textContent =
-    'масса: ' + total.toString() +
+    'масса: ' + total.toString() + ' квант' +
     ' · тиков: ' + ticks +
+    ' · скорость: ' + state.plan.rate + ' квант/тик' +
+    ' · радиус: ' + state.plan.radius + ' ед.' +
     ' · очередь: ' + state.plan.queue.used + '/' + state.plan.queue.max +
     ' · ' + state.plan.tickUnit;
   return { total: total, ticks: ticks, valid: valid };

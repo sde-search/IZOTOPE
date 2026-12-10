@@ -40,6 +40,29 @@ public class MechanicRegistrationTests
     }
 
     [Fact]
+    public void Mechanic_parameters_expose_units_and_option_labels()
+    {
+        var speed = new SpeedMechanic();
+        Assert.Equal("ед./ч", speed.Parameters.Single(p => p.Name == "base").Unit);
+        Assert.Equal(["Вся масса", "Корпус", "Корпус + топливо"],
+            speed.Parameters.Single(p => p.Name == "mass_mode").OptionLabels);
+
+        var construction = new Izotope.Server.Features.Mechanics.Construction.ConstructionMechanic();
+        Assert.Equal("квант/тик", construction.Parameters.Single(p => p.Name == "rate").Unit);
+        Assert.Equal(["Космос", "Поверхность"],
+            construction.Parameters.Single(p => p.Name == "domain").OptionLabels);
+
+        var cargo = new Izotope.Server.Features.Mechanics.Cargo.CargoMechanic();
+        Assert.Equal("квант", cargo.Parameters.Single(p => p.Name == "capacity").Unit);
+        Assert.Equal(["Положить", "Взять"],
+            cargo.CommandSchema.Single(f => f.Name == "action").OptionLabels);
+        Assert.Equal("квант", cargo.CommandSchema.Single(f => f.Name == "amount").Unit);
+
+        var aging = new Izotope.Server.Features.Mechanics.Aging.AgingMechanic();
+        Assert.Equal("тик", aging.Parameters.Single().Unit);
+    }
+
+    [Fact]
     public void Flag_mechanic_returns_flag_and_registry_evaluates_it()
     {
         var registry = new PropertyMechanics(new MechanicRegistry([new FlagMechanic()]));

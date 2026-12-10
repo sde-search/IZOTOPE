@@ -47,6 +47,19 @@ function tick(ms = 120) {
 }
 
 describe('material-lab: ручное имя вещества', () => {
+  test('у ползунков характеристик виден масштаб 0–1000', async () => {
+    const { window, document } = await createLab({
+      pageFile: 'material-lab.html',
+      materials: [material({
+        ledgerId: 1, name: 'T0_precursor00', defaultName: 'T0_precursor00',
+        prefix: 'T0_', editable: 'precursor00', tier: 0
+      })]
+    });
+
+    window.selectMaterial(1);
+    assert.ok(document.getElementById('editForm').textContent.includes('0–1000'));
+  });
+
   test('префикс показан отдельно и не редактируется', async () => {
     const { window, document } = await createLab({
       pageFile: 'material-lab.html',

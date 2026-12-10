@@ -66,6 +66,7 @@ public static class ConstructionPlanService
             TotalMinMass = totalMin.ToString(CultureInfo.InvariantCulture),
             Queue = new ConstructionQueueInfo { Used = queueUsed, Max = checked((int)settings.Queue) },
             Rate = settings.Rate,
+            Radius = settings.Radius,
             TickUnit = settings.TickUnit,
             EstimatedTicks = ticks,
             CanBuild = reasons.Count == 0,

@@ -20,6 +20,7 @@ public sealed class CargoMechanic : ICommandMechanic, IAsyncCommandMechanic
             Title = "Ёмкость",
             Kind = MechanicParameterKind.Number,
             DefaultValue = "1000",
+            Unit = "квант",
             Description = "Сколько массы помещается в трюм, кванты.",
         },
     ];
@@ -33,6 +34,7 @@ public sealed class CargoMechanic : ICommandMechanic, IAsyncCommandMechanic
             Kind = CommandFieldKind.Select,
             Required = true,
             Options = ["put", "take"],
+            OptionLabels = ["Положить", "Взять"],
             Description = "put — положить груз в трюм; take — забрать груз из трюма.",
         },
         new()
@@ -49,6 +51,7 @@ public sealed class CargoMechanic : ICommandMechanic, IAsyncCommandMechanic
             Title = "Количество",
             Kind = CommandFieldKind.Number,
             Required = true,
+            Unit = "квант",
             Description = "Сколько квантов перемещаем; больше нуля.",
         },
     ];

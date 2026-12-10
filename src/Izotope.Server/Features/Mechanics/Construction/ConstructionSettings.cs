@@ -35,6 +35,7 @@ public sealed record ConstructionSettings(
             Title = "Домен",
             Kind = MechanicParameterKind.Select,
             Options = ["space", "ground"],
+            OptionLabels = ["Космос", "Поверхность"],
             DefaultValue = "space",
             Description = "Что строим: корабль в космосе или базу на поверхности.",
         },
@@ -44,6 +45,7 @@ public sealed record ConstructionSettings(
             Title = "Единица тика",
             Kind = MechanicParameterKind.Select,
             Options = ["hour", "day"],
+            OptionLabels = ["Час", "Сутки"],
             DefaultValue = "hour",
             Description = "Как часто строитель делает шаг: каждый час или раз в сутки.",
         },
@@ -53,6 +55,7 @@ public sealed record ConstructionSettings(
             Title = "Скорость",
             Kind = MechanicParameterKind.Number,
             DefaultValue = "100",
+            Unit = "квант/тик",
             Description = "Сколько массы строитель обрабатывает за один шаг.",
         },
         new()
@@ -61,6 +64,7 @@ public sealed record ConstructionSettings(
             Title = "Очередь",
             Kind = MechanicParameterKind.Number,
             DefaultValue = "3",
+            Unit = "заказ",
             Description = "Сколько заказов строитель может держать одновременно.",
         },
         new()
@@ -69,6 +73,7 @@ public sealed record ConstructionSettings(
             Title = "Радиус",
             Kind = MechanicParameterKind.Number,
             DefaultValue = "5000",
+            Unit = "ед.",
             Description = "Насколько далеко от строителя можно выбрать площадку для базы.",
         },
     ];

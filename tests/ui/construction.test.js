@@ -24,6 +24,7 @@ function plan(overrides) {
     totalMinMass: '1',
     queue: { used: 0, max: 3 },
     rate: 100,
+    radius: 5000,
     tickUnit: 'hour',
     estimatedTicks: 1,
     canBuild: true,
@@ -63,6 +64,10 @@ describe('страница постройки', () => {
     assert.ok(document.getElementById('planSummary').textContent.includes('масса: 1'));
     assert.equal(document.getElementById('buildButton').disabled, false);
     assert.ok(document.body.textContent.includes('больше минимума'), 'подсказка про излишек массы');
+    assert.ok(document.body.textContent.includes('Нужно минимум, квант'));
+    assert.ok(document.body.textContent.includes('Есть, квант'));
+    assert.ok(document.getElementById('planSummary').textContent.includes('квант/тик'));
+    assert.ok(document.getElementById('planSummary').textContent.includes('ед.'));
   });
 
   test('кнопка отправляет минимум компонентов', async () => {

@@ -119,12 +119,12 @@ function compositionHtml(details) {
       html += '<li class="composition-row" data-ledger="' + escapeHtml(line.ledgerId || '') + '">' +
         '<span class="composition-name">' + escapeHtml(line.name || ('#' + line.ledgerId)) + '</span>' +
         ' — ' +
-        '<span class="composition-amount">' + escapeHtml(fmtBig(line.amount)) + '</span></li>';
+        '<span class="composition-amount">' + escapeHtml(fmtBig(line.amount)) + ' квант</span></li>';
     }
     html += '</ul>';
   }
 
-  html += '<div class="composition-total">Итого масса: ' +
+  html += '<div class="composition-total">Итого масса, квант: ' +
     escapeHtml(fmtBig(details.totalMass || '0')) + '</div>';
   return html;
 }

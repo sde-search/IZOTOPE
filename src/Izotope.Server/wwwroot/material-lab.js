@@ -197,7 +197,7 @@ function renderForm() {
     if (isPrecursor) {
       // Прекурсоры — редактируемые ползунки
       return '<div class="field">' +
-        '<div class="label-wrap"><label for="f_' + field[0] + '">' + field[1] + '</label></div>' +
+        '<div class="label-wrap"><label for="f_' + field[0] + '">' + field[1] + '</label><small>0–1000</small></div>' +
         '<div class="slider-row">' +
         '<input id="f_' + field[0] + '" type="range" min="0" max="' + TOTAL_BUDGET + '" value="' + val +
         '" oninput="onSliderChange(\'' + field[0] + '\')">' +

@@ -17,6 +17,12 @@ public sealed class MechanicParameter
     /// <summary>Допустимые значения для <see cref="MechanicParameterKind.Select"/>.</summary>
     public IReadOnlyList<string> Options { get; init; } = [];
 
+    /// <summary>Человеческие подписи для Options; пусто — показывать Options.</summary>
+    public IReadOnlyList<string> OptionLabels { get; init; } = [];
+
+    /// <summary>Единица измерения для Number (например, «квант», «ед./ч»).</summary>
+    public string Unit { get; init; } = "";
+
     /// <summary>Берёт значение из словаря или дефолт; Number возвращает null, если это не целое.</summary>
     public long? ParseNumber(IReadOnlyDictionary<string, string>? values)
     {

@@ -42,7 +42,9 @@ public sealed class PropertyMechanics
                 },
                 defaultValue = parameter.DefaultValue,
                 description = parameter.Description,
+                unit = parameter.Unit,
                 options = parameter.Options,
+                optionLabels = parameter.OptionLabels,
             }),
         });
 }

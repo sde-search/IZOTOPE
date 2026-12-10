@@ -285,9 +285,9 @@ function randomEditor(cell) {
   var isRange = random.rule === 'range';
   var fields = isRange
     ? '<div class="random-fields">' +
-        '<label class="random-field">ОТ<input class="random-min" type="text" data-cell-id="' + cell.id + '" value="' + escapeHtml(random.min) + '"></label>' +
-        '<label class="random-field">ДО<input class="random-max" type="text" data-cell-id="' + cell.id + '" value="' + escapeHtml(random.max) + '"></label>' +
-        '<label class="random-field">ШАГ<input class="random-step" type="text" data-cell-id="' + cell.id + '" value="' + escapeHtml(random.step) + '"></label>' +
+        '<label class="random-field">ОТ, квант<input class="random-min" type="text" data-cell-id="' + cell.id + '" value="' + escapeHtml(random.min) + '"></label>' +
+        '<label class="random-field">ДО, квант<input class="random-max" type="text" data-cell-id="' + cell.id + '" value="' + escapeHtml(random.max) + '"></label>' +
+        '<label class="random-field">ШАГ, квант<input class="random-step" type="text" data-cell-id="' + cell.id + '" value="' + escapeHtml(random.step) + '"></label>' +
       '</div>' +
       '<div class="random-note">Случайное целое от ОТ до ДО с шагом ШАГ.</div>' +
       '<div class="random-range"><span>ОТ</span><div class="random-range-track"><i></i></div><span>ДО</span></div>'
@@ -335,9 +335,10 @@ function renderCells() {
           '<select class="cell-substance" data-cell-id="' + cell.id + '" aria-label="Вещество">' +
             substanceOptions(cell.ledgerId) +
           '</select>' +
-          '<input class="cell-mass" type="text" inputmode="numeric" data-cell-id="' + cell.id + '" ' +
-            'value="' + escapeHtml(massText(cell.mass)) + '" aria-label="Количество, кванты"' +
-            (cell.mode === 'random' ? ' disabled' : '') + '>' +
+          '<label class="cell-mass-wrap"><span>Масса, квант</span>' +
+            '<input class="cell-mass" type="text" inputmode="numeric" data-cell-id="' + cell.id + '" ' +
+            'value="' + escapeHtml(massText(cell.mass)) + '" aria-label="Масса, квант"' +
+            (cell.mode === 'random' ? ' disabled' : '') + '></label>' +
           '<button class="danger cell-remove" type="button" data-cell-id="' + cell.id + '" aria-label="Удалить ячейку">×</button>' +
         '</div>' +
         '<label class="cell-random-toggle"><input type="checkbox" data-cell-id="' + cell.id + '"' +
@@ -647,7 +648,7 @@ function renderPreview(data) {
   var stats = (data && (data.stats || data.objectStats)) || {};
   var html = '';
   html += '<div class="stat-row"><span>Ячеек</span><span>' + state.cells.length + '</span></div>';
-  html += '<div class="stat-row"><span>Общая масса</span><span id="previewMass">' +
+  html += '<div class="stat-row"><span>Итого масса, квант</span><span id="previewMass">' +
     escapeHtml(data && data.totalMass !== undefined ? data.totalMass : (stats.totalMass || '0')) + '</span></div>';
 
   var byLedger = (data && data.byLedger) || [];

@@ -11,4 +11,10 @@ public sealed class CommandField
 
     /// <summary>Допустимые значения для <see cref="CommandFieldKind.Select"/>.</summary>
     public IReadOnlyList<string> Options { get; init; } = [];
+
+    /// <summary>Человеческие подписи для Options.</summary>
+    public IReadOnlyList<string> OptionLabels { get; init; } = [];
+
+    /// <summary>Единица измерения для Number/LedgerMap.</summary>
+    public string Unit { get; init; } = "";
 }

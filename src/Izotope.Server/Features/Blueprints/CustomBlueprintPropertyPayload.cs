@@ -161,7 +161,9 @@ internal static class CustomBlueprintPropertyPayload
             },
             defaultValue = parameter.DefaultValue,
             description = parameter.Description,
+            unit = parameter.Unit,
             options = parameter.Options,
+            optionLabels = parameter.OptionLabels,
         });
 
     private static int BestShare(BlueprintGraph graph, LedgerId substance)

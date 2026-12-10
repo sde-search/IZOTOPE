@@ -35,7 +35,7 @@ function mechanics() {
     title: 'движение',
     description: 'Скорость объекта, ед/ч',
     parameters: [
-      { name: 'base', title: 'Базовая скорость', kind: 'number', defaultValue: '42', description: '' },
+      { name: 'base', title: 'Базовая скорость', kind: 'number', defaultValue: '42', unit: 'ед./ч', description: '' },
       { name: 'min', title: 'Минимум', kind: 'number', defaultValue: '1', description: '' },
       { name: 'max', title: 'Максимум', kind: 'number', defaultValue: '420', description: '' }
     ]
@@ -324,6 +324,7 @@ describe('конструктор свойств: канал и свободны�
     assert.deepEqual(names, ['base', 'min', 'max']);
     assert.equal(document.querySelector('#mechanicParams input[data-param="base"]').value, '42');
     assert.equal(document.querySelector('#mechanicParams input[data-param="max"]').value, '420');
+    assert.ok(document.getElementById('mechanicParams').textContent.includes('ед./ч'));
   });
 
   test('неизвестный ключ не рисует полей параметров', async () => {

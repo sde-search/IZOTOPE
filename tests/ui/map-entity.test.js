@@ -73,11 +73,12 @@ describe('Карточка состава на карте', () => {
 
     assert.ok(html.includes('Чертёж: bp_lab_planet_7'));
     assert.equal((html.match(/class="composition-row"/g) || []).length, 2);
+    assert.ok(html.includes('квант'));
     assert.ok(html.includes('T0_precursor01'));
     assert.ok(html.includes('T3_conglomerate00'));
     assert.ok(html.includes(' — '));
     assert.ok(html.includes('42 500 000 000 000 000'));
-    assert.ok(html.includes('Итого масса: 170 000 000 000 000 000'));
+    assert.ok(html.includes('Итого масса, квант: 170 000 000 000 000 000'));
     assert.ok(html.includes('data-ledger="301"'));
 
     assert.ok(page.window.compositionHtml(null).includes('состав недоступен'));
@@ -98,7 +99,7 @@ describe('Карточка состава на карте', () => {
     assert.ok(info.includes('Каменная планета'));
     assert.ok(info.includes('Чертёж: bp_lab_planet_7'));
     assert.ok(info.includes('T0_precursor01 — 42 500 000 000 000 000'));
-    assert.ok(info.includes('Итого масса: 170 000 000 000 000 000'));
+    assert.ok(info.includes('Итого масса, квант: 170 000 000 000 000 000'));
 
     const actions = page.document.getElementById('selectionActions');
     assert.equal(actions.style.display, 'block');
@@ -146,6 +147,6 @@ describe('Карточка состава на карте', () => {
 
     const info = page.document.getElementById('selectionInfo').textContent;
     assert.ok(info.includes('состав не заполнен'));
-    assert.ok(info.includes('Итого масса: 0'));
+    assert.ok(info.includes('Итого масса, квант: 0'));
   });
 });

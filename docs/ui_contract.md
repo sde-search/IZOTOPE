@@ -85,6 +85,16 @@
 - Примеры: `GET /api/dev/blueprints/{id}/samples?count=3&seed=...` →
   `{ blueprintId, count, seed, samples: [{ index, totalMass, cells, byLedger }] }`.
 
+## Единицы и подписи параметров
+
+`MechanicParameter` и `CommandField` могут содержать:
+
+- `unit` — единица для числового поля (`ед./ч`, `квант`, `квант/тик`, `ед.`, `заказ`, `тик`, `%`);
+- `optionLabels` — человеческие подписи для `options` (select/команды).
+
+`GET /api/mechanics` и `/api/dev/mechanics` отдают оба поля. UI обязан
+показывать `optionLabels`, если они заданы, и `unit` рядом со значением.
+
 ## Случайные параметры свойств
 
 Числовой параметр механики может быть числом или JSON-строкой `RandomSpec`:

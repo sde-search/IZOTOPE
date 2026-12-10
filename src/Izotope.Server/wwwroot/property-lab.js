@@ -344,13 +344,13 @@ var RANDOM_RULE_LABELS = {
   choice: 'Выбор из вариантов'
 };
 
-function randomEditorHtml(name, spec) {
+function randomEditorHtml(name, spec, unit) {
   var isRange = spec.rule === 'range';
   var fields = isRange
     ? '<div class="random-fields">' +
-        '<label class="random-field">ОТ<input data-random-min="' + escapeHtml(name) + '" type="text" value="' + escapeHtml(spec.min || '') + '"></label>' +
-        '<label class="random-field">ДО<input data-random-max="' + escapeHtml(name) + '" type="text" value="' + escapeHtml(spec.max || '') + '"></label>' +
-        '<label class="random-field">ШАГ<input data-random-step="' + escapeHtml(name) + '" type="text" value="' + escapeHtml(spec.step || '1') + '"></label>' +
+        '<label class="random-field">ОТ' + (unit ? ', ' + escapeHtml(unit) : '') + '<input data-random-min="' + escapeHtml(name) + '" type="text" value="' + escapeHtml(spec.min || '') + '"></label>' +
+        '<label class="random-field">ДО' + (unit ? ', ' + escapeHtml(unit) : '') + '<input data-random-max="' + escapeHtml(name) + '" type="text" value="' + escapeHtml(spec.max || '') + '"></label>' +
+        '<label class="random-field">ШАГ' + (unit ? ', ' + escapeHtml(unit) : '') + '<input data-random-step="' + escapeHtml(name) + '" type="text" value="' + escapeHtml(spec.step || '1') + '"></label>' +
       '</div>' +
       '<div class="random-note">Случайное целое от ОТ до ДО с шагом ШАГ.</div>' +
       '<div class="random-range"><span>ОТ</span><div class="random-range-track"><i></i></div><span>ДО</span></div>'
@@ -408,10 +408,12 @@ function renderMechanicFields(reset) {
     if (spec) parameterValues[p.name] = JSON.stringify(spec);
     var control;
     if (p.kind === 'select') {
+      var labels = p.optionLabels || [];
       control = '<select data-param="' + escapeHtml(p.name) + '">' +
-        (p.options || []).map(function (option) {
+        (p.options || []).map(function (option, index) {
           return '<option value="' + escapeHtml(option) + '"' +
-            (option === value ? ' selected' : '') + '>' + escapeHtml(option) + '</option>';
+            (option === value ? ' selected' : '') + '>' +
+            escapeHtml(labels[index] || option) + '</option>';
         }).join('') + '</select>';
     } else if (p.kind === 'number') {
       control = '<label class="note"><input type="checkbox" data-random-toggle="' + escapeHtml(p.name) + '"' +
@@ -419,7 +421,8 @@ function renderMechanicFields(reset) {
         '<input data-param="' + escapeHtml(p.name) + '" type="text" value="' +
           escapeHtml(spec ? (spec.min || '0') : value) + '" placeholder="' + escapeHtml(p.defaultValue || '') + '"' +
           (spec ? ' disabled' : '') + '>' +
-        (spec ? randomEditorHtml(p.name, spec) : '');
+        (p.unit ? '<span class="unit">' + escapeHtml(p.unit) + '</span>' : '') +
+        (spec ? randomEditorHtml(p.name, spec, p.unit || '') : '');
     } else {
       control = '<input data-param="' + escapeHtml(p.name) + '" type="text" value="' + escapeHtml(value) +
         '" placeholder="' + escapeHtml(p.defaultValue || '') + '">';

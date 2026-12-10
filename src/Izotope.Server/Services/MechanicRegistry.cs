@@ -41,7 +41,9 @@ public sealed class MechanicRegistry
                 },
                 defaultValue = parameter.DefaultValue,
                 description = parameter.Description,
+                unit = parameter.Unit,
                 options = parameter.Options,
+                optionLabels = parameter.OptionLabels,
             }),
             commands = mechanic is ICommandMechanic command
                 ? command.CommandSchema.Select(field => new
@@ -55,7 +57,9 @@ public sealed class MechanicRegistry
                     },
                     required = field.Required,
                     description = field.Description,
+                    unit = field.Unit,
                     options = field.Options,
+                    optionLabels = field.OptionLabels,
                 })
                 : null,
             stateful = mechanic is IStatefulMechanic,
