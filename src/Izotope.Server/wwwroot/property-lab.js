@@ -278,7 +278,8 @@ function mechanicByKey(key) {
 
 function schemaParams() {
   var mechanic = mechanicByKey(document.getElementById('propKey').value);
-  if (!mechanic) return {};
+  // Механика ещё не появилась (или ключ чужой): параметры не теряем.
+  if (!mechanic) return Object.assign({}, parameterValues);
   var result = {};
   (mechanic.parameters || []).forEach(function (p) {
     result[p.name] = parameterValues[p.name] === undefined
@@ -388,7 +389,7 @@ function renderMechanicFields(reset) {
   var mechanic = mechanicByKey(document.getElementById('propKey').value);
   var parameters = (mechanic && mechanic.parameters) || [];
   if (!parameters.length) {
-    parameterValues = {};
+    // Механики нет: значения из файла не трогаем, иначе сохранение их сотрёт.
     box.innerHTML = '';
     return;
   }
@@ -423,6 +424,16 @@ function renderMechanicFields(reset) {
           (spec ? ' disabled' : '') + '>' +
         (p.unit ? '<span class="unit">' + escapeHtml(p.unit) + '</span>' : '') +
         (spec ? randomEditorHtml(p.name, spec, p.unit || '') : '');
+    } else if (p.kind === 'ledger') {
+      var substances = materials.slice().sort(function (a, b) {
+        return Number(a.ledgerId) - Number(b.ledgerId);
+      });
+      control = '<select data-param="' + escapeHtml(p.name) + '">' +
+        substances.map(function (m) {
+          var id = String(Number(m.ledgerId));
+          return '<option value="' + id + '"' + (id === String(value) ? ' selected' : '') + '>' +
+            escapeHtml(m.name) + ' (' + id + ')</option>';
+        }).join('') + '</select>';
     } else {
       control = '<input data-param="' + escapeHtml(p.name) + '" type="text" value="' + escapeHtml(value) +
         '" placeholder="' + escapeHtml(p.defaultValue || '') + '">';

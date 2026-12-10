@@ -785,3 +785,28 @@ describe('конструктор свойств: канал и свободны�
     assert.ok(document.getElementById('consumerStatus').textContent.includes('движение'));
   });
 });
+
+describe('конструктор свойств: параметры не теряются', () => {
+  test('без известной механики сохранение сохраняет params', async () => {
+    let sent = null;
+    const tank = {
+      id: 'prop_n_tank', title: 'Топливный бак', draft: false,
+      reader: 'tank', params: { capacity: '50000' }, substances: ['101']
+    };
+    const { window } = await createLab({
+      properties: [tank],
+      mechanics: [],
+      materials: materialCatalogue(),
+      onRequest: (url, opts) => {
+        sent = JSON.parse(opts.body);
+        return tank;
+      }
+    });
+
+    window.selectDraft('prop_n_tank');
+    await window.saveDraft();
+
+    assert.ok(sent, 'запрос ушёл');
+    assert.equal(sent.params.capacity, '50000', 'параметр ёмкости не потерян');
+  });
+});
