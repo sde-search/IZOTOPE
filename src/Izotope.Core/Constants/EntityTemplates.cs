@@ -46,7 +46,7 @@ public static class EntityTemplates
         RockyPlanet => MapKindRockyPlanet,
         GasPlanet   => MapKindGasPlanet,
         Planet      => MapKindRockyPlanet,
-        PlayerShip or Ship => MapKindPlayerShip,
+        PlayerShip or Ship or Base => MapKindPlayerShip,
         _           => MapKindOther,
     };
 

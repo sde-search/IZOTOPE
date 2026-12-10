@@ -35,6 +35,24 @@ public class ConstructionMechanicTests
         Properties = [],
     };
 
+    private static readonly BlueprintInfo HullBlueprint = new()
+    {
+        Id = "bp_hull",
+        Name = "Корпус",
+        Category = "Hull",
+        Cells = [new MaterialFill(new LedgerId(1), new UInt128(0, 1000))],
+        Properties = [],
+    };
+
+    private static readonly BlueprintInfo StarBlueprint = new()
+    {
+        Id = "bp_star",
+        Name = "Звезда",
+        Category = "Star",
+        Cells = [new MaterialFill(new LedgerId(1), new UInt128(0, 1000))],
+        Properties = [],
+    };
+
     [Fact]
     public void Schema_has_select_parameters_and_ledger_map_command()
     {
@@ -59,19 +77,59 @@ public class ConstructionMechanicTests
     }
 
     [Fact]
-    public async Task Command_rejects_wrong_domain()
+    public async Task Command_space_builds_ship_and_base()
     {
         var mechanic = new ConstructionMechanic();
+
+        var shipRuntime = Runtime(
+            mechanic, Parameters(domain: "space"), "{}",
+            blueprints: new FakeBlueprints(ShipBlueprint));
+        var shipEffects = await mechanic.ExecuteAsync(
+            Command(shipRuntime, ShipBlueprint.Id, Components()));
+        Assert.Single(shipEffects.OfType<SetStateEffect>());
+
+        var baseRuntime = Runtime(
+            mechanic, Parameters(domain: "space"), "{}",
+            blueprints: new FakeBlueprints(BaseBlueprint));
+        var baseEffects = await mechanic.ExecuteAsync(
+            Command(baseRuntime, BaseBlueprint.Id, "{\"1\":\"1000\"}"));
+        Assert.Single(baseEffects.OfType<SetStateEffect>());
+    }
+
+    [Fact]
+    public async Task Command_space_rejects_non_ship_non_base_categories()
+    {
+        var mechanic = new ConstructionMechanic();
+        foreach (var blueprint in new[] { HullBlueprint, StarBlueprint })
+        {
+            var runtime = Runtime(
+                mechanic, Parameters(domain: "space"), "{}",
+                blueprints: new FakeBlueprints(blueprint));
+            var error = await Assert.ThrowsAsync<MechanicCommandException>(() =>
+                mechanic.ExecuteAsync(Command(runtime, blueprint.Id, "{\"1\":\"1000\"}")));
+            Assert.Contains("Ship, Base", error.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task Command_ground_builds_base()
+    {
+        var mechanic = new ConstructionMechanic();
+        var world = new FakeWorld(Entity(10, 0, 0), Entity(30, 100, 0));
         var runtime = Runtime(
             mechanic,
-            Parameters(domain: "space"),
+            Parameters(domain: "ground", radius: "1000"),
             "{}",
-            blueprints: new FakeBlueprints(BaseBlueprint));
+            blueprints: new FakeBlueprints(BaseBlueprint),
+            world: world);
 
-        var error = await Assert.ThrowsAsync<MechanicCommandException>(() =>
-            mechanic.ExecuteAsync(Command(runtime, BaseBlueprint.Id, "{\"1\":\"1000\"}")));
+        var effects = await mechanic.ExecuteAsync(
+            Command(runtime, BaseBlueprint.Id, "{\"1\":\"1000\"}", "30"));
 
-        Assert.Contains("Домен", error.Message, StringComparison.Ordinal);
+        var state = ConstructionStateJson.Parse(effects.OfType<SetStateEffect>().Single().Json);
+        Assert.Single(state.Orders);
+        Assert.Equal(100L, state.Orders[0].X);
+        Assert.Equal(30L, state.Orders[0].ParentEntityId);
     }
 
     [Fact]

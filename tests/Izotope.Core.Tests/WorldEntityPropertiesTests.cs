@@ -26,6 +26,7 @@ public class WorldEntityPropertiesTests
         Assert.Equal("bp_lab_test", point.BlueprintId);
         Assert.Equal(EntityTemplates.MapKindRockyPlanet, EntityTemplates.GetMapKind(EntityTemplates.Planet));
         Assert.Equal(EntityTemplates.MapKindPlayerShip, EntityTemplates.GetMapKind(EntityTemplates.Ship));
+        Assert.Equal(EntityTemplates.MapKindPlayerShip, EntityTemplates.GetMapKind(EntityTemplates.Base));
     }
 
     [Fact]

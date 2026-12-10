@@ -20,11 +20,11 @@ internal static class ConstructionCommand
         var blueprintId = Field(context, "blueprintId");
         var blueprint = context.Blueprints.GetBlueprint(blueprintId)
             ?? throw new MechanicCommandException($"Чертёж «{blueprintId}» не найден.");
-        var expectedCategory = ConstructionMath.CategoryFor(settings.Domain);
-        if (!string.Equals(blueprint.Category, expectedCategory, StringComparison.Ordinal))
+        var allowed = ConstructionMath.AllowedCategories(settings.Domain);
+        if (!allowed.Contains(blueprint.Category, StringComparer.Ordinal))
         {
             throw new MechanicCommandException(
-                $"Домен {settings.Domain} строит категорию {expectedCategory}, "
+                $"Домен {settings.Domain} строит категории: {string.Join(", ", allowed)}, "
                 + $"а чертёж — {blueprint.Category}.");
         }
 

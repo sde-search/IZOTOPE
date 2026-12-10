@@ -120,6 +120,9 @@ public static class ConstructionMath
             pair => pair.Value.ToString(CultureInfo.InvariantCulture),
             StringComparer.Ordinal);
 
-    public static string CategoryFor(string domain) =>
-        string.Equals(domain, "ground", StringComparison.Ordinal) ? "Base" : "Ship";
+    /// <summary>space: Ship и Base; ground: только Base.</summary>
+    public static IReadOnlyList<string> AllowedCategories(string domain) =>
+        string.Equals(domain, "ground", StringComparison.Ordinal)
+            ? ["Base"]
+            : ["Ship", "Base"];
 }
