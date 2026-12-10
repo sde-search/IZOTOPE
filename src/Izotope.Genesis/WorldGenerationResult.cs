@@ -1,3 +1,5 @@
+using Izotope.Core.Constants;
+
 namespace Izotope.Genesis;
 
 /// <summary>
@@ -14,4 +16,7 @@ public sealed class WorldGenerationResult
 
     /// <summary>Сырой API-ключ стартового игрока (выводится один раз).</summary>
     public string? PlayerApiKey { get; init; }
+
+    /// <summary>Итоговые массы на телах: нужны для сверки эмиссии.</summary>
+    public IReadOnlyList<(EntityId EntityId, LedgerId Substance, UInt128 Amount)> MintToEntity { get; init; } = [];
 }

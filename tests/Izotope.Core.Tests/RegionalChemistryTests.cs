@@ -107,24 +107,37 @@ public sealed class RegionalChemistryTests
             new() { Id = 1003, TemplateName = "PlayerShip", DisplayName = "SHP-4", X = 1_002_000, Y = 0 },
         };
 
-        var plan = LayeredGenesisPlanner.Build(config, entities, profile);
+        var compositions = GenesisComposition.Build(config, entities, profile);
+        var bodies = compositions
+            .Select(pair => (new EntityId(pair.Key), pair.Value))
+            .ToList();
+        var plan = GenesisSynthesisPlanner.Build(bodies, GenesisComposition.Environments(config));
 
-        var t0Vault = plan.Tier0ToVault.Values.Aggregate(UInt128.Zero, (a, b) => a + b);
-        var t0Entropy = plan.PrecursorEntropy.Values.Aggregate(UInt128.Zero, (a, b) => a + b);
-        var t0Emission = plan.PrecursorEmission.Values.Aggregate(UInt128.Zero, (a, b) => a + b);
-        var t1Mint = plan.Tier1MintToFreeSpace.Values.Aggregate(UInt128.Zero, (a, b) => a + b)
-                   + plan.Tier1DirectRecipients.Aggregate(UInt128.Zero, (a, x) => a + x.Amount);
-        var t1Vault = plan.Tier1ToVault.Values.Aggregate(UInt128.Zero, (a, b) => a + b);
-        var t2Mint = plan.Tier2MintToFreeSpace.Values.Aggregate(UInt128.Zero, (a, b) => a + b)
-                   + plan.Tier2DirectRecipients.Aggregate(UInt128.Zero, (a, x) => a + x.Amount);
-        var t2Vault = plan.Tier2ToVault.Values.Aggregate(UInt128.Zero, (a, b) => a + b);
-        var t3Mint = plan.Tier3Recipients.Aggregate(UInt128.Zero, (a, x) => a + x.Amount);
+        var t0Emission = SumTier(plan.Emission, 0);
+        var t0Vault = SumTier(plan.ToVault, 0);
+        var t0Entropy = SumTier(plan.Entropy, 0);
+        var t0Direct = SumTier(plan.MintToEntity, 0);
+        var t1Mint = SumTier(plan.MintToFreeSpace, 1) + SumTier(plan.MintToEntity, 1);
+        var t1Vault = SumTier(plan.ToVault, 1);
+        var t2Mint = SumTier(plan.MintToFreeSpace, 2) + SumTier(plan.MintToEntity, 2);
+        var t2Vault = SumTier(plan.ToVault, 2);
+        var t3Mint = SumTier(plan.MintToEntity, 3);
 
-        Assert.Equal(t0Emission, t0Vault + t0Entropy);
+        Assert.Equal(t0Emission, t0Vault + t0Entropy + t0Direct);
         Assert.Equal(t0Vault, t1Mint);
         Assert.Equal(t1Vault, t2Mint);
         Assert.Equal(t2Vault, t3Mint);
     }
+
+    private static UInt128 SumTier(IReadOnlyDictionary<LedgerId, UInt128> values, int tier) =>
+        values.Where(pair => SubstanceLedgers.GetTier(pair.Key) == tier)
+            .Aggregate(UInt128.Zero, (sum, pair) => sum + pair.Value);
+
+    private static UInt128 SumTier(
+        IReadOnlyList<(EntityId EntityId, LedgerId Substance, UInt128 Amount)> values,
+        int tier) =>
+        values.Where(item => SubstanceLedgers.GetTier(item.Substance) == tier)
+            .Aggregate(UInt128.Zero, (sum, item) => sum + item.Amount);
 
     private static Dictionary<LedgerId, ulong> ToMap(IReadOnlyList<(LedgerId Substance, ulong Weight)> list)
     {

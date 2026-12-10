@@ -1,5 +1,5 @@
-using System.Text.Json;
 using Izotope.Core.Constants;
+using Izotope.Core.Storage;
 using Izotope.Core.Simulation;
 using Izotope.Infrastructure.Postgres;
 using Izotope.Infrastructure.TigerBeetle;
@@ -12,15 +12,18 @@ namespace Izotope.Server.Features.WorldOverview;
 public sealed class PgWorldOverviewProvider : IWorldOverviewProvider
 {
     private readonly WorldRepository _repository;
+    private readonly PlayerRepository? _players;
     private readonly TigerBeetleLedgerService? _ledger;
     private readonly uint _substanceLedgerId;
 
     public PgWorldOverviewProvider(
         WorldRepository repository,
+        PlayerRepository? players = null,
         TigerBeetleLedgerService? ledger = null,
         uint substanceLedgerId = 1)
     {
         _repository = repository ?? throw new ArgumentNullException(nameof(repository));
+        _players = players;
         _ledger = ledger;
         _substanceLedgerId = substanceLedgerId;
     }
@@ -44,27 +47,16 @@ public sealed class PgWorldOverviewProvider : IWorldOverviewProvider
             })
             .ToList();
 
-        // Сущности (первые 200)
-        var entities = await _repository.GetEntitiesAsync(limit: 200);
-
-        var ship = await _repository.GetFirstByTemplateAsync("PlayerShip");
-
-        var substanceLocations = entities
-            .Select(e => new SubstanceLocationDto
-            {
-                EntityName = e.DisplayName,
-                X = e.X,
-                Y = e.Y,
-                SubstanceName = "PrimordialMatter",
-                Amount = new QuantumMass(1_000_000),
-            })
-            .ToList();
+        var allEntities = await _repository.GetAllEntitiesAsync();
+        var substanceLocations = WorldOverviewMath.SubstanceLocations(allEntities.Take(200), limit: 300);
+        var player = _players == null ? null : await _players.FindByIdAsync(1001);
+        var ship = WorldOverviewMath.PlayerShip(allEntities, player);
 
         // Сводка закона сохранения
         ConservationSummaryDto? conservationSummary = null;
         if (_ledger != null)
         {
-            conservationSummary = await BuildConservationSummaryAsync(templateCounts);
+            conservationSummary = await BuildConservationSummaryAsync(allEntities);
         }
 
         return new WorldOverviewResponse
@@ -85,23 +77,29 @@ public sealed class PgWorldOverviewProvider : IWorldOverviewProvider
     }
 
     private async Task<ConservationSummaryDto> BuildConservationSummaryAsync(
-        IReadOnlyList<(string TemplateName, long Count)> templateCounts)
+        IReadOnlyList<WorldEntityRecord> entities)
     {
-        var lookupIds = new List<AccountId>(SubstanceLedgers.AllPrecursors.Count * 4);
+        var lookupIds = new List<AccountId>(SubstanceLedgers.AllPrecursors.Count * (entities.Count + 4));
         foreach (var prec in SubstanceLedgers.AllPrecursors)
         {
             lookupIds.Add(AccountId.From(SystemEntityIds.BigBang, prec));
             lookupIds.Add(AccountId.From(SystemEntityIds.FreeSpace, prec));
             lookupIds.Add(AccountId.From(SystemEntityIds.SynthesisVault, prec));
             lookupIds.Add(AccountId.From(SystemEntityIds.EntropySink, prec));
+            foreach (var entity in entities)
+                lookupIds.Add(AccountId.From(new EntityId((ulong)entity.Id), prec));
         }
 
         var posted = await _ledger!.GetPostedBatchAsync(lookupIds);
         PostedAmounts Get(EntityId eid, LedgerId lid) =>
             posted.GetValueOrDefault(AccountId.From(eid, lid), new PostedAmounts(UInt128.Zero, UInt128.Zero));
 
+        var allocations = WorldOverviewMath.AllocatedByTemplate(entities);
+        var totalAllocated = allocations.Aggregate(
+            UInt128.Zero,
+            (sum, allocation) => sum + allocation.AllocatedMass.Value);
+
         UInt128 totalEmitted = UInt128.Zero;
-        UInt128 totalLocked = UInt128.Zero;
         UInt128 totalFree = UInt128.Zero;
         var allBalanced = true;
 
@@ -112,70 +110,24 @@ public sealed class PgWorldOverviewProvider : IWorldOverviewProvider
             var entropyPosted = Get(SystemEntityIds.EntropySink, prec);
             var emitted = Get(SystemEntityIds.BigBang, prec).DebitsPosted;
 
+            UInt128 entityBalance = UInt128.Zero;
+            foreach (var entity in entities)
+                entityBalance += Get(new EntityId((ulong)entity.Id), prec).Balance;
+
             allBalanced &= emitted > UInt128.Zero
-                && LedgerConservation.IsPrecursorConserved(emitted, freePosted, vaultPosted, entropyPosted);
+                && LedgerConservation.IsPrecursorConserved(
+                    emitted, freePosted, vaultPosted, entropyPosted, entityBalance);
             totalEmitted += emitted;
-            totalLocked += vaultPosted.Balance + entropyPosted.Balance;
             totalFree += freePosted.Balance;
-        }
-
-        var templateMasses = TryLoadEntityMasses();
-        var allocations = new List<AccountAllocationDto>();
-        if (templateMasses != null)
-        {
-            foreach (var (templateName, count) in templateCounts)
-            {
-                if (!templateMasses.TryGetValue(templateName, out var perEntityMass))
-                    continue;
-
-                allocations.Add(new AccountAllocationDto
-                {
-                    TemplateName = templateName,
-                    EntityCount = count,
-                    AllocatedMass = new QuantumMass(perEntityMass * (ulong)count),
-                });
-            }
         }
 
         return new ConservationSummaryDto
         {
             TotalEmitted = new QuantumMass(totalEmitted),
-            AllocatedToEntities = new QuantumMass(totalLocked),
+            AllocatedToEntities = new QuantumMass(totalAllocated),
             RemainingFreeSpace = new QuantumMass(totalFree),
             AllocatedByTemplate = allocations,
             IsBalanced = allBalanced,
         };
-    }
-
-    /// <summary>
-    /// Каталожные массы шаблонов из genesis_config.json, если файл лежит в дереве исходников.
-    /// В уравнение баланса не входят: там только проводки леджера.
-    /// </summary>
-    private static Dictionary<string, UInt128>? TryLoadEntityMasses()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir != null)
-        {
-            var path = Path.Combine(dir.FullName, "src", "Izotope.Genesis", "Data", "genesis_config.json");
-            if (File.Exists(path))
-            {
-                using var doc = JsonDocument.Parse(File.ReadAllText(path));
-                if (!doc.RootElement.TryGetProperty("entityMasses", out var masses))
-                    return null;
-
-                var map = new Dictionary<string, UInt128>(StringComparer.Ordinal);
-                foreach (var prop in masses.EnumerateObject())
-                {
-                    if (prop.Value.GetString() is { } text)
-                        map[prop.Name] = UInt128.Parse(text);
-                }
-
-                return map;
-            }
-
-            dir = dir.Parent;
-        }
-
-        return null;
     }
 }

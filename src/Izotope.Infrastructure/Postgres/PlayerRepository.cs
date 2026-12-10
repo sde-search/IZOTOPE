@@ -49,6 +49,25 @@ public sealed class PlayerRepository
         return ReadPlayer(reader);
     }
 
+    /// <summary>Возвращает игрока по id (например, стартового 1001).</summary>
+    public async Task<PlayerRecord?> FindByIdAsync(long id, CancellationToken ct = default)
+    {
+        await using var conn = new NpgsqlConnection(_connectionString);
+        await conn.OpenAsync(ct);
+
+        const string sql = """
+            SELECT id, display_name, ship_entity_id, key_hash, key_prefix, is_active, created_at
+            FROM players
+            WHERE id = @id
+            """;
+
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("id", id);
+
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        return await reader.ReadAsync(ct) ? ReadPlayer(reader) : null;
+    }
+
     /// <summary>
     /// Ищет активного игрока по SHA-256 хешу ключа.
     /// </summary>

@@ -1,5 +1,6 @@
 using Izotope.Core.Constants;
 using Izotope.Core.Simulation;
+using Izotope.Genesis;
 
 using Izotope.Core.Storage;
 
@@ -116,7 +117,7 @@ public sealed class RecipeSynthesisConservationTests
     }
 
     [Fact]
-    public void LayeredGenesisPlanner_conserves_mass_across_all_4_epochs()
+    public void Genesis_synthesis_planner_conserves_mass_across_depths()
     {
         var config = new Izotope.Genesis.GenesisConfig
         {
@@ -144,33 +145,45 @@ public sealed class RecipeSynthesisConservationTests
             new() { Id = 1003, TemplateName = "PlayerShip", DisplayName = "SHP-0004", X = 3000, Y = 0 },
         };
 
-        var plan = Izotope.Genesis.LayeredGenesisPlanner.Build(config, entities);
+        var compositions = GenesisComposition.Build(config, entities);
+        var bodies = compositions
+            .Select(pair => (new EntityId(pair.Key), pair.Value))
+            .ToList();
+        var plan = GenesisSynthesisPlanner.Build(bodies, GenesisComposition.Environments(config));
 
-        var t0Vault = SumValues(plan.Tier0ToVault);
-        var t0Entropy = SumValues(plan.PrecursorEntropy);
-        var t0Emission = SumValues(plan.PrecursorEmission);
-
-        var t1Mint = SumValues(plan.Tier1MintToFreeSpace) + plan.Tier1DirectRecipients.Aggregate(UInt128.Zero, (a, x) => a + x.Amount);
-        var t1Vault = SumValues(plan.Tier1ToVault);
-
-        var t2Mint = SumValues(plan.Tier2MintToFreeSpace) + plan.Tier2DirectRecipients.Aggregate(UInt128.Zero, (a, x) => a + x.Amount);
-        var t2Vault = SumValues(plan.Tier2ToVault);
-
-        var t3Mint = plan.Tier3Recipients.Aggregate(UInt128.Zero, (a, x) => a + x.Amount);
+        var t0Emission = SumTier(plan.Emission, 0);
+        var t0Vault = SumTier(plan.ToVault, 0);
+        var t0Entropy = SumTier(plan.Entropy, 0);
+        var t0Direct = SumTier(plan.MintToEntity, 0);
+        var t1Mint = SumTier(plan.MintToFreeSpace, 1) + SumTier(plan.MintToEntity, 1);
+        var t1Vault = SumTier(plan.ToVault, 1);
+        var t2Mint = SumTier(plan.MintToFreeSpace, 2) + SumTier(plan.MintToEntity, 2);
+        var t2Vault = SumTier(plan.ToVault, 2);
+        var t3Mint = SumTier(plan.MintToEntity, 3);
 
         Assert.True(t0Entropy > UInt128.Zero, "Non-round masses should produce non-zero entropy");
-        Assert.Equal(t0Emission, t0Vault + t0Entropy);
+        Assert.Equal(t0Emission, t0Vault + t0Entropy + t0Direct);
         Assert.Equal(t0Vault, t1Mint);
         Assert.Equal(t1Vault, t2Mint);
         Assert.Equal(t2Vault, t3Mint);
-        Assert.False(plan.Tier2MintToFreeSpace.ContainsKey(SubstanceLedgers.Slag));
+        Assert.False(plan.MintToFreeSpace.ContainsKey(SubstanceLedgers.Slag));
     }
 
     private static UInt128 SumValues(IReadOnlyDictionary<LedgerId, UInt128> map)
     {
         UInt128 sum = UInt128.Zero;
-        foreach (var v in map.Values)
-            sum += v;
+        foreach (var value in map.Values)
+            sum += value;
         return sum;
     }
+
+    private static UInt128 SumTier(IReadOnlyDictionary<LedgerId, UInt128> values, int tier) =>
+        values.Where(pair => SubstanceLedgers.GetTier(pair.Key) == tier)
+            .Aggregate(UInt128.Zero, (sum, pair) => sum + pair.Value);
+
+    private static UInt128 SumTier(
+        IReadOnlyList<(EntityId EntityId, LedgerId Substance, UInt128 Amount)> values,
+        int tier) =>
+        values.Where(item => SubstanceLedgers.GetTier(item.Substance) == tier)
+            .Aggregate(UInt128.Zero, (sum, item) => sum + item.Amount);
 }

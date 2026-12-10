@@ -11,6 +11,9 @@ public static class EntityTemplates
     public const string RockyPlanet = "RockyPlanet";
     public const string GasPlanet   = "GasPlanet";
     public const string PlayerShip  = "PlayerShip";
+    public const string Planet      = "Planet";
+    public const string Ship        = "Ship";
+    public const string Custom      = "Custom";
     public const string Container   = "Container";
 
     public const byte MapKindStar        = 0;
@@ -25,6 +28,8 @@ public static class EntityTemplates
         [RockyPlanet] = EntityCapabilities.IsVisibleOnMap | EntityCapabilities.IsExtractable,
         [GasPlanet]   = EntityCapabilities.IsVisibleOnMap | EntityCapabilities.IsExtractable,
         [PlayerShip]  = EntityCapabilities.IsVisibleOnMap | EntityCapabilities.CanMove | EntityCapabilities.HasAntenna | EntityCapabilities.CanReceiveChat,
+        [Planet]      = EntityCapabilities.IsVisibleOnMap | EntityCapabilities.IsExtractable,
+        [Ship]        = EntityCapabilities.IsVisibleOnMap | EntityCapabilities.CanMove | EntityCapabilities.HasAntenna | EntityCapabilities.CanReceiveChat,
     };
 
     public static EntityCapabilities GetCapabilities(string templateName) =>
@@ -38,7 +43,8 @@ public static class EntityTemplates
         Star        => MapKindStar,
         RockyPlanet => MapKindRockyPlanet,
         GasPlanet   => MapKindGasPlanet,
-        PlayerShip  => MapKindPlayerShip,
+        Planet      => MapKindRockyPlanet,
+        PlayerShip or Ship => MapKindPlayerShip,
         _           => MapKindOther,
     };
 

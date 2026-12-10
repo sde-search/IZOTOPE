@@ -62,6 +62,7 @@ public static class WorldMapEndpoint
                 writer.WriteStringValue(p.Name);
                 writer.WriteNumberValue(p.X);
                 writer.WriteNumberValue(p.Y);
+                writer.WriteStringValue(p.BlueprintId ?? "");
                 writer.WriteEndArray();
             }
             writer.WriteEndArray();

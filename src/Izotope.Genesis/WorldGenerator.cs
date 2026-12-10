@@ -32,15 +32,38 @@ public sealed class WorldGenerator
     public async Task<WorldGenerationResult> GenerateAsync()
     {
         Console.WriteLine("  Phase 1: generating coordinates...");
-        var (stars, planets, ship) = _coordGen.Generate();
+        var labCatalog = LabBlueprintCatalog.Load();
+        List<WorldEntityRecord> stars;
+        List<WorldEntityRecord> planets;
+        WorldEntityRecord ship;
+        Dictionary<ulong, UInt128>? targetMasses = null;
+        var all = new List<WorldEntityRecord>();
 
-        var all = new List<WorldEntityRecord>(stars.Count + planets.Count + 2);
-        all.AddRange(stars); all.AddRange(planets); all.Add(ship);
+        if (_config.Spawn.Count > 0)
+        {
+            var spawned = GenesisSpawner.Spawn(_config, labCatalog, _coordGen);
+            stars = spawned.Bodies.Where(e => e.TemplateName == EntityTemplates.Star).ToList();
+            planets = spawned.Bodies.Where(e => e.TemplateName == EntityTemplates.Planet).ToList();
+            ship = spawned.Ship;
+            targetMasses = spawned.TargetMasses;
+            all.AddRange(spawned.Bodies);
+            all.Add(ship);
+        }
+        else
+        {
+            var legacy = _coordGen.Generate();
+            stars = legacy.Stars;
+            planets = legacy.Planets;
+            ship = legacy.Ship;
+            all.AddRange(stars);
+            all.AddRange(planets);
+            all.Add(ship);
+        }
 
         WorldEntityRecord? agentShip = null;
         if (!string.IsNullOrWhiteSpace(_agentApiKey) && planets.Count > 0)
         {
-            agentShip = SpawnAgentShipOpposite(ship, planets);
+            agentShip = SpawnAgentShipOpposite(ship, planets, all.Max(entity => entity.Id) + 1);
             all.Add(agentShip);
         }
 
@@ -48,14 +71,24 @@ public sealed class WorldGenerator
         var hotspots = _coordGen.GenerateHotspots();
         var profile = new Izotope.Core.Simulation.RegionalCompositionProfile(
             _config.Seed, sg.Radius, sg.ProvinceNoiseScale, hotspots);
-        var plan = LayeredGenesisPlanner.Build(_config, all, profile);
+
+        var compositions = GenesisComposition.Build(_config, all, profile, labCatalog, targetMasses);
+        var bodies = compositions
+            .Select(pair => (new EntityId(pair.Key), pair.Value))
+            .ToList();
+        var environments = GenesisComposition.Environments(_config);
+        var budgets = SubstanceLedgers.AllPrecursors
+            .Select(precursor => (Substance: precursor, Budget: _config.GetPrecursorBudget(precursor)))
+            .Where(pair => pair.Budget > UInt128.Zero)
+            .ToDictionary(pair => pair.Substance, pair => pair.Budget);
+        var plan = GenesisSynthesisPlanner.Build(bodies, environments, budgets);
 
         Console.WriteLine($"  Phase 1.5: populating blueprints for {all.Count} entities...");
-        all = GenesisSlotPopulator.Populate(all, plan);
+        all = GenesisSlotPopulator.Populate(all, plan, labCatalog);
 
         if (_ledger != null)
         {
-            Console.WriteLine($"  Phase 2: 4-epoch synthesis for {all.Count} entities via TigerBeetle...");
+            Console.WriteLine($"  Phase 2: layered synthesis for {all.Count} entities via TigerBeetle...");
             await AllocateAsync(plan);
         }
 
@@ -102,79 +135,74 @@ public sealed class WorldGenerator
             PlayerShipX = ship.X,
             PlayerShipY = ship.Y,
             PlayerApiKey = key,
+            MintToEntity = plan.MintToEntity,
         };
     }
 
-    private async Task AllocateAsync(LayeredGenesisPlan plan)
+    private async Task AllocateAsync(GenesisSynthesisPlan plan)
     {
-        if (!await GenesisLedgerReplay.NeedsAllocationAsync(plan.PrecursorEmission, _ledger!))
+        if (!await GenesisLedgerReplay.NeedsAllocationAsync(plan.Emission, _ledger!))
             return;
 
-        // 1. Создаём системные счета для всех 58 веществ + счета получателей (только нужные)
         var accounts = BuildAccountList(plan);
         Console.WriteLine($"    Creating {accounts.Count} TigerBeetle accounts in batches...");
         await _ledger!.CreateAccountsBatchAsync(accounts);
 
-        // 2. Эпоха 1: эмиссия 8 прекурсоров (BIG_BANG -> FREE_SPACE) + остатки в ENTROPY_SINK
-        var epoch1 = new List<(AccountId, AccountId, QuantumMass, UInt128)>();
-        foreach (var prec in SubstanceLedgers.AllPrecursors)
+        // 1. BIG_BANG -> FREE_SPACE для веществ глубины 0.
+        var emission = new List<(AccountId, AccountId, QuantumMass, UInt128)>();
+        foreach (var (sub, amount) in plan.Emission.OrderBy(pair => pair.Key.Value))
         {
-            var em = plan.PrecursorEmission.GetValueOrDefault(prec, UInt128.Zero);
-            if (em > UInt128.Zero)
-                epoch1.Add((AccountId.From(SystemEntityIds.BigBang, prec),
-                    AccountId.From(SystemEntityIds.FreeSpace, prec), new QuantumMass(em), NextTransferId()));
+            if (amount == UInt128.Zero) continue;
+            emission.Add((AccountId.From(SystemEntityIds.BigBang, sub),
+                AccountId.From(SystemEntityIds.FreeSpace, sub), new QuantumMass(amount), NextTransferId()));
         }
-        await _ledger.TransferBatchLinkedAsync(epoch1, linked: false);
+        await _ledger.TransferBatchLinkedAsync(emission, linked: false);
 
-        // 3. Эпоха 2: Ярус 0 -> Ярус 1 (101..112)
-        var epoch2 = new List<(AccountId, AccountId, QuantumMass, UInt128)>();
-        foreach (var prec in SubstanceLedgers.AllPrecursors)
+        // 2. Промежуточные вещества: MINT -> FREE_SPACE.
+        var mintToFree = new List<(AccountId, AccountId, QuantumMass, UInt128)>();
+        foreach (var (sub, amount) in plan.MintToFreeSpace.OrderBy(pair => pair.Key.Value))
         {
-            var toVault = plan.Tier0ToVault.GetValueOrDefault(prec, UInt128.Zero);
-            if (toVault > UInt128.Zero)
-                epoch2.Add((AccountId.From(SystemEntityIds.FreeSpace, prec),
-                    AccountId.From(SystemEntityIds.SynthesisVault, prec), new QuantumMass(toVault), NextTransferId()));
-
-            var toEntropy = plan.PrecursorEntropy.GetValueOrDefault(prec, UInt128.Zero);
-            if (toEntropy > UInt128.Zero)
-                epoch2.Add((AccountId.From(SystemEntityIds.FreeSpace, prec),
-                    AccountId.From(SystemEntityIds.EntropySink, prec), new QuantumMass(toEntropy), NextTransferId()));
+            if (amount == UInt128.Zero) continue;
+            mintToFree.Add((AccountId.From(SystemEntityIds.SynthesisMint, sub),
+                AccountId.From(SystemEntityIds.FreeSpace, sub), new QuantumMass(amount), NextTransferId()));
         }
-        foreach (var (c1, amt) in plan.Tier1MintToFreeSpace.OrderBy(kv => kv.Key.Value))
-            epoch2.Add((AccountId.From(SystemEntityIds.SynthesisMint, c1),
-                AccountId.From(SystemEntityIds.FreeSpace, c1), new QuantumMass(amt), NextTransferId()));
-        foreach (var (eid, c1, amt) in plan.Tier1DirectRecipients)
-            epoch2.Add((AccountId.From(SystemEntityIds.SynthesisMint, c1),
-                AccountId.From(eid, c1), new QuantumMass(amt), NextTransferId()));
-        await _ledger.TransferBatchLinkedAsync(epoch2, linked: false);
+        await _ledger.TransferBatchLinkedAsync(mintToFree, linked: false);
 
-        // 4. Эпоха 3: Ярус 1 -> Ярус 2 (201..215, без Slag)
-        var epoch3 = new List<(AccountId, AccountId, QuantumMass, UInt128)>();
-        foreach (var (c1, amt) in plan.Tier1ToVault.OrderBy(kv => kv.Key.Value))
-            epoch3.Add((AccountId.From(SystemEntityIds.FreeSpace, c1),
-                AccountId.From(SystemEntityIds.SynthesisVault, c1), new QuantumMass(amt), NextTransferId()));
-        foreach (var (c2, amt) in plan.Tier2MintToFreeSpace.OrderBy(kv => kv.Key.Value))
-            epoch3.Add((AccountId.From(SystemEntityIds.SynthesisMint, c2),
-                AccountId.From(SystemEntityIds.FreeSpace, c2), new QuantumMass(amt), NextTransferId()));
-        foreach (var (eid, c2, amt) in plan.Tier2DirectRecipients)
-            epoch3.Add((AccountId.From(SystemEntityIds.SynthesisMint, c2),
-                AccountId.From(eid, c2), new QuantumMass(amt), NextTransferId()));
-        await _ledger.TransferBatchLinkedAsync(epoch3, linked: false);
+        // 3. Входы синтеза: FREE_SPACE -> SYNTHESIS_VAULT.
+        var toVault = new List<(AccountId, AccountId, QuantumMass, UInt128)>();
+        foreach (var (sub, amount) in plan.ToVault.OrderBy(pair => pair.Key.Value))
+        {
+            if (amount == UInt128.Zero) continue;
+            toVault.Add((AccountId.From(SystemEntityIds.FreeSpace, sub),
+                AccountId.From(SystemEntityIds.SynthesisVault, sub), new QuantumMass(amount), NextTransferId()));
+        }
+        await _ledger.TransferBatchLinkedAsync(toVault, linked: false);
 
-        // 5. Эпоха 4: Ярус 2 -> Ярус 3 (301..322) и раскладка по телам/средам
-        var epoch4 = new List<(AccountId, AccountId, QuantumMass, UInt128)>(plan.Tier2ToVault.Count + plan.Tier3Recipients.Count);
-        foreach (var (c2, amt) in plan.Tier2ToVault.OrderBy(kv => kv.Key.Value))
-            epoch4.Add((AccountId.From(SystemEntityIds.FreeSpace, c2),
-                AccountId.From(SystemEntityIds.SynthesisVault, c2), new QuantumMass(amt), NextTransferId()));
-        foreach (var (eid, c3, amt) in plan.Tier3Recipients)
-            epoch4.Add((AccountId.From(SystemEntityIds.SynthesisMint, c3),
-                AccountId.From(eid, c3), new QuantumMass(amt), NextTransferId()));
+        // 4. Итоговые массы: MINT -> тело (для глубины 0 источник — FREE_SPACE).
+        var toEntity = new List<(AccountId, AccountId, QuantumMass, UInt128)>();
+        foreach (var (eid, sub, amount) in plan.MintToEntity)
+        {
+            if (amount == UInt128.Zero) continue;
+            var source = plan.Emission.ContainsKey(sub)
+                ? SystemEntityIds.FreeSpace
+                : SystemEntityIds.SynthesisMint;
+            toEntity.Add((AccountId.From(source, sub), AccountId.From(eid, sub),
+                new QuantumMass(amount), NextTransferId()));
+        }
+        await _ledger.TransferBatchLinkedAsync(toEntity, linked: false);
 
-        Console.WriteLine($"    Executing {epoch4.Count} Epoch-4 transfers in batches...");
-        await _ledger.TransferBatchLinkedAsync(epoch4, linked: false);
+        // 5. Остатки: FREE_SPACE -> ENTROPY_SINK.
+        var entropy = new List<(AccountId, AccountId, QuantumMass, UInt128)>();
+        foreach (var (sub, amount) in plan.Entropy.OrderBy(pair => pair.Key.Value))
+        {
+            if (amount == UInt128.Zero) continue;
+            entropy.Add((AccountId.From(SystemEntityIds.FreeSpace, sub),
+                AccountId.From(SystemEntityIds.EntropySink, sub), new QuantumMass(amount), NextTransferId()));
+        }
+        await _ledger.TransferBatchLinkedAsync(entropy, linked: false);
     }
 
-    private static List<(EntityId EntityId, LedgerId LedgerId, bool IsSystem)> BuildAccountList(LayeredGenesisPlan plan)
+    private static List<(EntityId EntityId, LedgerId LedgerId, bool IsSystem)> BuildAccountList(GenesisSynthesisPlan plan)
     {
         var seen = new HashSet<(ulong, uint)>();
         var list = new List<(EntityId, LedgerId, bool)>();
@@ -195,23 +223,9 @@ public sealed class WorldGenerator
             Add(SystemEntityIds.EntropySink, sub, isSystem: true);
         }
 
-        foreach (var (eid, sub, _) in plan.Tier1DirectRecipients) Add(eid, sub, isSystem: false);
-        foreach (var (eid, sub, _) in plan.Tier2DirectRecipients) Add(eid, sub, isSystem: false);
-        foreach (var (eid, sub, _) in plan.Tier3Recipients) Add(eid, sub, isSystem: false);
+        foreach (var (eid, sub, _) in plan.MintToEntity) Add(eid, sub, isSystem: false);
 
         return list;
-    }
-
-    /// <summary>
-    /// Масса соединения, которую нужно синтезировать: то, что лежит на сущностях,
-    /// плюс стартовый протий корабля (его нет в шаблоне состава).
-    /// </summary>
-    private UInt128 AmountToSynthesize(LedgerId comp, UInt128 placedOnEntities)
-    {
-        if (comp != SubstanceLedgers.Protium)
-            return placedOnEntities;
-
-        return placedOnEntities + UInt128.Parse(_config.StarterShipProtium);
     }
 
     /// <summary>
@@ -219,7 +233,7 @@ public sealed class WorldGenerator
     /// </summary>
     private UInt128 NextTransferId() => new(0x495A4F_0001, _transferSeq++);
 
-    private WorldEntityRecord SpawnAgentShipOpposite(WorldEntityRecord starterShip, List<WorldEntityRecord> planets)
+    private WorldEntityRecord SpawnAgentShipOpposite(WorldEntityRecord starterShip, List<WorldEntityRecord> planets, long entityId)
     {
         var tx = -starterShip.X;
         var ty = -starterShip.Y;
@@ -238,7 +252,7 @@ public sealed class WorldGenerator
         var sx = Math.Clamp(anchor.X - 2_000L, _config.World.MinX, _config.World.MaxX);
         return new WorldEntityRecord
         {
-            Id = starterShip.Id + 1,
+            Id = entityId,
             TemplateName = "PlayerShip",
             DisplayName = "SHP-AI01",
             X = sx,

@@ -29,6 +29,9 @@ public sealed class GenesisConfig
     /// <summary>Суммарные массы сред Яруса 3 (LedgerId 315..322 → кванты).</summary>
     public Dictionary<string, string> EnvironmentMasses { get; init; } = new();
 
+    /// <summary>Экземпляры чертежей для рождения мира. Пусто — старый путь по шаблонам.</summary>
+    public List<SpawnConfig> Spawn { get; init; } = [];
+
     public static GenesisConfig Load(string path)
     {
         var json = File.ReadAllText(path);
@@ -62,6 +65,14 @@ public sealed class GenesisConfig
         if (EnvironmentMasses.TryGetValue(key, out var str))
             return UInt128.Parse(str);
         return UInt128.Zero;
+    }
+
+    public sealed class SpawnConfig
+    {
+        public string BlueprintId { get; init; } = "";
+        public int Count { get; init; }
+        public string Mass { get; init; } = "0";
+        public string Placement { get; init; } = "random";
     }
 
     public sealed class WorldConfig

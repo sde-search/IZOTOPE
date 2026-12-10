@@ -21,8 +21,9 @@
 |---|---|---|
 | Core/Blueprints | `GameProperty`, `PropertyRules`, `PropertyValue`, `PropertyChannel`, `IGameMechanic`, `MechanicContext`, `MechanicResult`, `MechanicParameter`, `PropertyCatalog` | свойство-канал, покрытие, механики |
 | Core/Blueprints | `BlueprintGraphNode` (`UInt128 Mass`), `BlueprintGraphRules` (`Validate`, `ToSlotNode`), `BlueprintSerializer`, `SlotNode` | чертёж и экземпляр |
-| Core/Simulation | `SubstanceComposition` (доли), `RecipeRegistry`, `Tier1/2/3Recipes`, `FuelPhysics`, `ScannerPhysics` | физика и рецепты |
+| Core/Simulation | `SubstanceComposition` (доли), `RecipeRegistry`, `Tier1/2/3Recipes`, `IntegerShareDistributor`, `GenesisSynthesisPlanner`-входы | физика и рецепты |
 | Core/Constants | `SubstanceNames` (дефолт + override), `SubstanceLedgers`, `UInt128StringJsonConverter` | реестр 58 и сериализация |
+| Genesis | `GenesisComposition`, `GenesisSynthesisPlanner`, `GenesisSlotPopulator`, `GenesisSpawner`, `LabBlueprintCatalog` | составы, spawn, общий план, слоты |
 | Infrastructure | `CustomBlueprintJson`, `Postgres/*Repository`, `TigerBeetle/*` | хранение, леджер |
 | Server/Features/Properties | `PropertyEndpoint`, `MechanicEndpoint`, `Mechanics/SpeedMechanic` | каналы и параметры |
 | Server/Services | `PropertyMechanics` (реестр), `PropertyFileStore` | механики и файл свойств |
@@ -37,7 +38,8 @@
 
 - Вещество в ячейке: `Label + LedgerId + UInt128 Mass` (в JSON строкой). Все ячейки обязательны, `0 < Mass ≤ 10^30`.
 - Чертёж — плоский список; `Links` читаются и игнорируются.
-- Свойство = канал: `Id + Title + Substances + Reader`. Ключ свободный `^[a-z0-9_.-]{1,40}$` или пусто.
+- Свойство = канал: `Id + Title + Substances + Reader + Parameters`. Ключ свободный `^[a-z0-9_.-]{1,40}$` или пусто.
+- `world_entities` хранит `blueprint_id` и `properties` (id свойств); `spawn` в `genesis_config.json` создаёт экземпляры по lab-чертежам.
 - Ячейка кормит свойство, если вещество содержит цель с долей ≥ 1% (`SharePermille ≥ 10`, шкала 1000).
 - Полезная масса = `Σ масса × доля / 1000`; остаток — балласт, входит в общую массу.
 - `CellShare` — максимум доли по веществам свойства (не сумма).
@@ -48,13 +50,13 @@
 
 ## Что работает / что заглушка
 
-**Работает:** конструкторы веществ/свойств/чертежей на 5180; состав и «где используется»; ручные имена; доли и покрытие; превью чертежа (масса, щит, жизнеобеспечение, каналы); файл перечитывается по mtime.
+**Работает:** конструкторы веществ/свойств/чертежей на 5180; состав и «где используется»; ручные имена; доли и покрытие; превью чертежа (масса, щит, жизнеобеспечение, каналы); генезис из `GenesisComposition`/`GenesisSynthesisPlanner` (звёзды и планеты по lab-чертежам); файл перечитывается по mtime.
 
 **Заглушки/пробелы:**
 - `POST /api/blueprints/install` пишет только `blueprintId`, `applied: false`; массы ячеек не материализуются, переводов в TigerBeetle нет.
 - Механики считаются только в превью; в полёте не применяются.
 - Статы по ролям `engine`/`tank`/`scanner`/`hull` — легаси; плоские ячейки их не задают, скорость в старом расчёте = 42.
-- Мир рождается из шаблонов (`EntityCoordinateGenerator`, `GenesisSlotPopulator`); `CelestialBlueprintCatalog` — второй реестр, лаборатория его не правит.
+- Координаты тел даёт `EntityCoordinateGenerator`; звёзды/планеты с lab-чертежом получают слоты из `MintToEntity`, остальные — старый `CelestialBlueprintCatalog`.
 - `PropertyFileStore` читает файл при старте; игровой сервер видит новые свойства после рестарта.
 - Серверный payload без тестов; `CustomBlueprintPayload`/`CustomBlueprintPropertyPayload` разделены.
 
@@ -62,7 +64,7 @@
 
 ```
 dotnet build
-dotnet test                 # 220 на момент записи
+dotnet test                 # 231 на момент записи
 cd tests/ui && npm test     # 57 на момент записи
 ```
 

@@ -9,11 +9,20 @@ public static class LedgerConservation
         UInt128 emitted,
         PostedAmounts freeSpace,
         PostedAmounts vault,
-        PostedAmounts entropy)
+        PostedAmounts entropy) =>
+        IsPrecursorConserved(emitted, freeSpace, vault, entropy, UInt128.Zero);
+
+    /// <summary>То же, но с балансами сущностей на счетах прекурсора.</summary>
+    public static bool IsPrecursorConserved(
+        UInt128 emitted,
+        PostedAmounts freeSpace,
+        PostedAmounts vault,
+        PostedAmounts entropy,
+        UInt128 entityBalance)
     {
         if (!freeSpace.NonNegative || !vault.NonNegative || !entropy.NonNegative)
             return false;
 
-        return freeSpace.Balance + vault.Balance + entropy.Balance == emitted;
+        return freeSpace.Balance + vault.Balance + entropy.Balance + entityBalance == emitted;
     }
 }

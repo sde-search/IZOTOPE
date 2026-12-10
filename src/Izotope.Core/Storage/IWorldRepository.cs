@@ -32,6 +32,12 @@ public sealed class WorldEntityRecord
     public long Y { get; init; }
     public string SlotsJson { get; init; } = "{}";
     public long? ParentEntityId { get; init; }
+
+    /// <summary>Id чертежа, по которому рождена сущность (lab или встроенный).</summary>
+    public string? BlueprintId { get; init; }
+
+    /// <summary>Id свойств, подключённых в графе чертежа.</summary>
+    public IReadOnlyList<string> Properties { get; init; } = [];
 }
 
 /// <summary>
@@ -43,4 +49,5 @@ public readonly record struct WorldMapPoint(
     byte Kind,
     string Name,
     long X,
-    long Y);
+    long Y,
+    string? BlueprintId = null);

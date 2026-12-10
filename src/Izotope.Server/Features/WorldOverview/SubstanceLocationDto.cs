@@ -27,4 +27,7 @@ public sealed class SubstanceLocationDto
     /// <summary>Количество вещества.</summary>
     [JsonPropertyName("amount")]
     public required QuantumMass Amount { get; init; }
+
+    [JsonPropertyName("blueprintId")]
+    public string? BlueprintId { get; init; }
 }

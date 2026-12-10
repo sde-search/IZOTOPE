@@ -1,7 +1,8 @@
-using System.Reflection;
 using Izotope.Core.Constants;
 using Izotope.Core.Simulation;
+using Izotope.Core.Storage;
 using Izotope.Genesis;
+using Izotope.Infrastructure.Postgres;
 
 namespace Izotope.Core.Tests;
 
@@ -32,17 +33,23 @@ public sealed class LedgerConservationTests
     }
 
     [Fact]
-    public void Starter_protium_is_included_when_no_entity_stores_it()
+    public void Starter_protium_is_included_in_the_ship_composition()
     {
         var config = GenesisConfig.Load(FindConfig());
-        var generator = new WorldGenerator(config);
-        var synthesize = typeof(WorldGenerator).GetMethod(
-            "AmountToSynthesize",
-            BindingFlags.Instance | BindingFlags.NonPublic);
+        var ship = new WorldEntityRecord
+        {
+            Id = 1001,
+            TemplateName = EntityTemplates.PlayerShip,
+            DisplayName = "SHP-1",
+            X = 0,
+            Y = 0,
+        };
 
-        Assert.NotNull(synthesize);
-        var amount = (UInt128)synthesize!.Invoke(generator, [SubstanceLedgers.Protium, UInt128.Zero])!;
-        Assert.Equal(UInt128.Parse(config.StarterShipProtium), amount);
+        var compositions = GenesisComposition.Build(config, [ship]);
+        var composition = compositions[1001];
+
+        Assert.Equal(UInt128.Parse(config.StarterShipProtium),
+            composition[SubstanceLedgers.Protium]);
     }
 
     private static string FindConfig()

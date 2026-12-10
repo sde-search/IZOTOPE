@@ -41,6 +41,48 @@ public static class IntegerShareDistributor
     }
 
     /// <summary>
+    /// Раскладывает массу по весам, сохраняя порядок частей. Сумма строго равна totalMass:
+    /// неделимый остаток уходит элементу с наибольшим весом.
+    /// </summary>
+    public static IReadOnlyList<UInt128> DistributeExactParts(
+        UInt128 totalMass,
+        IReadOnlyList<UInt128> weights)
+    {
+        var parts = new UInt128[weights.Count];
+        if (weights.Count == 0 || totalMass == UInt128.Zero)
+            return parts;
+
+        UInt128 totalWeight = UInt128.Zero;
+        var primaryIndex = 0;
+        UInt128 maxWeight = UInt128.Zero;
+        for (var i = 0; i < weights.Count; i++)
+        {
+            totalWeight += weights[i];
+            if (weights[i] > maxWeight)
+            {
+                maxWeight = weights[i];
+                primaryIndex = i;
+            }
+        }
+
+        if (totalWeight == UInt128.Zero)
+            throw new ArgumentException("Sum of share weights must be greater than zero.", nameof(weights));
+
+        UInt128 allocated = UInt128.Zero;
+        for (var i = 0; i < weights.Count; i++)
+        {
+            parts[i] = totalMass * weights[i] / totalWeight;
+            allocated += parts[i];
+        }
+
+        var leftover = totalMass - allocated;
+        if (leftover > UInt128.Zero)
+            parts[primaryIndex] += leftover;
+
+        return parts;
+    }
+
+    /// <summary>
     /// Раскладывает неделимый остаток по долям и отдаёт финальный остаток
     /// первому элементу с наибольшим весом, чтобы сумма строго равнялась totalMass.
     /// </summary>

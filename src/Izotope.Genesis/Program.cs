@@ -103,6 +103,8 @@ if (ledger != null)
             lookupIds.Add(AccountId.From(SystemEntityIds.EntropySink, sub));
             lookupIds.Add(AccountId.From(SystemEntityIds.SynthesisMint, sub));
         }
+        foreach (var (eid, sub, _) in result.MintToEntity)
+            lookupIds.Add(AccountId.From(eid, sub));
 
         var posted = await ledger.GetPostedBatchAsync(lookupIds);
         PostedAmounts Get(EntityId eid, LedgerId sub) =>
@@ -126,8 +128,13 @@ if (ledger != null)
             if (tier == 0)
             {
                 var emitted = Get(SystemEntityIds.BigBang, sub).DebitsPosted;
+                var direct = UInt128.Zero;
+                foreach (var (eid, directSub, _) in result.MintToEntity)
+                    if (directSub == sub)
+                        direct += Get(eid, sub).Balance;
+
                 var pass = emitted > UInt128.Zero
-                    && LedgerConservation.IsPrecursorConserved(emitted, fsPosted, vaultPosted, entropyPosted);
+                    && fsPosted.Balance + vaultPosted.Balance + entropyPosted.Balance + direct == emitted;
                 allPass &= pass;
                 var name = SubstanceNames.PrecursorName(sub);
                 var icon = pass ? "PASS" : "FAIL";

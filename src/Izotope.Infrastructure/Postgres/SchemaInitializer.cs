@@ -30,7 +30,9 @@ public sealed class SchemaInitializer
                 display_name    TEXT        NOT NULL,
                 x               BIGINT      NOT NULL,
                 y               BIGINT      NOT NULL,
-                slots           JSONB       NOT NULL DEFAULT '{}'::jsonb
+                slots           JSONB       NOT NULL DEFAULT '{}'::jsonb,
+                blueprint_id    TEXT        NULL,
+                properties      JSONB       NOT NULL DEFAULT '[]'::jsonb
             );
 
             CREATE INDEX IF NOT EXISTS idx_world_entities_template
@@ -149,6 +151,8 @@ public sealed class SchemaInitializer
             ALTER TABLE idempotency_keys ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'completed';
 
             ALTER TABLE world_entities ADD COLUMN IF NOT EXISTS parent_entity_id BIGINT NULL;
+            ALTER TABLE world_entities ADD COLUMN IF NOT EXISTS blueprint_id TEXT NULL;
+            ALTER TABLE world_entities ADD COLUMN IF NOT EXISTS properties JSONB NOT NULL DEFAULT '[]'::jsonb;
 
             CREATE INDEX IF NOT EXISTS idx_world_entities_parent
                 ON world_entities (parent_entity_id)

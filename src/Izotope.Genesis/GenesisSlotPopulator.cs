@@ -1,5 +1,6 @@
 using Izotope.Core.Blueprints;
 using Izotope.Core.Constants;
+using Izotope.Core.Simulation;
 using Izotope.Infrastructure.Blueprints;
 using Izotope.Infrastructure.Postgres;
 
@@ -9,20 +10,18 @@ namespace Izotope.Genesis;
 
 /// <summary>
 /// Заполняет SlotsJson (дерево чертежей) для всех звёзд, планет и стартовых кораблей
-/// строго по фактическим массам из LayeredGenesisPlan (совпадающим с TigerBeetle).
+/// строго по фактическим массам из GenesisSynthesisPlan (совпадающим с TigerBeetle).
 /// </summary>
 public static class GenesisSlotPopulator
 {
     public static List<WorldEntityRecord> Populate(
         IReadOnlyList<WorldEntityRecord> entities,
-        LayeredGenesisPlan plan)
+        GenesisSynthesisPlan plan,
+        LabBlueprintCatalog? labCatalog = null)
     {
         var massesByEntity = new Dictionary<ulong, Dictionary<LedgerId, UInt128>>(entities.Count);
 
-        foreach (var (eid, sub, amt) in plan.Tier3Recipients)
-            AddMass(massesByEntity, eid.Value, sub, amt);
-
-        foreach (var (eid, sub, amt) in plan.Tier2DirectRecipients)
+        foreach (var (eid, sub, amt) in plan.MintToEntity)
             AddMass(massesByEntity, eid.Value, sub, amt);
 
         var registry = BlueprintRegistry.Default;
@@ -32,7 +31,28 @@ public static class GenesisSlotPopulator
         foreach (var entity in entities)
         {
             var actual = massesByEntity.TryGetValue((ulong)entity.Id, out var dict) ? dict : empty;
-            var node = CelestialBlueprintFactory.CreateForTemplate(entity.TemplateName, actual);
+            if (entity.BlueprintId == BlueprintRegistry.ShipStarterId)
+            {
+                var shipNode = StarterShipBlueprintFactory.CreateStarterShip();
+                VerifyExactMassMatch(entity, shipNode, actual);
+                result.Add(WithSlots(entity, shipNode));
+                continue;
+            }
+
+            var labEntry = entity.BlueprintId == null ? null : labCatalog?.Find(entity.BlueprintId);
+            if (labEntry != null)
+            {
+                var labNode = BuildLabNode(labEntry, actual);
+                VerifyExactMassMatch(entity, labNode, actual);
+                result.Add(WithSlots(entity, labNode));
+                continue;
+            }
+
+            // Старый путь для тел без лабораторного чертежа: только Ярусы 2–3.
+            var legacy = actual
+                .Where(pair => SubstanceLedgers.GetTier(pair.Key) >= 2)
+                .ToDictionary(pair => pair.Key, pair => pair.Value);
+            var node = CelestialBlueprintFactory.CreateForTemplate(entity.TemplateName, legacy);
             if (node == null)
             {
                 result.Add(entity);
@@ -46,22 +66,60 @@ public static class GenesisSlotPopulator
                     $"Invalid blueprint for {entity.TemplateName} #{entity.Id}: {string.Join("; ", validation.Errors)}");
             }
 
-            VerifyExactMassMatch(entity, node, actual);
-
-            result.Add(new WorldEntityRecord
-            {
-                Id = entity.Id,
-                TemplateName = entity.TemplateName,
-                DisplayName = entity.DisplayName,
-                X = entity.X,
-                Y = entity.Y,
-                SlotsJson = BlueprintSerializer.Serialize(node),
-                ParentEntityId = entity.ParentEntityId,
-            });
+            VerifyExactMassMatch(entity, node, legacy);
+            result.Add(WithSlots(entity, node));
         }
 
         return result;
     }
+
+    private static SlotNode BuildLabNode(
+        LabBlueprintEntry entry,
+        IReadOnlyDictionary<LedgerId, UInt128> actual)
+    {
+        var materials = new Dictionary<string, MaterialFill>(StringComparer.Ordinal);
+        foreach (var (substance, total) in actual.OrderBy(pair => pair.Key.Value))
+        {
+            var cells = entry.Graph.Nodes
+                .Where(node => node.LedgerId == substance.Value)
+                .OrderBy(node => node.Id)
+                .ToList();
+            if (cells.Count == 0)
+            {
+                throw new InvalidOperationException(
+                    $"Lab blueprint {entry.BlueprintId} has no cell for ledger {substance.Value}.");
+            }
+
+            var parts = IntegerShareDistributor.DistributeExactParts(
+                total,
+                cells.Select(node => node.Mass).ToList());
+            for (var i = 0; i < cells.Count; i++)
+            {
+                if (parts[i] == UInt128.Zero)
+                    continue;
+                materials["n" + cells[i].Id] = new MaterialFill(substance, parts[i]);
+            }
+        }
+
+        return new SlotNode
+        {
+            BlueprintId = entry.BlueprintId,
+            Materials = materials,
+        };
+    }
+
+    private static WorldEntityRecord WithSlots(WorldEntityRecord entity, SlotNode node) => new()
+    {
+        Id = entity.Id,
+        TemplateName = entity.TemplateName,
+        DisplayName = entity.DisplayName,
+        X = entity.X,
+        Y = entity.Y,
+        SlotsJson = BlueprintSerializer.Serialize(node),
+        ParentEntityId = entity.ParentEntityId,
+        BlueprintId = entity.BlueprintId,
+        Properties = entity.Properties,
+    };
 
     private static void AddMass(
         Dictionary<ulong, Dictionary<LedgerId, UInt128>> map,

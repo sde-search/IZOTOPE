@@ -10,6 +10,10 @@
     <PackageReference Include="tigerbeetle" Version="0.17.9" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Izotope.Core.Tests" />
+  </ItemGroup>
+
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>

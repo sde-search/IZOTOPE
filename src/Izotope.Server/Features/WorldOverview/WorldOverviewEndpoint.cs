@@ -27,6 +27,7 @@ public static class WorldOverviewEndpoint
         {
             services.AddSingleton(new SchemaInitializer(pgConnectionString));
             services.AddSingleton(new WorldRepository(pgConnectionString));
+            services.AddSingleton(new PlayerRepository(pgConnectionString));
 
             TigerBeetleLedgerService? ledger = null;
             if (!string.IsNullOrWhiteSpace(tbAddress))
@@ -38,6 +39,7 @@ public static class WorldOverviewEndpoint
             services.AddSingleton<IWorldOverviewProvider>(sp =>
                 new PgWorldOverviewProvider(
                     sp.GetRequiredService<WorldRepository>(),
+                    sp.GetRequiredService<PlayerRepository>(),
                     ledger,
                     substanceLedgerId));
         }

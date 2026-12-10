@@ -118,7 +118,11 @@ public sealed class CelestialBlueprintTests
             new() { Id = 4, TemplateName = EntityTemplates.PlayerShip, DisplayName = "SHP-1", X = 102_500, Y = 50_000 },
         };
 
-        var plan = LayeredGenesisPlanner.Build(config, entities);
+        var compositions = GenesisComposition.Build(config, entities);
+        var bodies = compositions
+            .Select(pair => (new EntityId(pair.Key), pair.Value))
+            .ToList();
+        var plan = GenesisSynthesisPlanner.Build(bodies, GenesisComposition.Environments(config));
         var populated = GenesisSlotPopulator.Populate(entities, plan);
 
         Assert.Equal(4, populated.Count);

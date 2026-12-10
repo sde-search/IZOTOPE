@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Izotope.Core.Constants;
 using Izotope.Core.Storage;
 using Npgsql;
@@ -29,7 +30,8 @@ public sealed class WorldRepository : IWorldRepository
         await conn.OpenAsync(ct);
 
         await using var writer = conn.BeginBinaryImport(
-            "COPY world_entities (id, template_name, display_name, x, y, slots) FROM STDIN (FORMAT BINARY)");
+            "COPY world_entities (id, template_name, display_name, x, y, slots, blueprint_id, properties, parent_entity_id) " +
+            "FROM STDIN (FORMAT BINARY)");
 
         foreach (var record in records)
         {
@@ -40,6 +42,15 @@ public sealed class WorldRepository : IWorldRepository
             writer.Write(record.X, NpgsqlTypes.NpgsqlDbType.Bigint);
             writer.Write(record.Y, NpgsqlTypes.NpgsqlDbType.Bigint);
             writer.Write(record.SlotsJson, NpgsqlTypes.NpgsqlDbType.Jsonb);
+            if (record.BlueprintId == null)
+                writer.WriteNull();
+            else
+                writer.Write(record.BlueprintId, NpgsqlTypes.NpgsqlDbType.Text);
+            writer.Write(SerializeProperties(record.Properties), NpgsqlTypes.NpgsqlDbType.Jsonb);
+            if (record.ParentEntityId == null)
+                writer.WriteNull();
+            else
+                writer.Write(record.ParentEntityId.Value, NpgsqlTypes.NpgsqlDbType.Bigint);
         }
 
         await writer.CompleteAsync(ct);
@@ -108,7 +119,7 @@ public sealed class WorldRepository : IWorldRepository
         await conn.OpenAsync(ct);
 
         const string sql = """
-            SELECT id, template_name, display_name, x, y, slots::text
+            SELECT id, template_name, display_name, x, y, slots::text, blueprint_id, properties::text
             FROM world_entities
             ORDER BY id
             LIMIT @limit OFFSET @offset
@@ -130,7 +141,45 @@ public sealed class WorldRepository : IWorldRepository
                 DisplayName = reader.GetString(2),
                 X = reader.GetInt64(3),
                 Y = reader.GetInt64(4),
-                SlotsJson = reader.GetString(5)
+                SlotsJson = reader.GetString(5),
+                BlueprintId = reader.IsDBNull(6) ? null : reader.GetString(6),
+                Properties = ReadProperties(reader.GetString(7)),
+            });
+        }
+
+        return results;
+    }
+
+    /// <summary>
+    /// Возвращает все записи мира (для агрегатов обзора).
+    /// </summary>
+    public async Task<IReadOnlyList<WorldEntityRecord>> GetAllEntitiesAsync(CancellationToken ct = default)
+    {
+        await using var conn = new NpgsqlConnection(_connectionString);
+        await conn.OpenAsync(ct);
+
+        const string sql = """
+            SELECT id, template_name, display_name, x, y, slots::text, blueprint_id, properties::text
+            FROM world_entities
+            ORDER BY id
+            """;
+
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+
+        var results = new List<WorldEntityRecord>();
+        while (await reader.ReadAsync(ct))
+        {
+            results.Add(new WorldEntityRecord
+            {
+                Id = reader.GetInt64(0),
+                TemplateName = reader.GetString(1),
+                DisplayName = reader.GetString(2),
+                X = reader.GetInt64(3),
+                Y = reader.GetInt64(4),
+                SlotsJson = reader.GetString(5),
+                BlueprintId = reader.IsDBNull(6) ? null : reader.GetString(6),
+                Properties = ReadProperties(reader.GetString(7)),
             });
         }
 
@@ -147,9 +196,10 @@ public sealed class WorldRepository : IWorldRepository
         await conn.OpenAsync(ct);
 
         const string sql = """
-            SELECT id, template_name, display_name, x, y, slots::text
+            SELECT id, template_name, display_name, x, y, slots::text, blueprint_id, properties::text
             FROM world_entities
             WHERE template_name = @template
+               OR (@template = 'PlayerShip' AND template_name = 'Ship')
             ORDER BY id
             LIMIT 1
             """;
@@ -168,7 +218,9 @@ public sealed class WorldRepository : IWorldRepository
                 DisplayName = reader.GetString(2),
                 X = reader.GetInt64(3),
                 Y = reader.GetInt64(4),
-                SlotsJson = reader.GetString(5)
+                SlotsJson = reader.GetString(5),
+                BlueprintId = reader.IsDBNull(6) ? null : reader.GetString(6),
+                Properties = ReadProperties(reader.GetString(7)),
             };
         }
 
@@ -184,7 +236,7 @@ public sealed class WorldRepository : IWorldRepository
         await conn.OpenAsync(ct);
 
         const string sql = """
-            SELECT id, template_name, display_name, x, y
+            SELECT id, template_name, display_name, x, y, blueprint_id
             FROM world_entities
             """;
 
@@ -200,7 +252,8 @@ public sealed class WorldRepository : IWorldRepository
                 EntityTemplates.GetMapKind(tpl),
                 reader.GetString(2),
                 reader.GetInt64(3),
-                reader.GetInt64(4)));
+                reader.GetInt64(4),
+                reader.IsDBNull(5) ? null : reader.GetString(5)));
         }
 
         return results;
@@ -214,9 +267,8 @@ public sealed class WorldRepository : IWorldRepository
         await using var conn = new NpgsqlConnection(_connectionString);
         await conn.OpenAsync(ct);
 
-        const string sql = "SELECT id, x, y FROM world_entities WHERE template_name = @tpl";
+        const string sql = "SELECT id, x, y FROM world_entities WHERE template_name IN ('PlayerShip', 'Ship')";
         await using var cmd = new NpgsqlCommand(sql, conn);
-        cmd.Parameters.AddWithValue("tpl", EntityTemplates.PlayerShip);
         await using var reader = await cmd.ExecuteReaderAsync(ct);
 
         var list = new List<(long, long, long)>();
@@ -285,7 +337,7 @@ public sealed class WorldRepository : IWorldRepository
         await conn.OpenAsync(ct);
 
         const string sql = """
-            SELECT id, template_name, display_name, x, y, slots::text, parent_entity_id
+            SELECT id, template_name, display_name, x, y, slots::text, parent_entity_id, blueprint_id, properties::text
             FROM world_entities
             WHERE id = @id
             """;
@@ -306,6 +358,8 @@ public sealed class WorldRepository : IWorldRepository
             Y = reader.GetInt64(4),
             SlotsJson = reader.GetString(5),
             ParentEntityId = reader.IsDBNull(6) ? null : reader.GetInt64(6),
+            BlueprintId = reader.IsDBNull(7) ? null : reader.GetString(7),
+            Properties = ReadProperties(reader.GetString(8)),
         };
     }
 
@@ -328,6 +382,14 @@ public sealed class WorldRepository : IWorldRepository
         cmd.Parameters.AddWithValue("slots", slotsJson);
         await cmd.ExecuteNonQueryAsync(ct);
     }
+
+    internal static string SerializeProperties(IReadOnlyList<string> properties) =>
+        JsonSerializer.Serialize(properties);
+
+    internal static IReadOnlyList<string> ReadProperties(string json) =>
+        string.IsNullOrWhiteSpace(json)
+            ? []
+            : JsonSerializer.Deserialize<List<string>>(json) ?? [];
 
     /// <summary>
     /// Имя шаблона сущности. Нужно, чтобы иконка совпала с видом на карте.
