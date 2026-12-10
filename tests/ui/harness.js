@@ -59,17 +59,44 @@ function jsonResponse(ok, body) {
 //   GET    /api/dev/blueprints          → blueprints (список)
 //   GET    /api/dev/blueprints/{id}     → blueprintDetails[id]
 //   POST   /api/dev/blueprints/preview  → preview (объект или функция)
+//   GET    /api/world/map               → worldMap (объект или функция)
+//   GET    /api/world/entity/{id}       → worldEntity (объект или функция; { status: 404 } — ошибка)
 //   POST/PUT/DELETE                     → onRequest(url, opts, method), ответ с id
 // Имена веществ (`name`) приходят с API по-английски (Protium, Anchor):
 // страница больше не подключает `/substance-names.js` с русским словарём.
 function installFetch(window, {
   properties, mechanics, materials, blueprints, blueprintDetails, preview, onRequest,
-  authMe, catalog, constructionPlan, constructionStatus, onConstructionExecute, speedCalc, events
+  authMe, catalog, constructionPlan, constructionStatus, onConstructionExecute, speedCalc, events,
+  worldMap, worldEntity
 }) {
   window.fetch = async (url, opts) => {
     const target = String(url);
     const method = (opts && opts.method) || 'GET';
     const body = opts && opts.body ? JSON.parse(opts.body) : null;
+
+    if (target.includes('/api/world/map')) {
+      if (typeof worldMap === 'function') return jsonResponse(true, await worldMap(target));
+      return jsonResponse(true, worldMap || {
+        defaultSpeed: 42,
+        bounds: { minX: -1000, maxX: 1000, minY: -1000, maxY: 1000 },
+        points: []
+      });
+    }
+
+    const entity = /\/api\/world\/entity\/(\d+)$/.exec(target);
+    if (entity) {
+      const answer = typeof worldEntity === 'function'
+        ? await worldEntity(Number(entity[1]))
+        : worldEntity;
+      if (answer && typeof answer.status === 'number' && answer.status >= 400) {
+        return {
+          ok: false,
+          status: answer.status,
+          json: async () => answer
+        };
+      }
+      return jsonResponse(true, answer || {});
+    }
 
     if (target.includes('/api/events')) {
       return jsonResponse(true, events || []);
@@ -190,6 +217,10 @@ async function createLab(options = {}) {
     onConstructionExecute = null,
     speedCalc = null,
     events = [],
+    worldMap = null,
+    worldEntity = null,
+    // jsdom не реализует canvas: страница с getContext('2d') падает без заглушки.
+    beforeScripts = null,
     // jsdom не реализует confirm(): по умолчанию соглашаемся, а тест может отказать.
     confirmResult = true,
     settleMs = 300
@@ -207,9 +238,11 @@ async function createLab(options = {}) {
   if (apiKey) window.localStorage.setItem('izo_api_key', apiKey);
   installFetch(window, {
     properties, mechanics, materials, blueprints, blueprintDetails, preview, onRequest,
-    authMe, catalog, constructionPlan, constructionStatus, onConstructionExecute, speedCalc, events
+    authMe, catalog, constructionPlan, constructionStatus, onConstructionExecute, speedCalc, events,
+    worldMap, worldEntity
   });
   window.confirm = () => confirmResult;
+  if (beforeScripts) beforeScripts(window);
 
   for (const script of scriptsOf(html)) {
     if (script.code !== undefined) {

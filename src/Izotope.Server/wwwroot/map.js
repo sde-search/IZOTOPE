@@ -18,6 +18,7 @@ var state = {
   points: [],       // [id, kind, name, x, y]
   waves: [],        // активные волны сканера/чата
   densityCache: {}, // ledgerId -> { cellSize, label, totalMass, cells, hotspots }
+  entityCache: {},  // entityId -> Promise<детали карточки из /api/world/entity/{id}>
   density: null,    // текущий загруженный слой плотности
   hotspots: [],     // очаги редкостей [x, y, radius, kind]
   bounds: { minX: -5000000, maxX: 5000000, minY: -5000000, maxY: 5000000 },
@@ -89,6 +90,78 @@ function escapeHtml(s) {
   var d = document.createElement('div');
   d.appendChild(document.createTextNode(String(s)));
   return d.innerHTML;
+}
+
+// Большие целые приходят строками (UInt128): группируем цифры, не пересчитывая в Number.
+function fmtBig(value) {
+  var s = value === null || value === undefined ? '' : String(value).trim();
+  if (!/^\d+$/.test(s)) return s;
+  return s.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+}
+
+// Карточка состава: чертёж, строки «имя — количество», итоговая масса.
+// Чистая функция от ответа /api/world/entity/{id}: её проверяет jsdom-тест.
+function compositionHtml(details) {
+  if (!details || details.error) {
+    return '<div class="composition-note">состав недоступен</div>';
+  }
+
+  var html = '<div class="composition-blueprint">Чертёж: ' +
+    escapeHtml(details.blueprintId || '—') + '</div>';
+
+  var lines = details.composition || [];
+  if (lines.length === 0) {
+    html += '<div class="composition-note">состав не заполнен</div>';
+  } else {
+    html += '<ul class="composition-list">';
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i] || {};
+      html += '<li class="composition-row" data-ledger="' + escapeHtml(line.ledgerId || '') + '">' +
+        '<span class="composition-name">' + escapeHtml(line.name || ('#' + line.ledgerId)) + '</span>' +
+        ' — ' +
+        '<span class="composition-amount">' + escapeHtml(fmtBig(line.amount)) + '</span></li>';
+    }
+    html += '</ul>';
+  }
+
+  html += '<div class="composition-total">Итого масса: ' +
+    escapeHtml(fmtBig(details.totalMass || '0')) + '</div>';
+  return html;
+}
+
+// Детали сущности запрашиваются один раз на id; ошибка не кэшируется, чтобы клик пробовал снова.
+function requestEntityDetails(entityId) {
+  var key = String(entityId);
+  if (state.entityCache[key]) return state.entityCache[key];
+
+  var request = fetch('/api/world/entity/' + encodeURIComponent(key))
+    .then(function(res) {
+      if (res.status === 404) return { error: 'объект не найден на сервере' };
+      if (!res.ok) return { error: 'состав недоступен (HTTP ' + res.status + ')' };
+      return res.json();
+    })
+    .catch(function() {
+      return { error: 'состав недоступен: нет связи с сервером' };
+    })
+    .then(function(details) {
+      if (details && details.error) delete state.entityCache[key];
+      return details;
+    });
+
+  state.entityCache[key] = request;
+  return request;
+}
+
+// Догружает состав в уже нарисованную карточку и не трогает её, если выбор сменился.
+function renderSelectionComposition(point) {
+  var entityId = point[0];
+  requestEntityDetails(entityId).then(function(details) {
+    if (!state.selected || state.selected[0] !== entityId) return;
+    var holder = document.getElementById('selectionComposition');
+    if (!holder) return;
+    holder.className = 'composition-slot';
+    holder.innerHTML = compositionHtml(details);
+  });
 }
 
 function worldToScreen(wx, wy) {
@@ -584,7 +657,9 @@ function renderSelection() {
     'Тип: ' + escapeHtml(KIND_LABELS[p[1]] || 'Объект') + '<br>' +
     'X: ' + fmt(p[3]) + '<br>' +
     'Y: ' + fmt(p[4]) +
-    (tr ? '<br>Дистанция: ' + fmt(tr.dist) + ' ед.<br>Время пути: ~' + fmt(tr.hours) + ' ч (' + tr.days + ' сут.)' : '');
+    (tr ? '<br>Дистанция: ' + fmt(tr.dist) + ' ед.<br>Время пути: ~' + fmt(tr.hours) + ' ч (' + tr.days + ' сут.)' : '') +
+    '<div id="selectionComposition" class="composition-slot composition-pending">Состав: загрузка…</div>';
+  renderSelectionComposition(p);
 
   if (p[1] === KIND_SHIP) {
     actions.style.display = 'none';
