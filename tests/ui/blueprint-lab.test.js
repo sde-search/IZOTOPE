@@ -26,19 +26,29 @@ function speedProperty() {
     title: 'Скорость',
     draft: false,
     reader: 'speed',
+    params: { base: '42', min: '1', max: '420' },
     substances: ['101']
   };
 }
 
-function consumers() {
-  return [{ key: 'speed', title: 'движение', description: 'Скорость объекта, ед/ч' }];
+function mechanics() {
+  return [{
+    key: 'speed',
+    title: 'движение',
+    description: 'Скорость объекта, ед/ч',
+    parameters: [
+      { name: 'base', title: 'Базовая скорость', kind: 'number', defaultValue: '42', description: '' },
+      { name: 'min', title: 'Минимум', kind: 'number', defaultValue: '1', description: '' },
+      { name: 'max', title: 'Максимум', kind: 'number', defaultValue: '420', description: '' }
+    ]
+  }];
 }
 
 function labOptions(extra) {
   return Object.assign({
     pageFile: 'blueprint-lab.html',
     properties: [speedProperty()],
-    consumers: consumers(),
+    mechanics: mechanics(),
     materials: catalogue()
   }, extra || {});
 }
@@ -305,11 +315,13 @@ describe('лаборатория чертежей: ячейки с массой'
       channels: [{
         key: 'speed',
         title: 'движение',
-        hasConsumer: true,
+        hasMechanic: true,
         usefulMass: '300',
         cellsMass: '1000',
         efficiencyPermille: 300,
-        value: 12
+        kind: 'number',
+        value: 12,
+        unit: 'ед/ч'
       }],
       stats: { totalMass: '1000', shieldRating: 0, bioSupportRating: 0, fuelDeltaPermille: 0 }
     };
@@ -322,7 +334,8 @@ describe('лаборатория чертежей: ячейки с массой'
     attachProperty(window, document, 'speed');
 
     const panel = document.getElementById('propertyEditor').textContent;
-    assert.ok(panel.includes('канал: speed → движение'), 'панель показывает канал и потребителя');
+    assert.ok(panel.includes('канал: speed → движение'), 'панель показывает канал и механика');
+    assert.ok(panel.includes('base=42'), 'панель показывает параметры свойства');
 
     await window.refreshPreview();
 
@@ -331,6 +344,35 @@ describe('лаборатория чертежей: ячейки с массой'
     assert.ok(box.includes('speed → движение'), 'канал speed в превью');
     assert.ok(box.includes('30%'), 'покрытие канала');
     assert.ok(box.includes('12 ед/ч'), 'оценка скорости из потребителя');
+  });
+
+  test('флаг в канале показывается как да/нет', async () => {
+    const preview = {
+      totalMass: '1000',
+      byLedger: [{ ledgerId: 101, name: 'T1_compound00', mass: '1000' }],
+      roleStatsAvailable: false,
+      channels: [{
+        key: 'trade', title: 'торговля', hasMechanic: true,
+        usefulMass: '1000', cellsMass: '1000', efficiencyPermille: 1000,
+        kind: 'flag', value: 1, unit: ''
+      }],
+      stats: {}
+    };
+
+    const { window, document } = await createLab(labOptions({
+      properties: [{ id: 'prop_trade', title: 'Торговля', draft: false, reader: 'trade', params: {}, substances: ['101'] }],
+      preview
+    }));
+
+    const id = addCell(window, document);
+    setSubstance(window, document, id, 101);
+    setMass(window, document, id, '1000');
+    attachProperty(window, document, 'prop_trade');
+    await window.refreshPreview();
+
+    const box = document.getElementById('previewStats').textContent;
+    assert.ok(box.includes('trade'), 'канал торговли в превью');
+    assert.ok(box.includes('да'), 'флаг показан как «да»');
   });
 
   test('свойство без потребителя показывает «без потребителя»', async () => {

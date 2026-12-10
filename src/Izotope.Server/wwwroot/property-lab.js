@@ -2,7 +2,8 @@
 // Ячейки чертежа с этими веществами кормят свойство; формула зависимости задаётся отдельно.
 var properties = [];
 var materials = [];
-var consumers = [];
+var mechanics = [];
+var parameterValues = {};
 // null — ничего не выбрано; '' — новый черновик; 'prop_x' — существующее
 var selectedId = null;
 // Отмеченные вещества текущей карточки (LedgerId числами, порядок выбора).
@@ -176,6 +177,7 @@ function renderForm() {
   var titleInput = document.getElementById('propTitle');
   titleInput.value = (!isNew && prop) ? prop.title : '';
   document.getElementById('propKey').value = (!isNew && prop) ? (prop.reader || '') : '';
+  parameterValues = (!isNew && prop && prop.params) ? Object.assign({}, prop.params) : {};
   selectedSubstances = (!isNew && prop)
     ? (prop.substances || []).map(Number)
     : [];
@@ -186,6 +188,7 @@ function renderForm() {
 
   renderConsumerHints();
   updateConsumerStatus();
+  renderMechanicFields(false);
   focusCardSubstance();
   renderSelected();
   refreshFormula();
@@ -216,7 +219,7 @@ async function saveDraft() {
     return;
   }
 
-  var body = { title: title, reader: reader, substances: selectedSubstances.slice() };
+  var body = { title: title, reader: reader, params: schemaParams(), substances: selectedSubstances.slice() };
   var updating = !!prop;
   var url = updating ? '/api/dev/properties/' + encodeURIComponent(prop.id) : '/api/dev/properties';
   try {
@@ -255,14 +258,26 @@ async function deleteDraft() {
 function renderConsumerHints() {
   var list = document.getElementById('consumerHints');
   if (!list) return;
-  list.innerHTML = consumers.map(function (c) {
-    return '<option value="' + escapeHtml(c.key) + '">' + escapeHtml(c.key + ' — ' + c.title) + '</option>';
+  list.innerHTML = mechanics.map(function (m) {
+    return '<option value="' + escapeHtml(m.key) + '">' + escapeHtml(m.key + ' — ' + m.title) + '</option>';
   }).join('');
 }
 
-function consumerByKey(key) {
+function mechanicByKey(key) {
   var normalized = String(key || '').trim().toLowerCase();
-  return consumers.find(function (c) { return c.key === normalized; }) || null;
+  return mechanics.find(function (m) { return m.key === normalized; }) || null;
+}
+
+function schemaParams() {
+  var mechanic = mechanicByKey(document.getElementById('propKey').value);
+  if (!mechanic) return {};
+  var result = {};
+  (mechanic.parameters || []).forEach(function (p) {
+    result[p.name] = parameterValues[p.name] === undefined
+      ? (p.defaultValue || '')
+      : parameterValues[p.name];
+  });
+  return result;
 }
 
 function updateConsumerStatus() {
@@ -273,10 +288,45 @@ function updateConsumerStatus() {
     el.textContent = 'Ключ не задан: свойство-черновик.';
     return;
   }
-  var consumer = consumerByKey(key);
-  el.textContent = consumer
-    ? 'Потребитель: ' + consumer.title + ' (' + consumer.description + ').'
+  var mechanic = mechanicByKey(key);
+  el.textContent = mechanic
+    ? 'Механика: ' + mechanic.title + ' (' + mechanic.description + ').'
     : 'Потребителя нет: ключ сохранён, механики пока нет.';
+}
+
+function renderMechanicFields(reset) {
+  var box = document.getElementById('mechanicParams');
+  if (!box) return;
+  var mechanic = mechanicByKey(document.getElementById('propKey').value);
+  var parameters = (mechanic && mechanic.parameters) || [];
+  if (!parameters.length) {
+    parameterValues = {};
+    box.innerHTML = '';
+    return;
+  }
+
+  if (reset) parameterValues = {};
+  var filtered = {};
+  parameters.forEach(function (p) {
+    filtered[p.name] = parameterValues[p.name] === undefined
+      ? (p.defaultValue || '')
+      : parameterValues[p.name];
+  });
+  parameterValues = filtered;
+
+  box.innerHTML = '<div class="tier-title">Параметры механики</div>' + parameters.map(function (p) {
+    var value = parameterValues[p.name] === undefined ? (p.defaultValue || '') : parameterValues[p.name];
+    return '<label class="field"><span>' + escapeHtml(p.title) + ' (' + escapeHtml(p.name) + ')</span>' +
+      '<input data-param="' + escapeHtml(p.name) + '" type="text" value="' + escapeHtml(value) +
+      '" placeholder="' + escapeHtml(p.defaultValue || '') + '">' +
+      '<span class="note">' + escapeHtml(p.description || '') + '</span></label>';
+  }).join('');
+
+  box.querySelectorAll('input[data-param]').forEach(function (input) {
+    input.addEventListener('input', function () {
+      parameterValues[input.dataset.param] = input.value;
+    });
+  });
 }
 
 async function seedExamples() {
@@ -332,13 +382,13 @@ async function load() {
     materials = [];
   }
   try {
-    var cons = await fetch('/api/dev/consumers');
-    if (cons.ok) {
-      var payload = await cons.json();
-      consumers = Array.isArray(payload) ? payload : [];
+    var mech = await fetch('/api/dev/mechanics');
+    if (mech.ok) {
+      var payload = await mech.json();
+      mechanics = Array.isArray(payload) ? payload : [];
     }
   } catch (err) {
-    consumers = [];
+    mechanics = [];
   }
   renderConsumerHints();
   updateConsumerStatus();
@@ -347,7 +397,11 @@ async function load() {
 
 // Ввод в поле названия сразу меняет крупную строку «Название ← вещества».
 document.getElementById('propTitle').addEventListener('input', refreshFormula);
-document.getElementById('propKey').addEventListener('input', updateConsumerStatus);
+document.getElementById('propKey').addEventListener('input', function () {
+  parameterValues = {};
+  updateConsumerStatus();
+  renderMechanicFields(true);
+});
 document.getElementById('substanceTier').addEventListener('change', renderSubstancePick);
 document.getElementById('substancePick').addEventListener('change', syncPreviewFromPick);
 document.getElementById('substanceAdd').addEventListener('click', addSubstance);

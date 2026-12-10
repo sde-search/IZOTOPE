@@ -1,6 +1,6 @@
 # Память агента: текущее состояние IZOTOPE
 
-**Обновлено:** 2026-12-09, ветка `feature/cursor-authoring-architecture-docs`.
+**Обновлено:** 2026-12-10, ветка `feature/cursor-authoring-architecture-docs`.
 **Назначение:** короткая карта, чтобы не перечитывать проект. Подробности — в `AGENTS.md`, `docs/`, `Documents/plans/`.
 
 ## Последние коммиты
@@ -19,12 +19,13 @@
 
 | Слой | Файлы | Ответственность |
 |---|---|---|
-| Core/Blueprints | `GameProperty`, `PropertyRules`, `PropertyValue`, `PropertyChannel`, `IPropertyConsumer`, `PropertyCatalog` | свойство-канал, покрытие, полезная масса |
+| Core/Blueprints | `GameProperty`, `PropertyRules`, `PropertyValue`, `PropertyChannel`, `IGameMechanic`, `MechanicContext`, `MechanicResult`, `MechanicParameter`, `PropertyCatalog` | свойство-канал, покрытие, механики |
 | Core/Blueprints | `BlueprintGraphNode` (`UInt128 Mass`), `BlueprintGraphRules` (`Validate`, `ToSlotNode`), `BlueprintSerializer`, `SlotNode` | чертёж и экземпляр |
 | Core/Simulation | `SubstanceComposition` (доли), `RecipeRegistry`, `Tier1/2/3Recipes`, `FuelPhysics`, `ScannerPhysics` | физика и рецепты |
 | Core/Constants | `SubstanceNames` (дефолт + override), `SubstanceLedgers`, `UInt128StringJsonConverter` | реестр 58 и сериализация |
 | Infrastructure | `CustomBlueprintJson`, `Postgres/*Repository`, `TigerBeetle/*` | хранение, леджер |
-| Server/Features/Properties | `PropertyEndpoint`, `ConsumerEndpoint`, `Consumers/SpeedConsumer`, `PropertyConsumers` | каналы и потребители |
+| Server/Features/Properties | `PropertyEndpoint`, `MechanicEndpoint`, `Mechanics/SpeedMechanic` | каналы и параметры |
+| Server/Services | `PropertyMechanics` (реестр), `PropertyFileStore` | механики и файл свойств |
 | Server/Features/Blueprints | `CustomBlueprintEndpoint`, `CustomBlueprintPayload`, `BlueprintEndpoint` (install) | чертежи, превью, установка |
 | Server/Features/Materials | `MaterialTraitEndpoint`, `MaterialNameEndpoint`, `RecipeEndpoint` | traits, имена, рецепты |
 | Server/Services | `PropertyFileStore`, `SubstanceNameFileStore`, `LabBlueprintFileStore`, `ShipStatsProvider` | файлы данных и ТТХ |
@@ -40,7 +41,9 @@
 - Ячейка кормит свойство, если вещество содержит цель с долей ≥ 1% (`SharePermille ≥ 10`, шкала 1000).
 - Полезная масса = `Σ масса × доля / 1000`; остаток — балласт, входит в общую массу.
 - `CellShare` — максимум доли по веществам свойства (не сумма).
-- Потребители: `speed` (`42 × efficiency / 1000`, кламп 1..420). Другие — по мере написания.
+- Свойство хранит параметры механики (`params`); `PropertyRules` проверяет имена `^[a-z0-9_]{1,32}$`, значения ≤64 и схему.
+- Механика: `speed` (`base=42`, `min=1`, `max=420`, `base × efficiency / 1000`, кламп, 0 без покрытия; `base≥0`, `min≥0`, `max≥min`). Другие — по мере написания.
+- Все свойства одного ключа обязаны иметь одинаковые эффективные `params`; иначе `400`. `PropertyMechanics` лежит в `Server/Services`.
 - Имена веществ: `T{tier}_{slug}{NN}`, правится хвост после `T{n}_`, файл `Data/substance_names.json`.
 
 ## Что работает / что заглушка
@@ -49,18 +52,18 @@
 
 **Заглушки/пробелы:**
 - `POST /api/blueprints/install` пишет только `blueprintId`, `applied: false`; массы ячеек не материализуются, переводов в TigerBeetle нет.
-- Канал `speed` считается в превью, в полёте не применяется.
+- Механики считаются только в превью; в полёте не применяются.
 - Статы по ролям `engine`/`tank`/`scanner`/`hull` — легаси; плоские ячейки их не задают, скорость в старом расчёте = 42.
 - Мир рождается из шаблонов (`EntityCoordinateGenerator`, `GenesisSlotPopulator`); `CelestialBlueprintCatalog` — второй реестр, лаборатория его не правит.
 - `PropertyFileStore` читает файл при старте; игровой сервер видит новые свойства после рестарта.
-- `CustomBlueprintEndpoint` > 200 строк, серверный payload без тестов.
+- Серверный payload без тестов; `CustomBlueprintPayload`/`CustomBlueprintPropertyPayload` разделены.
 
 ## Проверки
 
 ```
 dotnet build
-dotnet test                 # 208 на момент записи
-cd tests/ui && npm test     # 52 на момент записи
+dotnet test                 # 220 на момент записи
+cd tests/ui && npm test     # 57 на момент записи
 ```
 
 Индекс символов: `grep -P '^Имя\t' .tags`; пересборка:
@@ -71,6 +74,6 @@ cd tests/ui && npm test     # 52 на момент записи
 ## Ближайшие шаги
 
 1. Материализовать ячейки чертежа в TigerBeetle (`TransferFlags.Linked`, сверка сумм) — тогда канал заработает в полёте.
-2. Потребители `tank`, `scanner`, `cargo`, `shield`, `bio` — тот же механизм, без хардкода в конструкторе.
+2. Механики `tank`, `scanner`, `cargo`, `shield`, `bio` — тот же контракт `IGameMechanic`.
 3. Свести `CelestialBlueprintCatalog` и лабораторные чертежи; рождение мира из чертежей.
 4. Кэш долей 58×58 и тесты серверного payload (P2 из ревью).

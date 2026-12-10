@@ -16,7 +16,7 @@ internal static class CustomBlueprintPayload
         string category,
         BlueprintGraph graph,
         PropertyFileStore? store,
-        PropertyConsumers? consumers)
+        PropertyMechanics? mechanics)
     {
         var catalog = Catalog(store);
         var groups = CustomBlueprintPropertyPayload.GroupByKey(graph, catalog);
@@ -40,8 +40,8 @@ internal static class CustomBlueprintPayload
                 "Масса, щит и жизнеобеспечение считаются из состава и масс ячеек.",
             },
             stats = EntityComputedStatsDto.From(stats),
-            propertyScores = CustomBlueprintPropertyPayload.PropertyScores(graph, catalog, consumers, groups),
-            channels = CustomBlueprintPropertyPayload.Channels(graph, consumers, groups),
+            propertyScores = CustomBlueprintPropertyPayload.PropertyScores(graph, catalog, mechanics, groups),
+            channels = CustomBlueprintPropertyPayload.Channels(graph, mechanics, groups),
         };
     }
 

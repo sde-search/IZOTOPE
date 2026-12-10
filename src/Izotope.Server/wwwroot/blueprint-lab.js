@@ -6,7 +6,7 @@ var TIER_TITLES = ['Ярус 0 — прекурсоры', 'Ярус 1 — сое
 var materials = [];
 var materialById = {};
 var propertyCatalog = [];
-var consumers = [];
+var mechanics = [];
 var state = { nextId: 1, cells: [], properties: [], serverShares: {} };
 var currentId = '';
 
@@ -62,10 +62,10 @@ function propertyById(id) {
   return propertyCatalog.find(function (p) { return p.id === id; });
 }
 
-function consumerFor(key) {
-  var normalized = String(key || '').trim();
+function mechanicFor(key) {
+  var normalized = String(key || '').trim().toLowerCase();
   if (!normalized) return null;
-  return consumers.find(function (c) { return c.key === normalized; }) || null;
+  return mechanics.find(function (m) { return m.key === normalized; }) || null;
 }
 
 function propertySubstances(property) {
@@ -314,11 +314,14 @@ function renderProperties() {
     var coverageText = (status.satisfied && status.efficiencyPermille === 0)
       ? '<1%'
       : coverage + '%';
-    var key = String(property.reader || '').trim();
-    var consumer = consumerFor(key);
+    var key = String(property.reader || '').trim().toLowerCase();
+    var mechanic = mechanicFor(key);
     var channelText = !key
       ? 'канал: не задан'
-      : (consumer ? 'канал: ' + key + ' → ' + consumer.title : 'без потребителя');
+      : (mechanic ? 'канал: ' + key + ' → ' + mechanic.title : 'без потребителя');
+    var paramsText = Object.keys(property.params || {}).map(function (name) {
+      return name + '=' + property.params[name];
+    }).join(', ');
     return '<div class="prop-item">' +
       '<div class="stat-row"><span>' + escapeHtml(property.title) + ' ← ' + escapeHtml(names || '(вещества не выбраны)') + '</span>' +
         '<button class="danger" type="button" data-drop="' + escapeHtml(use.propertyId) + '">снять</button></div>' +
@@ -326,6 +329,7 @@ function renderProperties() {
         ' · полезная масса: ' + status.usefulMass.toString() + ' из ' + status.cellsMass.toString() +
         ' · обязательно: </span>' + mark + '</div>' +
       '<div class="stat-row"><span>' + escapeHtml(channelText) + '</span></div>' +
+      (paramsText ? '<div class="stat-row"><span>параметры: ' + escapeHtml(paramsText) + '</span></div>' : '') +
       '</div>';
   }).join('');
 
@@ -426,9 +430,14 @@ function renderPreview(data) {
   } else {
     channels.forEach(function (channel) {
       var pct = (Number(channel.efficiencyPermille) / 10);
-      var value = channel.value === null || channel.value === undefined
-        ? 'потребителя нет'
-        : channel.value + (channel.key === 'speed' ? ' ед/ч' : '');
+      var value;
+      if (channel.value === null || channel.value === undefined) {
+        value = 'потребителя нет';
+      } else if (channel.kind === 'flag') {
+        value = channel.value ? 'да' : 'нет';
+      } else {
+        value = channel.value + (channel.unit ? ' ' + channel.unit : '');
+      }
       var name = channel.key + (channel.title ? ' → ' + channel.title : '');
       html += '<div class="stat-row"><span>' + escapeHtml(name) + '</span><span>' +
         pct + '% · ' + escapeHtml(channel.usefulMass) + ' из ' + escapeHtml(channel.cellsMass) +
@@ -623,11 +632,11 @@ async function loadProperties() {
   propertyCatalog = Array.isArray(payload && payload.properties) ? payload.properties : [];
 }
 
-async function loadConsumers() {
-  var res = await fetch('/api/dev/consumers');
+async function loadMechanics() {
+  var res = await fetch('/api/dev/mechanics');
   if (!res.ok) return;
   var payload = await res.json().catch(function () { return []; });
-  consumers = Array.isArray(payload) ? payload : [];
+  mechanics = Array.isArray(payload) ? payload : [];
 }
 
 async function loadMaterials() {
@@ -646,7 +655,7 @@ async function loadMaterials() {
 
 async function init() {
   await loadProperties();
-  await loadConsumers();
+  await loadMechanics();
   await loadMaterials();
   renderCells();
   renderProperties();

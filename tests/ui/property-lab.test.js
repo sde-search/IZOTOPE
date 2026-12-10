@@ -14,6 +14,7 @@ function speedProperty() {
     title: 'Скорость',
     draft: false,
     reader: 'speed',
+    params: { base: '42', min: '1', max: '420' },
     substances: ['101']
   };
 }
@@ -28,8 +29,17 @@ function keylessDraft() {
   };
 }
 
-function consumers() {
-  return [{ key: 'speed', title: 'движение', description: 'Скорость объекта, ед/ч' }];
+function mechanics() {
+  return [{
+    key: 'speed',
+    title: 'движение',
+    description: 'Скорость объекта, ед/ч',
+    parameters: [
+      { name: 'base', title: 'Базовая скорость', kind: 'number', defaultValue: '42', description: '' },
+      { name: 'min', title: 'Минимум', kind: 'number', defaultValue: '1', description: '' },
+      { name: 'max', title: 'Максимум', kind: 'number', defaultValue: '420', description: '' }
+    ]
+  }];
 }
 
 function materialCatalogue() {
@@ -80,7 +90,7 @@ describe('конструктор свойств: канал и свободны�
   test('загрузка: placeholder виден, карточка скрыта, список единый', async () => {
     const { document } = await createLab({
       properties: [speedProperty(), keylessDraft()],
-      consumers: consumers(),
+      mechanics: mechanics(),
       materials: materialCatalogue()
     });
 
@@ -95,7 +105,7 @@ describe('конструктор свойств: канал и свободны�
   test('«+ Свойство» открывает форму с двумя выпадающими списками', async () => {
     const { window, document } = await createLab({
       properties: [speedProperty()],
-      consumers: consumers(),
+      mechanics: mechanics(),
       materials: materialCatalogue()
     });
 
@@ -115,7 +125,7 @@ describe('конструктор свойств: канал и свободны�
   test('смена тира пересобирает список веществ', async () => {
     const { window, document } = await createLab({
       properties: [speedProperty()],
-      consumers: consumers(),
+      mechanics: mechanics(),
       materials: materialCatalogue()
     });
 
@@ -131,7 +141,7 @@ describe('конструктор свойств: канал и свободны�
   test('«Скорость» показывает ключ и известного потребителя', async () => {
     const { window, document } = await createLab({
       properties: [speedProperty()],
-      consumers: consumers(),
+      mechanics: mechanics(),
       materials: materialCatalogue()
     });
 
@@ -140,14 +150,14 @@ describe('конструктор свойств: канал и свободны�
     assert.ok(document.getElementById('cardFormula').textContent.includes('Скорость ← T1_compound00'));
     assert.equal(document.getElementById('propTitle').value, 'Скорость');
     assert.equal(document.getElementById('propKey').value, 'speed');
-    assert.ok(document.getElementById('consumerStatus').textContent.includes('Потребитель: движение'));
+    assert.ok(document.getElementById('consumerStatus').textContent.includes('Механика: движение'));
     assert.ok(document.getElementById('selectedSubstances').textContent.includes('compound00'));
   });
 
   test('неизвестный ключ даёт «Потребителя нет»', async () => {
     const { window, document } = await createLab({
       properties: [speedProperty()],
-      consumers: consumers(),
+      mechanics: mechanics(),
       materials: materialCatalogue()
     });
 
@@ -157,12 +167,102 @@ describe('конструктор свойств: канал и свободны�
     assert.ok(document.getElementById('consumerStatus').textContent.includes('Потребителя нет'));
   });
 
+  test('по ключу speed появляются поля base/min/max с дефолтами', async () => {
+    const { window, document } = await createLab({
+      properties: [speedProperty()],
+      mechanics: mechanics(),
+      materials: materialCatalogue()
+    });
+
+    window.selectDraft('');
+    setKey(window, document, 'speed');
+
+    const names = Array.from(document.querySelectorAll('#mechanicParams input[data-param]'))
+      .map((input) => input.dataset.param);
+    assert.deepEqual(names, ['base', 'min', 'max']);
+    assert.equal(document.querySelector('#mechanicParams input[data-param="base"]').value, '42');
+    assert.equal(document.querySelector('#mechanicParams input[data-param="max"]').value, '420');
+  });
+
+  test('неизвестный ключ не рисует полей параметров', async () => {
+    const { window, document } = await createLab({
+      properties: [speedProperty()],
+      mechanics: mechanics(),
+      materials: materialCatalogue()
+    });
+
+    window.selectDraft('');
+    setKey(window, document, 'my_key');
+
+    assert.equal(document.querySelectorAll('#mechanicParams input[data-param]').length, 0);
+    assert.ok(document.getElementById('consumerStatus').textContent.includes('Потребителя нет'));
+  });
+
+  test('мусорные параметры сохранённого свойства не отправляются', async () => {
+    let sentRequest = null;
+    const property = Object.assign(speedProperty(), {
+      params: { base: '42', min: '1', max: '420', junk: 'x' }
+    });
+
+    const { window, document } = await createLab({
+      properties: [property],
+      mechanics: mechanics(),
+      materials: materialCatalogue(),
+      onRequest: (url, opts, method) => {
+        sentRequest = { url, method, body: JSON.parse(opts.body) };
+        return property;
+      }
+    });
+
+    window.selectDraft('speed');
+
+    assert.equal(document.querySelector('#mechanicParams input[data-param="junk"]'), null,
+      'поля чужого параметра нет');
+    await window.saveDraft();
+
+    assert.deepEqual(Object.keys(sentRequest.body.params).sort(), ['base', 'max', 'min']);
+  });
+
+  test('сохранение отправляет изменённые params', async () => {
+    let sentRequest = null;
+    const properties = [];
+
+    const { window, document } = await createLab({
+      properties,
+      mechanics: mechanics(),
+      materials: materialCatalogue(),
+      onRequest: (url, opts, method) => {
+        sentRequest = { url, method, body: JSON.parse(opts.body) };
+        return {
+          id: 'prop_n_saved',
+          title: 'Скорость 100',
+          draft: false,
+          reader: 'speed',
+          params: { base: '100', min: '1', max: '420' },
+          substances: ['101']
+        };
+      }
+    });
+
+    window.selectDraft('');
+    document.getElementById('propTitle').value = 'Скорость 100';
+    addSubstance(window, document, 101);
+    setKey(window, document, 'speed');
+    const base = document.querySelector('#mechanicParams input[data-param="base"]');
+    base.value = '100';
+    base.dispatchEvent(new window.Event('input', { bubbles: true }));
+
+    await window.saveDraft();
+
+    assert.deepEqual(sentRequest.body.params, { base: '100', min: '1', max: '420' });
+  });
+
   test('строковый LedgerId из API нормализуется, в тело уходит число', async () => {
     let sentRequest = null;
 
     const { window, document } = await createLab({
       properties: [speedProperty()],
-      consumers: consumers(),
+      mechanics: mechanics(),
       materials: materialCatalogue(),
       onRequest: (url, opts, method) => {
         sentRequest = { url, method, body: JSON.parse(opts.body) };
@@ -174,13 +274,13 @@ describe('конструктор свойств: канал и свободны�
     assert.ok(document.getElementById('cardFormula').textContent.includes('T1_compound00'));
     await window.saveDraft();
 
-    assert.deepEqual(sentRequest.body, { title: 'Скорость', reader: 'speed', substances: [101] });
+    assert.deepEqual(sentRequest.body, { title: 'Скорость', reader: 'speed', params: { base: '42', min: '1', max: '420' }, substances: [101] });
   });
 
   test('кнопка «Добавить» кладёт вещество в формулу и в чипы', async () => {
     const { window, document } = await createLab({
       properties: [speedProperty()],
-      consumers: consumers(),
+      mechanics: mechanics(),
       materials: materialCatalogue()
     });
 
@@ -193,7 +293,7 @@ describe('конструктор свойств: канал и свободны�
   test('повторное добавление не создаёт дубль', async () => {
     const { window, document } = await createLab({
       properties: [speedProperty()],
-      consumers: consumers(),
+      mechanics: mechanics(),
       materials: materialCatalogue()
     });
 
@@ -207,7 +307,7 @@ describe('конструктор свойств: канал и свободны�
   test('удаление вещества чипом «×» очищает формулу', async () => {
     const { window, document } = await createLab({
       properties: [speedProperty()],
-      consumers: consumers(),
+      mechanics: mechanics(),
       materials: materialCatalogue()
     });
 
@@ -226,7 +326,7 @@ describe('конструктор свойств: канал и свободны�
         reader: '',
         substances: ['999']
       }],
-      consumers: consumers(),
+      mechanics: mechanics(),
       materials: materialCatalogue()
     });
 
@@ -239,7 +339,7 @@ describe('конструктор свойств: канал и свободны�
 
     const { window, document } = await createLab({
       properties: [],
-      consumers: consumers(),
+      mechanics: mechanics(),
       materials: materialCatalogue(),
       onRequest: (url, opts, method) => {
         sentRequest = { url, method };
@@ -261,7 +361,7 @@ describe('конструктор свойств: канал и свободны�
 
     const { window, document } = await createLab({
       properties: [],
-      consumers: consumers(),
+      mechanics: mechanics(),
       materials: materialCatalogue(),
       onRequest: (url, opts, method) => {
         sentRequest = { url, method };
@@ -282,7 +382,7 @@ describe('конструктор свойств: канал и свободны�
 
     const { window, document } = await createLab({
       properties: [],
-      consumers: consumers(),
+      mechanics: mechanics(),
       materials: materialCatalogue(),
       onRequest: (url, opts, method) => {
         sentRequest = { url, method };
@@ -306,7 +406,7 @@ describe('конструктор свойств: канал и свободны�
 
     const { window, document } = await createLab({
       properties,
-      consumers: consumers(),
+      mechanics: mechanics(),
       materials: materialCatalogue(),
       onRequest: async (url, opts, method) => {
         sentRequest = { url, method, body: JSON.parse(opts.body) };
@@ -330,7 +430,7 @@ describe('конструктор свойств: канал и свободны�
 
     assert.equal(sentRequest.method, 'POST');
     assert.equal(sentRequest.url, '/api/dev/properties');
-    assert.deepEqual(sentRequest.body, { title: 'Моё свойство', reader: 'my_key', substances: [101] });
+    assert.deepEqual(sentRequest.body, { title: 'Моё свойство', reader: 'my_key', params: {}, substances: [101] });
   });
 
   test('правка существующего свойства: PUT с ключом', async () => {
@@ -338,7 +438,7 @@ describe('конструктор свойств: канал и свободны�
 
     const { window, document } = await createLab({
       properties: [speedProperty()],
-      consumers: consumers(),
+      mechanics: mechanics(),
       materials: materialCatalogue(),
       onRequest: (url, opts, method) => {
         sentRequest = { url, method, body: JSON.parse(opts.body) };
@@ -352,7 +452,7 @@ describe('конструктор свойств: канал и свободны�
 
     assert.equal(sentRequest.method, 'PUT');
     assert.equal(sentRequest.url, '/api/dev/properties/speed');
-    assert.deepEqual(sentRequest.body, { title: 'Скорость', reader: 'speed', substances: [101, 5] });
+    assert.deepEqual(sentRequest.body, { title: 'Скорость', reader: 'speed', params: { base: '42', min: '1', max: '420' }, substances: [101, 5] });
   });
 
   test('«Загрузить примеры» шлёт POST и перечитывает список', async () => {
@@ -361,7 +461,7 @@ describe('конструктор свойств: канал и свободны�
 
     const { window, document } = await createLab({
       properties,
-      consumers: consumers(),
+      mechanics: mechanics(),
       materials: materialCatalogue(),
       onRequest: (url, opts, method) => {
         sent.push({ url, method });
@@ -385,7 +485,7 @@ describe('конструктор свойств: канал и свободны�
   test('«Очистить всё»: отмена confirm не шлёт, согласие шлёт POST', async () => {
     const cancel = await createLab({
       properties: [speedProperty()],
-      consumers: consumers(),
+      mechanics: mechanics(),
       materials: materialCatalogue(),
       confirmResult: false,
       onRequest: (url) => { throw new Error('не должно быть запроса: ' + url); }
@@ -397,7 +497,7 @@ describe('конструктор свойств: канал и свободны�
     const properties = [speedProperty()];
     const agree = await createLab({
       properties,
-      consumers: consumers(),
+      mechanics: mechanics(),
       materials: materialCatalogue(),
       confirmResult: true,
       onRequest: (url, opts, method) => {
@@ -420,7 +520,7 @@ describe('конструктор свойств: канал и свободны�
 
     const cancelLab = await createLab({
       properties: [keylessDraft()],
-      consumers: consumers(),
+      mechanics: mechanics(),
       materials: materialCatalogue(),
       confirmResult: false,
       onRequest: (url, opts, method) => {
@@ -437,7 +537,7 @@ describe('конструктор свойств: канал и свободны�
     const sent = [];
     const agreeLab = await createLab({
       properties: [keylessDraft()],
-      consumers: consumers(),
+      mechanics: mechanics(),
       materials: materialCatalogue(),
       confirmResult: true,
       onRequest: (url, opts, method) => {
@@ -457,7 +557,7 @@ describe('конструктор свойств: канал и свободны�
   test('старых элементов и деления на встроенные больше нет', async () => {
     const { window, document } = await createLab({
       properties: [speedProperty(), keylessDraft()],
-      consumers: consumers(),
+      mechanics: mechanics(),
       materials: materialCatalogue()
     });
 

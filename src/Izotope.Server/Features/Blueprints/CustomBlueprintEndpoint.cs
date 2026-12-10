@@ -73,7 +73,7 @@ public static class CustomBlueprintEndpoint
             string id,
             LabBlueprintFileStore? files,
             PropertyFileStore? properties,
-            PropertyConsumers? consumers) =>
+            PropertyMechanics? mechanics) =>
         {
             if (files == null)
                 return Results.Json(new { error = "Файл чертежей не подключён" }, statusCode: StatusCodes.Status503ServiceUnavailable);
@@ -88,29 +88,29 @@ public static class CustomBlueprintEndpoint
             if (graph == null)
                 return Results.BadRequest(new { error = "Чертёж в базе повреждён" });
 
-            var errors = ErrorsOf(graph, row.Category, properties);
+            var errors = ErrorsOf(graph, row.Category, properties, mechanics);
             if (errors.Count > 0)
                 return Results.BadRequest(new { error = errors[0], errors });
 
-            return Results.Ok(CustomBlueprintPayload.ToPayload(row.BlueprintId, row.Category, graph, properties, consumers));
+            return Results.Ok(CustomBlueprintPayload.ToPayload(row.BlueprintId, row.Category, graph, properties, mechanics));
         });
 
         app.MapPost("/api/dev/blueprints/preview", (
             LabBlueprintRequest req,
             HttpContext http,
             PropertyFileStore? properties,
-            PropertyConsumers? consumers) =>
+            PropertyMechanics? mechanics) =>
         {
             if (string.IsNullOrWhiteSpace(http.Request.Headers["Idempotency-Key"]))
                 return Results.BadRequest(new { error = "Нужен заголовок Idempotency-Key" });
 
             var graph = GraphOf(req, preview: true);
             var category = string.IsNullOrWhiteSpace(req.Category) ? "Custom" : req.Category.Trim();
-            var errors = ErrorsOf(graph, category, properties);
+            var errors = ErrorsOf(graph, category, properties, mechanics);
             if (errors.Count > 0)
                 return Results.BadRequest(new { error = errors[0], errors });
 
-            return Results.Ok(CustomBlueprintPayload.ToPayload(req.BlueprintId ?? "", category, graph, properties, consumers));
+            return Results.Ok(CustomBlueprintPayload.ToPayload(req.BlueprintId ?? "", category, graph, properties, mechanics));
         });
 
         app.MapPut("/api/dev/blueprints", async (
@@ -118,7 +118,7 @@ public static class CustomBlueprintEndpoint
             HttpContext http,
             LabBlueprintFileStore? files,
             PropertyFileStore? properties,
-            PropertyConsumers? consumers,
+            PropertyMechanics? mechanics,
             CancellationToken ct) =>
         {
             var repo = http.RequestServices.GetService<CustomBlueprintRepository>();
@@ -129,7 +129,7 @@ public static class CustomBlueprintEndpoint
 
             var graph = GraphOf(req, preview: false);
             var category = string.IsNullOrWhiteSpace(req.Category) ? "Custom" : req.Category.Trim();
-            var errors = ErrorsOf(graph, category, properties);
+            var errors = ErrorsOf(graph, category, properties, mechanics);
             if (errors.Count > 0)
                 return Results.BadRequest(new { error = errors[0], errors });
 
@@ -150,7 +150,7 @@ public static class CustomBlueprintEndpoint
             files.Upsert(stored);
             if (repo != null)
                 await repo.UpsertAsync(stored, ct);
-            return Results.Ok(CustomBlueprintPayload.ToPayload(id, category, graph, properties, consumers));
+            return Results.Ok(CustomBlueprintPayload.ToPayload(id, category, graph, properties, mechanics));
         });
 
         app.MapDelete("/api/dev/blueprints/{id}", async (
@@ -197,12 +197,31 @@ public static class CustomBlueprintEndpoint
         Properties = req.Properties ?? [],
     };
 
-    private static List<string> ErrorsOf(BlueprintGraph graph, string category, PropertyFileStore? store)
+    private static List<string> ErrorsOf(
+        BlueprintGraph graph,
+        string category,
+        PropertyFileStore? store,
+        PropertyMechanics? mechanics)
     {
         var errors = BlueprintGraphRules.Validate(graph, category).ToList();
         var catalog = store?.Catalog()
             ?? new Dictionary<string, GameProperty>(StringComparer.Ordinal);
         errors.AddRange(PropertyRules.ValidateUses(graph, graph.Properties, catalog));
+
+        var attached = new List<GameProperty>();
+        foreach (var use in graph.Properties)
+        {
+            if (!catalog.TryGetValue(use.PropertyId, out var property))
+                continue;
+            attached.Add(property);
+            var mechanic = mechanics?.Find(property.Reader);
+            errors.AddRange(PropertyRules.ValidateParameters(property.Parameters, mechanic?.Parameters));
+            errors.AddRange(mechanic?.ValidateParameters(property.Parameters) ?? []);
+        }
+
+        errors.AddRange(PropertyRules.ValidateChannelParameters(
+            attached,
+            key => mechanics?.Find(key)?.Parameters));
         return errors;
     }
 

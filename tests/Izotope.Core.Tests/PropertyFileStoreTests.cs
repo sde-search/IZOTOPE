@@ -1,5 +1,6 @@
 using Izotope.Core.Blueprints;
-using Izotope.Server.Features.Properties.Consumers;
+using Izotope.Core.Constants;
+using Izotope.Server.Features.Properties.Mechanics;
 using Izotope.Server.Services;
 
 namespace Izotope.Core.Tests;
@@ -36,14 +37,129 @@ public class PropertyFileStoreTests
     }
 
     [Fact]
+    public void Substances_read_numbers_and_strings_the_same_and_skip_garbage()
+    {
+        var path = TempPath();
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path,
+                """
+                [
+                  {"id":"numbers","title":"Числа","substances":[101,5]},
+                  {"id":"strings","title":"Строки","substances":["101","5"]},
+                  {"id":"garbage","title":"Мусор","substances":["", "abc", true, null, 7]}
+                ]
+                """);
+
+            var store = new PropertyFileStore(path);
+
+            Assert.Equal(store.Catalog()["numbers"].Substances, store.Catalog()["strings"].Substances);
+            Assert.Equal(new[] { new LedgerId(101), new LedgerId(5) }, store.Catalog()["strings"].Substances);
+            Assert.Equal(new[] { new LedgerId(7) }, store.Catalog()["garbage"].Substances);
+
+            // Запись по-прежнему идёт строками: удаление переписывает файл целиком.
+            Assert.True(store.Delete("garbage"));
+            var written = File.ReadAllText(path);
+            Assert.Contains("\"101\"", written, StringComparison.Ordinal);
+            Assert.DoesNotContain("101,", written, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Cleanup(path);
+        }
+    }
+
+    [Fact]
+    public void Params_round_trip_and_legacy_rows_are_empty()
+    {
+        var path = TempPath();
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path,
+                """
+                [{"id":"legacy","title":"Старое","reader":"speed","substances":[101]}]
+                """);
+
+            var store = new PropertyFileStore(path);
+            Assert.Empty(store.Catalog()["legacy"].Parameters);
+
+            var saved = store.Add("Скорость 100", [new LedgerId(101)], "speed",
+                new Dictionary<string, string> { ["base"] = "100" });
+
+            var reopened = new PropertyFileStore(path);
+            Assert.Equal("100", reopened.Catalog()[saved.Id].Parameters["base"]);
+        }
+        finally
+        {
+            Cleanup(path);
+        }
+    }
+
+    [Fact]
+    public void Update_without_params_keeps_existing()
+    {
+        var path = TempPath();
+        try
+        {
+            var store = new PropertyFileStore(path);
+            var property = store.Add("Скорость 100", [new LedgerId(101)], "speed",
+                new Dictionary<string, string> { ["base"] = "100" });
+
+            var updated = store.Update(property.Id, "Скорость 100", [new LedgerId(101)], "speed", null);
+
+            Assert.NotNull(updated);
+            Assert.Equal("100", updated!.Parameters["base"]);
+        }
+        finally
+        {
+            Cleanup(path);
+        }
+    }
+
+    [Fact]
+    public void Seed_examples_rejects_conflicting_channel_parameters()
+    {
+        var path = TempPath();
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path,
+                """
+                [{"id":"prop_x","title":"Своя скорость","reader":"speed","params":{"base":"100"},"substances":[101]}]
+                """);
+
+            var store = new PropertyFileStore(path);
+
+            Assert.Throws<InvalidOperationException>(() =>
+                store.SeedExamples(new PropertyMechanics([new SpeedMechanic()])));
+        }
+        finally
+        {
+            Cleanup(path);
+        }
+    }
+
+    [Fact]
     public void Registry_evaluates_known_key_and_returns_null_for_unknown()
     {
-        var registry = new PropertyConsumers([new SpeedConsumer()]);
-        var channel = new PropertyChannel(new UInt128(0, 300), new UInt128(0, 1000), 300);
+        var registry = new PropertyMechanics([new SpeedMechanic()]);
+        var context = new MechanicContext
+        {
+            Cells = [],
+            TotalMass = new UInt128(0, 1000),
+            Properties = [],
+            Traits = MaterialTraitRegistry.Default,
+            Channel = new PropertyChannel(new UInt128(0, 300), new UInt128(0, 1000), 300),
+        };
 
-        Assert.Equal(12, registry.Evaluate("speed", channel));
-        Assert.Equal(12, registry.Evaluate(" Speed ", channel));
-        Assert.Null(registry.Evaluate("my_key", channel));
+        var speed = registry.Evaluate("speed", context);
+        Assert.NotNull(speed);
+        Assert.Equal(MechanicResultKind.Number, speed!.Value.Kind);
+        Assert.Equal(12, speed.Value.Value);
+        Assert.Equal(12, registry.Evaluate(" Speed ", context)!.Value.Value);
+        Assert.Null(registry.Evaluate("my_key", context));
     }
 
     private static string TempPath() =>

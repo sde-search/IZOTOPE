@@ -21,30 +21,80 @@ public static class PropertyEndpoint
                 properties = (store?.List() ?? []).Select(Describe),
             }));
 
-        app.MapPost("/api/dev/properties", (PropertyDraftRequest req, HttpContext http, PropertyFileStore? store) =>
+        app.MapPost("/api/dev/properties", (
+            PropertyDraftRequest req,
+            HttpContext http,
+            PropertyFileStore? store,
+            PropertyMechanics? mechanics) =>
         {
             if (store == null)
                 return Unavailable();
             if (!HasKey(http))
                 return Results.BadRequest(new { error = "Нужен заголовок Idempotency-Key" });
             var substances = SubstancesOf(req);
-            var errors = PropertyRules.ValidateDraft(req.Title, substances, req.Reader);
+            var mechanic = mechanics?.Find(req.Reader);
+            var parameters = PropertyRules.NormalizeParameters(req.Parameters);
+            var errors = PropertyRules.ValidateDraft(req.Title, substances, req.Reader, parameters, mechanic?.Parameters);
+            errors = errors.Concat(mechanic?.ValidateParameters(parameters) ?? []).ToList();
             if (errors.Count > 0)
                 return Results.BadRequest(new { error = errors[0], errors });
-            return Results.Ok(Describe(store.Add(req.Title, substances, req.Reader ?? "")));
+
+            var candidate = new GameProperty
+            {
+                Id = PropertyId.FromTitle(req.Title),
+                Title = req.Title.Trim(),
+                Reader = PropertyRules.NormalizeKey(req.Reader),
+                Parameters = parameters,
+                Substances = substances,
+            };
+            var channelErrors = PropertyRules.ValidateChannelParameters(
+                store.List().Where(property => property.Id != candidate.Id).Append(candidate),
+                key => mechanics?.Find(key)?.Parameters);
+            if (channelErrors.Count > 0)
+                return Results.BadRequest(new { error = channelErrors[0], errors = channelErrors });
+
+            return Results.Ok(Describe(store.Add(req.Title, substances, req.Reader ?? "", parameters)));
         });
 
-        app.MapPut("/api/dev/properties/{id}", (string id, PropertyDraftRequest req, HttpContext http, PropertyFileStore? store) =>
+        app.MapPut("/api/dev/properties/{id}", (
+            string id,
+            PropertyDraftRequest req,
+            HttpContext http,
+            PropertyFileStore? store,
+            PropertyMechanics? mechanics) =>
         {
             if (store == null)
                 return Unavailable();
             if (!HasKey(http))
                 return Results.BadRequest(new { error = "Нужен заголовок Idempotency-Key" });
+            if (!store.Catalog().TryGetValue(id, out var current))
+                return Results.NotFound(new { error = "Свойство не найдено" });
+
             var substances = SubstancesOf(req);
-            var errors = PropertyRules.ValidateDraft(req.Title, substances, req.Reader);
+            var mechanic = mechanics?.Find(req.Reader);
+            var parameters = req.Parameters == null
+                ? current.Parameters
+                : PropertyRules.NormalizeParameters(req.Parameters);
+            var errors = PropertyRules.ValidateDraft(req.Title, substances, req.Reader, parameters, mechanic?.Parameters);
+            errors = errors.Concat(mechanic?.ValidateParameters(parameters) ?? []).ToList();
             if (errors.Count > 0)
                 return Results.BadRequest(new { error = errors[0], errors });
-            var saved = store.Update(id, req.Title, substances, req.Reader ?? "");
+
+            var candidate = new GameProperty
+            {
+                Id = id,
+                Title = req.Title.Trim(),
+                Reader = PropertyRules.NormalizeKey(req.Reader),
+                Parameters = parameters,
+                Substances = substances,
+            };
+            var channelErrors = PropertyRules.ValidateChannelParameters(
+                store.List().Where(property => property.Id != id).Append(candidate),
+                key => mechanics?.Find(key)?.Parameters);
+            if (channelErrors.Count > 0)
+                return Results.BadRequest(new { error = channelErrors[0], errors = channelErrors });
+
+            var saved = store.Update(id, req.Title, substances, req.Reader ?? "", req.Parameters);
             return saved == null
                 ? Results.NotFound(new { error = "Свойство не найдено" })
                 : Results.Ok(Describe(saved));
@@ -61,13 +111,23 @@ public static class PropertyEndpoint
                 : Results.NotFound(new { error = "Свойство не найдено" });
         });
 
-        app.MapPost("/api/dev/properties/seed-examples", (HttpContext http, PropertyFileStore? store) =>
+        app.MapPost("/api/dev/properties/seed-examples", (
+            HttpContext http,
+            PropertyFileStore? store,
+            PropertyMechanics? mechanics) =>
         {
             if (store == null)
                 return Unavailable();
             if (!HasKey(http))
                 return Results.BadRequest(new { error = "Нужен заголовок Idempotency-Key" });
-            return Results.Ok(new { seeded = store.SeedExamples() });
+            try
+            {
+                return Results.Ok(new { seeded = store.SeedExamples(mechanics) });
+            }
+            catch (InvalidOperationException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
         });
 
         app.MapPost("/api/dev/properties/clear-all", (HttpContext http, PropertyFileStore? store) =>
@@ -97,6 +157,7 @@ public static class PropertyEndpoint
         title = property.Title,
         draft = property.IsDraft,
         reader = property.Reader,
+        @params = property.Parameters,
         substances = property.Substances,
     };
 }

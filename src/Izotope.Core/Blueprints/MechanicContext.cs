@@ -1,0 +1,18 @@
+namespace Izotope.Core.Blueprints;
+
+/// <summary>
+/// Вход механики: кормящие ячейки, общая масса объекта, свойства канала,
+/// параметры автора и характеристики веществ.
+/// </summary>
+public sealed class MechanicContext
+{
+    public required IReadOnlyList<MaterialFill> Cells { get; init; }
+    public required UInt128 TotalMass { get; init; }
+    public required IReadOnlyList<GameProperty> Properties { get; init; }
+    public IReadOnlyDictionary<string, string> Parameters { get; init; } =
+        new Dictionary<string, string>(StringComparer.Ordinal);
+    public required MaterialTraitRegistry Traits { get; init; }
+
+    /// <summary>Сводка канала (полезная масса, масса ячеек, КПД).</summary>
+    public PropertyChannel Channel { get; init; } = PropertyChannel.Empty;
+}

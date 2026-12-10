@@ -44,34 +44,14 @@ public static class PropertyValue
         string key,
         IEnumerable<GameProperty> properties)
     {
-        var normalized = (key ?? "").Trim();
-        if (normalized.Length == 0)
-            return PropertyChannel.Empty;
-
-        var substances = properties
-            .Where(property => string.Equals((property.Reader ?? "").Trim(), normalized, StringComparison.Ordinal))
-            .SelectMany(property => property.Substances)
-            .Distinct()
-            .ToList();
-
+        var substances = ChannelSubstances(properties, key);
         if (substances.Count == 0)
             return PropertyChannel.Empty;
 
         var useful = UInt128.Zero;
         var cellsMass = UInt128.Zero;
-        foreach (var node in graph.Nodes)
+        foreach (var (node, share) in FedChannelCells(graph, substances))
         {
-            if (node.Mass == UInt128.Zero)
-                continue;
-
-            var ledger = new LedgerId(node.LedgerId);
-            var share = 0;
-            foreach (var substance in substances)
-                share = Math.Max(share, SubstanceComposition.SharePermille(ledger, substance));
-
-            if (!SubstanceComposition.PassesThreshold(share))
-                continue;
-
             cellsMass += node.Mass;
             useful += UsefulFromShare(node.Mass, share);
         }
@@ -81,6 +61,28 @@ public static class PropertyValue
 
         var weighted = MultiplyOrThrow(useful, (UInt128)SubstanceComposition.ShareScale);
         return new PropertyChannel(useful, cellsMass, (int)(weighted / cellsMass));
+    }
+
+    /// <summary>Ячейки, которые кормят канал: вещество и полная масса ячейки.</summary>
+    public static IReadOnlyList<MaterialFill> ChannelCells(
+        BlueprintGraph graph,
+        string key,
+        IEnumerable<GameProperty> properties)
+    {
+        var substances = ChannelSubstances(properties, key);
+        var cells = new List<MaterialFill>();
+        foreach (var (node, _) in FedChannelCells(graph, substances))
+            cells.Add(new MaterialFill(new LedgerId(node.LedgerId), node.Mass));
+        return cells;
+    }
+
+    /// <summary>Общая масса всех ячеек чертежа.</summary>
+    public static UInt128 TotalMass(BlueprintGraph graph)
+    {
+        var total = UInt128.Zero;
+        foreach (var node in graph.Nodes)
+            total += node.Mass;
+        return total;
     }
 
     /// <summary>Суммарная масса ячеек, которые кормят свойство (полезная часть + балласт).</summary>
@@ -138,6 +140,39 @@ public static class PropertyValue
                 continue;
 
             var share = CellShare(node, property);
+            if (SubstanceComposition.PassesThreshold(share))
+                yield return (node, share);
+        }
+    }
+
+    private static List<LedgerId> ChannelSubstances(IEnumerable<GameProperty> properties, string key)
+    {
+        var normalized = PropertyRules.NormalizeKey(key);
+        if (normalized.Length == 0)
+            return [];
+
+        return properties
+            .Where(property => string.Equals(
+                PropertyRules.NormalizeKey(property.Reader), normalized, StringComparison.Ordinal))
+            .SelectMany(property => property.Substances)
+            .Distinct()
+            .ToList();
+    }
+
+    private static IEnumerable<(BlueprintGraphNode Node, int Share)> FedChannelCells(
+        BlueprintGraph graph,
+        IReadOnlyList<LedgerId> substances)
+    {
+        foreach (var node in graph.Nodes)
+        {
+            if (node.Mass == UInt128.Zero)
+                continue;
+
+            var ledger = new LedgerId(node.LedgerId);
+            var share = 0;
+            foreach (var substance in substances)
+                share = Math.Max(share, SubstanceComposition.SharePermille(ledger, substance));
+
             if (SubstanceComposition.PassesThreshold(share))
                 yield return (node, share);
         }

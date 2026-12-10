@@ -62,7 +62,7 @@ function jsonResponse(ok, body) {
 //   POST/PUT/DELETE                     → onRequest(url, opts, method), ответ с id
 // Имена веществ (`name`) приходят с API по-английски (Protium, Anchor):
 // страница больше не подключает `/substance-names.js` с русским словарём.
-function installFetch(window, { properties, consumers, materials, blueprints, blueprintDetails, preview, onRequest }) {
+function installFetch(window, { properties, mechanics, materials, blueprints, blueprintDetails, preview, onRequest }) {
   window.fetch = async (url, opts) => {
     const target = String(url);
     const method = (opts && opts.method) || 'GET';
@@ -104,7 +104,10 @@ function installFetch(window, { properties, consumers, materials, blueprints, bl
       return jsonResponse(true, { properties });
     }
     if (target.includes('/api/dev/consumers')) {
-      return jsonResponse(true, consumers || []);
+      return jsonResponse(true, mechanics || []);
+    }
+    if (target.includes('/api/dev/mechanics')) {
+      return jsonResponse(true, mechanics || []);
     }
     if (target.includes('/api/dev/materials') || target.includes('/api/dev/blueprint-materials')) {
       return jsonResponse(true, materials);
@@ -139,7 +142,7 @@ async function createLab(options = {}) {
   const {
     pageFile = 'property-lab.html',
     properties = [],
-    consumers = [],
+    mechanics = [],
     materials = [],
     blueprints = [],
     blueprintDetails = {},
@@ -159,7 +162,7 @@ async function createLab(options = {}) {
 
   const { window } = dom;
   installCrypto(window);
-  installFetch(window, { properties, consumers, materials, blueprints, blueprintDetails, preview, onRequest });
+  installFetch(window, { properties, mechanics, materials, blueprints, blueprintDetails, preview, onRequest });
   window.confirm = () => confirmResult;
 
   for (const script of scriptsOf(html)) {

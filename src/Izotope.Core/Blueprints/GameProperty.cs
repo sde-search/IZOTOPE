@@ -3,8 +3,8 @@ using Izotope.Core.Constants;
 namespace Izotope.Core.Blueprints;
 
 /// <summary>
-/// Свойство-канал: название, вещества и свободный ключ потребителя.
-/// Ячейки чертежа, содержащие вещества, кормят канал; пустой ключ — черновик без механики.
+/// Свойство-канал: название, вещества, свободный ключ механики и её параметры.
+/// Ячейки чертежа, содержащие вещества, кормят канал; пустой ключ — черновик.
 /// </summary>
 public sealed class GameProperty
 {
@@ -15,14 +15,23 @@ public sealed class GameProperty
     /// <summary>Ключ канала: свободная строка или пусто. По нему подписывается код механики.</summary>
     public string Reader { get; init; } = "";
 
+    /// <summary>Параметры механики, заданные автором (имя → строка).</summary>
+    public IReadOnlyDictionary<string, string> Parameters { get; init; } =
+        new Dictionary<string, string>(StringComparer.Ordinal);
+
     public bool IsDraft => string.IsNullOrWhiteSpace(Reader);
 
-    public GameProperty With(string title, IReadOnlyList<LedgerId> substances, string reader) =>
+    public GameProperty With(
+        string title,
+        IReadOnlyList<LedgerId> substances,
+        string reader,
+        IReadOnlyDictionary<string, string>? parameters = null) =>
         new()
         {
             Id = Id,
             Title = string.IsNullOrWhiteSpace(title) ? Title : title.Trim(),
             Substances = substances,
             Reader = PropertyRules.NormalizeKey(reader),
+            Parameters = parameters ?? Parameters,
         };
 }

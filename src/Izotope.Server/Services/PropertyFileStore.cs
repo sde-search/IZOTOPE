@@ -40,7 +40,11 @@ public sealed class PropertyFileStore
             return _properties.ToList();
     }
 
-    public GameProperty Add(string title, IReadOnlyList<LedgerId> substances, string reader)
+    public GameProperty Add(
+        string title,
+        IReadOnlyList<LedgerId> substances,
+        string reader,
+        IReadOnlyDictionary<string, string>? parameters)
     {
         var property = new GameProperty
         {
@@ -48,6 +52,7 @@ public sealed class PropertyFileStore
             Title = title.Trim(),
             Substances = substances.ToList(),
             Reader = PropertyRules.NormalizeKey(reader),
+            Parameters = PropertyRules.NormalizeParameters(parameters),
         };
         lock (_gate)
         {
@@ -63,7 +68,8 @@ public sealed class PropertyFileStore
         string id,
         string title,
         IReadOnlyList<LedgerId> substances,
-        string reader)
+        string reader,
+        IReadOnlyDictionary<string, string>? parameters)
     {
         lock (_gate)
         {
@@ -71,7 +77,10 @@ public sealed class PropertyFileStore
             if (index < 0)
                 return null;
 
-            var updated = _properties[index].With(title, substances, reader);
+            var nextParameters = parameters == null
+                ? _properties[index].Parameters
+                : PropertyRules.NormalizeParameters(parameters);
+            var updated = _properties[index].With(title, substances, reader, nextParameters);
             _properties[index] = updated;
             Write();
             return updated;
@@ -90,23 +99,40 @@ public sealed class PropertyFileStore
     }
 
     /// <summary>Добавляет примеры, не перезаписывая существующие свойства. Возвращает число добавленных.</summary>
-    public int SeedExamples()
+    public int SeedExamples(PropertyMechanics? mechanics = null)
     {
         lock (_gate)
         {
             var known = _properties.Select(p => p.Id).ToHashSet(StringComparer.Ordinal);
-            var added = 0;
+            var proposed = new List<GameProperty>(_properties);
+            var additions = new List<GameProperty>();
             foreach (var example in PropertyCatalog.Examples)
             {
                 if (!known.Add(example.Id))
                     continue;
-                _properties.Add(example);
-                added++;
+                proposed.Add(example);
+                additions.Add(example);
             }
 
-            if (added > 0)
+            var errors = PropertyRules.ValidateChannelParameters(
+                proposed,
+                key => mechanics?.Find(key)?.Parameters);
+            foreach (var example in additions)
+            {
+                var mechanic = mechanics?.Find(example.Reader);
+                errors = errors.Concat(mechanic?.ValidateParameters(example.Parameters) ?? []).ToList();
+            }
+
+            if (errors.Count > 0)
+                throw new InvalidOperationException(errors[0]);
+
+            if (additions.Count > 0)
+            {
+                _properties = proposed;
                 Write();
-            return added;
+            }
+
+            return additions.Count;
         }
     }
 
@@ -142,6 +168,7 @@ public sealed class PropertyFileStore
             Title = row.Title,
             Substances = ParseSubstances(row.Substances),
             Reader = PropertyRules.NormalizeKey(row.Reader),
+            Parameters = PropertyRules.NormalizeParameters(row.Params),
         };
     }
 
@@ -169,6 +196,7 @@ public sealed class PropertyFileStore
             Id = p.Id,
             Title = p.Title,
             Reader = p.Reader,
+            Params = p.Parameters.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal),
             Substances = p.Substances.ToList(),
         }).ToList();
         Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
@@ -180,6 +208,7 @@ public sealed class PropertyFileStore
         public string Id { get; set; } = "";
         public string Title { get; set; } = "";
         public string? Reader { get; set; }
+        public Dictionary<string, string>? Params { get; set; }
         public List<JsonElement>? Substances { get; set; }
     }
 
@@ -188,6 +217,7 @@ public sealed class PropertyFileStore
         public string Id { get; set; } = "";
         public string Title { get; set; } = "";
         public string Reader { get; set; } = "";
+        public Dictionary<string, string> Params { get; set; } = new(StringComparer.Ordinal);
         public List<LedgerId> Substances { get; set; } = [];
     }
 }

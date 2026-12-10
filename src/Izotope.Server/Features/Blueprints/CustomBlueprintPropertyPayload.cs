@@ -6,7 +6,7 @@ using Izotope.Server.Services;
 namespace Izotope.Server.Features.Blueprints;
 
 /// <summary>
-/// Свойства и каналы лабораторного чертежа: статусы свойств и оценки механик.
+/// Свойства и каналы лабораторного чертежа: статусы, параметры и оценки механик.
 /// Вынесено из <see cref="CustomBlueprintPayload"/>, чтобы держать файлы короткими.
 /// </summary>
 internal static class CustomBlueprintPropertyPayload
@@ -38,7 +38,7 @@ internal static class CustomBlueprintPropertyPayload
     public static IEnumerable<object> PropertyScores(
         BlueprintGraph graph,
         IReadOnlyDictionary<string, GameProperty> catalog,
-        PropertyConsumers? consumers,
+        PropertyMechanics? mechanics,
         IReadOnlyDictionary<string, List<GameProperty>> groups)
     {
         foreach (var use in graph.Properties)
@@ -47,15 +47,18 @@ internal static class CustomBlueprintPropertyPayload
                 continue;
 
             var key = PropertyRules.NormalizeKey(property.Reader);
-            var channel = key.Length > 0 && groups.TryGetValue(key, out var group)
+            var group = key.Length > 0 && groups.TryGetValue(key, out var found)
+                ? found
+                : [property];
+            var channel = key.Length > 0
                 ? PropertyValue.ChannelOf(graph, key, group)
                 : PropertyChannel.Empty;
-            var consumer = consumers?.Find(key);
-            var hasConsumer = consumer != null;
+            var mechanic = mechanics?.Find(key);
+            var hasMechanic = mechanic != null;
             var covered = channel.CellsMass > UInt128.Zero;
             var satisfied = PropertyValue.IsSatisfied(graph, property);
-            var active = hasConsumer && satisfied && covered;
-            var pending = key.Length > 0 && !hasConsumer;
+            var active = hasMechanic && satisfied && covered;
+            var pending = key.Length > 0 && !hasMechanic;
             var draft = key.Length == 0;
 
             var amount = PropertyValue.AmountOf(graph, property);
@@ -78,13 +81,16 @@ internal static class CustomBlueprintPropertyPayload
                 usefulMass = usefulMass.ToString(),
                 cellsMass = cellsMass.ToString(),
                 efficiencyPermille = PropertyValue.EfficiencyPermille(graph, property),
-                consumer = consumer == null ? null : new
+                reader = key,
+                parameters = property.Parameters,
+                mechanic = mechanic == null ? null : new
                 {
-                    key = consumer.Key,
-                    title = consumer.Title,
-                    description = consumer.Description,
+                    key = mechanic.Key,
+                    title = mechanic.Title,
+                    description = mechanic.Description,
+                    parameters = DescribeParameters(mechanic.Parameters),
                 },
-                hasConsumer,
+                hasMechanic,
                 substances = property.Substances.Select(substance => new
                 {
                     ledgerId = substance.Value,
@@ -97,27 +103,54 @@ internal static class CustomBlueprintPropertyPayload
 
     public static IEnumerable<object> Channels(
         BlueprintGraph graph,
-        PropertyConsumers? consumers,
+        PropertyMechanics? mechanics,
         IReadOnlyDictionary<string, List<GameProperty>> groups)
     {
         foreach (var (key, properties) in groups.OrderBy(pair => pair.Key, StringComparer.Ordinal))
         {
             var channel = PropertyValue.ChannelOf(graph, key, properties);
-            var consumer = consumers?.Find(key);
+            var mechanic = mechanics?.Find(key);
+            var result = mechanic?.Evaluate(Context(graph, key, properties, properties[0].Parameters));
             yield return new
             {
                 key,
-                title = consumer?.Title,
-                description = consumer?.Description,
-                hasConsumer = consumer != null,
+                title = mechanic?.Title,
+                description = mechanic?.Description,
+                hasMechanic = mechanic != null,
                 covered = channel.CellsMass > UInt128.Zero,
                 usefulMass = channel.UsefulMass.ToString(),
                 cellsMass = channel.CellsMass.ToString(),
                 efficiencyPermille = channel.EfficiencyPermille,
-                value = consumer?.Evaluate(channel),
+                kind = result == null ? null : result.Value.Kind == MechanicResultKind.Flag ? "flag" : "number",
+                value = result?.Value,
+                unit = result?.Unit,
             };
         }
     }
+
+    private static MechanicContext Context(
+        BlueprintGraph graph,
+        string key,
+        IReadOnlyList<GameProperty> properties,
+        IReadOnlyDictionary<string, string> parameters) => new()
+        {
+            Cells = PropertyValue.ChannelCells(graph, key, properties),
+            TotalMass = PropertyValue.TotalMass(graph),
+            Properties = properties,
+            Parameters = parameters,
+            Traits = MaterialTraitRegistry.Default,
+            Channel = PropertyValue.ChannelOf(graph, key, properties),
+        };
+
+    private static IEnumerable<object> DescribeParameters(IReadOnlyList<MechanicParameter> parameters) =>
+        parameters.Select(parameter => new
+        {
+            name = parameter.Name,
+            title = parameter.Title,
+            kind = parameter.Kind == MechanicParameterKind.Number ? "number" : "text",
+            defaultValue = parameter.DefaultValue,
+            description = parameter.Description,
+        });
 
     private static int BestShare(BlueprintGraph graph, LedgerId substance)
     {
