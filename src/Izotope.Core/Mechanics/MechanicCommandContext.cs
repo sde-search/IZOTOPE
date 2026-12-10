@@ -18,4 +18,6 @@ public sealed class MechanicCommandContext
     public IReadOnlyList<GameProperty> AllProperties => Runtime.AllProperties;
     public IReadOnlyList<MaterialFill> AllCells => Runtime.AllCells;
     public IBlueprintView Blueprints => Runtime.Blueprints;
+    public IRandomizer Randomizer => Runtime.Randomizer;
+    public ulong Seed => Runtime.Seed;
 }

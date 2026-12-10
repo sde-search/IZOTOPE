@@ -1,4 +1,5 @@
 using Izotope.Core.Constants;
+using Izotope.Core.Mechanics;
 using Izotope.Core.Simulation;
 
 namespace Izotope.Core.Blueprints;
@@ -207,9 +208,10 @@ public static class PropertyRules
 
                 if (definition.Kind == MechanicParameterKind.Number
                     && !string.IsNullOrWhiteSpace(value)
-                    && !long.TryParse(value.Trim(), out _))
+                    && !long.TryParse(value.Trim(), out _)
+                    && !RandomParameter.TryParse(value, out _))
                 {
-                    errors.Add($"Параметр «{definition.Title}»: нужно целое число.");
+                    errors.Add($"Параметр «{definition.Title}»: нужно целое число или корректный RandomSpec.");
                 }
 
                 if (definition.Kind == MechanicParameterKind.Select

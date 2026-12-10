@@ -3,6 +3,8 @@ namespace Izotope.Core.Mechanics;
 /// <summary>Единая точка броска случайного значения.</summary>
 public static class Randomizer
 {
+    public static readonly IRandomizer Default = new DefaultRandomizer();
+
     public static UInt128 Roll(RandomSpec spec, UInt128 seed)
     {
         var errors = RandomRules.Validate(spec);

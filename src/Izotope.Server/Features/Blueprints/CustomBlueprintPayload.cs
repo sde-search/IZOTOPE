@@ -21,6 +21,7 @@ internal static class CustomBlueprintPayload
     {
         var catalog = Catalog(store);
         var groups = CustomBlueprintPropertyPayload.GroupByKey(graph, catalog);
+        var seed = (ulong)Izotope.Core.Mechanics.RandomSeed.FromText(id);
         var slotNode = BlueprintGraphRules.ToSlotNode(graph, id);
         var stats = EntityStatsCalculator.Default.Calculate(slotNode);
         return new
@@ -42,8 +43,8 @@ internal static class CustomBlueprintPayload
                 "Масса, щит и жизнеобеспечение считаются из состава и масс ячеек.",
             },
             stats = EntityComputedStatsDto.From(stats),
-            propertyScores = CustomBlueprintPropertyPayload.PropertyScores(graph, catalog, mechanics, groups),
-            channels = CustomBlueprintPropertyPayload.Channels(graph, mechanics, groups),
+            propertyScores = CustomBlueprintPropertyPayload.PropertyScores(graph, catalog, mechanics, groups, seed),
+            channels = CustomBlueprintPropertyPayload.Channels(graph, mechanics, groups, seed),
         };
     }
 

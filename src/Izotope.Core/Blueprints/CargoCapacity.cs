@@ -1,4 +1,5 @@
 using Izotope.Core.Constants;
+using Izotope.Core.Mechanics;
 
 namespace Izotope.Core.Blueprints;
 
@@ -15,7 +16,9 @@ public static class CargoCapacity
 
     public static Result Resolve(
         IReadOnlyList<GameProperty> properties,
-        UInt128 hullCapacity)
+        UInt128 hullCapacity,
+        IRandomizer? randomizer = null,
+        ulong seed = 0)
     {
         var found = false;
         var best = UInt128.Zero;
@@ -28,7 +31,7 @@ public static class CargoCapacity
                 continue;
 
             found = true;
-            var capacity = CapacityOf(property);
+            var capacity = CapacityOf(property, randomizer, seed);
             if (capacity > best)
                 best = capacity;
         }
@@ -38,18 +41,23 @@ public static class CargoCapacity
             : new Result(hullCapacity, "hull");
     }
 
-    public static UInt128 CapacityOf(GameProperty property) =>
-        CapacityFromParameters(property.Parameters);
+    public static UInt128 CapacityOf(
+        GameProperty property,
+        IRandomizer? randomizer = null,
+        ulong seed = 0) =>
+        CapacityFromParameters(property.Parameters, randomizer, seed);
 
     public static UInt128 CapacityFromParameters(
-        IReadOnlyDictionary<string, string> parameters)
+        IReadOnlyDictionary<string, string> parameters,
+        IRandomizer? randomizer = null,
+        ulong seed = 0)
     {
         if (!parameters.TryGetValue("capacity", out var raw)
             || string.IsNullOrWhiteSpace(raw))
             return (UInt128)DefaultCapacity;
 
-        return UInt128.TryParse(raw.Trim(), out var parsed)
-            ? parsed
-            : (UInt128)DefaultCapacity;
+        var value = RandomParameter.ResolveNumber(
+            raw, randomizer ?? Randomizer.Default, seed, DefaultCapacity);
+        return value >= 0 ? (UInt128)value : (UInt128)DefaultCapacity;
     }
 }

@@ -91,7 +91,7 @@ public sealed class SpeedMechanic : IMechanic
         if (context.Channel.CellsMass == UInt128.Zero || context.Channel.EfficiencyPermille <= 0)
             return MechanicResult.Number(0, Unit);
 
-        var settings = SpeedSettings.From(context.Parameters);
+        var settings = SpeedSettings.From(context.Parameters, context.Randomizer, context.Seed);
         var speed = SpeedMath.Compute(
             settings,
             context.Channel.UsefulMass,

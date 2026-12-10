@@ -61,3 +61,12 @@
 - **Превью/API:** у ячейки `randomMass` и `sampleMass`; `GET /api/dev/blueprints/{id}/samples?count=3&seed=...` возвращает примеры (cells/totalMass/byLedger).
 - **UI:** переключатель «случайная масса», правило, min/max/step или `значение:вес`, бейдж «разброс», кнопка «ещё бросок» через samples, сохранение `randomMass`.
 - **Тесты:** 303 ядра, 81 UI. Этап 3 (свойства) не начат.
+
+## Факт этапа 3 (2026-12-11)
+
+- `IRandomizer`/`Randomizer.Default`, `RandomParameter.TryParse/ResolveNumber`; `PropertyRules.ValidateParameters` принимает Number как число или валидный `RandomSpec`.
+- `MechanicContext`/`MechanicRuntimeContext`/`MechanicCommandContext` несут `Randomizer` и `Seed`; seed сущности — `entityId`, превью — от id чертежа.
+- `SpeedSettings.From(..., random, seed)`, `ConstructionSettings.From(..., random, seed)`, `CargoCapacity` разрешают random-параметры; `ShipStatsProvider` и механики передают seed.
+- `POST /api/dev/mechanics/speed/calc` принимает `seed` и random-параметры.
+- UI `/property-lab.html`: у Number-параметра чекбокс «случайно», правило, диапазон/значения, пример и подсказка «У каждого экземпляра своё значение»; сохранение пишет JSON-строку. Превью чертежа показывает `parameterSamples` (диапазон) для random.
+- Тесты: 307 ядра, 82 UI. Этап 4 не начат.

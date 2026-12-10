@@ -209,6 +209,41 @@ describe('конструктор свойств: канал и свободны�
     assert.ok(text.includes('Выше не поднимается'));
   });
 
+  test('числовой параметр можно сделать случайным и сохранить JSON', async () => {
+    let sent = null;
+    const { window, document } = await createLab({
+      properties: [speedProperty()],
+      mechanics: mechanics(),
+      materials: materialCatalogue(),
+      onRequest: (url, opts, method) => {
+        sent = { method, body: JSON.parse(opts.body) };
+        return Object.assign(speedProperty(), { params: sent.body.params });
+      }
+    });
+
+    window.selectDraft('speed');
+    const toggle = document.querySelector('[data-random-toggle="base"]');
+    assert.ok(toggle, 'у числового параметра есть «случайно»');
+    toggle.checked = true;
+    toggle.dispatchEvent(new window.Event('change', { bubbles: true }));
+
+    const min = document.querySelector('[data-random-min="base"]');
+    const max = document.querySelector('[data-random-max="base"]');
+    assert.ok(min && max, 'поля диапазона появились');
+    min.value = '10';
+    min.dispatchEvent(new window.Event('input', { bubbles: true }));
+    max.value = '20';
+    max.dispatchEvent(new window.Event('input', { bubbles: true }));
+
+    assert.ok(document.querySelector('[data-random-example="base"]').textContent.includes('пример'));
+    await window.saveDraft();
+
+    const spec = JSON.parse(sent.body.params.base);
+    assert.equal(spec.rule, 'range');
+    assert.equal(spec.min, '10');
+    assert.equal(spec.max, '20');
+  });
+
   test('калькулятор скорости отправляет параметры и показывает результат', async () => {
     let sent = null;
     const { window, document } = await createLab({

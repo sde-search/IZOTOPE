@@ -85,6 +85,20 @@
 - Примеры: `GET /api/dev/blueprints/{id}/samples?count=3&seed=...` →
   `{ blueprintId, count, seed, samples: [{ index, totalMass, cells, byLedger }] }`.
 
+## Случайные параметры свойств
+
+Числовой параметр механики может быть числом или JSON-строкой `RandomSpec`:
+
+```json
+{"rule":"range","min":"10","max":"20","step":"2"}
+{"rule":"weighted","values":[{"value":"10","weight":"1"}]}
+{"rule":"choice","values":[{"value":"10","weight":"1"}]}
+```
+
+- `PropertyRules.ValidateParameters` принимает оба варианта для `kind=number`; Select/Text — как раньше.
+- Seed сущности — `entityId`; превью — от id чертежа; калькулятор принимает `seed`.
+- В превью чертежа `parameterSamples` показывает диапазон random-параметра.
+
 ## Как использовать в Unity
 
 1. Читать те же JSON-поля (`maxSpeed`, `speedUnit`, `speedIcon`).

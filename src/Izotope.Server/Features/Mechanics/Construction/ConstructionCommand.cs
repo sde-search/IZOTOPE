@@ -13,7 +13,7 @@ internal static class ConstructionCommand
         CancellationToken ct)
     {
         var runtime = context.Runtime;
-        var settings = ConstructionSettings.From(runtime.Context.Parameters);
+        var settings = ConstructionSettings.From(runtime.Context.Parameters, runtime.Randomizer, runtime.Seed);
         var builder = await runtime.World.GetEntityAsync(checked((long)runtime.EntityId.Value), ct)
             ?? throw new MechanicCommandException("Строитель не найден.");
 

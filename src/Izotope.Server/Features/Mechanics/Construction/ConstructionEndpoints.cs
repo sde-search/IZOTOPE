@@ -43,7 +43,7 @@ public static class ConstructionEndpoints
             if (blueprint == null)
                 return Results.NotFound(new { error = $"Чертёж «{blueprintId}» не найден." });
 
-            var settings = ConstructionSettings.From(property.Parameters);
+            var settings = ConstructionSettings.From(property.Parameters, Izotope.Core.Mechanics.Randomizer.Default, (ulong)builderId);
             var state = ConstructionStateJson.Parse(
                 MechanicContextBuilder.ReadState(resolved.Entity.State, ConstructionMechanic.KeyName));
             var payer = builderId == player.ShipEntityId ? builderId : player.ShipEntityId;
@@ -76,7 +76,7 @@ public static class ConstructionEndpoints
             var entity = resolved.Entity;
             var property = resolved.Property;
 
-            var settings = ConstructionSettings.From(property.Parameters);
+            var settings = ConstructionSettings.From(property.Parameters, Izotope.Core.Mechanics.Randomizer.Default, (ulong)builderId);
             var state = ConstructionStateJson.Parse(
                 MechanicContextBuilder.ReadState(entity.State, ConstructionMechanic.KeyName));
             var blueprints = await blueprintCatalog.LoadAsync(ct);

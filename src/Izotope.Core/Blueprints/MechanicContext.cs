@@ -1,3 +1,5 @@
+using Izotope.Core.Mechanics;
+
 namespace Izotope.Core.Blueprints;
 
 /// <summary>
@@ -18,4 +20,10 @@ public sealed class MechanicContext
 
     /// <summary>JSON состояния механики (для чистого превью и миграций).</summary>
     public string StateJson { get; init; } = "{}";
+
+    /// <summary>Источник случайных значений; по умолчанию штатный.</summary>
+    public IRandomizer Randomizer { get; init; } = Izotope.Core.Mechanics.Randomizer.Default;
+
+    /// <summary>Seed сущности/превью для случайных параметров.</summary>
+    public ulong Seed { get; init; }
 }

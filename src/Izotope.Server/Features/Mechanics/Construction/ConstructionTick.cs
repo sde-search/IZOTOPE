@@ -15,7 +15,7 @@ internal static class ConstructionTick
         if (state.Orders.Count == 0)
             return [];
 
-        var settings = ConstructionSettings.From(context.Context.Parameters);
+        var settings = ConstructionSettings.From(context.Context.Parameters, context.Randomizer, context.Seed);
         var speed = MechanicChannels.EfficiencyPermille(
             context.AllCells,
             MechanicChannels.WithKey(context.AllProperties, "construction.speed"));

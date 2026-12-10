@@ -39,7 +39,8 @@ internal static class CustomBlueprintPropertyPayload
         BlueprintGraph graph,
         IReadOnlyDictionary<string, GameProperty> catalog,
         PropertyMechanics? mechanics,
-        IReadOnlyDictionary<string, List<GameProperty>> groups)
+        IReadOnlyDictionary<string, List<GameProperty>> groups,
+        ulong seed = 0)
     {
         foreach (var use in graph.Properties)
         {
@@ -105,13 +106,14 @@ internal static class CustomBlueprintPropertyPayload
     public static IEnumerable<object> Channels(
         BlueprintGraph graph,
         PropertyMechanics? mechanics,
-        IReadOnlyDictionary<string, List<GameProperty>> groups)
+        IReadOnlyDictionary<string, List<GameProperty>> groups,
+        ulong seed = 0)
     {
         foreach (var (key, properties) in groups.OrderBy(pair => pair.Key, StringComparer.Ordinal))
         {
             var channel = PropertyValue.ChannelOf(graph, key, properties);
             var mechanic = mechanics?.Find(key);
-            var result = mechanic?.Evaluate(Context(graph, key, properties, properties[0].Parameters));
+            var result = mechanic?.Evaluate(Context(graph, key, properties, properties[0].Parameters, seed));
             yield return new
             {
                 key,
@@ -133,7 +135,8 @@ internal static class CustomBlueprintPropertyPayload
         BlueprintGraph graph,
         string key,
         IReadOnlyList<GameProperty> properties,
-        IReadOnlyDictionary<string, string> parameters) => new()
+        IReadOnlyDictionary<string, string> parameters,
+        ulong seed) => new()
         {
             Cells = PropertyValue.ChannelCells(graph, key, properties),
             TotalMass = PropertyValue.TotalMass(graph),
@@ -141,6 +144,8 @@ internal static class CustomBlueprintPropertyPayload
             Parameters = parameters,
             Traits = MaterialTraitRegistry.Default,
             Channel = PropertyValue.ChannelOf(graph, key, properties),
+            Randomizer = Izotope.Core.Mechanics.Randomizer.Default,
+            Seed = seed,
         };
 
     private static IEnumerable<object> DescribeParameters(IReadOnlyList<MechanicParameter> parameters) =>

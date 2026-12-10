@@ -10,4 +10,5 @@ public sealed class SpeedCalcRequest
     public JsonElement Mass { get; init; }
     public JsonElement CargoMass { get; init; }
     public JsonElement TotalMass { get; init; }
+    public ulong? Seed { get; init; }
 }

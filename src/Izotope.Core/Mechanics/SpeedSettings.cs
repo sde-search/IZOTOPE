@@ -16,18 +16,22 @@ public sealed record SpeedSettings(
     public static SpeedSettings Defaults { get; } =
         new(42, 1, 420, 1000, "total", "ratio", 1000, 0);
 
-    public static SpeedSettings From(IReadOnlyDictionary<string, string>? parameters)
+    public static SpeedSettings From(
+        IReadOnlyDictionary<string, string>? parameters,
+        IRandomizer? randomizer = null,
+        ulong seed = 0)
     {
         parameters ??= new Dictionary<string, string>();
+        randomizer ??= Randomizer.Default;
         return new SpeedSettings(
-            Number(parameters, "base", Defaults.Base),
-            Number(parameters, "min", Defaults.Min),
-            Number(parameters, "max", Defaults.Max),
-            Number(parameters, "reference_mass", Defaults.ReferenceMass),
+            Number(parameters, "base", Defaults.Base, randomizer, seed),
+            Number(parameters, "min", Defaults.Min, randomizer, seed),
+            Number(parameters, "max", Defaults.Max, randomizer, seed),
+            Number(parameters, "reference_mass", Defaults.ReferenceMass, randomizer, seed),
             Value(parameters, "mass_mode", Defaults.MassMode),
             Value(parameters, "curve", Defaults.Curve),
-            Number(parameters, "useful_factor", Defaults.UsefulFactor),
-            Number(parameters, "cargo_penalty", Defaults.CargoPenalty));
+            Number(parameters, "useful_factor", Defaults.UsefulFactor, randomizer, seed),
+            Number(parameters, "cargo_penalty", Defaults.CargoPenalty, randomizer, seed));
     }
 
     public static IReadOnlyList<string> Validate(IReadOnlyDictionary<string, string>? parameters)
@@ -64,9 +68,10 @@ public sealed record SpeedSettings(
     private static long Number(
         IReadOnlyDictionary<string, string> parameters,
         string name,
-        long fallback) =>
+        long fallback,
+        IRandomizer randomizer,
+        ulong seed) =>
         parameters.TryGetValue(name, out var value)
-        && long.TryParse(value.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)
-            ? parsed
+            ? RandomParameter.ResolveNumber(value, randomizer, seed, fallback)
             : fallback;
 }

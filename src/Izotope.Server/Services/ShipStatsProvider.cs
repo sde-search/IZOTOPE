@@ -56,7 +56,7 @@ public sealed class ShipStatsProvider : IShipStatsProvider
             ? await BalancesAsync(shipEntityId, ct)
             : new Dictionary<LedgerId, UInt128>();
 
-        var law = ComputeMaxSpeed(properties, node, balances, massStats.TankCapacity);
+        var law = ComputeMaxSpeed(properties, node, balances, massStats.TankCapacity, (ulong)shipEntityId);
         var profile = await ProfileAsync(node.BlueprintId, ct);
         var baseStats = BlueprintObjectStats.ForObject(massStats, profile);
         return law == null ? baseStats : WithSpeed(baseStats, law.Value);
@@ -67,7 +67,8 @@ public sealed class ShipStatsProvider : IShipStatsProvider
         IReadOnlyList<GameProperty> properties,
         SlotNode node,
         IReadOnlyDictionary<LedgerId, UInt128> balances,
-        UInt128 tankCapacity)
+        UInt128 tankCapacity,
+        ulong seed = 0)
     {
         var property = properties.FirstOrDefault(candidate => string.Equals(
             PropertyRules.NormalizeKey(candidate.Reader),
@@ -94,7 +95,7 @@ public sealed class ShipStatsProvider : IShipStatsProvider
         if (fuel > tankCapacity)
             fuel = tankCapacity;
         var cargo = CargoBook.Used(CargoBook.Stacks(balances, materials, fuel));
-        var settings = SpeedSettings.From(property.Parameters);
+        var settings = SpeedSettings.From(property.Parameters, Randomizer.Default, seed);
         var mass = settings.MassMode switch
         {
             "dry" => slotsMass,

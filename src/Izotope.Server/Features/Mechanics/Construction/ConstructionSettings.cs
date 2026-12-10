@@ -1,4 +1,5 @@
 using Izotope.Core.Blueprints;
+using Izotope.Core.Mechanics;
 
 namespace Izotope.Server.Features.Mechanics.Construction;
 
@@ -10,16 +11,20 @@ public sealed record ConstructionSettings(
     long Queue,
     long Radius)
 {
-    public static ConstructionSettings From(IReadOnlyDictionary<string, string> parameters)
+    public static ConstructionSettings From(
+        IReadOnlyDictionary<string, string> parameters,
+        IRandomizer? randomizer = null,
+        ulong seed = 0)
     {
+        randomizer ??= Randomizer.Default;
         var domain = Value(parameters, "domain", "space");
         var tickUnit = Value(parameters, "tick_unit", "hour");
         return new ConstructionSettings(
             domain,
             tickUnit,
-            Number(parameters, "rate", 100),
-            Number(parameters, "queue", 3),
-            Number(parameters, "radius", 5000));
+            Number(parameters, "rate", 100, randomizer, seed),
+            Number(parameters, "queue", 3, randomizer, seed),
+            Number(parameters, "radius", 5000, randomizer, seed));
     }
 
     public static IReadOnlyList<MechanicParameter> Schema { get; } =
@@ -71,11 +76,11 @@ public sealed record ConstructionSettings(
     public static IReadOnlyList<string> Validate(IReadOnlyDictionary<string, string> parameters)
     {
         var errors = new List<string>();
-        if (Number(parameters, "rate", 100) < 0)
+        if (Number(parameters, "rate", 100, Randomizer.Default, 0) < 0)
             errors.Add("Параметр «Скорость»: не может быть отрицательной.");
-        if (Number(parameters, "queue", 3) < 0)
+        if (Number(parameters, "queue", 3, Randomizer.Default, 0) < 0)
             errors.Add("Параметр «Очередь»: не может быть отрицательной.");
-        if (Number(parameters, "radius", 5000) < 0)
+        if (Number(parameters, "radius", 5000, Randomizer.Default, 0) < 0)
             errors.Add("Параметр «Радиус»: не может быть отрицательным.");
         return errors;
     }
@@ -91,9 +96,10 @@ public sealed record ConstructionSettings(
     private static long Number(
         IReadOnlyDictionary<string, string> parameters,
         string name,
-        long fallback) =>
+        long fallback,
+        IRandomizer randomizer,
+        ulong seed) =>
         parameters.TryGetValue(name, out var value)
-        && long.TryParse(value.Trim(), out var parsed)
-            ? parsed
+            ? RandomParameter.ResolveNumber(value, randomizer, seed, fallback)
             : fallback;
 }

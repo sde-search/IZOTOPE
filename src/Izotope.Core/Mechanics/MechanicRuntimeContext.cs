@@ -21,4 +21,7 @@ public sealed class MechanicRuntimeContext
 
     /// <summary>Источник чертежей: цель постройки, её состав и свойства.</summary>
     public IBlueprintView Blueprints { get; init; } = EmptyBlueprintView.Instance;
+
+    public IRandomizer Randomizer { get; init; } = Izotope.Core.Mechanics.Randomizer.Default;
+    public ulong Seed { get; init; }
 }

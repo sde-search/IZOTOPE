@@ -302,6 +302,61 @@ function updateConsumerStatus() {
     : 'Потребителя нет: ключ сохранён, механики пока нет.';
 }
 
+function tryRandomSpec(value) {
+  var text = String(value == null ? '' : value).trim();
+  if (text[0] !== '{') return null;
+  try {
+    var spec = JSON.parse(text);
+    return spec && typeof spec.rule === 'string' ? spec : null;
+  } catch (error) {
+    return null;
+  }
+}
+
+function defaultRandomSpec() {
+  return { rule: 'range', min: '1', max: '10', step: '1', values: [] };
+}
+
+function randomExample(spec) {
+  var seed = Date.now();
+  if (spec.rule === 'range') {
+    var min = Number(spec.min || 0), max = Number(spec.max || 0), step = Math.max(1, Number(spec.step || 1));
+    var steps = Math.floor((max - min) / step) + 1;
+    return String(min + (seed % Math.max(1, steps)) * step);
+  }
+  var values = spec.values || [];
+  if (!values.length) return '—';
+  if (spec.rule === 'choice') return String(values[seed % values.length].value);
+  var total = values.reduce(function (sum, item) { return sum + Number(item.weight || 0); }, 0);
+  if (total <= 0) return '—';
+  var point = seed % total;
+  var cursor = 0;
+  for (var i = 0; i < values.length; i++) {
+    cursor += Number(values[i].weight || 0);
+    if (point < cursor) return String(values[i].value);
+  }
+  return String(values[values.length - 1].value);
+}
+
+function randomEditorHtml(name, spec) {
+  var valuesText = (spec.values || []).map(function (item) {
+    return item.value + ':' + (item.weight || '1');
+  }).join(', ');
+  return '<div class="random-param" data-random-editor="' + escapeHtml(name) + '">' +
+    '<select data-random-rule="' + escapeHtml(name) + '">' +
+      ['range', 'weighted', 'choice'].map(function (rule) {
+        return '<option value="' + rule + '"' + (spec.rule === rule ? ' selected' : '') + '>' + rule + '</option>';
+      }).join('') + '</select>' +
+    (spec.rule === 'range'
+      ? '<input data-random-min="' + escapeHtml(name) + '" type="text" value="' + escapeHtml(spec.min || '') + '" placeholder="min">' +
+        '<input data-random-max="' + escapeHtml(name) + '" type="text" value="' + escapeHtml(spec.max || '') + '" placeholder="max">' +
+        '<input data-random-step="' + escapeHtml(name) + '" type="text" value="' + escapeHtml(spec.step || '1') + '" placeholder="step">'
+      : '<input data-random-values="' + escapeHtml(name) + '" type="text" value="' + escapeHtml(valuesText) + '" placeholder="значение:вес, 100:1, 200:2">') +
+    '<span class="note" data-random-example="' + escapeHtml(name) + '">пример: ' + escapeHtml(randomExample(spec)) + '</span>' +
+    '<span class="note">У каждого экземпляра своё значение.</span>' +
+    '</div>';
+}
+
 function renderMechanicFields(reset) {
   var box = document.getElementById('mechanicParams');
   if (!box) return;
@@ -324,18 +379,80 @@ function renderMechanicFields(reset) {
 
   box.innerHTML = '<div class="tier-title">Параметры механики</div>' + parameters.map(function (p) {
     var value = parameterValues[p.name] === undefined ? (p.defaultValue || '') : parameterValues[p.name];
-    var control = p.kind === 'select'
-      ? '<select data-param="' + escapeHtml(p.name) + '">' +
+    var spec = p.kind === 'number' ? tryRandomSpec(value) : null;
+    if (spec) parameterValues[p.name] = JSON.stringify(spec);
+    var control;
+    if (p.kind === 'select') {
+      control = '<select data-param="' + escapeHtml(p.name) + '">' +
         (p.options || []).map(function (option) {
           return '<option value="' + escapeHtml(option) + '"' +
             (option === value ? ' selected' : '') + '>' + escapeHtml(option) + '</option>';
-        }).join('') + '</select>'
-      : '<input data-param="' + escapeHtml(p.name) + '" type="text" value="' + escapeHtml(value) +
+        }).join('') + '</select>';
+    } else if (p.kind === 'number') {
+      control = '<label class="note"><input type="checkbox" data-random-toggle="' + escapeHtml(p.name) + '"' +
+        (spec ? ' checked' : '') + '> случайно</label>' +
+        '<input data-param="' + escapeHtml(p.name) + '" type="text" value="' +
+          escapeHtml(spec ? (spec.min || '0') : value) + '" placeholder="' + escapeHtml(p.defaultValue || '') + '"' +
+          (spec ? ' disabled' : '') + '>' +
+        (spec ? randomEditorHtml(p.name, spec) : '');
+    } else {
+      control = '<input data-param="' + escapeHtml(p.name) + '" type="text" value="' + escapeHtml(value) +
         '" placeholder="' + escapeHtml(p.defaultValue || '') + '">';
+    }
     return '<label class="field"><span>' + escapeHtml(p.title) + ' (' + escapeHtml(p.name) + ')</span>' +
       control +
       '<span class="note">' + escapeHtml(p.description || '') + '</span></label>';
   }).join('');
+
+  box.querySelectorAll('[data-random-toggle]').forEach(function (toggle) {
+    toggle.addEventListener('change', function () {
+      var name = toggle.dataset.randomToggle;
+      if (toggle.checked) {
+        parameterValues[name] = JSON.stringify(defaultRandomSpec());
+      } else {
+        var spec = tryRandomSpec(parameterValues[name]);
+        parameterValues[name] = spec ? (spec.min || '0') : '0';
+      }
+      renderMechanicFields(false);
+      scheduleSpeedCalc();
+    });
+  });
+
+  function updateRandom(name, mutate) {
+    var spec = tryRandomSpec(parameterValues[name]) || defaultRandomSpec();
+    mutate(spec);
+    parameterValues[name] = JSON.stringify(spec);
+    var example = box.querySelector('[data-random-example="' + name + '"]');
+    if (example) example.textContent = 'пример: ' + randomExample(spec);
+    scheduleSpeedCalc();
+  }
+
+  box.querySelectorAll('[data-random-rule]').forEach(function (select) {
+    select.addEventListener('change', function () {
+      updateRandom(select.dataset.randomRule, function (spec) { spec.rule = select.value; });
+      renderMechanicFields(false);
+    });
+  });
+  box.querySelectorAll('[data-random-min], [data-random-max], [data-random-step]').forEach(function (input) {
+    input.addEventListener('input', function () {
+      var name = input.dataset.randomMin || input.dataset.randomMax || input.dataset.randomStep;
+      updateRandom(name, function (spec) {
+        if (input.dataset.randomMin) spec.min = input.value;
+        if (input.dataset.randomMax) spec.max = input.value;
+        if (input.dataset.randomStep) spec.step = input.value;
+      });
+    });
+  });
+  box.querySelectorAll('[data-random-values]').forEach(function (input) {
+    input.addEventListener('input', function () {
+      updateRandom(input.dataset.randomValues, function (spec) {
+        spec.values = input.value.split(',').map(function (part) {
+          var pair = part.split(':');
+          return { value: String(pair[0] || '').trim(), weight: String(pair[1] || '1').trim() };
+        }).filter(function (item) { return item.value.length > 0; });
+      });
+    });
+  });
 
   box.querySelectorAll('[data-param]').forEach(function (control) {
     control.addEventListener(control.tagName === 'SELECT' ? 'change' : 'input', function () {
@@ -381,7 +498,8 @@ async function runSpeedCalc() {
     usefulMass: document.getElementById('speedCalcUseful').value.trim(),
     mass: document.getElementById('speedCalcMass').value.trim(),
     totalMass: document.getElementById('speedCalcTotalMass').value.trim(),
-    cargoMass: document.getElementById('speedCalcCargo').value.trim()
+    cargoMass: document.getElementById('speedCalcCargo').value.trim(),
+    seed: Date.now()
   };
   try {
     var res = await fetch('/api/dev/mechanics/speed/calc', {

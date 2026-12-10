@@ -14,7 +14,9 @@ public static class MechanicContextBuilder
     public static MechanicContext Build(
         WorldEntityRecord entity,
         GameProperty property,
-        IReadOnlyDictionary<string, GameProperty>? catalog = null)
+        IReadOnlyDictionary<string, GameProperty>? catalog = null,
+        IRandomizer? randomizer = null,
+        ulong seed = 0)
     {
         var materials = ReadMaterials(entity.SlotsJson);
         return new MechanicContext
@@ -26,6 +28,8 @@ public static class MechanicContextBuilder
             Traits = MaterialTraitRegistry.Default,
             StateJson = ReadState(entity.State, property.Reader),
             Channel = ChannelOf(materials, property),
+            Randomizer = randomizer ?? Randomizer.Default,
+            Seed = seed,
         };
     }
 

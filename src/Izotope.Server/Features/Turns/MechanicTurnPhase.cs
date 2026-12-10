@@ -83,7 +83,8 @@ public sealed class MechanicTurnPhase : IServerTurnPhase
                 if (mechanic is not ITurnMechanic turnMechanic)
                     continue;
 
-                var builtContext = MechanicContextBuilder.Build(entity, property, catalog);
+                var builtContext = MechanicContextBuilder.Build(
+                    entity, property, catalog, Randomizer.Default, (ulong)entity.Id);
                 var state = builtContext.StateJson;
                 var entityId = new EntityId((ulong)entity.Id);
                 var effects = new List<MechanicEffect>();
@@ -104,6 +105,8 @@ public sealed class MechanicTurnPhase : IServerTurnPhase
                         Traits = builtContext.Traits,
                         Channel = builtContext.Channel,
                         StateJson = state,
+                        Randomizer = builtContext.Randomizer,
+                        Seed = builtContext.Seed,
                     },
                     EntityId = entityId,
                     BlueprintId = entity.BlueprintId,
@@ -113,6 +116,8 @@ public sealed class MechanicTurnPhase : IServerTurnPhase
                     AllProperties = builtContext.Properties,
                     AllCells = builtContext.Cells,
                     Blueprints = blueprints,
+                    Randomizer = Randomizer.Default,
+                    Seed = (ulong)entity.Id,
                 };
 
                 var mechanicEffects = mechanic is IAsyncTurnMechanic asyncTurn

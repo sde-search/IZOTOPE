@@ -51,7 +51,9 @@ public static class SpeedCalcEndpoint
         var total = request.TotalMass.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null
             ? mass
             : (TryMass(request.TotalMass, out var parsedTotal) ? parsedTotal : mass);
-        speed = SpeedMath.Compute(SpeedSettings.From(parameters), useful, mass, total, cargo);
+        speed = SpeedMath.Compute(
+            SpeedSettings.From(parameters, Randomizer.Default, request.Seed ?? 0),
+            useful, mass, total, cargo);
         return true;
     }
 

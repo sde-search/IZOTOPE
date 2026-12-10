@@ -501,8 +501,9 @@ function renderProperties() {
     var channelText = !key
       ? 'канал: не задан'
       : (mechanic ? 'канал: ' + key + ' → ' + mechanic.title : 'без потребителя');
-    var paramsText = Object.keys(property.params || {}).map(function (name) {
-      return name + '=' + property.params[name];
+    var paramsSource = property.parameterSamples || property.params || {};
+    var paramsText = Object.keys(paramsSource).map(function (name) {
+      return name + '=' + paramsSource[name];
     }).join(', ');
     return '<div class="prop-item">' +
       '<div class="stat-row"><span>' + escapeHtml(property.title) + ' ← ' + escapeHtml(names || '(вещества не выбраны)') + '</span>' +

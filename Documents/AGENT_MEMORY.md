@@ -61,6 +61,7 @@
 - `ui-components.js|css` и `docs/ui_contract.md`: `UI_ICONS`, `uiStat`, `uiButton`, `speedUnit/speedIcon`; мостик показывает скорость всегда; `MovementAndFuelPhase` берёт актуальный `MaxSpeed` каждый тик.
 - Карточка сущности: `GET /api/world/entity/{id}` (публичный) → `id/name/templateName/blueprintId/parentEntityId/x/y/totalMass/composition[{ledgerId,name,amount}]/properties`; `id` и `UInt128` строками; пустые слоты → `composition: []`, `totalMass: "0"`, неизвестный id → `404`. `/map.html`: выбор точки догружает состав (`state.entityCache`), `compositionHtml`, «Проложить курс» рядом.
 - `/construction.html` + `construction.js`: план (`/api/mechanics/construction/plan`), статус очереди, таблица минимум/есть/хватает, увеличение массы, кнопка «Построить»; API пригодно для Unity.
+- Свойства: Number-параметр может быть числом или JSON `RandomSpec`; `IRandomizer`/`Seed` в контекстах, `SpeedSettings`/`ConstructionSettings`/`CargoCapacity` разрешают random; UI property-lab — «случайно».
 - Чертежи: `BlueprintGraphNode.RandomMass` (`range`/`weighted`/`choice`), seed `(worldSeed, entityId, blueprintId, cellId)`; Genesis бросает массу, samples API, UI «случайная масса»; этап 3 (свойства) не начат.
 - `speed`: закон `SpeedMath` (base/min/max, reference_mass, mass_mode total/dry/withoutCargo, curve ratio/amount/sqrt, useful_factor, cargo_penalty); `ShipStatsProvider` применяет его к кораблю, иначе 42; калькулятор `POST /api/dev/mechanics/speed/calc`; в `/property-lab.html` блок «Проверить скорость».
 - `cargo`: `capacity` (default 1000), команды `put`/`take` (`action`, `substance`, `amount`), один `TransferEffect`; `IWorldView.GetBalancesAsync` — 58 веществ; `GET /api/ship/cargo` — `capacitySource` (`property`/`hull`).
@@ -84,8 +85,8 @@
 
 ```
 dotnet build
-dotnet test                 # 303 на момент записи
-cd tests/ui && npm test     # 81 на момент записи
+dotnet test                 # 307 на момент записи
+cd tests/ui && npm test     # 82 на момент записи
 ```
 
 Индекс символов: `grep -P '^Имя\t' .tags`; пересборка:

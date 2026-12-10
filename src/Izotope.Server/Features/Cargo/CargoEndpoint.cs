@@ -46,7 +46,9 @@ public static class CargoEndpoint
                     .Where(property => property != null)
                     .Select(property => property!)
                     .ToList();
-            var resolved = CargoCapacity.Resolve(attached, hullCapacity);
+            var resolved = CargoCapacity.Resolve(
+                attached, hullCapacity, Izotope.Core.Mechanics.Randomizer.Default,
+                (ulong)player.ShipEntityId);
             var capacity = resolved.Capacity;
 
             var balances = new Dictionary<LedgerId, UInt128>();

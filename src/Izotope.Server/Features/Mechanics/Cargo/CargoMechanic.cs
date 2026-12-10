@@ -55,7 +55,8 @@ public sealed class CargoMechanic : ICommandMechanic, IAsyncCommandMechanic
 
     public MechanicResult Evaluate(MechanicContext context) =>
         MechanicResult.Number(
-            (long)CargoCapacity.CapacityFromParameters(context.Parameters),
+            (long)CargoCapacity.CapacityFromParameters(
+                context.Parameters, context.Randomizer, context.Seed),
             "квант");
 
     public IReadOnlyList<MechanicEffect> Execute(MechanicCommandContext context) => [];
@@ -96,7 +97,8 @@ public sealed class CargoMechanic : ICommandMechanic, IAsyncCommandMechanic
             installed[cell.LedgerId] = installed.GetValueOrDefault(cell.LedgerId) + cell.Mass;
 
         var stacks = CargoBook.Stacks(balances, installed, UInt128.Zero);
-        var capacity = CargoCapacity.CapacityFromParameters(runtime.Context.Parameters);
+        var capacity = CargoCapacity.CapacityFromParameters(
+            runtime.Context.Parameters, runtime.Randomizer, runtime.Seed);
         var substance = new LedgerId(ledgerId);
 
         if (action == "put")

@@ -80,7 +80,9 @@ public static class MechanicCommandEndpoint
             var blueprintView = await blueprints.LoadAsync(ct);
             var runtime = new MechanicRuntimeContext
             {
-                Context = MechanicContextBuilder.Build(entity, property, catalog),
+                Context = MechanicContextBuilder.Build(
+                    entity, property, catalog, Izotope.Core.Mechanics.Randomizer.Default,
+                    (ulong)entity.Id),
                 EntityId = new EntityId((ulong)entity.Id),
                 BlueprintId = entity.BlueprintId,
                 StateJson = MechanicContextBuilder.ReadState(entity.State, mechanic.Key),
@@ -89,6 +91,8 @@ public static class MechanicCommandEndpoint
                 AllProperties = MechanicContextBuilder.ResolveProperties(entity, property, catalog),
                 AllCells = MechanicContextBuilder.ReadMaterials(entity.SlotsJson),
                 Blueprints = blueprintView,
+                Randomizer = Izotope.Core.Mechanics.Randomizer.Default,
+                Seed = (ulong)entity.Id,
             };
 
             var commandContext = new MechanicCommandContext
