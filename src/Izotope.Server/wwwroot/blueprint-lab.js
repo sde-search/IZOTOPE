@@ -454,7 +454,7 @@ function renderPreview(data) {
 
   var roleStats = data && data.roleStatsAvailable === true;
   html += '<div class="stat-row"><span>Скорость</span><span id="previewSpeed">' +
-    (roleStats ? escapeHtml(stats.maxSpeed) + ' ед/ч' : '—') + '</span></div>';
+    (roleStats ? escapeHtml(stats.maxSpeed) + ' ед./ч' : '—') + '</span></div>';
   html += '<div class="stat-row"><span>Бак</span><span>' +
     (roleStats ? escapeHtml(stats.tankCapacity || '0') : '—') + '</span></div>';
   html += '<div class="stat-row"><span>Сканер</span><span>' +

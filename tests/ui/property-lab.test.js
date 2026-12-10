@@ -232,6 +232,11 @@ describe('конструктор свойств: канал и свободны�
     assert.equal(sent.mass, '1000');
     assert.equal(sent.params.base, '42');
     assert.ok(document.getElementById('speedCalcResult').textContent.includes('21'));
+    assert.ok(document.getElementById('speedCalcResult').textContent.includes('ед./ч'));
+    assert.ok(document.getElementById('mechanicParams').textContent.includes('Скорость, ед./ч'));
+    assert.ok(document.getElementById('mechanicParams').textContent.includes('360°') ||
+      document.getElementById('mechanicParams').textContent.includes('0–359°'));
+    assert.ok(document.getElementById('mechanicParams').textContent.includes('1°'));
   });
 
   test('по ключу speed появляются поля base/min/max с дефолтами', async () => {

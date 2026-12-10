@@ -16,26 +16,26 @@ public sealed class SpeedMechanic : IMechanic
         new()
         {
             Name = "base",
-            Title = "Базовая скорость",
+            Title = "Базовая скорость, ед./ч",
             Kind = MechanicParameterKind.Number,
             DefaultValue = "42",
-            Description = "С какой скоростью объект летит при полном покрытии и эталонной массе, ед/ч.",
+            Description = "С какой скоростью объект летит при полном покрытии и эталонной массе, ед./ч.",
         },
         new()
         {
             Name = "min",
-            Title = "Минимум",
+            Title = "Минимум, ед./ч",
             Kind = MechanicParameterKind.Number,
             DefaultValue = "1",
-            Description = "Ниже этой скорости объект не опускается, пока свойство работает.",
+            Description = "Ниже этой скорости объект не опускается, пока свойство работает, ед./ч.",
         },
         new()
         {
             Name = "max",
-            Title = "Максимум",
+            Title = "Максимум, ед./ч",
             Kind = MechanicParameterKind.Number,
             DefaultValue = "420",
-            Description = "Выше этой скорости объект не разгоняется, даже если масса позволяет.",
+            Description = "Выше этой скорости объект не разгоняется, даже если масса позволяет, ед./ч.",
         },
         new()
         {

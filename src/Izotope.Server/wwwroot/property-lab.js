@@ -346,7 +346,9 @@ function renderMechanicFields(reset) {
 
   if (mechanic && mechanic.key === 'speed') {
     box.insertAdjacentHTML('beforeend',
-      '<div class="tier-title">Проверить скорость</div>' +
+      '<div class="tier-title">Скорость, ед./ч</div>' +
+      '<div class="note">Скорость — расстояние в единицах за час. Направление любое, 0–359°, скорость от угла не зависит; точность направления 1°.</div>' +
+      '<div class="note">Скорость, ед./ч:</div>' +
       '<label class="field"><span>Полезная масса</span>' +
       '<input id="speedCalcUseful" type="text" value="1000"></label>' +
       '<label class="field"><span>Масса корабля</span>' +
@@ -389,7 +391,7 @@ async function runSpeedCalc() {
       result.textContent = data.error || 'Не удалось посчитать.';
       return;
     }
-    result.textContent = 'скорость: ' + data.speed + ' ед/ч';
+    result.textContent = 'Скорость, ед./ч: ' + data.speed;
   } catch (err) {
     result.textContent = 'Ошибка сети: ' + err;
   }
