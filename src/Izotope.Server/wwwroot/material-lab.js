@@ -201,7 +201,8 @@ function renderForm() {
         '<div class="slider-row">' +
         '<input id="f_' + field[0] + '" type="range" min="0" max="' + TOTAL_BUDGET + '" value="' + val +
         '" oninput="onSliderChange(\'' + field[0] + '\')">' +
-        '<span class="slider-val" id="d_' + field[0] + '">' + val + '</span>' +
+        '<input id="n_' + field[0] + '" class="slider-num" type="number" min="0" max="1000" step="1" value="' + val +
+        '" oninput="onNumberInput(\'' + field[0] + '\')">' +
         '</div>' +
         (isOverridden
           ? '<small>расчёт: ' + baseline + '</small>'
@@ -224,6 +225,7 @@ function renderForm() {
     ? '<div class="field" style="border-top:1px solid var(--border-dim);padding-top:6px;margin-top:4px">' +
       '<div class="label-wrap"><label>Бюджет</label></div>' +
       '<div class="slider-row"><span class="total-budget" id="totalDisplay">1000</span><span class="slider-val">/ 1000</span></div>' +
+      '<div class="budget-hint" id="budgetHint"></div>' +
     '</div>'
     : '') +
   renderRecipeEditor(row);
@@ -239,73 +241,34 @@ function updateTotal() {
   var el = document.getElementById('totalDisplay');
   el.textContent = String(total);
   el.className = total > TOTAL_BUDGET ? 'total-budget over' : 'total-budget';
+  var hint = document.getElementById('budgetHint');
+  if (hint) {
+    hint.textContent = total > TOTAL_BUDGET ? 'Превышение: ' + total + ' из ' + TOTAL_BUDGET : '';
+    hint.className = total > TOTAL_BUDGET ? 'budget-hint over' : 'budget-hint';
+  }
+}
+
+function clampBudget(value, max) {
+  var number = Number(value);
+  if (!Number.isFinite(number)) return 0;
+  return Math.max(0, Math.min(max, Math.trunc(number)));
 }
 
 function onSliderChange(changedField) {
-  if (_sliderMuting) return;
+  var slider = document.getElementById('f_' + changedField);
+  var value = clampBudget(slider.value, TOTAL_BUDGET);
+  slider.value = String(value);
+  var number = document.getElementById('n_' + changedField);
+  if (number) number.value = String(value);
+  updateTotal();
+}
 
-  var changedValue = Number(document.getElementById('f_' + changedField).value);
-
-  // Защита от выхода за бюджет
-  if (changedValue > TOTAL_BUDGET) {
-    changedValue = TOTAL_BUDGET;
-    _sliderMuting = true;
-    document.getElementById('f_' + changedField).value = TOTAL_BUDGET;
-    _sliderMuting = false;
-  }
-
-  document.getElementById('d_' + changedField).textContent = String(changedValue);
-
-  var remaining = TOTAL_BUDGET - changedValue;
-  var otherFields = FIELDS.filter(function(f) { return f[0] !== changedField; });
-  var otherCount = otherFields.length;
-
-  // Текущие значения остальных ползунков
-  var currentValues = {};
-  var currentTotal = 0;
-  otherFields.forEach(function(f) {
-    currentValues[f[0]] = Number(document.getElementById('f_' + f[0]).value);
-    currentTotal += currentValues[f[0]];
-  });
-
-  _sliderMuting = true;
-
-  if (remaining <= 0) {
-    // Все остальные в ноль
-    otherFields.forEach(function(f) {
-      document.getElementById('f_' + f[0]).value = 0;
-      document.getElementById('d_' + f[0]).textContent = '0';
-    });
-  } else if (currentTotal === 0) {
-    // Всё поровну
-    var each = Math.floor(remaining / otherCount);
-    var extra = remaining - each * otherCount;
-    otherFields.forEach(function(f, idx) {
-      var val = each + (idx < extra ? 1 : 0);
-      document.getElementById('f_' + f[0]).value = val;
-      document.getElementById('d_' + f[0]).textContent = String(val);
-    });
-  } else {
-    // Пропорционально текущим значениям
-    var allocated = 0;
-    otherFields.forEach(function(f, idx) {
-      var val;
-      if (idx === otherCount - 1) {
-        val = remaining - allocated; // последний получает остаток
-      } else {
-        val = Math.floor(remaining * currentValues[f[0]] / currentTotal);
-        // Не даём уйти в минус, если пропорция дала > remaining
-        if (val > remaining - allocated) val = remaining - allocated;
-        // Оставляем хотя бы 1 для последующих, если remaining позволяет
-        if (val < 0) val = 0;
-      }
-      document.getElementById('f_' + f[0]).value = val;
-      document.getElementById('d_' + f[0]).textContent = String(val);
-      allocated += val;
-    });
-  }
-
-  _sliderMuting = false;
+function onNumberInput(changedField) {
+  var number = document.getElementById('n_' + changedField);
+  var value = clampBudget(number.value, TOTAL_BUDGET);
+  number.value = String(value);
+  var slider = document.getElementById('f_' + changedField);
+  if (slider) slider.value = String(value);
   updateTotal();
 }
 
@@ -354,13 +317,13 @@ function fillFromRecipe() {
         ? TOTAL_BUDGET - scaledTotal
         : Math.floor(vals[field[0]] * scale);
       document.getElementById('f_' + field[0]).value = v;
-      document.getElementById('d_' + field[0]).textContent = String(v);
+      document.getElementById('n_' + field[0]).value = String(v);
       scaledTotal += v;
     });
   } else {
     FIELDS.forEach(function(field) {
       document.getElementById('f_' + field[0]).value = 0;
-      document.getElementById('d_' + field[0]).textContent = '0';
+      document.getElementById('n_' + field[0]).value = '0';
     });
   }
 
@@ -399,15 +362,17 @@ function renderRecipeEditor(row) {
       '<div class="label-wrap"><label for="r_' + id + '">' + escapeHtml(label) + '</label></div>' +
       '<div class="slider-row">' +
       '<input id="r_' + id + '" type="range" min="0" max="' + budget + '" value="' + val +
-      '" oninput="onRecipeSliderChange(' + id + ', ' + budget + ')">' +
-      '<span class="slider-val" id="rd_' + id + '">' + val + '</span>' +
+      '" oninput="onRecipeSlider(' + id + ', ' + budget + ')">' +
+      '<input id="rn_' + id + '" class="slider-num" type="number" min="0" max="' + budget + '" step="1" value="' + val +
+      '" oninput="onRecipeNumber(' + id + ', ' + budget + ')">' +
       '</div></div>';
   });
 
   html += '<div class="field" style="border-top:1px solid var(--border-dim);padding-top:6px;margin-top:4px">' +
     '<div class="label-wrap"><label>Сумма</label></div>' +
     '<div class="slider-row"><span class="total-budget" id="recipeTotalDisplay">' + budget + '</span>' +
-    '<span class="slider-val">/ ' + budget + '</span></div></div>' +
+    '<span class="slider-val">/ ' + budget + '</span></div>' +
+    '<div class="budget-hint" id="recipeHint"></div></div>' +
     '<div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:6px;">' +
     '<button class="accent" type="button" onclick="saveRecipe()">Применить рецепт</button>' +
     (row.recipeOverridden ? '<button type="button" onclick="resetRecipe()">Сбросить рецепт</button>' : '') +
@@ -433,78 +398,55 @@ function readRecipeForm() {
 function updateRecipeTotal() {
   var row = byId[selectedId];
   var tier = row.tier;
+  var budget = recipeBudget(tier);
   var ingIds = RECIPE_INGREDIENTS[tier] || [];
   var total = 0;
   ingIds.forEach(function(id) {
     total += Number(document.getElementById('r_' + id).value);
   });
   var el = document.getElementById('recipeTotalDisplay');
-  if (el) el.textContent = String(total);
+  if (el) {
+    el.textContent = String(total);
+    el.className = total > budget ? 'total-budget over' : 'total-budget';
+  }
+  var hint = document.getElementById('recipeHint');
+  if (hint) {
+    hint.textContent = total > budget ? 'Превышение: ' + total + ' из ' + budget : '';
+    hint.className = total > budget ? 'budget-hint over' : 'budget-hint';
+  }
 }
 
-function onRecipeSliderChange(changedId, budget) {
-  if (_recipeSliderMuting) return;
+function onRecipeSlider(changedId, budget) {
+  var slider = document.getElementById('r_' + changedId);
+  var value = clampBudget(slider.value, budget);
+  slider.value = String(value);
+  var number = document.getElementById('rn_' + changedId);
+  if (number) number.value = String(value);
+  updateRecipeTotal();
+}
 
-  var changedValue = Number(document.getElementById('r_' + changedId).value);
-  if (changedValue > budget) {
-    changedValue = budget;
-    _recipeSliderMuting = true;
-    document.getElementById('r_' + changedId).value = budget;
-    _recipeSliderMuting = false;
-  }
-
-  document.getElementById('rd_' + changedId).textContent = String(changedValue);
-
-  var row = byId[selectedId];
-  var tier = row.tier;
-  var ingIds = RECIPE_INGREDIENTS[tier] || [];
-  var otherIds = ingIds.filter(function(id) { return id !== changedId; });
-
-  var remaining = budget - changedValue;
-  var currentValues = {};
-  var currentTotal = 0;
-  otherIds.forEach(function(id) {
-    currentValues[id] = Number(document.getElementById('r_' + id).value);
-    currentTotal += currentValues[id];
-  });
-
-  _recipeSliderMuting = true;
-
-  if (remaining <= 0) {
-    otherIds.forEach(function(id) {
-      document.getElementById('r_' + id).value = 0;
-      document.getElementById('rd_' + id).textContent = '0';
-    });
-  } else if (currentTotal === 0) {
-    var each = Math.floor(remaining / otherIds.length);
-    var extra = remaining - each * otherIds.length;
-    otherIds.forEach(function(id, idx) {
-      var val = each + (idx < extra ? 1 : 0);
-      document.getElementById('r_' + id).value = val;
-      document.getElementById('rd_' + id).textContent = String(val);
-    });
-  } else {
-    var allocated = 0;
-    otherIds.forEach(function(id, idx) {
-      var val;
-      if (idx === otherIds.length - 1) {
-        val = remaining - allocated;
-      } else {
-        val = Math.floor(remaining * currentValues[id] / currentTotal);
-        if (val > remaining - allocated) val = remaining - allocated;
-        if (val < 0) val = 0;
-      }
-      document.getElementById('r_' + id).value = val;
-      document.getElementById('rd_' + id).textContent = String(val);
-      allocated += val;
-    });
-  }
-
-  _recipeSliderMuting = false;
+function onRecipeNumber(changedId, budget) {
+  var number = document.getElementById('rn_' + changedId);
+  var value = clampBudget(number.value, budget);
+  number.value = String(value);
+  var slider = document.getElementById('r_' + changedId);
+  if (slider) slider.value = String(value);
   updateRecipeTotal();
 }
 
 async function saveRecipe() {
+  var row = byId[selectedId];
+  var budget = recipeBudget(row.tier);
+  var ingIds = RECIPE_INGREDIENTS[row.tier] || [];
+  var total = 0;
+  ingIds.forEach(function(id) {
+    var el = document.getElementById('r_' + id);
+    if (el) total += Number(el.value);
+  });
+  if (total > budget) {
+    setStatus('Распределено ' + total + ' из ' + budget + '. Уменьшите значения — сохранение заблокировано.');
+    return;
+  }
   var inputs = readRecipeForm();
   if (inputs.length === 0) {
     setStatus('Нужен хотя бы один ингредиент с количеством > 0');
@@ -555,6 +497,14 @@ async function saveTraits() {
   var row = byId[selectedId];
   if (row.tier !== 0) {
     setStatus('Характеристики соединений не редактируются — они вычисляются из состава. Меняйте рецепт.');
+    return;
+  }
+  var total = 0;
+  FIELDS.forEach(function(field) {
+    total += Number(document.getElementById('f_' + field[0]).value);
+  });
+  if (total > TOTAL_BUDGET) {
+    setStatus('Распределено ' + total + ' из ' + TOTAL_BUDGET + '. Уменьшите значения — сохранение заблокировано.');
     return;
   }
   var body = readForm();

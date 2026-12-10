@@ -61,6 +61,7 @@
 - `ui-components.js|css` и `docs/ui_contract.md`: `UI_ICONS`, `uiStat`, `uiButton`, `speedUnit/speedIcon`; мостик показывает скорость всегда; `MovementAndFuelPhase` берёт актуальный `MaxSpeed` каждый тик.
 - Карточка сущности: `GET /api/world/entity/{id}` (публичный) → `id/name/templateName/blueprintId/parentEntityId/x/y/totalMass/composition[{ledgerId,name,amount}]/properties`; `id` и `UInt128` строками; пустые слоты → `composition: []`, `totalMass: "0"`, неизвестный id → `404`. `/map.html`: выбор точки догружает состав (`state.entityCache`), `compositionHtml`, «Проложить курс» рядом.
 - `/construction.html` + `construction.js`: план (`/api/mechanics/construction/plan`), статус очереди, таблица минимум/есть/хватает, увеличение массы, кнопка «Построить»; API пригодно для Unity.
+- material-lab: ползунки без связей, числовые окна, бюджет 1000/рецепта, блокировка сохранения при превышении.
 - Параметры: `unit`/`optionLabels` в `MechanicParameter` и `CommandField`; единицы в property-lab/construction/blueprint/map/material-lab.
 - `aging`: `lifetime_ticks` (тики), state `{lifetime,progress,expired}`, тик +1, одно событие; `prop_n_ca009e77` переведён в reader=aging.
 - Свойства: Number-параметр может быть числом или JSON `RandomSpec`; редактор random в blueprint/property lab компактный, с русскими подписями и строками значений; `IRandomizer`/`Seed` в контекстах, `SpeedSettings`/`ConstructionSettings`/`CargoCapacity` разрешают random; UI property-lab — «случайно».
@@ -88,7 +89,7 @@
 ```
 dotnet build
 dotnet test                 # 312 на момент записи
-cd tests/ui && npm test     # 85 на момент записи
+cd tests/ui && npm test     # 90 на момент записи
 ```
 
 Индекс символов: `grep -P '^Имя\t' .tags`; пересборка:

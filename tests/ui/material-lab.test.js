@@ -46,6 +46,118 @@ function tick(ms = 120) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+describe('material-lab: ползунки без связей', () => {
+  function precursor(overrides = {}) {
+    return material(Object.assign({
+      ledgerId: 1,
+      name: 'T0_precursor00',
+      defaultName: 'T0_precursor00',
+      prefix: 'T0_',
+      editable: 'precursor00',
+      tier: 0,
+      traits: Object.assign(zeroTraits(), { density: 100, conductivity: 200 }),
+      baseline: Object.assign(zeroTraits(), { density: 100, conductivity: 200 })
+    }, overrides));
+  }
+
+  test('движение одного ползунка не меняет остальные', async () => {
+    const { window, document } = await createLab({
+      pageFile: 'material-lab.html',
+      materials: [precursor()]
+    });
+    window.selectMaterial(1);
+
+    const density = document.getElementById('f_density');
+    density.value = '500';
+    density.dispatchEvent(new window.Event('input', { bubbles: true }));
+
+    assert.equal(document.getElementById('n_density').value, '500');
+    assert.equal(document.getElementById('f_conductivity').value, '200');
+    assert.equal(document.getElementById('n_conductivity').value, '200');
+  });
+
+  test('числовое окно двигает ползунок и сумму', async () => {
+    const { window, document } = await createLab({
+      pageFile: 'material-lab.html',
+      materials: [precursor()]
+    });
+    window.selectMaterial(1);
+
+    const number = document.getElementById('n_conductivity');
+    number.value = '300';
+    number.dispatchEvent(new window.Event('input', { bubbles: true }));
+
+    assert.equal(document.getElementById('f_conductivity').value, '300');
+    assert.equal(document.getElementById('totalDisplay').textContent, '400');
+  });
+
+  test('превышение бюджета блокирует сохранение', async () => {
+    let requests = 0;
+    const { window, document } = await createLab({
+      pageFile: 'material-lab.html',
+      materials: [precursor()],
+      onRequest: () => { requests++; return {}; }
+    });
+    window.selectMaterial(1);
+
+    const density = document.getElementById('f_density');
+    density.value = '1000';
+    density.dispatchEvent(new window.Event('input', { bubbles: true }));
+    const conductivity = document.getElementById('n_conductivity');
+    conductivity.value = '300';
+    conductivity.dispatchEvent(new window.Event('input', { bubbles: true }));
+
+    assert.ok(document.getElementById('totalDisplay').classList.contains('over'));
+    assert.ok(document.getElementById('budgetHint').textContent.includes('Превышение'));
+
+    Array.from(document.querySelectorAll('button'))
+      .find((el) => el.textContent.includes('Сохранить в файл')).click();
+    await tick(30);
+
+    assert.equal(requests, 0);
+    assert.ok(document.querySelector('.status').textContent.includes('заблокировано'));
+  });
+
+  test('значения зажимаются до 1000', async () => {
+    const { window, document } = await createLab({
+      pageFile: 'material-lab.html',
+      materials: [precursor()]
+    });
+    window.selectMaterial(1);
+
+    const number = document.getElementById('n_density');
+    number.value = '5000';
+    number.dispatchEvent(new window.Event('input', { bubbles: true }));
+
+    assert.equal(number.value, '1000');
+    assert.equal(document.getElementById('f_density').value, '1000');
+  });
+
+  test('превышение бюджета рецепта блокирует PUT', async () => {
+    let requests = 0;
+    const { window, document } = await createLab({
+      pageFile: 'material-lab.html',
+      materials: [material({ ledgerId: 101, name: 'T1_compound00', tier: 1 })],
+      onRequest: () => { requests++; return {}; }
+    });
+    window.selectMaterial(101);
+
+    const first = document.getElementById('rn_1');
+    first.value = '10';
+    first.dispatchEvent(new window.Event('input', { bubbles: true }));
+    const second = document.getElementById('rn_2');
+    second.value = '5';
+    second.dispatchEvent(new window.Event('input', { bubbles: true }));
+
+    assert.ok(document.getElementById('recipeHint').textContent.includes('Превышение'));
+    button(document, 'Применить рецепт').click();
+    await tick(30);
+
+    assert.equal(requests, 0);
+    assert.ok(document.querySelector('.status').textContent.includes('заблокировано'));
+  });
+});
+
 describe('material-lab: ручное имя вещества', () => {
   test('у ползунков характеристик виден масштаб 0–1000', async () => {
     const { window, document } = await createLab({

@@ -191,3 +191,24 @@ input[type="range"]:hover::-moz-range-thumb {
 .recipe-section { border-top: 2px solid var(--border-bright); margin-top: 16px; padding-top: 10px; }
 .recipe-title { font-family: var(--font-mono); font-size: 12px; font-weight: 700; color: var(--accent-green); text-transform: uppercase; margin-bottom: 8px; }
 .recipe-overridden { color: var(--accent-green); font-weight: 400; }
+
+/* Числовые окна рядом с ползунками */
+.slider-num {
+  width: 64px;
+  flex: 0 0 64px;
+  padding: 3px 4px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  background: var(--bg-void);
+  border: 1px solid var(--border-bright);
+}
+.slider-num::-webkit-outer-spin-button,
+.slider-num::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.slider-num { -moz-appearance: textfield; appearance: textfield; }
+.budget-hint { display: none; font-family: var(--font-mono); font-size: 10px; color: var(--accent-red); }
+.budget-hint.over { display: block; }
