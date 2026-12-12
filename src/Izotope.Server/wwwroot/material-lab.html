@@ -32,16 +32,16 @@
     </section>
     <aside class="edit-pane">
       <div id="editTitle">Выберите вещество</div>
-      <p class="note">Восемь характеристик, которые вещество отдаёт объекту. Серым показано расчётное значение из текущего кода. «Из состава» подставляет целочисленное среднее прямого рецепта. Имена восьми характеристик можно переименовать в блоке «Имена характеристик» — ключ в коде при этом не меняется.</p>
+      <p class="note">Восемь характеристик вещества, каждая от 0 до 1000 независимо. У прекурсоров значения правятся ползунком, у соединений вычисляются из рецепта и не редактируются. Имена характеристик можно переименовать в блоке «Имена характеристик» — ключ в коде при этом не меняется.</p>
       <form id="editForm"></form>
       <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px;">
         <button class="accent" type="button" onclick="saveTraits()">Сохранить в файл</button>
         <button type="button" onclick="fillFromRecipe()">Из состава</button>
-        <button type="button" onclick="resetTraits()">Сбросить к расчётным</button>
+        <button type="button" onclick="resetTraits()">Сбросить правку</button>
       </div>
       <div class="status" id="status"></div>
     </aside>
   </div>
-  <script src="/material-lab.js?v=20261212-axes"></script>
+  <script src="/material-lab.js?v=20261212-axis-values"></script>
 </body>
 </html>

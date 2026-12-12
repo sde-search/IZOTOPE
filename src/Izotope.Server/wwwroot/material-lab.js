@@ -61,6 +61,25 @@ function axisRow(key) {
   return null;
 }
 
+function axisOverridden(key) {
+  var axis = axisRow(key);
+  return !!axis && axis.overridden === true;
+}
+
+// Подписи обновляются на месте: перерисовка формы потеряла бы несохранённые
+// значения ползунков, которые пользователь только что выставил.
+function refreshAxisLabels() {
+  FIELDS.forEach(function(key) {
+    var title = axisTitle(key);
+    var labels = document.querySelectorAll('[data-axis="' + key + '"]');
+    for (var i = 0; i < labels.length; i++) labels[i].textContent = title;
+    var input = document.getElementById('ax_' + key);
+    if (input) input.value = title;
+    var mark = document.getElementById('axmark_' + key);
+    if (mark) mark.textContent = axisOverridden(key) ? 'своё имя' : 'дефолт';
+  });
+}
+
 async function reloadAxes() {
   AXIS_TITLES = {};
   try {
@@ -222,51 +241,31 @@ function renderForm() {
   if (!row) { form.innerHTML = ''; return; }
 
   var isPrecursor = row.tier === 0;
-  var totalBudget = isPrecursor ? TOTAL_BUDGET : 0;
 
   form.innerHTML = renderNameBlock(row) + FIELDS.map(function(field) {
     var val = row.traits[field];
-    var baseline = row.baseline[field];
-    var isOverridden = val !== baseline;
 
     if (isPrecursor) {
-      // Прекурсоры — редактируемые ползунки
+      // Прекурсоры — редактируемые ползунки, каждая ось 0..1000 независимо
       return '<div class="field">' +
-        '<div class="label-wrap"><label for="f_' + field + '">' + escapeHtml(axisTitle(field)) + '</label><small>0–1000</small></div>' +
+        '<div class="label-wrap"><label for="f_' + field + '" data-axis="' + field + '">' + escapeHtml(axisTitle(field)) + '</label><small>0–1000</small></div>' +
         '<div class="slider-row">' +
         '<input id="f_' + field + '" type="range" min="0" max="' + TOTAL_BUDGET + '" value="' + val +
         '" oninput="onSliderChange(\'' + field + '\')">' +
         '<input id="n_' + field + '" class="slider-num" type="number" min="0" max="1000" step="1" value="' + val +
         '" oninput="onNumberInput(\'' + field + '\')">' +
-        '</div>' +
-        (isOverridden
-          ? '<small>расчёт: ' + baseline + '</small>'
-          : '<small>расчётное</small>') +
-        '</div>';
+        '</div></div>';
     } else {
       // Соединения — read-only, вычисляются из состава
       return '<div class="field field-ro">' +
-        '<div class="label-wrap"><label>' + escapeHtml(axisTitle(field)) + '</label></div>' +
+        '<div class="label-wrap"><label data-axis="' + field + '">' + escapeHtml(axisTitle(field)) + '</label></div>' +
         '<div class="slider-row">' +
         '<span class="slider-val" style="color:var(--text-muted)">' + val + '</span>' +
-        '</div>' +
-        (isOverridden
-          ? '<small>было: ' + baseline + '</small>'
-          : '<small>из состава</small>') +
-        '</div>';
+        '</div></div>';
     }
   }).join('') +
-  (isPrecursor
-    ? '<div class="field" style="border-top:1px solid var(--border-dim);padding-top:6px;margin-top:4px">' +
-      '<div class="label-wrap"><label>Бюджет</label></div>' +
-      '<div class="slider-row"><span class="total-budget" id="totalDisplay">1000</span><span class="slider-val">/ 1000</span></div>' +
-      '<div class="budget-hint" id="budgetHint"></div>' +
-    '</div>'
-    : '') +
   renderRecipeEditor(row) +
   renderAxisNamesBlock();
-
-  if (isPrecursor) updateTotal();
 }
 
 // ─── Блок имён характеристик ───
@@ -274,13 +273,12 @@ function renderForm() {
 function renderAxisNamesBlock() {
   var fields = FIELDS.map(function(key) {
     var title = axisTitle(key);
-    var axis = axisRow(key);
-    var mark = axis && axis.overridden ? 'своё имя' : 'дефолт';
+    var mark = axisOverridden(key) ? 'своё имя' : 'дефолт';
     return '<div class="field">' +
       '<div class="label-wrap"><label for="ax_' + key + '">' + escapeHtml(title) + '</label>' +
       '<small>' + escapeHtml(key) + '</small></div>' +
       '<input id="ax_' + key + '" type="text" maxlength="40" value="' + escapeHtml(title) + '">' +
-      '<small>' + mark + '</small>' +
+      '<small id="axmark_' + key + '">' + mark + '</small>' +
       '</div>';
   }).join('');
 
@@ -319,7 +317,7 @@ async function saveAxisNames() {
   }
 
   await reloadAxes();
-  renderForm();
+  refreshAxisLabels();
   setStatus('Имена характеристик сохранены в Data/trait_axis_names.json');
 }
 
@@ -340,23 +338,8 @@ async function resetAxisNames() {
   }
 
   await reloadAxes();
-  renderForm();
+  refreshAxisLabels();
   setStatus('Имена характеристик сброшены к axisNN');
-}
-
-function updateTotal() {
-  var total = 0;
-  FIELDS.forEach(function(field) {
-    total += Number(document.getElementById('f_' + field).value);
-  });
-  var el = document.getElementById('totalDisplay');
-  el.textContent = String(total);
-  el.className = total > TOTAL_BUDGET ? 'total-budget over' : 'total-budget';
-  var hint = document.getElementById('budgetHint');
-  if (hint) {
-    hint.textContent = total > TOTAL_BUDGET ? 'Превышение: ' + total + ' из ' + TOTAL_BUDGET : '';
-    hint.className = total > TOTAL_BUDGET ? 'budget-hint over' : 'budget-hint';
-  }
 }
 
 function clampBudget(value, max) {
@@ -371,7 +354,6 @@ function onSliderChange(changedField) {
   slider.value = String(value);
   var number = document.getElementById('n_' + changedField);
   if (number) number.value = String(value);
-  updateTotal();
 }
 
 function onNumberInput(changedField) {
@@ -380,7 +362,6 @@ function onNumberInput(changedField) {
   number.value = String(value);
   var slider = document.getElementById('f_' + changedField);
   if (slider) slider.value = String(value);
-  updateTotal();
 }
 
 function readForm() {
@@ -413,33 +394,13 @@ function fillFromRecipe() {
   });
 
   var vals = {};
-  var rawSum = 0;
   FIELDS.forEach(function(field) {
     vals[field] = Math.floor(sums[field] / total);
-    rawSum += vals[field];
+    document.getElementById('f_' + field).value = vals[field];
+    document.getElementById('n_' + field).value = String(vals[field]);
   });
 
-  // Нормируем к бюджету 1000
-  if (rawSum > 0) {
-    var scale = TOTAL_BUDGET / rawSum;
-    var scaledTotal = 0;
-    FIELDS.forEach(function(field, idx) {
-      var v = idx === FIELDS.length - 1
-        ? TOTAL_BUDGET - scaledTotal
-        : Math.floor(vals[field] * scale);
-      document.getElementById('f_' + field).value = v;
-      document.getElementById('n_' + field).value = String(v);
-      scaledTotal += v;
-    });
-  } else {
-    FIELDS.forEach(function(field) {
-      document.getElementById('f_' + field).value = 0;
-      document.getElementById('n_' + field).value = '0';
-    });
-  }
-
-  updateTotal();
-  setStatus('Поля заполнены из состава и сведены к бюджету 1000. Сохраните, чтобы записать в файл.');
+  setStatus('Поля заполнены целочисленным средним состава. Сохраните, чтобы записать в файл.');
 }
 
 // ─── Редактор рецепта (состава) ───
@@ -601,21 +562,13 @@ async function resetRecipe() {
   renderList();
   renderTree();
   renderForm();
-  setStatus('Рецепт сброшен к расчётному из кода.');
+  setStatus('Рецепт сброшен к исходному из кода.');
 }
 
 async function saveTraits() {
   var row = byId[selectedId];
   if (row.tier !== 0) {
     setStatus('Характеристики соединений не редактируются — они вычисляются из состава. Меняйте рецепт.');
-    return;
-  }
-  var total = 0;
-  FIELDS.forEach(function(field) {
-    total += Number(document.getElementById('f_' + field).value);
-  });
-  if (total > TOTAL_BUDGET) {
-    setStatus('Распределено ' + total + ' из ' + TOTAL_BUDGET + '. Уменьшите значения — сохранение заблокировано.');
     return;
   }
   var body = readForm();
@@ -635,7 +588,7 @@ async function saveTraits() {
   renderForm();
   setStatus(data.overridden
     ? 'Записано в Data/material_traits.json. Игра уже использует эти числа.'
-    : 'Совпадает с расчётом, отдельная правка в файле не нужна.');
+    : 'Совпадает с исходными — отдельная правка в файле не нужна.');
 }
 
 async function resetTraits() {
@@ -654,7 +607,7 @@ async function resetTraits() {
   renderList();
   renderTree();
   renderForm();
-  setStatus('Вернул расчётные характеристики.');
+  setStatus('Правка удалена, значения вернулись к исходным.');
 }
 
 function selectMaterial(id) {

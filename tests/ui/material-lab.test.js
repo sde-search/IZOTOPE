@@ -76,7 +76,7 @@ describe('material-lab: ползунки без связей', () => {
     assert.equal(document.getElementById('n_conductivity').value, '200');
   });
 
-  test('числовое окно двигает ползунок и сумму', async () => {
+  test('числовое окно двигает ползунок', async () => {
     const { window, document } = await createLab({
       pageFile: 'material-lab.html',
       materials: [precursor()]
@@ -88,10 +88,9 @@ describe('material-lab: ползунки без связей', () => {
     number.dispatchEvent(new window.Event('input', { bubbles: true }));
 
     assert.equal(document.getElementById('f_conductivity').value, '300');
-    assert.equal(document.getElementById('totalDisplay').textContent, '400');
   });
 
-  test('превышение бюджета блокирует сохранение', async () => {
+  test('сумма осей больше 1000 не блокирует сохранение', async () => {
     let requests = 0;
     const { window, document } = await createLab({
       pageFile: 'material-lab.html',
@@ -107,15 +106,23 @@ describe('material-lab: ползунки без связей', () => {
     conductivity.value = '300';
     conductivity.dispatchEvent(new window.Event('input', { bubbles: true }));
 
-    assert.ok(document.getElementById('totalDisplay').classList.contains('over'));
-    assert.ok(document.getElementById('budgetHint').textContent.includes('Превышение'));
-
     Array.from(document.querySelectorAll('button'))
       .find((el) => el.textContent.includes('Сохранить в файл')).click();
     await tick(30);
 
-    assert.equal(requests, 0);
-    assert.ok(document.querySelector('.status').textContent.includes('заблокировано'));
+    assert.equal(requests, 1, 'значения отправлены, хотя сумма 1300');
+    assert.ok(!document.querySelector('.status').textContent.includes('заблокировано'));
+  });
+
+  test('на странице нет подписи «расчёт»', async () => {
+    const { window, document } = await createLab({
+      pageFile: 'material-lab.html',
+      materials: [precursor()]
+    });
+    window.selectMaterial(1);
+
+    assert.ok(!document.getElementById('editForm').textContent.includes('расчёт'));
+    assert.ok(!document.body.textContent.includes('расчёт'));
   });
 
   test('значения зажимаются до 1000', async () => {
@@ -383,5 +390,39 @@ describe('material-lab: имена осей', () => {
     assert.ok(del.url.includes('/api/dev/trait-axes/density'), 'адрес с ключом оси');
     assert.ok(fieldLabel(document, 'density').textContent.includes('axis00'),
       'после сброса вернулся дефолт axisNN');
+  });
+
+  test('переименование не сбрасывает несохранённые значения ползунков', async () => {
+    let state = axisList();
+    const { window, document } = await createLab({
+      pageFile: 'material-lab.html',
+      materials: [precursor()],
+      traitAxes: () => state,
+      onRequest: (url, opts, method) => {
+        if (method === 'PUT') {
+          const body = JSON.parse(opts.body);
+          state = state.map((axis) => axis.key === 'density'
+            ? Object.assign({}, axis, { title: body.title, overridden: true })
+            : axis);
+        }
+        return { key: 'density' };
+      }
+    });
+
+    window.selectMaterial(1);
+    const slider = document.getElementById('f_density');
+    slider.value = '640';
+    slider.dispatchEvent(new window.Event('input', { bubbles: true }));
+
+    document.getElementById('ax_density').value = 'Energy';
+    button(document, 'Сохранить имена').click();
+    await tick();
+
+    assert.equal(document.getElementById('f_density').value, '640',
+      'выставленное значение осталось в форме');
+    assert.equal(document.getElementById('n_density').value, '640',
+      'числовое окно тоже сохранило значение');
+    assert.ok(fieldLabel(document, 'density').textContent.includes('Energy'),
+      'подпись обновилась без перерисовки формы');
   });
 });
