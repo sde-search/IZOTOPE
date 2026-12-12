@@ -1,15 +1,10 @@
 
 
-var FIELDS = [
-  ['density', 'Плотность'],
-  ['conductivity', 'Проводимость'],
-  ['thermalResistance', 'Теплостойкость'],
-  ['shielding', 'Экранирование'],
-  ['energyOutput', 'Энергоотдача'],
-  ['quantumFactor', 'Квантовый фактор'],
-  ['bioCompatibility', 'Биосовместимость'],
-  ['decayPower', 'Распад']
-];
+// Ключи осей фиксированы в коде. Подпись приходит с API и правится отдельно.
+var FIELDS = ['density', 'conductivity', 'thermalResistance', 'shielding', 'energyOutput', 'quantumFactor', 'bioCompatibility', 'decayPower'];
+
+var AXIS_TITLES = {};
+var AXES = [];
 
 var TIER_TITLES = ['Ярус 0 — прекурсоры', 'Ярус 1 — соединения', 'Ярус 2 — материалы', 'Ярус 3 — конгломераты'];
 var TOTAL_BUDGET = 1000;
@@ -45,6 +40,46 @@ function escapeHtml(s) {
 
 function setStatus(text) {
   document.getElementById('status').textContent = text;
+}
+
+// ─── Имена характеристик: ключ осей фиксирован, подпись настраивается ───
+
+function defaultAxisTitle(key) {
+  var index = FIELDS.indexOf(key);
+  if (index < 0) return key;
+  return 'axis' + String(index).padStart(2, '0');
+}
+
+function axisTitle(key) {
+  return AXIS_TITLES[key] || defaultAxisTitle(key);
+}
+
+function axisRow(key) {
+  for (var i = 0; i < AXES.length; i++) {
+    if (AXES[i] && AXES[i].key === key) return AXES[i];
+  }
+  return null;
+}
+
+async function reloadAxes() {
+  AXIS_TITLES = {};
+  try {
+    var res = await fetch('/api/dev/trait-axes');
+    var data = res.ok ? await res.json() : null;
+    if (Array.isArray(data)) {
+      AXES = data;
+      data.forEach(function(axis) {
+        if (axis && axis.key) AXIS_TITLES[axis.key] = axis.title;
+      });
+      return;
+    }
+  } catch (err) {
+    // сервер недоступен — работаем на дефолтных axisNN
+  }
+  AXES = FIELDS.map(function(key) {
+    var title = defaultAxisTitle(key);
+    return { key: key, title: title, defaultTitle: title, overridden: false };
+  });
 }
 
 // ─── Имя вещества: префикс T{n}_ фиксирован, правится только хвост ───
@@ -190,19 +225,19 @@ function renderForm() {
   var totalBudget = isPrecursor ? TOTAL_BUDGET : 0;
 
   form.innerHTML = renderNameBlock(row) + FIELDS.map(function(field) {
-    var val = row.traits[field[0]];
-    var baseline = row.baseline[field[0]];
+    var val = row.traits[field];
+    var baseline = row.baseline[field];
     var isOverridden = val !== baseline;
 
     if (isPrecursor) {
       // Прекурсоры — редактируемые ползунки
       return '<div class="field">' +
-        '<div class="label-wrap"><label for="f_' + field[0] + '">' + field[1] + '</label><small>0–1000</small></div>' +
+        '<div class="label-wrap"><label for="f_' + field + '">' + escapeHtml(axisTitle(field)) + '</label><small>0–1000</small></div>' +
         '<div class="slider-row">' +
-        '<input id="f_' + field[0] + '" type="range" min="0" max="' + TOTAL_BUDGET + '" value="' + val +
-        '" oninput="onSliderChange(\'' + field[0] + '\')">' +
-        '<input id="n_' + field[0] + '" class="slider-num" type="number" min="0" max="1000" step="1" value="' + val +
-        '" oninput="onNumberInput(\'' + field[0] + '\')">' +
+        '<input id="f_' + field + '" type="range" min="0" max="' + TOTAL_BUDGET + '" value="' + val +
+        '" oninput="onSliderChange(\'' + field + '\')">' +
+        '<input id="n_' + field + '" class="slider-num" type="number" min="0" max="1000" step="1" value="' + val +
+        '" oninput="onNumberInput(\'' + field + '\')">' +
         '</div>' +
         (isOverridden
           ? '<small>расчёт: ' + baseline + '</small>'
@@ -211,7 +246,7 @@ function renderForm() {
     } else {
       // Соединения — read-only, вычисляются из состава
       return '<div class="field field-ro">' +
-        '<div class="label-wrap"><label>' + field[1] + '</label></div>' +
+        '<div class="label-wrap"><label>' + escapeHtml(axisTitle(field)) + '</label></div>' +
         '<div class="slider-row">' +
         '<span class="slider-val" style="color:var(--text-muted)">' + val + '</span>' +
         '</div>' +
@@ -228,15 +263,91 @@ function renderForm() {
       '<div class="budget-hint" id="budgetHint"></div>' +
     '</div>'
     : '') +
-  renderRecipeEditor(row);
+  renderRecipeEditor(row) +
+  renderAxisNamesBlock();
 
   if (isPrecursor) updateTotal();
+}
+
+// ─── Блок имён характеристик ───
+
+function renderAxisNamesBlock() {
+  var fields = FIELDS.map(function(key) {
+    var title = axisTitle(key);
+    var axis = axisRow(key);
+    var mark = axis && axis.overridden ? 'своё имя' : 'дефолт';
+    return '<div class="field">' +
+      '<div class="label-wrap"><label for="ax_' + key + '">' + escapeHtml(title) + '</label>' +
+      '<small>' + escapeHtml(key) + '</small></div>' +
+      '<input id="ax_' + key + '" type="text" maxlength="40" value="' + escapeHtml(title) + '">' +
+      '<small>' + mark + '</small>' +
+      '</div>';
+  }).join('');
+
+  return '<div class="recipe-section axis-names-section">' +
+    '<div class="recipe-title">Имена характеристик</div>' +
+    '<p class="note">Ключ в коде не меняется, меняется только подпись. Пустое имя не сохраняется.</p>' +
+    fields +
+    '<div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:6px;">' +
+    '<button class="accent" type="button" onclick="saveAxisNames()">Сохранить имена</button>' +
+    '<button type="button" onclick="resetAxisNames()">Сбросить имена</button>' +
+    '</div></div>';
+}
+
+async function saveAxisNames() {
+  var values = [];
+  for (var i = 0; i < FIELDS.length; i++) {
+    var input = document.getElementById('ax_' + FIELDS[i]);
+    var value = ((input && input.value) || '').trim();
+    if (!value) { setStatus('Имя не может быть пустым'); return; }
+    values.push({ key: FIELDS[i], title: value });
+  }
+
+  for (var j = 0; j < values.length; j++) {
+    var key = values[j].key;
+    if (values[j].title === AXIS_TITLES[key]) continue;
+    var res = await fetch('/api/dev/trait-axes/' + key, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        'Idempotency-Key': nameIdempotencyKey()
+      },
+      body: JSON.stringify({ title: values[j].title })
+    });
+    var data = await res.json();
+    if (!res.ok) { setStatus(data.error || 'Имя не сохранилось'); return; }
+  }
+
+  await reloadAxes();
+  renderForm();
+  setStatus('Имена характеристик сохранены в Data/trait_axis_names.json');
+}
+
+async function resetAxisNames() {
+  var targets = FIELDS.filter(function(key) {
+    var axis = axisRow(key);
+    return !!axis && axis.overridden === true;
+  });
+  if (!targets.length) { setStatus('Своих имён нет'); return; }
+
+  for (var i = 0; i < targets.length; i++) {
+    var res = await fetch('/api/dev/trait-axes/' + targets[i], {
+      method: 'DELETE',
+      headers: { 'Idempotency-Key': nameIdempotencyKey() }
+    });
+    var data = await res.json();
+    if (!res.ok) { setStatus(data.error || 'Имя не сбросилось'); return; }
+  }
+
+  await reloadAxes();
+  renderForm();
+  setStatus('Имена характеристик сброшены к axisNN');
 }
 
 function updateTotal() {
   var total = 0;
   FIELDS.forEach(function(field) {
-    total += Number(document.getElementById('f_' + field[0]).value);
+    total += Number(document.getElementById('f_' + field).value);
   });
   var el = document.getElementById('totalDisplay');
   el.textContent = String(total);
@@ -275,7 +386,7 @@ function onNumberInput(changedField) {
 function readForm() {
   var body = {};
   FIELDS.forEach(function(field) {
-    body[field[0]] = Number(document.getElementById('f_' + field[0]).value);
+    body[field] = Number(document.getElementById('f_' + field).value);
   });
   return body;
 }
@@ -292,20 +403,20 @@ function fillFromRecipe() {
   }
   var total = 0;
   var sums = {};
-  FIELDS.forEach(function(field) { sums[field[0]] = 0; });
+  FIELDS.forEach(function(field) { sums[field] = 0; });
   row.inputs.forEach(function(inp) {
     var child = byId[inp.ledgerId];
     total += inp.amount;
     FIELDS.forEach(function(field) {
-      sums[field[0]] += inp.amount * child.traits[field[0]];
+      sums[field] += inp.amount * child.traits[field];
     });
   });
 
   var vals = {};
   var rawSum = 0;
   FIELDS.forEach(function(field) {
-    vals[field[0]] = Math.floor(sums[field[0]] / total);
-    rawSum += vals[field[0]];
+    vals[field] = Math.floor(sums[field] / total);
+    rawSum += vals[field];
   });
 
   // Нормируем к бюджету 1000
@@ -315,15 +426,15 @@ function fillFromRecipe() {
     FIELDS.forEach(function(field, idx) {
       var v = idx === FIELDS.length - 1
         ? TOTAL_BUDGET - scaledTotal
-        : Math.floor(vals[field[0]] * scale);
-      document.getElementById('f_' + field[0]).value = v;
-      document.getElementById('n_' + field[0]).value = String(v);
+        : Math.floor(vals[field] * scale);
+      document.getElementById('f_' + field).value = v;
+      document.getElementById('n_' + field).value = String(v);
       scaledTotal += v;
     });
   } else {
     FIELDS.forEach(function(field) {
-      document.getElementById('f_' + field[0]).value = 0;
-      document.getElementById('n_' + field[0]).value = '0';
+      document.getElementById('f_' + field).value = 0;
+      document.getElementById('n_' + field).value = '0';
     });
   }
 
@@ -501,7 +612,7 @@ async function saveTraits() {
   }
   var total = 0;
   FIELDS.forEach(function(field) {
-    total += Number(document.getElementById('f_' + field[0]).value);
+    total += Number(document.getElementById('f_' + field).value);
   });
   if (total > TOTAL_BUDGET) {
     setStatus('Распределено ' + total + ' из ' + TOTAL_BUDGET + '. Уменьшите значения — сохранение заблокировано.');
@@ -563,6 +674,7 @@ async function init() {
   var res = await fetch('/api/dev/materials');
   materials = await res.json();
   materials.forEach(function(m) { byId[m.ledgerId] = m; });
+  await reloadAxes();
   selectMaterial(201);
 }
 

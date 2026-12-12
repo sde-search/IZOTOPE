@@ -117,6 +117,11 @@ var nameStore = new SubstanceNameFileStore(nameFile);
 nameStore.LoadAndApply();
 builder.Services.AddSingleton(nameStore);
 
+var axisNameFile = Path.Combine(builder.Environment.ContentRootPath, "Data", "trait_axis_names.json");
+var axisNameStore = new TraitAxisNameFileStore(axisNameFile);
+axisNameStore.LoadAndApply();
+builder.Services.AddSingleton(axisNameStore);
+
 var recipeFile = Path.Combine(builder.Environment.ContentRootPath, "Data", "recipe_overrides.json");
 var recipeStore = new RecipeFileStore(recipeFile);
 recipeStore.LoadAndApply();
@@ -170,6 +175,7 @@ app.MapBlueprintEndpoints();
 app.MapCustomBlueprintEndpoints();
 app.MapMaterialTraitEndpoints();
 app.MapMaterialNameEndpoints();
+app.MapTraitAxisEndpoints();
 app.MapRecipeEndpoints();
 app.MapPropertyEndpoints();
 app.MapMechanicEndpoints();

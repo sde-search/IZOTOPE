@@ -277,3 +277,111 @@ describe('material-lab: ручное имя вещества', () => {
     assert.ok(list.textContent.includes(hostile), 'имя видно как текст');
   });
 });
+
+// Имена восьми осей приходят с `/api/dev/trait-axes`. Ключ в коде фиксирован,
+// меняется только подпись: страница читает title, шлёт PUT и сбрасывает DELETE.
+describe('material-lab: имена осей', () => {
+  const AXIS_KEYS = [
+    'density', 'conductivity', 'thermalResistance', 'shielding',
+    'energyOutput', 'quantumFactor', 'bioCompatibility', 'decayPower'
+  ];
+
+  function precursor(overrides = {}) {
+    return material(Object.assign({
+      ledgerId: 1,
+      name: 'T0_precursor00',
+      defaultName: 'T0_precursor00',
+      prefix: 'T0_',
+      editable: 'precursor00',
+      tier: 0,
+      traits: Object.assign(zeroTraits(), { density: 100, conductivity: 200 }),
+      baseline: Object.assign(zeroTraits(), { density: 100, conductivity: 200 })
+    }, overrides));
+  }
+
+  // Ответ `/api/dev/trait-axes`: дефолтные axisNN, поверх — переданные имена.
+  function axisList(titles = {}) {
+    return AXIS_KEYS.map((key, index) => {
+      const fallback = 'axis' + String(index).padStart(2, '0');
+      const title = titles[key] || fallback;
+      return { key, title, defaultTitle: fallback, overridden: title !== fallback };
+    });
+  }
+
+  function fieldLabel(document, key) {
+    return document.querySelector('label[for="f_' + key + '"]');
+  }
+
+  test('подписи приходят с API', async () => {
+    const { window, document } = await createLab({
+      pageFile: 'material-lab.html',
+      materials: [precursor()],
+      traitAxes: axisList({ density: 'Плотность-тест' })
+    });
+    window.selectMaterial(1);
+
+    assert.ok(fieldLabel(document, 'density').textContent.includes('Плотность-тест'),
+      'подпись оси взята из API');
+    assert.ok(fieldLabel(document, 'conductivity').textContent.includes('axis01'),
+      'у оси без переименования остался дефолт axisNN');
+  });
+
+  test('переименование шлёт PUT с ключом и Idempotency-Key', async () => {
+    const requests = [];
+    let state = axisList();
+    const { window, document } = await createLab({
+      pageFile: 'material-lab.html',
+      materials: [precursor()],
+      traitAxes: () => state,
+      onRequest: (url, opts, method) => {
+        const body = JSON.parse(opts.body);
+        requests.push({ url, method, headers: opts.headers, body });
+        state = state.map((axis) => axis.key === 'density'
+          ? Object.assign({}, axis, { title: body.title, overridden: true })
+          : axis);
+        return { key: 'density', title: body.title };
+      }
+    });
+
+    window.selectMaterial(1);
+    document.getElementById('ax_density').value = 'Ускорение';
+    button(document, 'Сохранить имена').click();
+    await tick();
+
+    const put = requests.find((r) => r.method === 'PUT');
+    assert.ok(put, 'запрос на переименование ушёл');
+    assert.ok(put.url.includes('/api/dev/trait-axes/density'), 'адрес с ключом оси');
+    assert.equal(put.headers['Idempotency-Key'], TEST_UUID, 'ключ идемпотентности передан');
+    assert.deepEqual(put.body, { title: 'Ускорение' }, 'тело содержит только новое имя');
+    assert.ok(fieldLabel(document, 'density').textContent.includes('Ускорение'),
+      'после перерисовки видно новое имя');
+  });
+
+  test('сброс шлёт DELETE и возвращает axisNN', async () => {
+    const requests = [];
+    let state = axisList({ density: 'Ускорение' });
+    const { window, document } = await createLab({
+      pageFile: 'material-lab.html',
+      materials: [precursor()],
+      traitAxes: () => state,
+      onRequest: (url, opts, method) => {
+        requests.push({ url, method });
+        if (method === 'DELETE') state = axisList();
+        return { key: 'density' };
+      }
+    });
+
+    window.selectMaterial(1);
+    assert.ok(fieldLabel(document, 'density').textContent.includes('Ускорение'),
+      'своё имя видно до сброса');
+
+    button(document, 'Сбросить имена').click();
+    await tick();
+
+    const del = requests.find((r) => r.method === 'DELETE');
+    assert.ok(del, 'запрос на сброс ушёл');
+    assert.ok(del.url.includes('/api/dev/trait-axes/density'), 'адрес с ключом оси');
+    assert.ok(fieldLabel(document, 'density').textContent.includes('axis00'),
+      'после сброса вернулся дефолт axisNN');
+  });
+});

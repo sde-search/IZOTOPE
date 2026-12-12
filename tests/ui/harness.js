@@ -52,6 +52,19 @@ function jsonResponse(ok, body) {
   };
 }
 
+// Канонический порядок осей вещества — как в `/api/dev/trait-axes`.
+const AXIS_KEYS = [
+  'density', 'conductivity', 'thermalResistance', 'shielding',
+  'energyOutput', 'quantumFactor', 'bioCompatibility', 'decayPower'
+];
+
+function defaultTraitAxes() {
+  return AXIS_KEYS.map((key, index) => {
+    const title = 'axis' + String(index).padStart(2, '0');
+    return { key, title, defaultTitle: title, overridden: false };
+  });
+}
+
 // Моки запросов страницы:
 //   GET    /api/dev/properties          → { properties }
 //   GET    /api/dev/materials           → [{ ledgerId, name, tier, traits }]
@@ -62,12 +75,13 @@ function jsonResponse(ok, body) {
 //   GET    /api/world/map               → worldMap (объект или функция)
 //   GET    /api/world/entity/{id}       → worldEntity (объект или функция; { status: 404 } — ошибка)
 //   POST/PUT/DELETE                     → onRequest(url, opts, method), ответ с id
+//   GET    /api/dev/trait-axes          → traitAxes (массив или функция) — имена восьми осей
 // Имена веществ (`name`) приходят с API по-английски (Protium, Anchor):
 // страница больше не подключает `/substance-names.js` с русским словарём.
 function installFetch(window, {
   properties, mechanics, materials, blueprints, blueprintDetails, preview, onRequest,
   authMe, catalog, constructionPlan, constructionStatus, onConstructionExecute, speedCalc, events,
-  blueprintSamples, worldMap, worldEntity
+  blueprintSamples, worldMap, worldEntity, traitAxes
 }) {
   window.fetch = async (url, opts) => {
     const target = String(url);
@@ -129,6 +143,11 @@ function installFetch(window, {
     if (target.includes('/api/dev/blueprints/preview')) {
       if (typeof preview === 'function') return jsonResponse(true, await preview(body));
       return jsonResponse(true, preview || {});
+    }
+
+    if (target.includes('/api/dev/trait-axes') && method === 'GET') {
+      const axes = typeof traitAxes === 'function' ? await traitAxes(target) : traitAxes;
+      return jsonResponse(true, axes || defaultTraitAxes());
     }
 
     if (method === 'POST' || method === 'PUT' || method === 'DELETE') {
@@ -226,6 +245,7 @@ async function createLab(options = {}) {
     blueprintSamples = null,
     worldMap = null,
     worldEntity = null,
+    traitAxes = null,
     // jsdom не реализует canvas: страница с getContext('2d') падает без заглушки.
     beforeScripts = null,
     // jsdom не реализует confirm(): по умолчанию соглашаемся, а тест может отказать.
@@ -246,7 +266,7 @@ async function createLab(options = {}) {
   installFetch(window, {
     properties, mechanics, materials, blueprints, blueprintDetails, preview, onRequest,
     authMe, catalog, constructionPlan, constructionStatus, onConstructionExecute, speedCalc, events,
-    blueprintSamples, worldMap, worldEntity
+    blueprintSamples, worldMap, worldEntity, traitAxes
   });
   window.confirm = () => confirmResult;
   if (beforeScripts) beforeScripts(window);
