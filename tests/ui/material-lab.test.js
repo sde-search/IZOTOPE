@@ -315,8 +315,8 @@ describe('material-lab: имена осей', () => {
     });
   }
 
-  function fieldLabel(document, key) {
-    return document.querySelector('label[for="f_' + key + '"]');
+  function axisName(document, key) {
+    return document.getElementById('ax_' + key);
   }
 
   test('подписи приходят с API', async () => {
@@ -327,9 +327,9 @@ describe('material-lab: имена осей', () => {
     });
     window.selectMaterial(1);
 
-    assert.ok(fieldLabel(document, 'density').textContent.includes('Плотность-тест'),
+    assert.equal(axisName(document, 'density').value, 'Плотность-тест',
       'подпись оси взята из API');
-    assert.ok(fieldLabel(document, 'conductivity').textContent.includes('axis01'),
+    assert.equal(axisName(document, 'conductivity').value, 'axis01',
       'у оси без переименования остался дефолт axisNN');
   });
 
@@ -360,7 +360,7 @@ describe('material-lab: имена осей', () => {
     assert.ok(put.url.includes('/api/dev/trait-axes/density'), 'адрес с ключом оси');
     assert.equal(put.headers['Idempotency-Key'], TEST_UUID, 'ключ идемпотентности передан');
     assert.deepEqual(put.body, { title: 'Ускорение' }, 'тело содержит только новое имя');
-    assert.ok(fieldLabel(document, 'density').textContent.includes('Ускорение'),
+    assert.equal(axisName(document, 'density').value, 'Ускорение',
       'после перерисовки видно новое имя');
   });
 
@@ -379,7 +379,7 @@ describe('material-lab: имена осей', () => {
     });
 
     window.selectMaterial(1);
-    assert.ok(fieldLabel(document, 'density').textContent.includes('Ускорение'),
+    assert.equal(axisName(document, 'density').value, 'Ускорение',
       'своё имя видно до сброса');
 
     button(document, 'Сбросить имена').click();
@@ -388,7 +388,7 @@ describe('material-lab: имена осей', () => {
     const del = requests.find((r) => r.method === 'DELETE');
     assert.ok(del, 'запрос на сброс ушёл');
     assert.ok(del.url.includes('/api/dev/trait-axes/density'), 'адрес с ключом оси');
-    assert.ok(fieldLabel(document, 'density').textContent.includes('axis00'),
+    assert.equal(axisName(document, 'density').value, 'axis00',
       'после сброса вернулся дефолт axisNN');
   });
 
@@ -422,7 +422,20 @@ describe('material-lab: имена осей', () => {
       'выставленное значение осталось в форме');
     assert.equal(document.getElementById('n_density').value, '640',
       'числовое окно тоже сохранило значение');
-    assert.ok(fieldLabel(document, 'density').textContent.includes('Energy'),
+    assert.equal(axisName(document, 'density').value, 'Energy',
       'подпись обновилась без перерисовки формы');
+  });
+
+  test('имя характеристики стоит в одной строке с ползунком', async () => {
+    const { window, document } = await createLab({
+      pageFile: 'material-lab.html',
+      materials: [precursor()]
+    });
+    window.selectMaterial(1);
+
+    const row = document.getElementById('f_density').closest('.axis-row');
+    assert.ok(row, 'ползунок внутри строки оси');
+    assert.ok(row.querySelector('#ax_density'), 'поле имени в той же строке');
+    assert.ok(row.querySelector('#n_density'), 'числовое окно в той же строке');
   });
 });

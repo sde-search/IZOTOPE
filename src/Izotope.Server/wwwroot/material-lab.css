@@ -212,3 +212,19 @@ input[type="range"]:hover::-moz-range-thumb {
 .slider-num { -moz-appearance: textfield; appearance: textfield; }
 .budget-hint { display: none; font-family: var(--font-mono); font-size: 10px; color: var(--accent-red); }
 .budget-hint.over { display: block; }
+
+/* Характеристики: имя оси и значение одной строкой */
+.traits-title { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.traits-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.traits-actions button { text-transform: none; font-size: 11px; padding: 3px 7px; }
+.axis-row { grid-template-columns: minmax(110px, 42%) 1fr; }
+.axis-name-cell { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.axis-name {
+  width: 100%;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  padding: 3px 6px;
+}
+.axis-key { color: var(--text-muted); font-family: var(--font-mono); font-size: 10px; }
+.axis-value { justify-self: end; color: var(--text-muted); }

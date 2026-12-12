@@ -70,13 +70,10 @@ function axisOverridden(key) {
 // значения ползунков, которые пользователь только что выставил.
 function refreshAxisLabels() {
   FIELDS.forEach(function(key) {
-    var title = axisTitle(key);
-    var labels = document.querySelectorAll('[data-axis="' + key + '"]');
-    for (var i = 0; i < labels.length; i++) labels[i].textContent = title;
     var input = document.getElementById('ax_' + key);
-    if (input) input.value = title;
-    var mark = document.getElementById('axmark_' + key);
-    if (mark) mark.textContent = axisOverridden(key) ? 'своё имя' : 'дефолт';
+    if (input) input.value = axisTitle(key);
+    var info = document.getElementById('axinfo_' + key);
+    if (info) info.textContent = key + ' · ' + (axisOverridden(key) ? 'своё имя' : 'дефолт');
   });
 }
 
@@ -242,54 +239,52 @@ function renderForm() {
 
   var isPrecursor = row.tier === 0;
 
-  form.innerHTML = renderNameBlock(row) + FIELDS.map(function(field) {
-    var val = row.traits[field];
-
-    if (isPrecursor) {
-      // Прекурсоры — редактируемые ползунки, каждая ось 0..1000 независимо
-      return '<div class="field">' +
-        '<div class="label-wrap"><label for="f_' + field + '" data-axis="' + field + '">' + escapeHtml(axisTitle(field)) + '</label><small>0–1000</small></div>' +
-        '<div class="slider-row">' +
-        '<input id="f_' + field + '" type="range" min="0" max="' + TOTAL_BUDGET + '" value="' + val +
-        '" oninput="onSliderChange(\'' + field + '\')">' +
-        '<input id="n_' + field + '" class="slider-num" type="number" min="0" max="1000" step="1" value="' + val +
-        '" oninput="onNumberInput(\'' + field + '\')">' +
-        '</div></div>';
-    } else {
-      // Соединения — read-only, вычисляются из состава
-      return '<div class="field field-ro">' +
-        '<div class="label-wrap"><label data-axis="' + field + '">' + escapeHtml(axisTitle(field)) + '</label></div>' +
-        '<div class="slider-row">' +
-        '<span class="slider-val" style="color:var(--text-muted)">' + val + '</span>' +
-        '</div></div>';
-    }
-  }).join('') +
-  renderRecipeEditor(row) +
-  renderAxisNamesBlock();
+  form.innerHTML = renderNameBlock(row) +
+    renderTraitsBlock(row) +
+    renderRecipeEditor(row);
 }
 
-// ─── Блок имён характеристик ───
+// ─── Характеристики: подпись и значение в одной строке ───
 
-function renderAxisNamesBlock() {
-  var fields = FIELDS.map(function(key) {
-    var title = axisTitle(key);
+function renderTraitsBlock(row) {
+  var isPrecursor = row.tier === 0;
+
+  var rows = FIELDS.map(function(key) {
+    var val = row.traits[key];
     var mark = axisOverridden(key) ? 'своё имя' : 'дефолт';
-    return '<div class="field">' +
-      '<div class="label-wrap"><label for="ax_' + key + '">' + escapeHtml(title) + '</label>' +
-      '<small>' + escapeHtml(key) + '</small></div>' +
-      '<input id="ax_' + key + '" type="text" maxlength="40" value="' + escapeHtml(title) + '">' +
-      '<small id="axmark_' + key + '">' + mark + '</small>' +
+    var nameCell = '<div class="axis-name-cell">' +
+      '<input id="ax_' + key + '" class="axis-name" type="text" maxlength="40" autocomplete="off" value="' +
+      escapeHtml(axisTitle(key)) + '" aria-label="Имя характеристики">' +
+      '<small class="axis-key" id="axinfo_' + key + '">' + escapeHtml(key) + ' · ' + mark + '</small>' +
       '</div>';
+    var valueCell;
+    if (isPrecursor) {
+      valueCell = '<div class="slider-row">' +
+        '<input id="f_' + key + '" type="range" min="0" max="' + TOTAL_BUDGET + '" value="' + val +
+        '" oninput="onSliderChange(\'' + key + '\')">' +
+        '<input id="n_' + key + '" class="slider-num" type="number" min="0" max="1000" step="1" value="' + val +
+        '" oninput="onNumberInput(\'' + key + '\')">' +
+        '</div>';
+    } else {
+      valueCell = '<span class="slider-val axis-value">' + val + '</span>';
+    }
+
+    return '<div class="field axis-row">' + nameCell + valueCell + '</div>';
   }).join('');
 
-  return '<div class="recipe-section axis-names-section">' +
-    '<div class="recipe-title">Имена характеристик</div>' +
-    '<p class="note">Ключ в коде не меняется, меняется только подпись. Пустое имя не сохраняется.</p>' +
-    fields +
-    '<div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:6px;">' +
+  return '<div class="recipe-section traits-section">' +
+    '<div class="recipe-title traits-title">Характеристики' +
+    '<span class="traits-actions">' +
     '<button class="accent" type="button" onclick="saveAxisNames()">Сохранить имена</button>' +
     '<button type="button" onclick="resetAxisNames()">Сбросить имена</button>' +
-    '</div></div>';
+    '</span></div>' +
+    '<p class="note">Каждая ось 0–1000 независимо. Имя слева правится, ключ под ним — поле в коде. ' +
+    (isPrecursor
+      ? 'У соединений значения вычисляются из рецепта.'
+      : 'Значения вычисляются из рецепта и не редактируются.') +
+    '</p>' +
+    rows +
+    '</div>';
 }
 
 async function saveAxisNames() {
