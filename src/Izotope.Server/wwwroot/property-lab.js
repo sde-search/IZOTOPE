@@ -536,12 +536,41 @@ function renderMechanicFields(reset) {
       '<input id="speedCalcTotalMass" type="text" value="1000"></label>' +
       '<label class="field"><span>Масса груза</span>' +
       '<input id="speedCalcCargo" type="text" value="0"></label>' +
+      '<div class="note" id="speedCalcShip">Груз и общая масса подставляются с корабля, если мостик уже открыт. Закон делит на всю массу, включая груз. Нет полезной массы — скорость 0.</div>' +
       '<div class="note" id="speedCalcResult">—</div>');
     ['speedCalcUseful', 'speedCalcMass', 'speedCalcTotalMass', 'speedCalcCargo'].forEach(function (id) {
       var input = document.getElementById(id);
       if (input) input.addEventListener('input', scheduleSpeedCalc);
     });
     scheduleSpeedCalc();
+    applyShipSpeedSample();
+  }
+}
+
+async function applyShipSpeedSample() {
+  var cargo = document.getElementById('speedCalcCargo');
+  var total = document.getElementById('speedCalcTotalMass');
+  var mass = document.getElementById('speedCalcMass');
+  var note = document.getElementById('speedCalcShip');
+  if (!cargo || !total || !mass) return;
+  var key = '';
+  try { key = localStorage.getItem('izo_api_key') || ''; } catch (err) { key = ''; }
+  if (!key) return;
+  try {
+    var res = await fetch('/api/ship/fuel', { headers: { Authorization: 'Bearer ' + key } });
+    var data = await res.json().catch(function () { return {}; });
+    if (!res.ok || data.cargoMass == null || data.cargoMass === '' || data.totalMass == null || data.totalMass === '') {
+      if (note) note.textContent = 'Груз корабля не прочитан. Массы можно ввести вручную.';
+      return;
+    }
+    cargo.value = String(data.cargoMass);
+    total.value = String(data.totalMass);
+    if ((parameterValues.mass_mode || 'total') === 'total')
+      mass.value = String(data.totalMass);
+    if (note) note.textContent = 'Груз и общая масса взяты с корабля игрока. Полезная масса задаётся здесь.';
+    scheduleSpeedCalc();
+  } catch (err) {
+    if (note) note.textContent = 'Груз корабля не прочитан. Массы можно ввести вручную.';
   }
 }
 

@@ -4,6 +4,7 @@ using Izotope.Core.Simulation;
 namespace Izotope.Core.Blueprints;
 
 /// <summary>
+/// Легаси. Ключа механики scanner нет. Слот "scanner" новая схема не читает.
 /// Собирает ScannerSpec напрямую из вещественного состава слота "scanner".
 /// Заменяет статическую заглушку ScannerSpec.Basic.
 /// </summary>

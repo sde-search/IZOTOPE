@@ -26,4 +26,7 @@ public sealed class MechanicContext
 
     /// <summary>Seed сущности/превью для случайных параметров.</summary>
     public ulong Seed { get; init; }
+
+    /// <summary>Масса груза. Калькулятор корабля подставляет трюм; у превью чертежа груза нет.</summary>
+    public UInt128 CargoMass { get; init; }
 }

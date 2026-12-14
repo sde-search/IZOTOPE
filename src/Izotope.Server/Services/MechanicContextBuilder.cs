@@ -103,7 +103,7 @@ public static class MechanicContextBuilder
         {
             var share = 0;
             foreach (var substance in property.Substances)
-                share = Math.Max(share, SubstanceComposition.SharePermille(material.LedgerId, substance));
+                share = Math.Max(share, SubstanceComposition.FeedSharePermille(material.LedgerId, substance));
             if (!SubstanceComposition.PassesThreshold(share))
                 continue;
             cells += material.Mass;

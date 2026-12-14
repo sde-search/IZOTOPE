@@ -120,7 +120,7 @@ public sealed class ShipStatsProvider : IShipStatsProvider
         {
             var share = 0;
             foreach (var substance in property.Substances)
-                share = Math.Max(share, SubstanceComposition.SharePermille(ledger, substance));
+                share = Math.Max(share, SubstanceComposition.FeedSharePermille(ledger, substance));
             if (!SubstanceComposition.PassesThreshold(share))
                 continue;
             useful += mass * (UInt128)share / (UInt128)SubstanceComposition.ShareScale;

@@ -23,6 +23,21 @@ public static class SubstanceComposition
     public static bool Contains(LedgerId substance, LedgerId target) =>
         PassesThreshold(SharePermille(substance, target));
 
+    /// <summary>
+    /// Шлак — отход топлива. Рецепт по-прежнему показывает протий внутри,
+    /// но пока нет расщепления шлак не кормит свойства и не идёт в постройку.
+    /// </summary>
+    public static bool IsSpendableMaterial(LedgerId substance) =>
+        substance != SubstanceLedgers.Slag;
+
+    /// <summary>Доля для канала свойства. У шлака всегда 0, рецепт при этом не затирается.</summary>
+    public static int FeedSharePermille(LedgerId cell, LedgerId target) =>
+        IsSpendableMaterial(cell) ? SharePermille(cell, target) : 0;
+
+    /// <summary>Ячейка кормит цель, если это не шлак и доля не меньше 1%.</summary>
+    public static bool Feeds(LedgerId cell, LedgerId target) =>
+        PassesThreshold(FeedSharePermille(cell, target));
+
     /// <summary>Порог срабатывания: 9‰ — нет, 10‰ и больше — да.</summary>
     public static bool PassesThreshold(int sharePermille) => sharePermille >= MinimumSharePermille;
 

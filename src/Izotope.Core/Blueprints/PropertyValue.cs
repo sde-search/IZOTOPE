@@ -114,7 +114,7 @@ public static class PropertyValue
 
         return property.Substances.All(substance => graph.Nodes.Any(node =>
             node.Mass > UInt128.Zero
-            && SubstanceComposition.Contains(new LedgerId(node.LedgerId), substance)));
+            && SubstanceComposition.Feeds(new LedgerId(node.LedgerId), substance)));
     }
 
     /// <summary>Лучшая доля ячейки по веществам свойства, в промилле.</summary>
@@ -123,7 +123,7 @@ public static class PropertyValue
         var ledger = new LedgerId(node.LedgerId);
         var best = 0;
         foreach (var substance in property.Substances)
-            best = Math.Max(best, SubstanceComposition.SharePermille(ledger, substance));
+            best = Math.Max(best, SubstanceComposition.FeedSharePermille(ledger, substance));
         return best;
     }
 
@@ -171,7 +171,7 @@ public static class PropertyValue
             var ledger = new LedgerId(node.LedgerId);
             var share = 0;
             foreach (var substance in substances)
-                share = Math.Max(share, SubstanceComposition.SharePermille(ledger, substance));
+                share = Math.Max(share, SubstanceComposition.FeedSharePermille(ledger, substance));
 
             if (SubstanceComposition.PassesThreshold(share))
                 yield return (node, share);

@@ -21,7 +21,7 @@ public static class MechanicChannels
             foreach (var property in properties)
             {
                 foreach (var substance in property.Substances)
-                    share = Math.Max(share, SubstanceComposition.SharePermille(cell.LedgerId, substance));
+                    share = Math.Max(share, SubstanceComposition.FeedSharePermille(cell.LedgerId, substance));
             }
 
             if (!SubstanceComposition.PassesThreshold(share))

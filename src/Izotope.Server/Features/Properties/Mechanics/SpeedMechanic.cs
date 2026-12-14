@@ -105,7 +105,7 @@ public sealed class SpeedMechanic : IMechanic
             context.Channel.UsefulMass,
             context.TotalMass,
             context.TotalMass,
-            UInt128.Zero);
+            context.CargoMass);
         return MechanicResult.Number(speed, Unit);
     }
 

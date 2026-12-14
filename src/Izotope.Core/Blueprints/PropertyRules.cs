@@ -73,7 +73,7 @@ public static class PropertyRules
             {
                 var filled = graph.Nodes.Any(node =>
                     node.Mass > UInt128.Zero
-                    && SubstanceComposition.Contains(new LedgerId(node.LedgerId), substance));
+                    && SubstanceComposition.Feeds(new LedgerId(node.LedgerId), substance));
                 if (!filled)
                     errors.Add($"В чертеже нет ячейки, содержащей вещество «{NameOf(substance)}» (минимум 1%).");
             }

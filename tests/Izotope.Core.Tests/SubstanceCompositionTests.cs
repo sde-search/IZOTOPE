@@ -58,6 +58,20 @@ public class SubstanceCompositionTests
     }
 
     [Fact]
+    public void Slag_keeps_its_recipe_but_does_not_feed_a_property()
+    {
+        Assert.Equal(SubstanceComposition.ShareScale,
+            SubstanceComposition.SharePermille(SubstanceLedgers.Slag, SubstanceLedgers.Protium));
+        Assert.Equal(0,
+            SubstanceComposition.FeedSharePermille(SubstanceLedgers.Slag, SubstanceLedgers.Protium));
+        Assert.Equal(0,
+            SubstanceComposition.FeedSharePermille(SubstanceLedgers.Slag, SubstanceLedgers.Slag));
+        Assert.False(SubstanceComposition.Feeds(SubstanceLedgers.Slag, SubstanceLedgers.Protium));
+        Assert.False(SubstanceComposition.IsSpendableMaterial(SubstanceLedgers.Slag));
+        Assert.True(SubstanceComposition.Feeds(SubstanceLedgers.Helios, SubstanceLedgers.Protium));
+    }
+
+    [Fact]
     public void Nested_shares_through_two_tiers_are_exact()
     {
         Assert.Equal(210,

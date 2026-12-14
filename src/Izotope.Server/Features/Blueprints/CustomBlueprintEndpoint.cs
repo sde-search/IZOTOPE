@@ -46,7 +46,7 @@ public static class CustomBlueprintEndpoint
                         .Select(target => new
                         {
                             target = target.Value,
-                            permille = SubstanceComposition.SharePermille(id, target),
+                            permille = SubstanceComposition.FeedSharePermille(id, target),
                         })
                         .Where(row => row.permille > 0)
                         .ToDictionary(row => row.target, row => row.permille),

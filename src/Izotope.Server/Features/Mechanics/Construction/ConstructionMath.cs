@@ -3,6 +3,7 @@ using System.Text.Json;
 using Izotope.Core.Blueprints;
 using Izotope.Core.Constants;
 using Izotope.Core.Mechanics;
+using Izotope.Core.Simulation;
 
 namespace Izotope.Server.Features.Mechanics.Construction;
 
@@ -67,6 +68,13 @@ public static class ConstructionMath
         IReadOnlyDictionary<uint, UInt128> actual)
     {
         var errors = new List<string>();
+        if (expected.Keys.Concat(actual.Keys).Any(ledger =>
+                !SubstanceComposition.IsSpendableMaterial(new LedgerId(ledger))))
+        {
+            errors.Add("Шлак нельзя использовать как материал, пока он не расщеплён.");
+            return errors;
+        }
+
         foreach (var (ledger, minMass) in expected.OrderBy(pair => pair.Key))
         {
             var have = actual.GetValueOrDefault(ledger);

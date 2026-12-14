@@ -174,7 +174,7 @@ internal static class CustomBlueprintPropertyPayload
         {
             if (node.Mass == UInt128.Zero)
                 continue;
-            best = Math.Max(best, SubstanceComposition.SharePermille(new LedgerId(node.LedgerId), substance));
+            best = Math.Max(best, SubstanceComposition.FeedSharePermille(new LedgerId(node.LedgerId), substance));
         }
 
         return best;

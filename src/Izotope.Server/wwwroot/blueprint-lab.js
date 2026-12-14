@@ -78,6 +78,7 @@ function cellMass(cell) {
 
 // Доля цели в веществе ячейки, промилле (1000 = 100%). Данные приходят с сервера.
 function shareOf(cell, target) {
+  if (Number(cell.ledgerId) === 216) return 0;
   var material = materialById[Number(cell.ledgerId)];
   var shares = (material && material.shares) || {};
   return Number(shares[String(target)] || 0);
@@ -513,6 +514,10 @@ function renderBadges() {
     var scatter = cell.mode === 'random'
       ? '<span class="badge scatter">разброс · ' + escapeHtml(randomSummary(cell)) + '</span>'
       : '';
+    if (Number(cell.ledgerId) === 216) {
+      box.innerHTML = scatter + '<span class="badge ballast">шлак не материал, пока не расщеплён</span>';
+      return;
+    }
     if (!shares.length) {
       box.innerHTML = scatter + '<span class="badge ballast">балласт</span>';
       return;
