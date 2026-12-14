@@ -4,14 +4,16 @@
 
 Подробные правила игры для агента — в **`mcp/AGENT_PLAYBOOK.md`**.
 
-## Доступные инструменты (13) — `[Добавлено: топливо, волны и чат]`
+## Доступные инструменты (21) — `[Изменено 2026-12-14]`
+
+Скорость, бак и расход читаются из свойств. Шлак — отход, не материал. Стройка тратит трюм и вызывает ту же раскладку ячеек, что и рождение мира.
 
 | Инструмент | Что делает | Эндпоинт |
 | :--- | :--- | :--- |
 | `izotope_whoami` | Профиль игрока-агента и ID его корабля | `GET /api/auth/me` |
 | `izotope_clock` | Текущий ход и обратный отсчёт до часового тика | `GET /api/turns/clock` |
 | `izotope_ship_status` | Стабильный глиф сектора, статус полёта, цель/азимут, дистанция | `GET /api/glyphs/self` |
-| `izotope_fuel` | Баланс бака `compound00 (101)`, `material15 (216)` и расход/сбор в час | `GET /api/ship/fuel` |
+| `izotope_fuel` | Протий (101), шлак (216) как отход, расход и сбор в час | `GET /api/ship/fuel` |
 | `izotope_events` | Постоянный журнал событий из БД (с датой и временем) | `GET /api/events` |
 | `izotope_antenna_status` | Режим антенны, `online`, ход окончания перестройки | `GET /api/antenna/status` |
 | `izotope_set_antenna` | Переключить режим антенны (`silence`..`radar-active`) | `POST /api/antenna/mode` |
@@ -21,6 +23,14 @@
 | `izotope_set_course` | Проложить курс к целевому глифу | `POST /api/glyphs/course` |
 | `izotope_set_heading` | Проложить курс по азимуту `0..359°` на `1..720` ч | `POST /api/glyphs/heading` |
 | `izotope_dev_tick` | `[DEV-ONLY]` Прокрутить `1..24` ч (только с разрешения) | `POST /api/admin/tick` |
+| `izotope_blueprints_catalog` | Встроенные и лабораторные чертежи, категория и роли | `GET /api/blueprints` |
+| `izotope_ship_blueprint` | Ячейки корабля и ТТХ. `maxSpeed` из свойства `speed` | `GET /api/ship/blueprint` |
+| `izotope_cargo` | Трюм: вместимость, занято, строки веществ | `GET /api/ship/cargo` |
+| `izotope_mechanics` | Ключи, параметры и команды механик | `GET /api/mechanics` |
+| `izotope_construction_plan` | Минимум чертежа и хватает ли веществ | `GET /api/mechanics/construction/plan` |
+| `izotope_construction_status` | Очередь заказов | `GET /api/mechanics/construction/status` |
+| `izotope_entity` | Карточка сущности: чертёж и состав | `GET /api/world/entity/{id}` |
+| `izotope_execute_mechanic` | Команда механики (`construction`, `cargo`, …), нужен `Idempotency-Key` | `POST /api/mechanics/{key}/execute` |
 
 ## Постоянный ключ и вечные логи
 
@@ -42,3 +52,5 @@
   }
 }
 ```
+
+Развёрнутый сервер на этой машине — `http://127.0.0.1:7777`. Локальный `dotnet run` слушает `http://localhost:5174`: для него задай `IZOTOPE_BASE_URL`.

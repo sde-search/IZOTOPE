@@ -24,6 +24,15 @@
       "*": "ask"
     }
   },
+  "mcp": {
+    "izotope": {
+      "type": "local",
+      "command": ["python3", "/home/pppo/SYNC/SYNC/IZOTOPE/mcp/server.py"],
+      "environment": {
+        "IZOTOPE_BASE_URL": "http://127.0.0.1:7777"
+      }
+    }
+  },
   "agent": {
     "reviewer": {
       "description": "Ревьюер IZOTOPE: проверяет закон сохранения, UInt128 и архитектуру",

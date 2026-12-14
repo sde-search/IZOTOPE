@@ -207,5 +207,50 @@ class IzotopeClient:
         return self._raw_request("GET", "/api/blueprints", auth=False)
 
     def ship_blueprint(self) -> Any:
-        """GET /api/ship/blueprint — дерево слотов корабля + вычисленные ТТХ (MaxSpeed, TankCapacity, ScannerSpec)."""
+        """GET /api/ship/blueprint — слоты корабля и ТТХ. maxSpeed берётся из свойства speed, если оно есть."""
         return self.request("GET", "/api/ship/blueprint")
+
+    def cargo(self) -> Any:
+        """GET /api/ship/cargo — трюм: вместимость, занято, строки веществ."""
+        return self.request("GET", "/api/ship/cargo")
+
+    def mechanics(self) -> Any:
+        """GET /api/mechanics — ключи, параметры и команды живых механик."""
+        return self._raw_request("GET", "/api/mechanics", auth=False)
+
+    def construction_plan(self, blueprint_id: str, entity_id: str | None = None) -> Any:
+        """GET /api/mechanics/construction/plan — минимум ячеек и хватает ли веществ в трюме."""
+        query: dict[str, str] = {"blueprintId": blueprint_id}
+        if entity_id:
+            query["entityId"] = entity_id
+        return self.request("GET", "/api/mechanics/construction/plan?" + urllib.parse.urlencode(query))
+
+    def construction_status(self, entity_id: str | None = None) -> Any:
+        """GET /api/mechanics/construction/status — очередь заказов строителя."""
+        path = "/api/mechanics/construction/status"
+        if entity_id:
+            path += "?" + urllib.parse.urlencode({"entityId": entity_id})
+        return self.request("GET", path)
+
+    def world_entity(self, entity_id: str) -> Any:
+        """GET /api/world/entity/{id} — чертёж, свойства и состав сущности. id строкой."""
+        return self._raw_request("GET", f"/api/world/entity/{urllib.parse.quote(str(entity_id), safe='')}", auth=False)
+
+    def execute_mechanic(
+        self,
+        key: str,
+        fields: dict[str, Any],
+        entity_id: str | None = None,
+        idempotency_key: str | None = None,
+    ) -> Any:
+        """POST /api/mechanics/{key}/execute — команда механики. У строителя должен быть этот ключ."""
+        body: dict[str, Any] = {"fields": fields}
+        if entity_id:
+            body["entityId"] = entity_id
+        return self.request(
+            "POST",
+            f"/api/mechanics/{urllib.parse.quote(key, safe='')}/execute",
+            body=body,
+            idempotent=True,
+            idempotency_key=idempotency_key,
+        )

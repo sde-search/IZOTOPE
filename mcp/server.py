@@ -16,7 +16,7 @@ from typing import Any
 from izotope_client import IzotopeApiError, IzotopeClient
 
 PROTOCOL_VERSION = "2024-11-05"
-SERVER_INFO = {"name": "izotope-mcp", "version": "0.3.0"}
+SERVER_INFO = {"name": "izotope-mcp", "version": "0.4.0"}
 LOG_FILE = Path(os.environ.get("IZOTOPE_MCP_LOG") or (Path(__file__).resolve().parent / "logs" / "agent_actions.jsonl"))
 
 TOOLS: list[dict[str, Any]] = [
@@ -37,7 +37,7 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "izotope_fuel",
-        "description": "Показать реальный баланс бака Protium (101), отработки Slag (216) из TigerBeetle и скорость расхода/накопления в час.",
+        "description": "Бак и расход. Протий (101) сгорает в шлак (216). Шлак — отход в трюме: им нельзя строить и он не кормит свойства, пока нет расщепления.",
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
     },
     {
@@ -163,13 +163,77 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "izotope_blueprints_catalog",
-        "description": "Показать каталог всех доступных чертежей: корабли, модули (двигатель, сканер, бак, корпус, жизнеобеспечение), звёзды, планеты. Для каждого чертежа указаны категория, результат и список слотов (тип, обязательность, допустимые вещества).",
+        "description": "Каталог чертежей: встроенные и лабораторные. У лабораторного чертежа есть роли (player_start, builder, base). Ячейка — вещество и масса, не слот двигателя или сканера.",
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
     },
     {
         "name": "izotope_ship_blueprint",
-        "description": "Показать текущее дерево слотов корабля и вычисленные ТТХ: MaxSpeed (реальная скорость из материалов двигателя и массы корпуса), TankCapacity (ёмкость бака), ScannerSpec (массы каждого компонента сканера), ShieldRating, BioSupportRating, FuelDeltaPermille.",
+        "description": "Слоты корабля и ТТХ. maxSpeed — из свойства speed (0, если в ячейках нет его веществ). tankCapacity — из свойства tank, иначе корпус. scannerSpec, shieldRating и bioSupportRating — старые числа карточки, отдельного закона scanner нет.",
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+    },
+    {
+        "name": "izotope_cargo",
+        "description": "Трюм корабля: вместимость, занято и строки веществ. Кванты стройки берутся отсюда. Шлак (216) в строках может лежать, но материалом не является.",
+        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+    },
+    {
+        "name": "izotope_mechanics",
+        "description": "Список механик сервера: ключ, параметры, команды. Живые ключи включают speed, cargo, tank, fuel, fuel.economy, aging, construction.",
+        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+    },
+    {
+        "name": "izotope_construction_plan",
+        "description": "План стройки по чертежу: минимум каждого вещества, сколько есть в трюме, можно ли заказать. У корабля должно быть свойство construction.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "blueprint_id": {"type": "string", "description": "Id чертежа, например bp_lab_…"},
+                "entity_id": {"type": "string", "description": "Строитель. Пусто — корабль агента."},
+            },
+            "required": ["blueprint_id"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "izotope_construction_status",
+        "description": "Очередь стройки: заказы, прогресс, остаток массы. Завершённый заказ создаёт объект с ячейками, масса корабля не растёт.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "entity_id": {"type": "string", "description": "Строитель. Пусто — корабль агента."},
+            },
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "izotope_entity",
+        "description": "Карточка сущности по id: имя, чертёж, координаты, состав ячеек и свойства. id передавай строкой.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "entity_id": {"type": "string", "description": "Id сущности строкой."},
+            },
+            "required": ["entity_id"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "izotope_execute_mechanic",
+        "description": "Выполнить команду механики на корабле (или entity_id). Для construction поля: blueprintId, components (объект LedgerId → количество строкой), targetEntityId для ground. Шлак в components нельзя. Команда тратит кванты из трюма.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "key": {"type": "string", "description": "Ключ механики, например construction или cargo."},
+                "fields": {
+                    "type": "object",
+                    "description": "Поля команды как в схеме механики. Количества — строки.",
+                },
+                "entity_id": {"type": "string", "description": "Чья механика. Пусто — корабль агента."},
+                "idempotency_key": {"type": "string"},
+            },
+            "required": ["key", "fields"],
+            "additionalProperties": False,
+        },
     },
 ]
 
@@ -223,6 +287,26 @@ def call_tool(client: IzotopeClient, name: str, args: dict[str, Any]) -> dict[st
             result = client.blueprints_catalog()
         elif name == "izotope_ship_blueprint":
             result = client.ship_blueprint()
+        elif name == "izotope_cargo":
+            result = client.cargo()
+        elif name == "izotope_mechanics":
+            result = client.mechanics()
+        elif name == "izotope_construction_plan":
+            result = client.construction_plan(str(args["blueprint_id"]), args.get("entity_id"))
+        elif name == "izotope_construction_status":
+            result = client.construction_status(args.get("entity_id"))
+        elif name == "izotope_entity":
+            result = client.world_entity(str(args["entity_id"]))
+        elif name == "izotope_execute_mechanic":
+            fields = args.get("fields") or {}
+            if not isinstance(fields, dict):
+                raise ValueError("fields: нужен объект")
+            result = client.execute_mechanic(
+                str(args["key"]),
+                fields,
+                args.get("entity_id"),
+                args.get("idempotency_key"),
+            )
         else:
             msg = f"Неизвестный инструмент: {name}"
             append_audit_log(name, args, True, msg)
