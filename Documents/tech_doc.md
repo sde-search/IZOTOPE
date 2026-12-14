@@ -1,4 +1,6 @@
 > **Статус 2026-12-08.** Слои и закон сохранения ниже остаются в силе. Карточка `EntityComputedStats` и рождение мира из шаблонов — текущий код, не цель. Цель — чертёж, кванты в ячейках, закон по `Reader`. План: `Documents/plans/2026-12-08_19-39_constructors_then_laws.md`.
+>
+> `[Добавлено 2026-12-14]` `ExecutionPlan` / `ITurnPhase` в разделе 1.1 — легаси, час их не вызывает. Живой расчёт механик — `ITurnMechanic` и список `MechanicEffect`. Раскладка массы по ячейкам одна: `EntityCellPlacement`. План: `Documents/plans/2026-12-14_15-54_one_cell_placement.md`.
 
 Техническая архитектура проекта (TDD)
 

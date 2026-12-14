@@ -20,8 +20,8 @@ public class ConstructionMechanicTests
         Category = "Ship",
         Cells =
         [
-            new MaterialFill(new LedgerId(101), new UInt128(0, 600)),
-            new MaterialFill(new LedgerId(201), new UInt128(0, 400)),
+            new BlueprintCellRef(1, new LedgerId(101), new UInt128(0, 600)),
+            new BlueprintCellRef(2, new LedgerId(201), new UInt128(0, 400)),
         ],
         Properties = ["prop_speed"],
     };
@@ -31,7 +31,7 @@ public class ConstructionMechanicTests
         Id = "bp_base",
         Name = "База",
         Category = "Base",
-        Cells = [new MaterialFill(new LedgerId(1), new UInt128(0, 1000))],
+        Cells = [new BlueprintCellRef(1, new LedgerId(1), new UInt128(0, 1000))],
         Properties = [],
     };
 
@@ -40,7 +40,7 @@ public class ConstructionMechanicTests
         Id = "bp_hull",
         Name = "Корпус",
         Category = "Hull",
-        Cells = [new MaterialFill(new LedgerId(1), new UInt128(0, 1000))],
+        Cells = [new BlueprintCellRef(1, new LedgerId(1), new UInt128(0, 1000))],
         Properties = [],
     };
 
@@ -49,7 +49,7 @@ public class ConstructionMechanicTests
         Id = "bp_star",
         Name = "Звезда",
         Category = "Star",
-        Cells = [new MaterialFill(new LedgerId(1), new UInt128(0, 1000))],
+        Cells = [new BlueprintCellRef(1, new LedgerId(1), new UInt128(0, 1000))],
         Properties = [],
     };
 
@@ -382,7 +382,8 @@ public class ConstructionMechanicTests
                 [101] = new UInt128(0, 600),
                 [201] = new UInt128(0, 400),
             },
-            ["prop_speed"]);
+            ["prop_speed"],
+            ShipBlueprint.Cells);
 
         var plan = BuildEntityPlanner.Create(effect, 77);
 

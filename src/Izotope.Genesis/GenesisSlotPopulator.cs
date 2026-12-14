@@ -1,6 +1,5 @@
 using Izotope.Core.Blueprints;
 using Izotope.Core.Constants;
-using Izotope.Core.Simulation;
 using Izotope.Infrastructure.Blueprints;
 using Izotope.Infrastructure.Postgres;
 
@@ -77,37 +76,13 @@ public static class GenesisSlotPopulator
         LabBlueprintEntry entry,
         IReadOnlyDictionary<LedgerId, UInt128> actual)
     {
-        var materials = new Dictionary<string, MaterialFill>(StringComparer.Ordinal);
-        foreach (var (substance, total) in actual.OrderBy(pair => pair.Key.Value))
-        {
-            var cells = entry.Graph.Nodes
-                .Where(node => node.LedgerId == substance.Value)
-                .OrderBy(node => node.Id)
-                .ToList();
-            if (cells.Count == 0)
-            {
-                throw new InvalidOperationException(
-                    $"Lab blueprint {entry.BlueprintId} has no cell for ledger {substance.Value}.");
-            }
-
-            var parts = IntegerShareDistributor.DistributeExactParts(
-                total,
-                cells.Select(node => node.Mass > UInt128.Zero
-                    ? node.Mass
-                    : node.RandomMass?.Min ?? UInt128.One).ToList());
-            for (var i = 0; i < cells.Count; i++)
-            {
-                if (parts[i] == UInt128.Zero)
-                    continue;
-                materials["n" + cells[i].Id] = new MaterialFill(substance, parts[i]);
-            }
-        }
-
-        return new SlotNode
-        {
-            BlueprintId = entry.BlueprintId,
-            Materials = materials,
-        };
+        var cells = entry.Graph.Nodes
+            .Select(node => new BlueprintCellRef(
+                node.Id,
+                new LedgerId(node.LedgerId),
+                node.Mass > UInt128.Zero ? node.Mass : node.RandomMass?.Min ?? UInt128.One))
+            .ToList();
+        return EntityCellPlacement.Place(entry.BlueprintId, cells, actual);
     }
 
     private static WorldEntityRecord WithSlots(WorldEntityRecord entity, SlotNode node) => new()

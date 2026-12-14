@@ -71,7 +71,8 @@ internal static class ConstructionTick
                 y,
                 order.ParentEntityId == null ? null : new EntityId((ulong)order.ParentEntityId.Value),
                 components,
-                blueprint.Properties));
+                blueprint.Properties,
+                blueprint.Cells));
 
             events.Add(new EmitEventEffect(
                 ConstructionMechanic.KeyName,

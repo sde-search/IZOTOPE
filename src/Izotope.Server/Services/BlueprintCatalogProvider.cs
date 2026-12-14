@@ -65,7 +65,7 @@ public sealed class BlueprintCatalogProvider
             Category = row.Category,
             Cells = graph.Nodes
                 .Where(node => node.Mass > UInt128.Zero)
-                .Select(node => new MaterialFill(new LedgerId(node.LedgerId), node.Mass))
+                .Select(node => new BlueprintCellRef(node.Id, new LedgerId(node.LedgerId), node.Mass))
                 .ToList(),
             Properties = graph.Properties
                 .Select(use => use.PropertyId)

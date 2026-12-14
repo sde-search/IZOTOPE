@@ -12,7 +12,7 @@ public class ConstructionPlanTests
         Id = "bp_base",
         Name = "База",
         Category = "Base",
-        Cells = [new MaterialFill(new LedgerId(316), new UInt128(0, 250))],
+        Cells = [new BlueprintCellRef(1, new LedgerId(316), new UInt128(0, 250))],
         Properties = [],
     };
 
@@ -61,7 +61,7 @@ public class ConstructionPlanTests
                 Id = "bp_ship",
                 Name = "Корабль",
                 Category = "Ship",
-                Cells = [new MaterialFill(new LedgerId(316), new UInt128(0, 1))],
+                Cells = [new BlueprintCellRef(1, new LedgerId(316), new UInt128(0, 1))],
             });
 
         Assert.False(plan.CanBuild);

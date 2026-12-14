@@ -1,9 +1,15 @@
 {
   "$schema": "https://opencode.ai/config.json",
   "instructions": [
+    "AGENTS.md",
+    "Documents/AGENT_MEMORY.md",
+    "docs/substances.md",
+    "docs/trait_axes.md",
+    "Documents/plans/2026-12-14_15-54_one_cell_placement.md",
+    "Documents/plans/2026-12-14_15-15_build_speed_share.md",
+    "Documents/tech_doc.md",
     "Documents/description.md",
     "Documents/gameplay.md",
-    "Documents/tech_doc.md",
     "Documents/world_ontology.md",
     "Documents/world_and_alpha.md"
   ],
@@ -22,7 +28,7 @@
     "reviewer": {
       "description": "Ревьюер IZOTOPE: проверяет закон сохранения, UInt128 и архитектуру",
       "mode": "subagent",
-      "prompt": "Проверь изменения как строгий техлид проекта IZOTOPE. Ищи: использование float/double/decimal для ресурсов, сырые ulong/UInt128 вместо строгих record struct в игровой логике, файлы длиннее 200 строк, прямые ссылки между папками в Features/, отсутствие TransferFlags.Linked в TigerBeetle и утечки зависимостей БД в Izotope.Core. Файлы не редактируй."
+      "prompt": "Проверь изменения как строгий техлид проекта IZOTOPE. Ищи: float/double/decimal для ресурсов, сырые ulong/UInt128 в игровой логике, файлы длиннее 200 строк, ссылки между папками Features/, переводы TigerBeetle без TransferFlags.Linked, БД в Izotope.Core. Свойство — список веществ и ключ, ячейка кормит при доле ≥ 1%, шлак (216) не материал. Раскладка ячеек — только EntityCellPlacement: кванты из трюма или из общего леджера, метод массу не создаёт. Оси, ITurnPhase, MassAndPropulsionContributor и BlueprintObjectStats — легаси, не развивать. Новая механика — IMechanic / ITurnMechanic. Файлы не редактируй."
     }
   }
 }

@@ -8,7 +8,7 @@ public sealed class BlueprintInfo
     public required string Id { get; init; }
     public required string Name { get; init; }
     public required string Category { get; init; }
-    public IReadOnlyList<MaterialFill> Cells { get; init; } = [];
+    public IReadOnlyList<BlueprintCellRef> Cells { get; init; } = [];
     public IReadOnlyList<string> Properties { get; init; } = [];
 
     public UInt128 TotalMass

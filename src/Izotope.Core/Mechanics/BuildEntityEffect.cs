@@ -1,3 +1,4 @@
+using Izotope.Core.Blueprints;
 using Izotope.Core.Constants;
 
 namespace Izotope.Core.Mechanics;
@@ -15,4 +16,5 @@ public sealed record BuildEntityEffect(
     long Y,
     EntityId? Parent,
     IReadOnlyDictionary<uint, UInt128> Components,
-    IReadOnlyList<string> Properties) : MechanicEffect;
+    IReadOnlyList<string> Properties,
+    IReadOnlyList<BlueprintCellRef> Cells) : MechanicEffect;

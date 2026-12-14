@@ -20,22 +20,18 @@ public static class BuildEntityPlanner
 {
     public static BuildEntityPlan Create(BuildEntityEffect build, long entityId)
     {
-        var materials = new Dictionary<string, MaterialFill>(StringComparer.Ordinal);
+        var massByLedger = new Dictionary<LedgerId, UInt128>();
         var transfers = new List<BuildEntityTransfer>();
-        var index = 0;
         foreach (var (ledgerId, mass) in build.Components.OrderBy(pair => pair.Key))
         {
             if (mass == UInt128.Zero)
                 continue;
-            materials["n" + (++index)] = new MaterialFill(new LedgerId(ledgerId), mass);
-            transfers.Add(new BuildEntityTransfer(new LedgerId(ledgerId), mass));
+            var ledger = new LedgerId(ledgerId);
+            massByLedger[ledger] = mass;
+            transfers.Add(new BuildEntityTransfer(ledger, mass));
         }
 
-        var node = new SlotNode
-        {
-            BlueprintId = build.BlueprintId,
-            Materials = materials,
-        };
+        var node = EntityCellPlacement.Place(build.BlueprintId, build.Cells, massByLedger);
 
         return new BuildEntityPlan(
             new WorldEntityRecord
