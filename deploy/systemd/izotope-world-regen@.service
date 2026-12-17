@@ -1,0 +1,21 @@
+# IZOTOPE — фоновая пересборка мира test/prod из админки.
+# Запускается как systemctl start --no-block izotope-world-regen@test.service
+# (или @prod). EnvironmentFile читается root до сброса прав на pppo.
+[Unit]
+Description=IZOTOPE world regeneration (%i)
+After=network-online.target docker.service
+Wants=network-online.target docker.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+User=pppo
+WorkingDirectory=/opt/izotope/%i/current
+EnvironmentFile=/etc/izotope/%i.env
+ExecStart=/opt/izotope/%i/current/scripts/ci/regenerate-world.sh %i
+TimeoutStartSec=600
+KillMode=process
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=izotope-world-regen-%i

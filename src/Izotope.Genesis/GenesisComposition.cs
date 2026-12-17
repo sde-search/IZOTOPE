@@ -42,9 +42,10 @@ public static class GenesisComposition
                 var byId = labCatalog?.Find(entity.BlueprintId);
                 if (byId != null)
                 {
-                    result[(ulong)entity.Id] = ComposeLab(
+                    var labComposition = ComposeLab(
                         byId.Graph, mass, entity.TemplateName,
                         (ulong)config.Seed, (ulong)entity.Id, entity.BlueprintId ?? "");
+                    result[(ulong)entity.Id] = AddStarterProtium(config, labComposition, entity.TemplateName);
                     continue;
                 }
             }
@@ -52,9 +53,10 @@ public static class GenesisComposition
             var labEntry = entity.BlueprintId == null ? null : labCatalog?.Find(entity.BlueprintId);
             if (labEntry != null)
             {
-                result[(ulong)entity.Id] = ComposeLab(
+                var labComposition = ComposeLab(
                     labEntry.Graph, mass, entity.TemplateName,
                     (ulong)config.Seed, (ulong)entity.Id, entity.BlueprintId ?? "");
+                result[(ulong)entity.Id] = AddStarterProtium(config, labComposition, entity.TemplateName);
                 continue;
             }
 
@@ -84,6 +86,21 @@ public static class GenesisComposition
         }
 
         return result;
+    }
+
+    private static IReadOnlyDictionary<LedgerId, UInt128> AddStarterProtium(
+        GenesisConfig config,
+        IReadOnlyDictionary<LedgerId, UInt128> composition,
+        string templateName)
+    {
+        if (templateName is not (EntityTemplates.Ship or EntityTemplates.PlayerShip))
+            return composition;
+        var starter = UInt128.Parse(config.StarterShipProtium);
+        if (starter == UInt128.Zero)
+            return composition;
+        var copy = new Dictionary<LedgerId, UInt128>(composition);
+        copy[SubstanceLedgers.Protium] = copy.GetValueOrDefault(SubstanceLedgers.Protium, UInt128.Zero) + starter;
+        return copy;
     }
 
     /// <summary>Корабль обязан прийти в слоты без потерь остатка: количества выровнены по партиям рецептов.</summary>

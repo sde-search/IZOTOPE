@@ -121,6 +121,23 @@ if [[ $? -ne 0 ]]; then
     exit 1
 fi
 
+echo "[deploy]   Izotope.Genesis -> $NEW_REL/src/Izotope.Genesis"
+dotnet publish "$SRC_DIR/src/Izotope.Genesis/Izotope.Genesis.csproj" \
+    -c Release \
+    -r linux-x64 \
+    --self-contained false \
+    -p:PublishSingleFile=false \
+    -o "$NEW_REL/src/Izotope.Genesis"
+if [[ $? -ne 0 ]]; then
+    echo "[deploy] Ошибка: publish Izotope.Genesis." >&2
+    exit 1
+fi
+mkdir -p "$NEW_REL/src/Izotope.Genesis/Data"
+cp -f "$SRC_DIR/src/Izotope.Genesis/Data/genesis_config.json" "$NEW_REL/src/Izotope.Genesis/Data/genesis_config.json"
+mkdir -p "$NEW_REL/scripts"
+cp -a "$SRC_DIR/scripts/ci" "$NEW_REL/scripts/ci"
+chmod +x "$NEW_REL/scripts/ci/"*.sh
+
 # --- 2. Shared Data-каталог окружения (runtime-правки живут между релизами) ---
 # Сервер и конструктор читают Data через src/Izotope.Server/Data.
 # В релизе мы делаем src/Izotope.Server/Data -> symlink на устойчивый $DATA_DIR окружения.

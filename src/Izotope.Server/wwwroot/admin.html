@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>IZOTOPE — Администрирование</title>
+  <link rel="stylesheet" href="/admin.css">
+</head>
+<body class="admin-page">
+  <header class="admin-header">
+    <div>
+      <h1>IZOTOPE · Администрирование</h1>
+      <div class="admin-sub">Версия <strong id="adminVersion">1</strong> · одна панель для test и prod</div>
+    </div>
+    <nav class="admin-nav">
+      <a href="/">Мостик корабля</a>
+      <a href="/map.html">Карта</a>
+    </nav>
+  </header>
+
+  <main class="admin-main">
+    <section class="admin-card">
+      <h2>Доступ администратора</h2>
+      <div class="admin-row">
+        <input type="password" id="adminKey" placeholder="Ключ IZOTOPE_ADMIN_KEY" autocomplete="off" />
+        <button type="button" id="adminConnect">Подключиться</button>
+        <button type="button" id="adminForget">Забыть ключ</button>
+      </div>
+      <div id="adminAuthState" class="admin-note"></div>
+    </section>
+
+    <section class="admin-card">
+      <h2>Страницы окружений</h2>
+      <div id="envLinks" class="env-links"></div>
+    </section>
+
+    <section class="admin-card">
+      <h2>Окружения</h2>
+      <div id="envPanels" class="env-grid">
+        <p class="admin-note">Введите ключ администратора.</p>
+      </div>
+      <div id="adminFeedback" class="admin-feedback"></div>
+    </section>
+  </main>
+
+  <script src="/admin.js?v=1"></script>
+  <script src="/version.js"></script>
+</body>
+</html>

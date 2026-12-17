@@ -1,0 +1,118 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Izotope.Core.Simulation;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+
+namespace Izotope.Server.Features.Admin;
+
+/// <summary>
+/// API страницы администрирования: статус test/prod, настройки мира, stop/start/restart
+/// сервисов и пересборка мира. Мутации требуют X-Admin-Key и Idempotency-Key.
+/// </summary>
+public static class AdminEndpoint
+{
+    private const string AdminKeyEnv = "IZOTOPE_ADMIN_KEY";
+
+    public static IEndpointRouteBuilder MapAdminEndpoints(this IEndpointRouteBuilder app)
+    {
+        var control = new AdminControlService();
+
+        app.MapGet("/api/admin/overview", async (HttpRequest req, CancellationToken ct) =>
+        {
+            var denied = Authorize(req);
+            if (denied != null) return denied;
+            return Results.Ok(await control.GetOverviewAsync(ct));
+        });
+
+        app.MapPut("/api/admin/settings/{env}", async (
+            string env,
+            HttpContext http,
+            WorldSettings settings,
+            CancellationToken ct) =>
+        {
+            var denied = Authorize(http.Request);
+            if (denied != null) return denied;
+            var keyError = RequireIdempotency(http.Request);
+            if (keyError != null) return keyError;
+
+            var (ok, conflict, message) = await control.SaveSettingsAsync(env, settings, ct);
+            if (ok)
+                return Results.Ok(new { ok = true, env, settings });
+            return conflict
+                ? Results.Json(new { error = message }, statusCode: StatusCodes.Status409Conflict)
+                : Results.BadRequest(new { error = message });
+        });
+
+        app.MapPost("/api/admin/service/{env}/{service}/{action}", async (
+            string env,
+            string service,
+            string action,
+            HttpContext http,
+            CancellationToken ct) =>
+        {
+            var denied = Authorize(http.Request);
+            if (denied != null) return denied;
+            var keyError = RequireIdempotency(http.Request);
+            if (keyError != null) return keyError;
+
+            var (ok, message) = await control.ControlServiceAsync(env, service, action, ct);
+            return ok
+                ? Results.Ok(new { ok = true, env, service, action, message })
+                : Results.BadRequest(new { error = message });
+        });
+
+        app.MapPost("/api/admin/world/{env}/regenerate", async (
+            string env,
+            HttpContext http,
+            AdminRegenerateRequest request,
+            CancellationToken ct) =>
+        {
+            var denied = Authorize(http.Request);
+            if (denied != null) return denied;
+            var keyError = RequireIdempotency(http.Request);
+            if (keyError != null) return keyError;
+            if (!string.Equals(request.Confirm, "REGENERATE", StringComparison.Ordinal))
+                return Results.BadRequest(new { error = "Подтвердите пересборку: confirm = REGENERATE." });
+
+            var (ok, message) = await control.StartRegenerationAsync(env, request.Settings, ct);
+            return ok
+                ? Results.Accepted($"/api/admin/overview", new { ok = true, env, message })
+                : Results.BadRequest(new { error = message });
+        });
+
+        return app;
+    }
+
+    private static IResult? Authorize(HttpRequest request)
+    {
+        var expected = Environment.GetEnvironmentVariable(AdminKeyEnv);
+        if (string.IsNullOrWhiteSpace(expected))
+            return Results.Json(new { error = "Администрирование не настроено (нет IZOTOPE_ADMIN_KEY)." }, statusCode: 503);
+
+        var provided = request.Headers["X-Admin-Key"].FirstOrDefault();
+        if (string.IsNullOrWhiteSpace(provided))
+        {
+            var auth = request.Headers.Authorization.FirstOrDefault();
+            if (auth != null && auth.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+                provided = auth["Bearer ".Length..].Trim();
+        }
+        if (string.IsNullOrWhiteSpace(provided))
+            return Results.Unauthorized();
+
+        var a = Encoding.UTF8.GetBytes(provided);
+        var b = Encoding.UTF8.GetBytes(expected);
+        if (a.Length != b.Length || !CryptographicOperations.FixedTimeEquals(a, b))
+            return Results.Unauthorized();
+        return null;
+    }
+
+    private static IResult? RequireIdempotency(HttpRequest request)
+    {
+        return string.IsNullOrWhiteSpace(request.Headers["Idempotency-Key"].FirstOrDefault())
+            ? Results.BadRequest(new { error = "Нужен заголовок Idempotency-Key." })
+            : null;
+    }
+}

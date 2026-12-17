@@ -2,6 +2,7 @@
 using Izotope.Core.Storage;
 using Izotope.Core.Simulation;
 using Izotope.Genesis;
+using System.Text.Json;
 
 var configPath = args.Length > 0 ? args[0]
     : Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "Data", "genesis_config.json");
@@ -11,13 +12,33 @@ configPath = Path.GetFullPath(configPath);
 Console.WriteLine($"Loading config from: {configPath}");
 
 var config = GenesisConfig.Load(configPath);
+var settingsPath = Environment.GetEnvironmentVariable("IZOTOPE_WORLD_SETTINGS");
+if (!string.IsNullOrWhiteSpace(settingsPath) && File.Exists(settingsPath))
+{
+    var settings = JsonSerializer.Deserialize<WorldSettings>(
+        File.ReadAllText(settingsPath),
+        new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+    if (settings == null)
+        throw new InvalidOperationException($"Не удалось прочитать настройки мира: {settingsPath}");
+    var errors = settings.Validate();
+    if (errors.Count > 0)
+        throw new InvalidOperationException("Настройки мира невалидны: " + string.Join("; ", errors));
+    config = config.WithWorldSettings(settings);
+    Console.WriteLine($"World settings: stars={settings.Stars}, planets={settings.Planets}, seed={settings.Seed}");
+}
+
 var pgConn = Environment.GetEnvironmentVariable("IZOTOPE_CONNECTION_STRING") ?? "Host=localhost;Port=5432;Database=izotope;Username=izotope;Password=izotope_dev";
-Console.WriteLine($"PostgreSQL:  {pgConn}");
+Console.WriteLine($"PostgreSQL:  {MaskPassword(pgConn)}");
 Console.WriteLine($"Seed:        {config.Seed}");
 
 // PostgreSQL init
 var initializer = new Izotope.Infrastructure.Postgres.SchemaInitializer(pgConn);
 await initializer.InitializeAsync();
+if (string.Equals(Environment.GetEnvironmentVariable("IZOTOPE_RESET_WORLD"), "1", StringComparison.Ordinal))
+{
+    await GenesisReset.RunAsync(pgConn);
+    Console.WriteLine("  World reset (ledger/entities/events) completed.");
+}
 var repo = new Izotope.Infrastructure.Postgres.WorldRepository(pgConn);
 var playerRepo = new Izotope.Infrastructure.Postgres.PlayerRepository(pgConn);
 var turnRepo = new Izotope.Infrastructure.Postgres.TurnStateRepository(pgConn);
@@ -35,7 +56,11 @@ await navRepo.ClearAllAsync();
 
 // Постоянный ключ для AI-агента (переживает перегенерацию мира; не коммитится в git)
 var repoRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
-var agentKeyPath = Path.Combine(repoRoot, ".agent_api_key");
+var keyDir = Environment.GetEnvironmentVariable("IZOTOPE_KEY_DIR");
+if (string.IsNullOrWhiteSpace(keyDir))
+    keyDir = repoRoot;
+Directory.CreateDirectory(keyDir);
+var agentKeyPath = Path.Combine(keyDir, ".agent_api_key");
 string? agentApiKey = null;
 if (File.Exists(agentKeyPath))
 {
@@ -70,10 +95,17 @@ Console.WriteLine($"Total:  {result.TotalStars + result.TotalPlanets + 1}");
 if (result.PlayerApiKey != null)
 {
     Console.WriteLine($"\n=== PLAYER API KEY ===");
-    Console.WriteLine($"Key: {result.PlayerApiKey}");
-    Console.WriteLine($"Store this key! It will NOT be shown again.");
+    if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("IZOTOPE_KEY_DIR")))
+    {
+        Console.WriteLine($"Key: {result.PlayerApiKey}");
+        Console.WriteLine($"Store this key! It will NOT be shown again.");
+    }
+    else
+    {
+        Console.WriteLine($"Key saved to {Path.Combine(keyDir, ".api_key")} (hidden in admin mode).");
+    }
     // Сохраняем ключ в файл для скрипта запуска (в корень репозитория)
-    try { File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", ".api_key"), result.PlayerApiKey); } catch { }
+    try { File.WriteAllText(Path.Combine(keyDir, ".api_key"), result.PlayerApiKey); } catch { }
 }
 
 var totalInDb = await repo.GetTotalEntityCountAsync();
@@ -163,3 +195,10 @@ if (ledger != null)
     ledger.DisposeAsync().GetAwaiter().GetResult();
 }
 Console.WriteLine("\nGeneration finished.");
+static string MaskPassword(string connectionString)
+{
+    return System.Text.RegularExpressions.Regex.Replace(
+        connectionString,
+        "(?i)(password|pwd)\\s*=\\s*[^;]*",
+        "$1=***");
+}

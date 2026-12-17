@@ -1,5 +1,6 @@
 using Izotope.Core.Blueprints;
 using Izotope.Core.Simulation;
+using Izotope.Server.Features.Admin;
 using Izotope.Server.Features.Blueprints;
 using Izotope.Server.Features.Materials;
 using Izotope.Server.DI;
@@ -61,6 +62,8 @@ app.MapRecipeEndpoints();
 app.MapPropertyEndpoints();
 app.MapMechanicEndpoints();
 app.MapCustomBlueprintEndpoints();
+app.MapVersionEndpoints();
+app.MapAdminEndpoints();
 app.Run();
 
 static string ServerRoot(string[] args)

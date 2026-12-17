@@ -2,6 +2,7 @@ using Izotope.Core.Storage;
 using Izotope.Infrastructure.Glyphs;
 using Izotope.Infrastructure.Postgres;
 using Izotope.Server.DI;
+using Izotope.Server.Features.Admin;
 using Izotope.Server.Features.Antenna;
 using Izotope.Server.Features.Auth;
 using Izotope.Server.Features.Blueprints;
@@ -184,5 +185,7 @@ app.MapSpeedCalcEndpoint();
 app.MapMechanicCommandEndpoints();
 app.MapConstructionEndpoints();
 app.MapIconsEndpoints();
+app.MapVersionEndpoints();
+app.MapAdminEndpoints();
 
 app.Run();

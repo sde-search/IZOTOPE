@@ -1,0 +1,217 @@
+using System.Diagnostics;
+using System.Text.Json;
+using Izotope.Core.Constants;
+using Izotope.Core.Simulation;
+
+namespace Izotope.Server.Features.Admin;
+
+/// <summary>
+/// Управление окружениями test/prod: systemd-юниты, файлы релизов, настройки мира и
+/// запуск фоновой пересборки через izotope-world-regen@.service.
+/// </summary>
+public sealed class AdminControlService
+{
+    private static readonly (string Env, string ServerUnit, int ServerPort, string CtorUnit, int CtorPort)[] Envs =
+    [
+        ("test", "izotope-test-server", 7778, "izotope-test-constructors", 5181),
+        ("prod", "izotope-prod-server", 7777, "izotope-prod-constructors", 5180),
+    ];
+
+    private readonly WorldSettingsStore _store;
+
+    public AdminControlService(WorldSettingsStore? store = null)
+    {
+        _store = store ?? new WorldSettingsStore();
+    }
+
+    public async Task<object> GetOverviewAsync(CancellationToken ct = default)
+    {
+        var envs = new Dictionary<string, object>(StringComparer.Ordinal);
+        foreach (var env in Envs)
+        {
+            var baseDir = _store.BaseDir(env.Env);
+            var settings = _store.Load(env.Env);
+            var regenState = await UnitStateAsync($"izotope-world-regen@{env.Env}.service", ct);
+            envs[env.Env] = new
+            {
+                name = env.Env,
+                baseDir,
+                server = new
+                {
+                    unit = env.ServerUnit,
+                    port = env.ServerPort,
+                    state = await UnitStateAsync(env.ServerUnit, ct),
+                },
+                constructors = new
+                {
+                    unit = env.CtorUnit,
+                    port = env.CtorPort,
+                    state = await UnitStateAsync(env.CtorUnit, ct),
+                },
+                deployedSha = ReadTrimmed(Path.Combine(baseDir, "deployed.sha")),
+                regenState,
+                regenActive = regenState is "active" or "activating" or "reloading",
+                settings,
+                settingsErrors = settings.Validate(),
+                job = ReadJob(env.Env),
+            };
+        }
+
+        return new
+        {
+            name = "IZOTOPE",
+            version = AppVersion.Number,
+            env = Environment.GetEnvironmentVariable("IZOTOPE_ENV") ?? "dev",
+            deployRoot = _store.Root,
+            environments = envs,
+        };
+    }
+
+    public async Task<(bool Ok, bool Conflict, string Message)> SaveSettingsAsync(
+        string env,
+        WorldSettings settings,
+        CancellationToken ct = default)
+    {
+        var target = FindEnv(env);
+        if (target == null)
+            return (false, false, "Неизвестное окружение. Допустимо: test, prod.");
+        var errors = settings.Validate();
+        if (errors.Count > 0)
+            return (false, false, string.Join("; ", errors));
+        if (await IsRegenActiveAsync(env, ct))
+            return (false, true, "Пересборка мира уже выполняется — настройки пока не сохраняются.");
+        _store.Save(env, settings);
+        return (true, false, "Настройки сохранены.");
+    }
+
+    public async Task<(bool Ok, string Message)> ControlServiceAsync(
+        string env,
+        string service,
+        string action,
+        CancellationToken ct = default)
+    {
+        var target = FindEnv(env);
+        if (target == null)
+            return (false, "Неизвестное окружение. Допустимо: test, prod.");
+        if (action is not ("start" or "stop" or "restart"))
+            return (false, "Неизвестное действие. Допустимо: start, stop, restart.");
+        var unit = service switch
+        {
+            "server" => target.Value.ServerUnit,
+            "constructors" => target.Value.CtorUnit,
+            _ => null,
+        };
+        if (unit == null)
+            return (false, "Неизвестный сервис. Допустимо: server, constructors.");
+
+        var (code, output) = await RunAsync("/usr/bin/systemctl", ["--no-block", action, unit], ct);
+        return code == 0
+            ? (true, $"systemctl {action} {unit}: выполнено")
+            : (false, $"systemctl {action} {unit}: код {code}. {output}".Trim());
+    }
+
+    public async Task<(bool Ok, string Message)> StartRegenerationAsync(
+        string env,
+        WorldSettings? settings,
+        CancellationToken ct = default)
+    {
+        var target = FindEnv(env);
+        if (target == null)
+            return (false, "Неизвестное окружение. Допустимо: test, prod.");
+        var unit = $"izotope-world-regen@{env}.service";
+        if (await IsRegenActiveAsync(env, ct))
+            return (false, "Пересборка мира уже выполняется.");
+
+        if (settings != null)
+        {
+            var errors = settings.Validate();
+            if (errors.Count > 0)
+                return (false, string.Join("; ", errors));
+            _store.Save(env, settings);
+        }
+
+        var (code, output) = await RunAsync("/usr/bin/systemctl", ["--no-block", "start", unit], ct);
+        return code == 0
+            ? (true, "Пересборка мира запущена. Следите за статусом на странице.")
+            : (false, $"Не удалось запустить {unit}: код {code}. {output}".Trim());
+    }
+
+    private async Task<bool> IsRegenActiveAsync(string env, CancellationToken ct)
+    {
+        var state = await UnitStateAsync($"izotope-world-regen@{env}.service", ct);
+        return state is "active" or "activating" or "reloading";
+    }
+
+    private static (string Env, string ServerUnit, int ServerPort, string CtorUnit, int CtorPort)? FindEnv(string env) =>
+        Envs.Select(item => (ValueTuple<string, string, int, string, int>?)item)
+            .FirstOrDefault(item => string.Equals(item?.Item1, env, StringComparison.Ordinal));
+
+    private static async Task<string> UnitStateAsync(string unit, CancellationToken ct)
+    {
+        var (_, output) = await RunAsync("/usr/bin/systemctl", ["is-active", unit], ct);
+        var state = output.Trim();
+        return string.IsNullOrWhiteSpace(state) ? "inactive" : state;
+    }
+
+    private static async Task<(int Code, string Output)> RunAsync(
+        string file,
+        IReadOnlyList<string> args,
+        CancellationToken ct)
+    {
+        try
+        {
+            var psi = new ProcessStartInfo
+            {
+                FileName = file,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            };
+            foreach (var arg in args)
+                psi.ArgumentList.Add(arg);
+
+            using var process = Process.Start(psi);
+            if (process == null)
+                return (1, "не удалось запустить процесс");
+            var stdout = await process.StandardOutput.ReadToEndAsync(ct);
+            var stderr = await process.StandardError.ReadToEndAsync(ct);
+            await process.WaitForExitAsync(ct);
+            var text = string.Join(" ", new[] { stdout.Trim(), stderr.Trim() }
+                .Where(value => value.Length > 0));
+            return (process.ExitCode, text);
+        }
+        catch (Exception ex)
+        {
+            return (1, ex.Message);
+        }
+    }
+
+    private static string? ReadTrimmed(string path)
+    {
+        try
+        {
+            return File.Exists(path) ? File.ReadAllText(path).Trim() : null;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    private JsonElement? ReadJob(string env)
+    {
+        try
+        {
+            var path = Path.Combine(_store.BaseDir(env), "admin_job.json");
+            if (!File.Exists(path))
+                return null;
+            using var doc = JsonDocument.Parse(File.ReadAllText(path));
+            return doc.RootElement.Clone();
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+}

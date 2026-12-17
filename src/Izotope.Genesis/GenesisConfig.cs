@@ -1,12 +1,13 @@
 using System.Text.Json;
 using Izotope.Core.Constants;
+using Izotope.Core.Simulation;
 
 namespace Izotope.Genesis;
 
 /// <summary>
 /// Модель конфигурации генерации мира из genesis_config.json.
 /// </summary>
-public sealed class GenesisConfig
+public sealed partial class GenesisConfig
 {
     public int Seed { get; init; } = 42;
 

@@ -183,6 +183,21 @@ systemctl is-active ...   # все active
 docker inspect -f '{{.Name}} {{.HostConfig.RestartPolicy.Name}}' izotope-postgres gitea gitea-runner
 ```
 
+## Админка и версия
+
+- `/admin.html` на любом из 4 портов: ссылки на test/prod игру и конструктор,
+  stop/start/restart игрового сервера и конструктора, настройки мира (звёзды,
+  планеты, seed, массы, стартовый протий), пересборка мира. Подробности —
+  `docs/admin.md`.
+- API: `GET /api/version` публичный; `/api/admin/*` требует `X-Admin-Key`
+  (`IZOTOPE_ADMIN_KEY` в env) и `Idempotency-Key` на мутациях.
+- Пересборка мира на сервере: юнит `izotope-world-regen@.service` +
+  `scripts/ci/regenerate-world.sh`, публикация Genesis и скриптов добавлена в
+  `deploy.sh`; в `/etc/izotope/*.env` добавлены `IZOTOPE_ENV` и
+  `IZOTOPE_ADMIN_KEY`.
+- Версия `1`: `Directory.Build.props` + `AppVersion.Number`; `/api/version` и
+  `version.js` показывают `v1` на всех страницах test/prod/конструкторов/админки.
+
 ## Рабочий процесс и готовые команды
 
 1. Перед правками синхронизировать клон: `git fetch local --prune`; локальные
