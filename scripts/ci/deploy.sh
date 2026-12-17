@@ -35,14 +35,16 @@ if ! [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]; then
 fi
 
 # --- Конфигурация окружений ------------------------------------------------
+# Формат строки (совпадает с порядком переменных в read ниже):
+#   server_port|ctor_port|base_dir|server_env|ctor_env|db_name|server_unit|ctor_unit|env_name
 ENV_CONFIG=$(
 cat <<'EOF'
-test|7778|5181|/opt/izotope/test|/etc/izotope/test.env|/etc/izotope/test-constructors.env|izotope_test|izotope-test-server|izotope-test-constructors
-prod|7777|5180|/opt/izotope/prod|/etc/izotope/prod.env|/etc/izotope/prod-constructors.env|izotope_prod|izotope-prod-server|izotope-prod-constructors
+7778|5181|/opt/izotope/test|/etc/izotope/test.env|/etc/izotope/test-constructors.env|izotope_test|izotope-test-server|izotope-test-constructors|test
+7777|5180|/opt/izotope/prod|/etc/izotope/prod.env|/etc/izotope/prod-constructors.env|izotope_prod|izotope-prod-server|izotope-prod-constructors|prod
 EOF
 )
-read -r P_SERVER_PORT P_CTOR_PORT BASE_DIR SERVER_ENV CTOR_ENV DB_NAME SERVER_UNIT CTOR_UNIT \
-    <<<"$(grep -E "^${ENV_NAME}\|" <<<"$ENV_CONFIG" | head -1)"
+IFS='|' read -r P_SERVER_PORT P_CTOR_PORT BASE_DIR SERVER_ENV CTOR_ENV DB_NAME SERVER_UNIT CTOR_UNIT _ \
+    <<<"$(grep -E "\\|${ENV_NAME}\$" <<<"$ENV_CONFIG" | head -1)"
 
 RELEASE_DIR="$BASE_DIR/releases"
 CURRENT_LINK="$BASE_DIR/current"
