@@ -196,7 +196,7 @@ restart_and_wait() {
         # Ждём пока порт откроется
         local waited=0
         while [[ $waited -lt $timeout ]]; do
-            if curl -sf -o /dev/null "http://127.0.0.1:$port/api/" 2>/dev/null; then
+            if curl -sf -o /dev/null "http://127.0.0.1:$port/api/dev/mechanics" 2>/dev/null; then
                 return 0
             fi
             sleep 1
