@@ -23,7 +23,11 @@ CSS/JS: `/admin.css`, `/admin.js`, `/version.js`.
 На странице:
 - ссылки на все 4 сервиса (prod/test игра и prod/test конструктор) и обе админки;
 - ключ администратора (`X-Admin-Key`), хранится в `localStorage['izo_admin_key']`;
-- для test и prod: состояния systemd-юнитов, `deployed.sha`, кнопки
+- для test и prod: состояния systemd-юнитов, `deployed.sha`, версии игры и
+  конструктора (`server.version`, `constructors.version` из `/api/version`),
+  аптайм каждого сервиса (`server.uptimeSeconds`, `constructors.uptimeSeconds`
+  из `systemctl show ActiveEnterTimestamp`), время последней успешной пересборки
+  мира (`worldRebuiltAt`, `sinceRebuildSeconds`), кнопки
   `Старт/Стоп/Перезапуск` для игрового сервера и конструктора;
 - базовые настройки мира: `stars` (1..5000), `planets` (0..20000), `seed`,
   `starMass`, `planetMass`, `starterProtium`;

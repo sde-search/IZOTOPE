@@ -32,6 +32,23 @@ public sealed class AdminControlService
             var baseDir = _store.BaseDir(env.Env);
             var settings = _store.Load(env.Env);
             var regenState = await UnitStateAsync($"izotope-world-regen@{env.Env}.service", ct);
+            var serverInfo = await UnitInfoAsync(env.ServerUnit, ct);
+            var ctorInfo = await UnitInfoAsync(env.CtorUnit, ct);
+            var serverVersion = await VersionAsync(env.ServerPort, ct);
+            var ctorVersion = await VersionAsync(env.CtorPort, ct);
+            var job = ReadJob(env.Env);
+            DateTimeOffset? rebuiltAt = null;
+            long? sinceRebuildSeconds = null;
+            if (job is JsonElement jobElement
+                && jobElement.TryGetProperty("state", out var jobState)
+                && jobState.GetString() == "success"
+                && jobElement.TryGetProperty("finishedAt", out var finished)
+                && DateTimeOffset.TryParse(finished.GetString(), out var finishedAt))
+            {
+                rebuiltAt = finishedAt;
+                sinceRebuildSeconds = Math.Max(0, (long)(DateTimeOffset.UtcNow - finishedAt).TotalSeconds);
+            }
+
             envs[env.Env] = new
             {
                 name = env.Env,
@@ -40,20 +57,28 @@ public sealed class AdminControlService
                 {
                     unit = env.ServerUnit,
                     port = env.ServerPort,
-                    state = await UnitStateAsync(env.ServerUnit, ct),
+                    state = serverInfo.State,
+                    version = serverVersion,
+                    startedAt = serverInfo.StartedAt?.ToString("O"),
+                    uptimeSeconds = serverInfo.UptimeSeconds,
                 },
                 constructors = new
                 {
                     unit = env.CtorUnit,
                     port = env.CtorPort,
-                    state = await UnitStateAsync(env.CtorUnit, ct),
+                    state = ctorInfo.State,
+                    version = ctorVersion,
+                    startedAt = ctorInfo.StartedAt?.ToString("O"),
+                    uptimeSeconds = ctorInfo.UptimeSeconds,
                 },
                 deployedSha = ReadTrimmed(Path.Combine(baseDir, "deployed.sha")),
                 regenState,
                 regenActive = regenState is "active" or "activating" or "reloading",
+                worldRebuiltAt = rebuiltAt?.ToString("O"),
+                sinceRebuildSeconds,
                 settings,
                 settingsErrors = settings.Validate(),
-                job = ReadJob(env.Env),
+                job,
             };
         }
 
@@ -178,6 +203,47 @@ public sealed class AdminControlService
         var (_, output) = await RunAsync("/usr/bin/systemctl", ["is-active", unit], ct);
         var state = output.Trim();
         return string.IsNullOrWhiteSpace(state) ? "inactive" : state;
+    }
+
+    private sealed record UnitInfo(string State, DateTimeOffset? StartedAt, long? UptimeSeconds);
+
+    private static async Task<UnitInfo> UnitInfoAsync(string unit, CancellationToken ct)
+    {
+        var state = await UnitStateAsync(unit, ct);
+        DateTimeOffset? startedAt = null;
+        long? uptime = null;
+        if (state is "active" or "activating")
+        {
+            var (_, output) = await RunAsync(
+                "/usr/bin/systemctl",
+                ["show", unit, "-p", "ActiveEnterTimestamp", "--timestamp=unix", "--value"],
+                ct);
+            var raw = output.Trim();
+            if (raw.StartsWith('@')
+                && long.TryParse(raw[1..], out var unixSeconds)
+                && unixSeconds > 0)
+            {
+                startedAt = DateTimeOffset.FromUnixTimeSeconds(unixSeconds).ToUniversalTime();
+                uptime = Math.Max(0, (long)(DateTimeOffset.UtcNow - startedAt.Value).TotalSeconds);
+            }
+        }
+
+        return new UnitInfo(state, startedAt, uptime);
+    }
+
+    private static async Task<string?> VersionAsync(int port, CancellationToken ct)
+    {
+        try
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromMilliseconds(900) };
+            var json = await http.GetStringAsync($"http://127.0.0.1:{port}/api/version", ct);
+            using var doc = JsonDocument.Parse(json);
+            return doc.RootElement.TryGetProperty("version", out var version) ? version.GetString() : null;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
     }
 
     private static async Task<(int Code, string Output)> RunAsync(

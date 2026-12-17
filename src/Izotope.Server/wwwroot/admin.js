@@ -15,6 +15,19 @@
 
   function host() { return location.protocol + '//' + location.hostname; }
 
+  function formatUptime(seconds) {
+    if (seconds == null) return '—';
+    var total = Math.max(0, Number(seconds));
+    var d = Math.floor(total / 86400);
+    var h = Math.floor((total % 86400) / 3600);
+    var m = Math.floor((total % 3600) / 60);
+    var sec = Math.floor(total % 60);
+    if (d > 0) return d + ' д ' + h + ' ч ' + m + ' м';
+    if (h > 0) return h + ' ч ' + m + ' м';
+    if (m > 0) return m + ' м ' + sec + ' с';
+    return sec + ' с';
+  }
+
   function newIdem() {
     if (window.crypto && typeof window.crypto.randomUUID === 'function') {
       try { return window.crypto.randomUUID(); } catch (e) {}
@@ -60,9 +73,10 @@
       return '<button type="button" data-svc-action="' + esc(act) + '" data-env="' + esc(envName) +
         '" data-service="' + esc(serviceKey) + '">' + actionLabel + '</button>';
     }).join('');
+    var uptime = unit.uptimeSeconds != null ? ' · аптайм ' + esc(formatUptime(unit.uptimeSeconds)) : '';
     return '<div class="unit-row"><strong>' + esc(label) + '</strong>' +
       '<span class="state ' + esc(unit.state) + '">' + esc(unit.unit) + ': ' + esc(unit.state) + '</span>' +
-      ' ' + buttons + '</div>';
+      '<span class="admin-note">' + uptime + '</span> ' + buttons + '</div>';
   }
 
   function jobBox(job) {
@@ -81,6 +95,13 @@
     return '<div class="env-panel" data-env-panel="' + esc(env.name) + '">' +
       '<h3>' + esc(env.title) + '<span class="tag ' + esc(env.name) + '">' + esc(env.name) + '</span></h3>' +
       '<div class="admin-note">deployed.sha: <code>' + esc(data.deployedSha || '—') + '</code></div>' +
+      '<div class="admin-note">Версии: игра <strong>' + esc(data.server && data.server.version ? 'v' + data.server.version : '—') +
+        '</strong> · конструктор <strong>' + esc(data.constructors && data.constructors.version ? 'v' + data.constructors.version : '—') +
+        '</strong></div>' +
+      (data.worldRebuiltAt
+        ? '<div class="admin-note">Мир пересобран: ' + esc(data.worldRebuiltAt) +
+          ' (назад ' + esc(formatUptime(data.sinceRebuildSeconds)) + ')</div>'
+        : '') +
       unitRow(env.name, 'server', 'Игровой сервер', data.server) +
       unitRow(env.name, 'constructors', 'Конструктор', data.constructors) +
       '<div class="settings-grid">' +
