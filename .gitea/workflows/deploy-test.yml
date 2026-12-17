@@ -14,7 +14,7 @@ on:
 
 jobs:
   deploy-test:
-    runs-on: self-hosted
+    runs-on: izotope-host
     steps:
       - uses: actions/checkout@v4
         with:
