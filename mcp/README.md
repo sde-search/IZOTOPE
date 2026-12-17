@@ -4,9 +4,9 @@
 
 Подробные правила игры для агента — в **`mcp/AGENT_PLAYBOOK.md`**.
 
-`[Добавлено 2026-12-17]` Следующая доработка этого сервера, ещё не сделана: инструменты конструктора `izotope_lab_*` на порт `5180` для слабой модели. Спека — `Documents/plans/2026-12-17_12-42_mcp_constructor_for_small_llm.md`. Второй MCP не заводить. Игровые инструменты ниже остаются на игровом порте.
+`[Добавлено 2026-12-17]` В тот же сервер добавлены 7 инструментов конструктора `izotope_lab_*` для слабой модели. Они ходят на конструктор — отдельный порт `5180`, база из `IZOTOPE_CONSTRUCTORS_URL` (по умолчанию `http://127.0.0.1:5180`). Игровой порт не меняется: 21 игровой инструмент ниже по-прежнему ходит на `IZOTOPE_BASE_URL` (по умолчанию `http://127.0.0.1:7777`). Второго MCP-процесса нет. Спека — `Documents/plans/2026-12-17_12-42_mcp_constructor_for_small_llm.md`.
 
-## Доступные инструменты (21) — `[Изменено 2026-12-14]`
+## Инструменты игрока (21) — `[Изменено 2026-12-14]`
 
 Скорость, бак и расход читаются из свойств. Шлак — отход, не материал. Стройка тратит трюм и вызывает ту же раскладку ячеек, что и рождение мира.
 
@@ -34,9 +34,25 @@
 | `izotope_entity` | Карточка сущности: чертёж и состав | `GET /api/world/entity/{id}` |
 | `izotope_execute_mechanic` | Команда механики (`construction`, `cargo`, …), нужен `Idempotency-Key` | `POST /api/mechanics/{key}/execute` |
 
+## Инструменты конструктора (7) — `[Добавлено 2026-12-17]`
+
+Конструктор — порт **`5180`** (`Izotope.Constructors`), база `IZOTOPE_CONSTRUCTORS_URL` (по умолчанию `http://127.0.0.1:5180`). Запись идёт в файлы `src/Izotope.Server/Data/` (`game_properties.json`, `lab_blueprints.json`). `Idempotency-Key` (uuid4) генерирует Python, модель его не передаёт. Закон механики — по-прежнему только класс `IMechanic` в коде: конструктор его не создаёт. Инструментов записи рецептов, осей, имён веществ и `POST /api/blueprints/install` нет.
+
+| Инструмент | Что делает | Эндпоинт конструктора |
+| :--- | :--- | :--- |
+| `izotope_lab_mechanics` | Живые ключи механик (только классы `IMechanic`). Нет ключа — стоп, нужен код | `GET /api/dev/mechanics` |
+| `izotope_lab_materials` | Реестр 58 веществ: `ledgerId`, имена, ярусы, рецепты (только чтение) | `GET /api/dev/materials` |
+| `izotope_lab_properties` | Сохранённые карточки свойств | `GET /api/dev/properties` |
+| `izotope_lab_blueprints` | Лабораторные чертежи: id, имя, категория, роли | `GET /api/dev/blueprints` |
+| `izotope_lab_preview_blueprint` | Предпросмотр чертежа: масса, доли, покрытие свойств. Файл не пишется | `POST /api/dev/blueprints/preview` |
+| `izotope_lab_save_property` | Сохранить свойство. `reader` пустой (черновик) или из `izotope_lab_mechanics`, иначе отказ «нужен код» без записи; `substances` — целые `LedgerId` из реестра 58 | `POST /api/dev/properties` (без `id`), `PUT /api/dev/properties/{id}` (с `id`) |
+| `izotope_lab_save_blueprint` | Сохранить чертёж: сначала превью с новым ключом, затем проверка покрытия `sharePermille >= 10` (≥ 1%), и только потом запись. Непокрытый чертёж не сохраняется | `PUT /api/dev/blueprints` |
+
+Вход: у `izotope_lab_preview_blueprint` и `izotope_lab_save_blueprint` — `blueprint_id?`, `name` (обязателен для сохранения), `category?` (`Ship`, `Hull`, `Engine`, `Scanner`, `Tank`, `LifeSupport`, `Utility`, `Custom`, `Star`, `Planet`, `Base`), `nodes` (`[{id, label, ledger_id, mass}]`, масса строкой цифр), `property_ids` (`[id свойств]`), `roles?` (`[player_start, builder, base]`). У `izotope_lab_save_property` — `id?` (есть — обновление `PUT`, нет — создание `POST`), `title`, `reader?`, `description?`, `params?`, `substances` (целые `LedgerId`). Все схемы замкнутые (`additionalProperties: false`).
+
 ## Постоянный ключ и вечные логи
 
-- **Ключ агента:** хранится локально в `../.agent_api_key` (в `.gitignore`, в git не попадает) и автоматически привязывается к игроку `AI-Agent` (`id = 1002`) при каждой генерации мира (`Izotope.Genesis`). Приоритет выбора ключа: `IZOTOPE_API_KEY` → `../.agent_api_key` → `/api/auth/dev-key`.
+- **Ключ агента:** хранится локально в `../.agent_api_key` (в `.gitignore`, в git не попадает) и автоматически привязывается к игроку `AI-Agent` (`id = 1002`) при каждой генерации мира (`Izotope.Genesis`). Приоритет выбора ключа: `IZOTOPE_API_KEY` → `../.agent_api_key` → `/api/auth/dev-key` → `../.api_key`.
 - **Постоянный аудит-лог:** каждое действие через MCP дописывается в `mcp/logs/agent_actions.jsonl` (в `.gitignore`) с UTC-временем, аргументами и ответом. Лог не стирается ни при рестарте сервера, ни при перегенерации галактики.
 
 ## Подключение в OpenCode (`opencode.jsonc`)
@@ -48,11 +64,12 @@
       "type": "local",
       "command": ["python3", "/home/pppo/SYNC/SYNC/IZOTOPE/mcp/server.py"],
       "environment": {
-        "IZOTOPE_BASE_URL": "http://127.0.0.1:7777"
+        "IZOTOPE_BASE_URL": "http://127.0.0.1:7777",
+        "IZOTOPE_CONSTRUCTORS_URL": "http://127.0.0.1:5180"
       }
     }
   }
 }
 ```
 
-Развёрнутый сервер на этой машине — `http://127.0.0.1:7777`. Локальный `dotnet run` слушает `http://localhost:5174`: для него задай `IZOTOPE_BASE_URL`.
+Развёрнутый игровой сервер на этой машине — `http://127.0.0.1:7777`; конструктор для `izotope_lab_*` — `http://127.0.0.1:5180` (`IZOTOPE_CONSTRUCTORS_URL`, по умолчанию этот адрес). Локальный `dotnet run` игры слушает `http://localhost:5174`: для него задай `IZOTOPE_BASE_URL`. Игровые инструменты на порт конструктора не переключаются.

@@ -13,10 +13,20 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from constructor_client import ConstructorClient
 from izotope_client import IzotopeApiError, IzotopeClient
+from lab_blueprint_args import build_blueprint_request, needs_blueprint_inheritance
+from lab_coverage import coverage_error_text, format_api_error
+from lab_validation import (
+    LabToolError,
+    ensure_reader_known,
+    ensure_substances_known,
+    find_property_reader,
+    validate_property_request,
+)
 
 PROTOCOL_VERSION = "2024-11-05"
-SERVER_INFO = {"name": "izotope-mcp", "version": "0.4.0"}
+SERVER_INFO = {"name": "izotope-mcp", "version": "0.5.0"}
 LOG_FILE = Path(os.environ.get("IZOTOPE_MCP_LOG") or (Path(__file__).resolve().parent / "logs" / "agent_actions.jsonl"))
 
 TOOLS: list[dict[str, Any]] = [
@@ -235,6 +245,143 @@ TOOLS: list[dict[str, Any]] = [
             "additionalProperties": False,
         },
     },
+    # --- Инструменты конструктора (лаборатория, порт 5180) ---
+    {
+        "name": "izotope_lab_mechanics",
+        "description": "Конструктор: список ключей механик, у которых уже есть класс IMechanic (GET /api/dev/mechanics на порту 5180). Это единственный список «закон уже есть». Нет нужного ключа — СТОП: нужен код, конструктор закон не создаёт; не сохраняй свойство с выдуманным ключом.",
+        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+    },
+    {
+        "name": "izotope_lab_materials",
+        "description": "Конструктор: реестр 58 веществ с LedgerId, названиями, ярусами и рецептами (GET /api/dev/materials на порту 5180). Выбирай ledgerId отсюда. Рецепты, оси и имена веществ через MCP не сохраняются.",
+        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+    },
+    {
+        "name": "izotope_lab_properties",
+        "description": "Конструктор: список сохранённых карточек свойств (id, title, reader, params, substances) — GET /api/dev/properties на порту 5180. id отсюда нужны для property_ids чертежа.",
+        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+    },
+    {
+        "name": "izotope_lab_blueprints",
+        "description": "Конструктор: список лабораторных чертежей (blueprintId, name, category, roles) — GET /api/dev/blueprints на порту 5180.",
+        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+    },
+    {
+        "name": "izotope_lab_preview_blueprint",
+        "description": "Конструктор: предпросмотр чертежа без записи файла (POST /api/dev/blueprints/preview на порту 5180). Показывает массу, доли веществ и покрытие свойств. Сначала превью, потом izotope_lab_save_blueprint. При blueprint_id без category/roles берёт их из существующего чертежа.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "blueprint_id": {"type": "string", "description": "Существующий lab-id (bp_lab_…) для обновления; пусто — новый."},
+                "name": {"type": "string", "minLength": 1, "maxLength": 80, "description": "Название чертежа."},
+                "category": {
+                    "type": "string",
+                    "enum": ["Ship", "Hull", "Engine", "Scanner", "Tank", "LifeSupport", "Utility", "Custom", "Star", "Planet", "Base"],
+                    "description": "Категория чертежа; по умолчанию Custom (при обновлении с blueprint_id берётся из существующего, если не передана).",
+                },
+                "nodes": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 48,
+                    "description": "Ячейки: вещество и масса строкой цифр (UInt128).",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "id": {"type": "integer", "description": "Уникальный id ячейки."},
+                            "label": {"type": "string", "description": "Метка ячейки."},
+                            "ledger_id": {"type": "integer", "description": "LedgerId вещества из izotope_lab_materials."},
+                            "mass": {"type": "string", "description": "Масса ячейки строкой цифр, например \"42\"."},
+                        },
+                        "required": ["id", "label", "ledger_id", "mass"],
+                        "additionalProperties": False,
+                    },
+                },
+                "property_ids": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "id свойств из izotope_lab_properties, подключённых к чертежу.",
+                },
+                "roles": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Роли чертежа (player_start, builder, base); можно пусто (при обновлении с blueprint_id берутся из существующего, если не переданы).",
+                },
+            },
+            "required": ["nodes", "property_ids"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "izotope_lab_save_property",
+        "description": "Конструктор: сохранить свойство в Data/game_properties.json через порт 5180 (POST без id, PUT с id). При обновлении с id без reader текущий ключ сохраняется; reader=\"\" осознанно сбрасывает в черновик; без id — создание, повтор title перезапишет свойство с тем же id, для правки передавай id из izotope_lab_properties. reader обязан быть пустым (черновик без закона) или из izotope_lab_mechanics; неизвестный ключ — отказ «нужен код», файл не пишется. substances — целые LedgerId из izotope_lab_materials без дублей. Idempotency-Key генерирует Python.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "id": {"type": "string", "description": "id существующего свойства (prop_n_…) для обновления (PUT); пусто — создание (POST, id из title; повтор title перезапишет свойство с тем же id)."},
+                "title": {"type": "string", "minLength": 1, "description": "Название свойства."},
+                "reader": {"type": "string", "description": "Ключ механики из izotope_lab_mechanics; пусто — черновик без закона. При обновлении с id не передавай поле, чтобы сохранить текущий ключ; явный \"\" сбрасывает в черновик."},
+                "description": {"type": "string", "maxLength": 1000, "description": "Описание свойства (необязательно, до 1000 символов)."},
+                "params": {
+                    "type": "object",
+                    "description": "Параметры механики: объект имя → значение строкой (числа и булевы приводятся к строке).",
+                    "additionalProperties": {"type": ["string", "number", "boolean"]},
+                },
+                "substances": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {"type": "integer"},
+                    "description": "Целые LedgerId веществ из izotope_lab_materials, без дублей.",
+                },
+            },
+            "required": ["title", "substances"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "izotope_lab_save_blueprint",
+        "description": "Конструктор: сохранить чертёж в Data/lab_blueprints.json через порт 5180 (PUT /api/dev/blueprints; PUT заменяет тело чертежа целиком). Сначала сам вызывает превью; если вещество свойства не покрыто на ≥ 1% (sharePermille < 10) или превью вернуло ошибку — не сохраняет и возвращает, какого вещества не хватает. При обновлении с blueprint_id category/roles наследуются из существующего чертежа, если не переданы. Это не установка на корабль и не стройка. Idempotency-Key генерирует Python.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "blueprint_id": {"type": "string", "description": "Существующий lab-id (bp_lab_…) для обновления; пусто — новый."},
+                "name": {"type": "string", "minLength": 1, "maxLength": 80, "description": "Название чертежа (обязательно)."},
+                "category": {
+                    "type": "string",
+                    "enum": ["Ship", "Hull", "Engine", "Scanner", "Tank", "LifeSupport", "Utility", "Custom", "Star", "Planet", "Base"],
+                    "description": "Категория чертежа; по умолчанию Custom (при обновлении с blueprint_id берётся из существующего, если не передана).",
+                },
+                "nodes": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 48,
+                    "description": "Ячейки: вещество и масса строкой цифр (UInt128).",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "id": {"type": "integer", "description": "Уникальный id ячейки."},
+                            "label": {"type": "string", "description": "Метка ячейки."},
+                            "ledger_id": {"type": "integer", "description": "LedgerId вещества из izotope_lab_materials."},
+                            "mass": {"type": "string", "description": "Масса ячейки строкой цифр, например \"42\"."},
+                        },
+                        "required": ["id", "label", "ledger_id", "mass"],
+                        "additionalProperties": False,
+                    },
+                },
+                "property_ids": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "id свойств из izotope_lab_properties, подключённых к чертежу.",
+                },
+                "roles": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Роли чертежа (player_start, builder, base); можно пусто (при обновлении с blueprint_id берутся из существующего, если не переданы).",
+                },
+            },
+            "required": ["name", "nodes", "property_ids"],
+            "additionalProperties": False,
+        },
+    },
 ]
 
 
@@ -255,9 +402,69 @@ def append_audit_log(tool: str, args: dict[str, Any], is_error: bool, payload: A
         pass
 
 
-def call_tool(client: IzotopeClient, name: str, args: dict[str, Any]) -> dict[str, Any]:
+LAB_TOOL_NAMES = frozenset(
+    tool["name"] for tool in TOOLS if str(tool["name"]).startswith("izotope_lab_")
+)
+
+
+def _existing_blueprint_for_update(lab: Any, args: dict[str, Any]) -> Any:
+    """Читает существующий чертёж, если при обновлении не хватает category/roles."""
+    if not needs_blueprint_inheritance(args):
+        return None
+    blueprint_id = str(args.get("blueprint_id")).strip()
     try:
-        if name == "izotope_whoami":
+        return lab.blueprint(blueprint_id)
+    except IzotopeApiError as exc:
+        if exc.status == 404:
+            return None
+        raise
+
+
+def call_lab_tool(lab: Any, name: str, args: dict[str, Any]) -> Any:
+    """Обработка инструментов конструктора (порт 5180). Ничего не пишет без проверок."""
+    if name == "izotope_lab_mechanics":
+        return lab.mechanics()
+    if name == "izotope_lab_materials":
+        return lab.materials()
+    if name == "izotope_lab_properties":
+        return lab.properties()
+    if name == "izotope_lab_blueprints":
+        return lab.blueprints()
+    if name == "izotope_lab_preview_blueprint":
+        existing = _existing_blueprint_for_update(lab, args)
+        body = build_blueprint_request(args, require_name=False, existing=existing)
+        return lab.preview_blueprint(body)
+    if name == "izotope_lab_save_property":
+        property_id, body, reader_supplied = validate_property_request(args)
+        if property_id and not reader_supplied:
+            body["reader"] = find_property_reader(lab.properties(), property_id)
+        mechanics = lab.mechanics()
+        ensure_reader_known(body["reader"], mechanics)
+        materials = lab.materials()
+        ensure_substances_known(body["substances"], materials)
+        return lab.save_property(body, property_id=property_id)
+    if name == "izotope_lab_save_blueprint":
+        existing = _existing_blueprint_for_update(lab, args)
+        body = build_blueprint_request(args, require_name=True, existing=existing)
+        preview = lab.preview_blueprint(body)
+        refusal = coverage_error_text(preview)
+        if refusal:
+            raise LabToolError(refusal)
+        return lab.save_blueprint(body)
+    raise ValueError(f"Неизвестный инструмент: {name}")
+
+
+def call_tool(
+    client: IzotopeClient,
+    name: str,
+    args: dict[str, Any],
+    lab: Any | None = None,
+) -> dict[str, Any]:
+    try:
+        if name in LAB_TOOL_NAMES:
+            lab_client = lab if lab is not None else ConstructorClient()
+            result = call_lab_tool(lab_client, name, args)
+        elif name == "izotope_whoami":
             result = client.whoami()
         elif name == "izotope_clock":
             result = client.clock()
@@ -317,13 +524,25 @@ def call_tool(client: IzotopeClient, name: str, args: dict[str, Any]) -> dict[st
             "content": [{"type": "text", "text": json.dumps(result, ensure_ascii=False, indent=2)}],
             "isError": False,
         }
-    except (IzotopeApiError, KeyError, ValueError) as exc:
+    except LabToolError as exc:
+        msg = f"Ошибка: {exc}"
+        append_audit_log(name, args, True, msg)
+        return {"content": [{"type": "text", "text": msg}], "isError": True}
+    except IzotopeApiError as exc:
+        msg = format_api_error(exc)
+        append_audit_log(name, args, True, msg)
+        return {"content": [{"type": "text", "text": msg}], "isError": True}
+    except (KeyError, ValueError) as exc:
         msg = f"Ошибка: {exc}"
         append_audit_log(name, args, True, msg)
         return {"content": [{"type": "text", "text": msg}], "isError": True}
 
 
-def handle_message(client: IzotopeClient, msg: dict[str, Any]) -> dict[str, Any] | None:
+def handle_message(
+    client: IzotopeClient,
+    msg: dict[str, Any],
+    lab: Any | None = None,
+) -> dict[str, Any] | None:
     req_id = msg.get("id")
     method = msg.get("method", "")
     params = msg.get("params") or {}
@@ -350,7 +569,7 @@ def handle_message(client: IzotopeClient, msg: dict[str, Any]) -> dict[str, Any]
         return {
             "jsonrpc": "2.0",
             "id": req_id,
-            "result": call_tool(client, tool_name, tool_args),
+            "result": call_tool(client, tool_name, tool_args, lab=lab),
         }
 
     if req_id is None:
@@ -365,6 +584,7 @@ def handle_message(client: IzotopeClient, msg: dict[str, Any]) -> dict[str, Any]
 
 def main() -> None:
     client = IzotopeClient()
+    lab_client = ConstructorClient()
     for raw_line in sys.stdin:
         line = raw_line.strip()
         if not line:
@@ -381,7 +601,7 @@ def main() -> None:
             sys.stdout.flush()
             continue
 
-        resp = handle_message(client, msg)
+        resp = handle_message(client, msg, lab=lab_client)
         if resp is not None:
             sys.stdout.write(json.dumps(resp, ensure_ascii=False) + "\n")
             sys.stdout.flush()

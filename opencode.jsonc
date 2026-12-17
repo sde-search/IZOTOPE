@@ -3,6 +3,7 @@
   "instructions": [
     "AGENTS.md",
     "Documents/AGENT_MEMORY.md",
+    "mcp/AGENT_PLAYBOOK.md",
     "docs/substances.md",
     "docs/trait_axes.md",
     "Documents/plans/2026-12-14_15-54_one_cell_placement.md",
