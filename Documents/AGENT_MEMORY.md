@@ -42,6 +42,11 @@
 - После `systemctl restart` healthcheck должен ретраить (`restart_and_wait` в deploy/rollback); healthcheck ищет `isBalanced` внутри `conservationSummary` (не верхний уровень JSON).
 - Текущее состояние на 2026-12-17: все 4 сервиса + runner active; prod на `145cf5f...` до команды оператора; test — последний успешный `Deploy test`. Проверять: `cat /opt/izotope/{test,prod}/deployed.sha`, `systemctl is-active ...`.
 
+### Ключи авторизации
+- Ключи test и prod раздельные: `.api_key` (игрок 1001) и `.agent_api_key` (игрок 1002) лежат в `/opt/izotope/<env>/` и во всех `releases/<sha>/` окружения. Genesis перезаписывает корневой `.api_key` — после запуска Genesis для окружения сразу сохранить его только в это окружение; не копировать один ключ в оба.
+- Ротация/потеря: `izo_` + 32 hex (агент `izo_agent_` + 32 hex); в `players` `key_hash` = sha256 hex, `key_prefix` = первые 8 символов (агент первые 14); обновить файлы во всех релизах окружения.
+- Проверка: `GET /api/auth/dev-key` и `GET /api/auth/me` с Bearer → 200. На 2026-12-17 ключи test пересозданы (1001 `izo_8ef2`, 1002 `izo_agent_0067`), prod остался `izo_a171`; старый test ключ был равен prod и давал 401 — исправлено.
+
 ### Автозапуск и восстановление
 - Все `izotope-*` systemd-юниты `enabled`; `Restart=always`, `RestartSec=5`, `StartLimitIntervalSec=0` (бесконечные перезапуски). Игровые серверы: `After/Wants=network-online.target docker.service`; конструкторы: `network-online.target`.
 - `docker.service` enabled; контейнеры `izotope-postgres`, `gitea`, `gitea-runner` — `restart=always`.

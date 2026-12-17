@@ -101,6 +101,13 @@
 - Перезапускает оба сервиса
 - Healthcheck после отката
 
+## Ключи авторизации test/prod
+
+- У каждого окружения свои ключи: `.api_key` (игрок `1001`) и `.agent_api_key` (игрок `1002`). Хранятся в `/opt/izotope/<env>/` и копируются в каждый релиз `releases/<sha>/`.
+- Genesis пишет `.api_key` в корень исходного репозитория и перезаписывает файл при следующем запуске. После запуска Genesis для конкретного окружения сразу сохранить ключ в `/opt/izotope/<env>/` (и в релизы), не копировать один ключ в test и prod.
+- Если ключ потерян/нужна ротация: сгенерировать `izo_` + 32 hex (для агента `izo_agent_` + 32 hex), обновить в БД игрока `key_hash` = SHA-256 hex ключа, `key_prefix` = первые 8 символов ключа (для агента первые 14: `izo_agent_XXXX`), записать ключ в `/opt/izotope/<env>/.api_key`/`.agent_api_key` и во все `releases/<sha>/` этого окружения.
+- Проверка: `GET /api/auth/dev-key` отдаёт ключ, `GET /api/auth/me` с `Authorization: Bearer <key>` → `200`; тестовые ключи выданы 2026-12-17 (test player 1001 prefix `izo_8ef2`, agent `izo_agent_0067`; prod player 1001 prefix `izo_a171`).
+
 ## Политика Data/*.json
 
 Сервер и конструктор читают JSON-файлы из `src/Izotope.Server/Data/`. При деплое:
