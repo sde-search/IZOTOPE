@@ -1,0 +1,45 @@
+# IZOTOPE — Автодеплой в test после пуша в feature/cursor-postgres-ledger.
+# Runner: self-hosted (act_runner в Docker, labels self-hosted).
+# Правило: test обновляется автоматически; prod — только вручную.
+#
+# База test: izotope_test (Host=127.0.0.1, password izotope_dev).
+# Интеграционные тесты ledger создают временные схемы — роль должна уметь CREATE SCHEMA.
+name: Deploy test
+
+on:
+  push:
+    branches:
+      - feature/cursor-postgres-ledger
+  workflow_dispatch: {}
+
+jobs:
+  deploy-test:
+    runs-on: self-hosted
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: dotnet build
+        run: dotnet build -c Release
+
+      - name: dotnet test (ledger integration → izotope_test)
+        env:
+          IZOTOPE_CONNECTION_STRING: "Host=127.0.0.1;Port=5432;Database=izotope_test;Username=izotope;Password=izotope_dev"
+        run: dotnet test -c Release --logger "console;verbosity=normal"
+
+      - name: UI-тесты (constructors)
+        run: |
+          if [ -d tests/ui ] && [ -f tests/ui/package.json ]; then
+            cd tests/ui
+            npm install
+            npm test
+          else
+            echo "tests/ui отсутствует — UI-тесты пропущены"
+          fi
+
+      - name: Deploy test окружения
+        run: bash scripts/ci/deploy.sh test "$GITHUB_SHA"
+
+      - name: Healthcheck test
+        run: bash scripts/ci/healthcheck.sh test

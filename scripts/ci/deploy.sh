@@ -1,0 +1,229 @@
+#!/usr/bin/env bash
+# IZOTOPE — deploy.sh
+# Раскладка релиза в окружение  <test|prod>  из указанного SHA.
+# Использование:  bash scripts/ci/deploy.sh <test|prod> <full_commit_sha>
+#
+# Схема каталога окружения:
+#   /opt/izotope/<env>/
+#     releases/<short_sha>/src/Izotope.Server/     <- publish-результат игрового сервера (content root)
+#     releases/<short_sha>/src/Izotope.Constructors/  <- publish-результат конструктора
+#     data/                      <- устойчивый каталог Data/*.json окружения (runtime-правки живут здесь,
+#                                    между релизами не теряются; в релизе src/Izotope.Server/Data -> symlink)
+#     current -> releases/<short_sha>   <- активный релиз
+#     previous -> releases/<prev_short> <- предыдущий релиз (для отката)
+#     deployed.sha               <- полный SHA активного релиза
+#     .agent_api_key             <- постоянный ключ AI-агента (переносится между релизами)
+#
+# Скрипт НЕ трогает базу: из env-файла окружения берутся только URL сервера.
+# Ровер runner'а сам себя не перезаписывает — раскладка происходит в /opt/izotope.
+set -u
+
+ENV_NAME="${1:-}"
+SHA="${2:-}"
+
+if [[ "$ENV_NAME" != "test" && "$ENV_NAME" != "prod" ]]; then
+    echo "[deploy] Ошибка: первый аргумент должен быть 'test' или 'prod'." >&2
+    exit 2
+fi
+if [[ -z "$SHA" ]]; then
+    echo "[deploy] Ошибка: второй аргумент — полный SHA commit (42 hex символа)." >&2
+    exit 2
+fi
+if ! [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]; then
+    echo "[deploy] Ошибка: '$SHA' не похож на полный SHA-1 (40 hex)." >&2
+    exit 2
+fi
+
+# --- Конфигурация окружений ------------------------------------------------
+ENV_CONFIG=$(
+cat <<'EOF'
+test|7778|5181|/opt/izotope/test|/etc/izotope/test.env|/etc/izotope/test-constructors.env|izotope_test|izotope-test-server|izotope-test-constructors
+prod|7777|5180|/opt/izotope/prod|/etc/izotope/prod.env|/etc/izotope/prod-constructors.env|izotope_prod|izotope-prod-server|izotope-prod-constructors
+EOF
+)
+read -r P_SERVER_PORT P_CTOR_PORT BASE_DIR SERVER_ENV CTOR_ENV DB_NAME SERVER_UNIT CTOR_UNIT \
+    <<<"$(grep -E "^${ENV_NAME}\|" <<<"$ENV_CONFIG" | head -1)"
+
+RELEASE_DIR="$BASE_DIR/releases"
+CURRENT_LINK="$BASE_DIR/current"
+PREVIOUS_LINK="$BASE_DIR/previous"
+DEPLOYED_FILE="$BASE_DIR/deployed.sha"
+DATA_DIR="$BASE_DIR/data"
+SHORT_SHA="${SHA:0:12}"
+NEW_REL="$RELEASE_DIR/$SHORT_SHA"
+KEEP_RELEASES=3
+
+echo "[deploy] Окружение: $ENV_NAME (server:$P_SERVER_PORT, constructors:$P_CTOR_PORT)"
+echo "[deploy] SHA: $SHA  ->  $NEW_REL"
+
+# --- 0. Где источник: локальный remote Gitea или уже checkout-рабочая папка ----
+# Деплой-скрипт запускается из runner (GITHUB_WORKSPACE) либо с сервера.
+# Для publish нужен полный рабочий checkout нужного SHA. Реализация:
+#   * если GITHUB_WORKSPACE задан — там уже checkout нужного коммита,
+#     публикуем прямо из него;
+#   * иначе используем локальный git-remote и свежую `git worktree` в TMP.
+if [[ -n "$GITHUB_WORKSPACE" && -d "$GITHUB_WORKSPACE/.git" ]]; then
+    SRC_DIR="$GITHUB_WORKSPACE"
+    echo "[deploy] Источник: GITHUB_WORKSPACE=$SRC_DIR"
+    # Проверяем, что workspace находится на нужном SHA (workflow раскладывает target-SHA)
+    WS_SHA=$(git -C "$SRC_DIR" rev-parse --verify -q "$SHA" 2>/dev/null)
+    if [[ -z "$WS_SHA" ]]; then
+        echo "[deploy] Ошибка: SHA $SHA не найден в GITHUB_WORKSPACE." >&2
+        exit 1
+    fi
+else
+    # локальный remote (origin) на 192.168.1.105:3030 — erve@runner/server
+    ORIGIN_URL=$(git remote get-url origin 2>/dev/null)
+    echo "[deploy] Источник: локальный remote '$ORIGIN_URL', git worktree в TMPDIR."
+    # Работаем из отдельной временной worktree, чтобы не трогать runner workspace
+    WT=$(mktemp -d "${TMPDIR:-/tmp}/izotope-wt.XXXXXX")
+    trap 'rm -rf "$WT"' EXIT
+    git worktree add --detach "$WT" "$SHA" 2>/dev/null || { git worktree add "$WT" 2>/dev/null; }
+    SRC_DIR="$WT"
+fi
+
+if [[ ! -d "$SRC_DIR" ]]; then
+    echo "[deploy] Ошибка: не удалось получить рабочий checkout SHA $SHA." >&2
+    exit 1
+fi
+if [[ ! -f "$SRC_DIR/SpaceSim.slnx" && ! -d "$SRC_DIR/src/Izotope.Server" ]]; then
+    echo "[deploy] Ошибка: '$SRC_DIR' не похож на корень репозитория IZOTOPE." >&2
+    exit 1
+fi
+
+# --- 1. Новый релиз и publish ------------------------------------------------
+mkdir -p "$NEW_REL"
+echo "[deploy] dotnet publish (linux-x64, self-contained=false, Release)..."
+
+echo "[deploy]   Izotope.Server -> $NEW_REL/src/Izotope.Server"
+dotnet publish "$SRC_DIR/src/Izotope.Server/Izotope.Server.csproj" \
+    -c Release \
+    -r linux-x64 \
+    --self-contained false \
+    -p:PublishSingleFile=false \
+    -o "$NEW_REL/src/Izotope.Server"
+if [[ $? -ne 0 ]]; then
+    echo "[deploy] Ошибка: publish Izotope.Server." >&2
+    exit 1
+fi
+
+echo "[deploy]   Izotope.Constructors -> $NEW_REL/src/Izotope.Constructors"
+dotnet publish "$SRC_DIR/src/Izotope.Constructors/Izotope.Constructors.csproj" \
+    -c Release \
+    -r linux-x64 \
+    --self-contained false \
+    -p:PublishSingleFile=false \
+    -o "$NEW_REL/src/Izotope.Constructors"
+if [[ $? -ne 0 ]]; then
+    echo "[deploy] Ошибка: publish Izotope.Constructors." >&2
+    exit 1
+fi
+
+# --- 2. Shared Data-каталог окружения (runtime-правки живут между релизами) ---
+# Сервер и конструктор читают Data через src/Izotope.Server/Data.
+# В релизе мы делаем src/Izotope.Server/Data -> symlink на устойчивый $DATA_DIR окружения.
+mkdir -p "$DATA_DIR"
+
+# Первый релиз в окружении: если Data/*.json ещё нет — взять чистые из коммита.
+for f in game_properties.json lab_blueprints.json material_traits.json \
+         recipe_overrides.json substance_names.json trait_axis_names.json; do
+    if [[ -f "$SRC_DIR/src/Izotope.Server/Data/$f" && ! -f "$DATA_DIR/$f" ]]; then
+        cp -a "$SRC_DIR/src/Izotope.Server/Data/$f" "$DATA_DIR/$f"
+        echo "[deploy]   seed Data/$f (первый релиз)"
+    fi
+done
+
+# Конструктор пишет в src/Izotope.Server/Data/*.json — эта каталог и должна
+# стать symlink. Publish не создаёт Data/ для Server (JSON не часть csproj content).
+SERVER_DATA_LINK="$NEW_REL/src/Izotope.Server/Data"
+rm -rf "$SERVER_DATA_LINK"
+mkdir -p "$SERVER_DATA_LINK"
+ln -sfn "$DATA_DIR" "$SERVER_DATA_LINK"
+echo "[deploy]   src/Izotope.Server/Data -> $DATA_DIR"
+
+# .agent_api_key: постоянный ключ агента переносим между релизами окружения.
+if [[ -f "$BASE_DIR/.agent_api_key" ]]; then
+    cp -a "$BASE_DIR/.agent_api_key" "$NEW_REL/.agent_api_key"
+elif [[ -f "$SRC_DIR/.agent_api_key" ]]; then
+    cp -a "$SRC_DIR/.agent_api_key" "$NEW_REL/.agent_api_key"
+else
+    echo "[deploy]   ВАЖНО: в окружении нет .agent_api_key."
+    echo "[deploy]   Первый генезис выполняется вручную (см. docs/ci_cd.md) — пропускаем."
+fi
+
+# --- 3. Переключение релиза --------------------------------------------------
+DEPLOYED_OLD=""
+if [[ -f "$DEPLOYED_FILE" ]]; then
+    DEPLOYED_OLD=$(cat "$DEPLOYED_FILE")
+    DEPLOYED_SHORT_OLD="${DEPLOYED_OLD:0:12}"
+fi
+
+# текущий release -> previous
+if [[ -L "$CURRENT_LINK" ]]; then
+    CURRENT_TARGET=$(readlink "$CURRENT_LINK")
+    if [[ -n "$CURRENT_TARGET" && -d "$CURRENT_TARGET" ]]; then
+        ln -sfn "$CURRENT_TARGET" "$PREVIOUS_LINK"
+        echo "[deploy]   previous -> $CURRENT_TARGET"
+    fi
+fi
+
+ln -sfn "$NEW_REL" "$CURRENT_LINK"
+printf '%s\n' "$SHA" > "$DEPLOYED_FILE"
+echo "[deploy]   current -> $NEW_REL"
+echo "[deploy]   deployed.sha = $SHA"
+
+# --- 4. Перезапуск двух сервисов окружения -----------------------------------
+restart_unit() {
+    local unit="$1"
+    if systemctl is-system-running >/dev/null 2>&1 \
+       || systemctl list-unit-files "$unit.service" >/dev/null 2>&1; then
+        echo "[deploy]   systemctl restart $unit"
+        systemctl restart "$unit.service" || {
+            echo "[deploy] Ошибка: systemctl restart $unit" >&2; return 1; }
+    else
+        echo "[deploy]   юнит $unit не найден — перезапуск пропускаем (установка unit позже)."
+    fi
+    return 0
+}
+
+restart_unit "$SERVER_UNIT" || { echo "[deploy] Не удалось перезапустить $SERVER_UNIT." >&2; exit 1; }
+restart_unit "$CTOR_UNIT" || { echo "[deploy] Не удалось перезапустить $CTOR_UNIT." >&2; exit 1; }
+
+# --- 5. Healthcheck и автооткат ------------------------------------------------
+echo "[deploy] Healthcheck..."
+if ! bash "$SRC_DIR/scripts/ci/healthcheck.sh" "$ENV_NAME" >/tmp/izotope-hc.log 2>&1; then
+    echo "[deploy] Healthcheck failed. Log:"
+    cat /tmp/izotope-hc.log
+    echo "[deploy] Автооткат на $PREVIOUS_LINK"
+    if [[ -L "$PREVIOUS_LINK" ]]; then
+        PREV_TARGET=$(readlink "$PREVIOUS_LINK")
+        if [[ -n "$PREV_TARGET" && -d "$PREV_TARGET" ]]; then
+            ln -sfn "$PREV_TARGET" "$CURRENT_LINK"
+            if [[ -n "$DEPLOYED_OLD" ]]; then
+                printf '%s\n' "$DEPLOYED_OLD" > "$DEPLOYED_FILE"
+            fi
+            restart_unit "$SERVER_UNIT"
+            restart_unit "$CTOR_UNIT"
+            echo "[deploy] Откат завершён: current -> $PREV_TARGET"
+        fi
+    fi
+    exit 1
+fi
+echo "[deploy] Healthcheck OK."
+
+# --- 6. Очистка: держим последние $KEEP_RELEASES релизов ----------------------
+mapfile -t ALL_RELS < <(find "$RELEASE_DIR" -mindepth 1 -maxdepth 1 -type d | sort)
+TOTAL=${#ALL_RELS[@]}
+while [[ $TOTAL -gt $KEEP_RELEASES ]]; do
+    OLDEST="${ALL_RELS[0]}"
+    if [[ "$OLDEST" == "$(readlink "$CURRENT_LINK")" || "$OLDEST" == "$(readlink "$PREVIOUS_LINK")" ]]; then
+        break
+    fi
+    echo "[deploy]   prune $OLDEST"
+    rm -rf "$OLDEST"
+    ALL_RELS=("${ALL_RELS[@]:1}")
+    TOTAL=${#ALL_RELS[@]}
+done
+
+echo "[deploy] ${ENV_NAME} Деплой OK: $SHA"
+exit 0

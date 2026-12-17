@@ -1,0 +1,29 @@
+# IZOTOPE — Test конструктор веществ/свойств/чертежей (port 5181)
+# Раскладка релиза: /opt/izotope/test/current -> releases/<sha>
+# Env: /etc/izotope/test-constructors.env
+#
+# VАЖНО: порт конструктора захардкожен в src/Izotope.Constructors/Program.cs
+# как UseUrls("http://localhost:5180"). Для работы на 5181 нужна отдельная
+# правка (см. docs/ci_cd.md, §Правки). Здесь env-файл и WorkingDirectory готовы.
+[Unit]
+Description=IZOTOPE test constructors (port 5181)
+After=network.target
+Wants=network.target
+
+[Service]
+Type=simple
+User=pppo
+WorkingDirectory=/opt/izotope/test/current/src/Izotope.Constructors
+EnvironmentFile=/etc/izotope/test-constructors.env
+ExecStart=/usr/bin/dotnet /opt/izotope/test/current/src/Izotope.Constructors/Izotope.Constructors.dll
+Restart=always
+RestartSec=5
+KillSignal=SIGINT
+TimeoutStopSec=30
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=izotope-test-constructors
+
+[Install]
+WantedBy=multi-user.target

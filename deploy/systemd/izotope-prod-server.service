@@ -1,0 +1,30 @@
+# IZOTOPE — Production игровой сервер (port 7777)
+# Раскладка релиза: /opt/izotope/prod/current -> releases/<sha>
+# Env: /etc/izotope/prod.env (per-service файл сервера)
+#
+# Замечание: конструктор Izotope.Constructors cобирается в src/Izotope.Server/Data
+# через ServerRoot(), поэтому каталог релиза один. WorkingDirectory указываем на
+# content root сервера; Data — symlink на устойчивый /opt/izotope/prod/data.
+[Unit]
+Description=IZOTOPE production game server (port 7777)
+After=network.target
+Wants=network.target
+
+[Service]
+Type=simple
+User=pppo
+WorkingDirectory=/opt/izotope/prod/current/src/Izotope.Server
+EnvironmentFile=/etc/izotope/prod.env
+ExecStart=/usr/bin/dotnet /opt/izotope/prod/current/src/Izotope.Server/Izotope.Server.dll
+Restart=always
+RestartSec=5
+KillSignal=SIGINT
+TimeoutStopSec=30
+
+# Логи в journald
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=izotope-prod-server
+
+[Install]
+WantedBy=multi-user.target

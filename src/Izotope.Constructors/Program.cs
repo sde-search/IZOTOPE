@@ -6,14 +6,26 @@ using Izotope.Server.DI;
 using Izotope.Server.Features.Properties;
 using Izotope.Server.Services;
 
-var root = ServerRoot();
+var root = ServerRoot(args);
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions
 {
     Args = args,
     ContentRootPath = root,
     WebRootPath = Path.Combine(root, "wwwroot"),
 });
-builder.WebHost.UseUrls("http://localhost:5180");
+// Порт читается из ASPNETCORE_URLS/--urls (например, test-конструктор на 5181),
+// с дефолтом http://localhost:5180. Не перезаписываем env принудительно, как было.
+var urls = Environment.GetEnvironmentVariable("ASPNETCORE_URLS");
+if (string.IsNullOrWhiteSpace(urls))
+    urls = args is { Length: > 0 } a
+        ? a.Where(x => x.StartsWith("--urls", StringComparison.OrdinalIgnoreCase))
+            .Select(x => x.Split('=', 2).ElementAtOrDefault(1))
+            .FirstOrDefault(s => !string.IsNullOrWhiteSpace(s))
+        : null;
+if (string.IsNullOrWhiteSpace(urls))
+    builder.WebHost.UseUrls("http://localhost:5180");
+else
+    builder.WebHost.UseUrls(urls);
 
 var traitFile = Path.Combine(root, "Data", "material_traits.json");
 var traitStore = new MaterialTraitFileStore(traitFile);
@@ -51,8 +63,27 @@ app.MapMechanicEndpoints();
 app.MapCustomBlueprintEndpoints();
 app.Run();
 
-static string ServerRoot()
+static string ServerRoot(string[] args)
 {
+    // После dotnet publish --self-contained в изолированный каталог src/Izotope.Server тут нет —
+    // wwwroot и Data/*.json лежат в выходном каталоге релиза. Явный content root даём env/арг
+    // (совпадает с конвенцией ASP.NET --contentRoot), затем пробуем BaseDirectory и его wwwroot.
+    var explicitRoot = Environment.GetEnvironmentVariable("CONTENT_ROOT");
+    if (string.IsNullOrWhiteSpace(explicitRoot))
+    {
+        explicitRoot = args is { Length: > 0 } a
+            ? a.Where(x => x.StartsWith("--contentRoot", StringComparison.OrdinalIgnoreCase))
+                .Select(x => x.Split('=', 2).ElementAtOrDefault(1))
+                .FirstOrDefault(s => !string.IsNullOrWhiteSpace(s))
+            : null;
+    }
+    if (!string.IsNullOrWhiteSpace(explicitRoot))
+    {
+        explicitRoot = Path.GetFullPath(explicitRoot);
+        if (Directory.Exists(explicitRoot))
+            return explicitRoot;
+    }
+
     var dir = new DirectoryInfo(AppContext.BaseDirectory);
     while (dir != null)
     {

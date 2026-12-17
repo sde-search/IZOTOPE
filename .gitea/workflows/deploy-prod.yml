@@ -1,0 +1,65 @@
+# IZOTOPE — Production выкладка. Только вручную (workflow_dispatch).
+# Правило: выкатываем в prod только SHA, который уже прошёл test:
+#   /opt/izotope/test/deployed.sha == запрошенный SHA, healthcheck test зелёный.
+# Runner: self-hosted (act_runner в Docker).
+#
+# База prod: izotope_prod (не трогаем, генезис на prod вручную — см. docs/ci_cd.md).
+name: Deploy production
+
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: "Полный SHA (40 hex), выкаченный и проверенный на test"
+        required: true
+        default: ""
+      confirm:
+        description: "Напиши DEPLOY для подтверждения"
+        required: true
+
+jobs:
+  deploy-prod:
+    runs-on: self-hosted
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Проверка confirm
+        run: |
+          if [ "${{ inputs.confirm }}" != "DEPLOY" ]; then
+            echo "Отменено: в поле confirm не написано DEPLOY." >&2
+            exit 1
+          fi
+          echo "confirm OK"
+
+      - name: Проверка, что SHA уже на test и healthcheck test зелёный
+        run: |
+          SHA="${{ inputs.sha }}"
+          if ! [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "SHA не похож на полный SHA-1 (40 hex): $SHA" >&2
+            exit 1
+          fi
+          DEPLOYED_TEST="$(cat /opt/izotope/test/deployed.sha 2>/dev/null)"
+          echo "test deployed.sha = ${DEPLOYED_TEST}"
+          if [[ "$DEPLOYED_TEST" != "$SHA" ]]; then
+            echo "Ошибка: SHA $SHA не является текущей выкладкой test." >&2
+            echo "Сначала выкатите и проверьте на test." >&2
+            exit 1
+          fi
+          bash scripts/ci/healthcheck.sh test || {
+            echo "Ошибка: healthcheck test не зелёный — production не выкатываем." >&2
+            exit 1
+          }
+          echo "test OK, выкатываем $SHA в prod"
+
+      - name: Deploy production окружения
+        run: bash scripts/ci/deploy.sh prod "${{ inputs.sha }}"
+
+      - name: Healthcheck production
+        run: bash scripts/ci/healthcheck.sh prod
+
+      - name: Оператору — итог
+        run: |
+          echo "production -> $(cat /opt/izotope/prod/deployed.sha 2>/dev/null)"
+          echo "Проверь: curl -s http://127.0.0.1:7777/api/world/overview | jq '.isWorldGenerated,.isBalanced'"

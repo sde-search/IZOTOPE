@@ -1,0 +1,26 @@
+# IZOTOPE — Test игровой сервер (port 7778)
+# Раскладка релиза: /opt/izotope/test/current -> releases/<sha>
+# Env: /etc/izotope/test.env
+# База — отдельная izotope_test, чтобы тесты не касались production.
+[Unit]
+Description=IZOTOPE test game server (port 7778)
+After=network.target
+Wants=network.target
+
+[Service]
+Type=simple
+User=pppo
+WorkingDirectory=/opt/izotope/test/current/src/Izotope.Server
+EnvironmentFile=/etc/izotope/test.env
+ExecStart=/usr/bin/dotnet /opt/izotope/test/current/src/Izotope.Server/Izotope.Server.dll
+Restart=always
+RestartSec=5
+KillSignal=SIGINT
+TimeoutStopSec=30
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=izotope-test-server
+
+[Install]
+WantedBy=multi-user.target

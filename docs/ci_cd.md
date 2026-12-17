@@ -1,0 +1,147 @@
+# IZOTOPE — CI/CD схема
+
+## Порты и окружения
+
+| Окружение | Сервер (Izotope.Server) | Конструктор (Izotope.Constructors) |
+|-----------|------------------------|-----------------------------------|
+| **test**  | 7778                   | 5181                              |
+| **prod**  | 7777                   | 5180                              |
+
+## Каталоги
+
+```
+/opt/izotope/
+├── test/
+│   ├── current -> releases/<short_sha>     # активный релиз
+│   ├── previous -> releases/<prev_short>   # предыдущий (для отката)
+│   ├── deployed.sha                        # полный SHA активного релиза
+│   ├── data/                               # устойчивый Data/*.json (runtime-правки)
+│   ├── .agent_api_key                      # постоянный ключ AI-агента
+│   └── releases/
+│       └── <short_sha>/
+│           ├── .agent_api_key
+│           └── src/
+│               ├── Izotope.Server/         # publish-результат (с symlink Data -> ../../data)
+│               └── Izotope.Constructors/   # publish-результат
+└── prod/  (аналогично)
+```
+
+## Базы PostgreSQL
+
+| База | Назначение | Строка подключения |
+|------|-----------|-------------------|
+| `izotope_prod` | Production | `Host=127.0.0.1;Port=5432;Database=izotope_prod;Username=izotope;Password=izotope_dev` |
+| `izotope_test` | Test | `Host=127.0.0.1;Port=5432;Database=izotope_test;Username=izotope;Password=izotope_dev` |
+
+Базы **раздельные**. Никаких общих данных между test и prod.
+
+## Env-файлы (`/etc/izotope/`, права 0600)
+
+- `prod.env` — `ASPNETCORE_URLS=http://0.0.0.0:7777`, `IZOTOPE_CONNECTION_STRING=...prod...`, `IZOTOPE_GLYPH_SECRET=izotope-prod-glyph-secret`
+- `prod-constructors.env` — `ASPNETCORE_URLS=http://0.0.0.0:5180`
+- `test.env` — `ASPNETCORE_URLS=http://0.0.0.0:7778`, `IZOTOPE_CONNECTION_STRING=...test...`, `IZOTOPE_GLYPH_SECRET=izotope-test-glyph-secret`
+- `test-constructors.env` — `ASPNETCORE_URLS=http://0.0.0.0:5181`
+
+## Systemd-сервисы (все Restart=always)
+
+| Юнит | Порт | Env-файл |
+|------|------|---------|
+| `izotope-prod-server` | 7777 | `/etc/izotope/prod.env` |
+| `izotope-prod-constructors` | 5180 | `/etc/izotope/prod-constructors.env` |
+| `izotope-test-server` | 7778 | `/etc/izotope/test.env` |
+| `izotope-test-constructors` | 5181 | `/etc/izotope/test-constructors.env` |
+
+Все сервисы работают от пользователя `pppo`. Логи — в journald.
+
+## CI/CD workflow-файлы
+
+### `.gitea/workflows/deploy-test.yml`
+- **Триггер:** push в `feature/cursor-postgres-ledger`
+- Шаги: `actions/checkout@v4` → `dotnet build -c Release` → `dotnet test` (с `IZOTOPE_CONNECTION_STRING` → `izotope_test`) → deploy test → healthcheck test
+
+### `.gitea/workflows/deploy-prod.yml`
+- **Триггер:** `workflow_dispatch` (только вручную)
+- **Обязательные input:** `sha` (полный 40-hex), `confirm` (должно быть `DEPLOY`)
+- Шаги: проверка confirm → проверка что SHA == `/opt/izotope/test/deployed.sha` и healthcheck test зелёный → deploy prod → healthcheck prod
+
+## Скрипты (`scripts/ci/`)
+
+### `deploy.sh <test|prod> <full_sha>`
+1. Определяет порты, каталоги, env-файлы по таблице
+2. Источник: `GITHUB_WORKSPACE` (если CI) или git worktree из origin
+3. `dotnet publish -c Release -r linux-x64 --self-contained false` для Server и Constructors
+4. Создаёт Data-каталог окружения (если первый деплой — seed из коммита)
+5. Symlink: `src/Izotope.Server/Data` → `/opt/izotope/<env>/data`
+6. Переносит `.agent_api_key` между релизами
+7. Переключает `current`, `previous`, пишет `deployed.sha`
+8. Перезапускает оба systemd-сервиса окружения
+9. Healthcheck (автооткат при неудаче)
+10. Prune до 3 последних релизов
+
+### `healthcheck.sh <test|prod>`
+- Проверяет `/api/world/overview` на порту сервера: `isWorldGenerated: true`, `isBalanced: true`
+- Проверяет `/api/dev/mechanics` → HTTP 200 на порту конструктора
+- Выход: 0 если всё OK
+
+### `rollback.sh <test|prod>`
+- Меняет местами `previous` и `current`
+- Перезапускает оба сервиса
+- Healthcheck после отката
+
+## Политика Data/*.json
+
+Сервер и конструктор читают JSON-файлы из `src/Izotope.Server/Data/`. При деплое:
+- В релизе `src/Izotope.Server/Data` — **symlink** на `/opt/izotope/<env>/data/`
+- Runtime-правки (конструктор пишет `lab_blueprints.json`, `game_properties.json`) сохраняются между релизами
+- При первом деплое в пустое окружение Data/*.json копируются из коммита
+- `Data/*.json` **не коммитятся** и не удаляются при деплое
+
+## Первичное развёртывание (Genesis)
+
+При первом запуске пустой базы:
+```bash
+# test
+IZOTOPE_CONNECTION_STRING="Host=127.0.0.1;Port=5432;Database=izotope_test;Username=izotope;Password=izotope_dev" \
+  dotnet run --project src/Izotope.Genesis
+
+# prod
+IZOTOPE_CONNECTION_STRING="Host=127.0.0.1;Port=5432;Database=izotope_prod;Username=izotope;Password=izotope_dev" \
+  dotnet run --project src/Izotope.Genesis
+```
+
+После генерации:
+- Появляется `.api_key` (ключ игрока) и `.agent_api_key` (ключ AI-агента) в корне репозитория
+- При деплое `.agent_api_key` копируется в `/opt/izotope/<env>/` автоматически
+- `.api_key` нужен для ручного входа — сохраняется отдельно
+
+На последующих деплоях Genesis **не запускается** — мир уже есть.
+
+## Ручное управление
+
+```bash
+# Статус сервисов
+systemctl status izotope-prod-server izotope-prod-constructors izotope-test-server izotope-test-constructors
+
+# Логи
+journalctl -u izotope-prod-server -n 50 --no-pager
+journalctl -u izotope-test-server -f
+
+# Откат
+bash scripts/ci/rollback.sh test
+bash scripts/ci/rollback.sh prod
+
+# Проверка здоровья
+bash scripts/ci/healthcheck.sh test
+bash scripts/ci/healthcheck.sh prod
+```
+
+## Известные правки кода
+
+- `src/Izotope.Constructors/Program.cs`: порт задаётся через `ASPNETCORE_URLS` с дефолтом `http://localhost:5180` — фикс сделан в коммите 756d817
+- Genesis использует `../..` относительные пути для `.api_key` — при деплое ключ переносится скриптом `deploy.sh`
+
+## Runner
+
+- Gitea runner: `izotope-cursor` (id=3), label `self-hosted`, для репозитория IZOTOPE
+- Основной runner: `gitea-runner` (Docker контейнер, id=2), label `self-hosted` добавлен
+- Для деплоя используется `runs-on: self-hosted`

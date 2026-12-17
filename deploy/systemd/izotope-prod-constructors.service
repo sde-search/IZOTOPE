@@ -1,0 +1,30 @@
+# IZOTOPE — Production конструктор веществ/свойств/чертежей (port 5180)
+# Раскладка релиза: /opt/izotope/prod/current -> releases/<sha>
+# Env: /etc/izotope/prod-constructors.env
+#
+# Izotope.Constructors сам ищет src/Izotope.Server/wwwroot через ServerRoot(),
+# поднимаясь от AppContext.BaseDirectory вверх — поэтому релиз устроен как
+# releases/<sha>/src/{Izotope.Server,Izotope.Constructors}.
+# Data — symlink на устойчивый /opt/izotope/prod/data.
+[Unit]
+Description=IZOTOPE production constructors (port 5180)
+After=network.target
+Wants=network.target
+
+[Service]
+Type=simple
+User=pppo
+WorkingDirectory=/opt/izotope/prod/current/src/Izotope.Constructors
+EnvironmentFile=/etc/izotope/prod-constructors.env
+ExecStart=/usr/bin/dotnet /opt/izotope/prod/current/src/Izotope.Constructors/Izotope.Constructors.dll
+Restart=always
+RestartSec=5
+KillSignal=SIGINT
+TimeoutStopSec=30
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=izotope-prod-constructors
+
+[Install]
+WantedBy=multi-user.target
