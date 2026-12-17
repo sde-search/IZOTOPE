@@ -23,6 +23,7 @@ public sealed class FuelTurnHandler
     private readonly PlayerEventRepository? _eventsRepo;
     private readonly ShipStatsProvider? _shipStats;
     private readonly ShipFuelProfile? _fuelProfile;
+    private readonly INotificationService? _notifications;
 
     public FuelTurnHandler(
         ILedgerService? ledger = null,
@@ -30,7 +31,8 @@ public sealed class FuelTurnHandler
         WorldRepository? worldRepo = null,
         PlayerEventRepository? eventsRepo = null,
         ShipStatsProvider? shipStats = null,
-        ShipFuelProfile? fuelProfile = null)
+        ShipFuelProfile? fuelProfile = null,
+        INotificationService? notifications = null)
     {
         _ledger = ledger;
         _antennaRepo = antennaRepo;
@@ -38,6 +40,7 @@ public sealed class FuelTurnHandler
         _eventsRepo = eventsRepo;
         _shipStats = shipStats;
         _fuelProfile = fuelProfile;
+        _notifications = notifications;
     }
 
     /// <summary>
@@ -82,6 +85,26 @@ public sealed class FuelTurnHandler
             creditLedger: new LedgerId(profile.Settings.WasteSubstance),
             amount: new QuantumMass(plan.FuelToBurn),
             idempotencyKey: opKey);
+
+        var remaining = await _ledger.GetBalanceAsync(AccountId.From(shipEid, burnLedger));
+        if (remaining.Value < balance.Value)
+        {
+            var tankCapacity = _shipStats != null
+                ? (await _shipStats.GetShipStatsAsync(shipId, ct)).TankCapacity
+                : new UInt128(0, FuelPhysics.DefaultTankCapacity);
+            if (tankCapacity > UInt128.Zero)
+            {
+                var bucketBefore = FuelNotificationMath.ConsumedBucket(balance.Value, tankCapacity);
+                var bucketAfter = FuelNotificationMath.ConsumedBucket(remaining.Value, tankCapacity);
+                if (bucketBefore > bucketAfter)
+                {
+                    var spentSteps = bucketBefore - bucketAfter;
+                    var spentPercent = spentSteps * 10;
+                    _ = _notifications?.NotifyAsync(
+                        $"⛽ Топливо: осталось {remaining.Value} (бак {tankCapacity}) — израсходовано {spentPercent}% бака (корабль #{shipId}).");
+                }
+            }
+        }
 
         return true;
     }

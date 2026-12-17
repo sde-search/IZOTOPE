@@ -18,6 +18,7 @@ public sealed class MovementAndFuelPhase : IServerTurnPhase
     private readonly PlayerEventRepository? _eventsRepo;
     private readonly GlyphCodec? _codec;
     private readonly IShipStatsProvider? _shipStats;
+    private readonly INotificationService? _notifications;
 
     public MovementAndFuelPhase(
         NavigationRepository? navRepo = null,
@@ -25,7 +26,8 @@ public sealed class MovementAndFuelPhase : IServerTurnPhase
         ExploredSectorRepository? exploredRepo = null,
         PlayerEventRepository? eventsRepo = null,
         GlyphCodec? codec = null,
-        IShipStatsProvider? shipStats = null)
+        IShipStatsProvider? shipStats = null,
+        INotificationService? notifications = null)
     {
         _navRepo = navRepo;
         _fuelHandler = fuelHandler;
@@ -33,6 +35,7 @@ public sealed class MovementAndFuelPhase : IServerTurnPhase
         _eventsRepo = eventsRepo;
         _codec = codec;
         _shipStats = shipStats;
+        _notifications = notifications;
     }
 
     /// <summary>Актуальная скорость с учётом свойства; без провайдера — сохранённая в курсе.</summary>
@@ -59,6 +62,8 @@ public sealed class MovementAndFuelPhase : IServerTurnPhase
             if (_fuelHandler != null && !await _fuelHandler.TryBurnForFlightAsync(c.ShipId, context.CurrentTurn, ct))
             {
                 await _navRepo.UpdateShipStepAsync(c.ShipId, c.X, c.Y, arrived: true, nextRemainingHours: null, ct);
+                _ = _notifications?.NotifyAsync(
+                    $"🛑 Корабль #{c.ShipId} остановился: топливо исчерпано, перешёл в дрейф.");
                 continue;
             }
 
@@ -91,13 +96,21 @@ public sealed class MovementAndFuelPhase : IServerTurnPhase
                 if (_exploredRepo != null)
                     await _exploredRepo.MarkExploredAsync(step.NewX, step.NewY, null, context.CurrentTurn, ct);
 
-                if (_eventsRepo != null && _codec != null)
+                var glyph = _codec?.EncodeStable(step.NewX, step.NewY);
+                if (_eventsRepo != null && _codec != null && glyph != null)
                 {
-                    var glyph = _codec.EncodeStable(step.NewX, step.NewY);
                     var msg = c.Mode == "heading"
                         ? $"Полёт по азимуту {c.HeadingDeg}° завершён. Текущий сектор: {glyph}"
                         : $"Прибытие в сектор {glyph}. Корабль перешёл в дрейф.";
                     await _eventsRepo.AppendByShipAsync(c.ShipId, context.CurrentTurn, "arrival", msg, ct);
+                }
+
+                if (_notifications != null && glyph != null)
+                {
+                    var text = c.Mode == "heading"
+                        ? $"🛑 Корабль #{c.ShipId} остановился: полёт по азимуту {c.HeadingDeg}° завершён. Сектор {glyph}."
+                        : $"🏁 Корабль #{c.ShipId} достиг цели: прибытие в сектор {glyph}.";
+                    _ = _notifications.NotifyAsync(text);
                 }
             }
         }

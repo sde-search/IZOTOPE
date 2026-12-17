@@ -94,6 +94,7 @@ public static class GlyphEndpoint
             GlyphCodec codec,
             GlyphIdempotencyMemory memory,
             ShipStatsProvider shipStats,
+            INotificationService notifications,
             CancellationToken ct) =>
         {
             if (http.Items["Player"] is not AuthenticatedPlayer player)
@@ -135,6 +136,8 @@ public static class GlyphEndpoint
                 turn,
                 "course",
                 $"Курс по глифу: из {fromGlyph} → в {toGlyph} (скорость {speed} ед/ч)");
+            _ = notifications.NotifyAsync(
+                $"🚀 Корабль отправлен в путь: курс по глифу {toGlyph}, скорость {speed} ед/ч (игрок {player.DisplayName}).");
 
             return Remember(memory, idem, 200, new { message = "Курс проложен", glyph = toGlyph, speed });
         });
@@ -149,6 +152,7 @@ public static class GlyphEndpoint
             GlyphCodec codec,
             GlyphIdempotencyMemory memory,
             ShipStatsProvider shipStats,
+            INotificationService notifications,
             CancellationToken ct) =>
         {
             if (http.Items["Player"] is not AuthenticatedPlayer player)
@@ -189,6 +193,8 @@ public static class GlyphEndpoint
                 turn,
                 "course",
                 $"Курс по азимуту {req.HeadingDeg}° на {req.Hours} ч из {fromGlyph} (скорость {speed} ед/ч)");
+            _ = notifications.NotifyAsync(
+                $"🚀 Корабль отправлен в путь: азимут {req.HeadingDeg}° на {req.Hours} ч, скорость {speed} ед/ч (игрок {player.DisplayName}).");
 
             return Remember(memory, idem, 200, new
             {

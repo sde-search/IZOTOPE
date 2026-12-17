@@ -84,6 +84,7 @@ public static class NavigationEndpoint
             TurnStateRepository turnRepo,
             PlayerEventRepository eventsRepo,
             ShipStatsProvider shipStats,
+            INotificationService notifications,
             CancellationToken ct) =>
         {
             if (http.Items["Player"] is not Models.AuthenticatedPlayer player)
@@ -112,6 +113,8 @@ public static class NavigationEndpoint
                 turn,
                 "course",
                 $"Курс по координатам: ({x}, {y}) → ({req.TargetX}, {req.TargetY}), скорость {defaultSpeed} ед/ч");
+            _ = notifications.NotifyAsync(
+                $"🚀 Корабль отправлен в путь: курс к координатам ({req.TargetX}, {req.TargetY}), скорость {defaultSpeed} ед/ч (игрок {player.DisplayName}).");
 
             return Results.Ok(new { message = "Курс проложен", targetX = req.TargetX, targetY = req.TargetY, speed = defaultSpeed });
         });

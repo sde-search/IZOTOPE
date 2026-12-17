@@ -44,6 +44,18 @@ if (!string.IsNullOrWhiteSpace(pgConnectionString))
     builder.Services.AddSingleton<ILedgerService>(new PostgresLedgerService(pgConnectionString));
 }
 
+var notificationOptions = new NotificationOptions
+{
+    Enabled = builder.Configuration.GetValue("Notifications:Enabled", true),
+    BaseUrl = Environment.GetEnvironmentVariable("IZOTOPE_NTFY_URL")
+        ?? builder.Configuration["Notifications:Url"]
+        ?? "https://ntfy.sh",
+    Topic = Environment.GetEnvironmentVariable("IZOTOPE_NTFY_TOPIC")
+        ?? builder.Configuration["Notifications:Topic"]
+        ?? "izotope",
+};
+builder.Services.AddSingleton<INotificationService>(new NtfyNotificationService(notificationOptions));
+
 // WorldOverview
 builder.Services.AddWorldOverview(pgConnectionString, substanceLedgerId);
 
