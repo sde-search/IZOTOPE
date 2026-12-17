@@ -4,8 +4,9 @@
 # База — отдельная izotope_test, чтобы тесты не касались production.
 [Unit]
 Description=IZOTOPE test game server (port 7778)
-After=network.target
-Wants=network.target
+After=network-online.target docker.service
+Wants=network-online.target docker.service
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple

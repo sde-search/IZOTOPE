@@ -7,8 +7,9 @@
 # правка (см. docs/ci_cd.md, §Правки). Здесь env-файл и WorkingDirectory готовы.
 [Unit]
 Description=IZOTOPE test constructors (port 5181)
-After=network.target
-Wants=network.target
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple

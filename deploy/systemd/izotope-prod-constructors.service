@@ -8,8 +8,9 @@
 # Data — symlink на устойчивый /opt/izotope/prod/data.
 [Unit]
 Description=IZOTOPE production constructors (port 5180)
-After=network.target
-Wants=network.target
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple

@@ -7,8 +7,9 @@
 # content root сервера; Data — symlink на устойчивый /opt/izotope/prod/data.
 [Unit]
 Description=IZOTOPE production game server (port 7777)
-After=network.target
-Wants=network.target
+After=network-online.target docker.service
+Wants=network-online.target docker.service
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple

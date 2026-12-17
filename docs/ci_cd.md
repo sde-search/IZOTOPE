@@ -145,6 +145,37 @@ IZOTOPE_CONNECTION_STRING="Host=127.0.0.1;Port=5432;Database=izotope_prod;Userna
 
 Каждый релиз содержит файл `.deployed_sha` с полным 40-символьным SHA. При откате rollback.sh читает его из previous-релиза для корректной записи `deployed.sha`.
 
+## Автозапуск и восстановление после сбоев
+
+- Все четыре сервиса (`izotope-test-server`, `izotope-test-constructors`,
+  `izotope-prod-server`, `izotope-prod-constructors`) — systemd-юниты с
+  `Restart=always`, `RestartSec=5`, `StartLimitIntervalSec=0` (бесконечные
+  перезапуски при падении) и `WantedBy=multi-user.target` (включены в
+  автозагрузку).
+- Игровые серверы (test/prod) имеют `After=network-online.target docker.service`
+  и `Wants=... docker.service`: после перезагрузки они ждут Docker, а если
+  PostgreSQL ещё не принял соединения — процесс падает и systemd перезапускает
+  его каждые 5 секунд до успешного старта.
+- `izotope-act-runner.service` (host-runner, label `izotope-host:host`) —
+  `Restart=always`, `RestartSec=5`, `StartLimitIntervalSec=0`, enabled.
+- Docker-сервис `docker.service` enabled; контейнеры:
+  - `izotope-postgres` — `restart=always` (PostgreSQL test+prod);
+  - `gitea` — `restart=always`;
+  - `gitea-runner` (Docker-runner, не используется для IZOTOPE) — `restart=always`.
+- Шаблоны systemd-юнитов лежат в `deploy/systemd/` (включая
+  `izotope-act-runner.service`).
+
+Проверка автозагрузки:
+
+```bash
+systemctl is-enabled izotope-act-runner izotope-test-server \
+  izotope-test-constructors izotope-prod-server izotope-prod-constructors
+# все должны быть enabled
+systemctl is-active ...   # все active
+# Docker-контейнеры
+docker inspect -f '{{.Name}} {{.HostConfig.RestartPolicy.Name}}' izotope-postgres gitea gitea-runner
+```
+
 ## Ручное управление
 
 ```bash

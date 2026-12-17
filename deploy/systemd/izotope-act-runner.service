@@ -1,0 +1,22 @@
+# IZOTOPE — Gitea act_runner на хосте (host executor, пользователь pppo).
+# Деплоит test/prod из Gitea Actions; не зависит от Docker-раннера.
+[Unit]
+Description=IZOTOPE Gitea act_runner (host executor, user pppo)
+After=network-online.target docker.service
+Wants=network-online.target docker.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=pppo
+ExecStart=/usr/local/bin/act_runner daemon --config /opt/gitea/izotope-host-runner/config.yaml
+Restart=always
+RestartSec=5
+KillMode=process
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=izotope-act-runner
+
+[Install]
+WantedBy=multi-user.target
