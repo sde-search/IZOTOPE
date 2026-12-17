@@ -130,10 +130,37 @@ public sealed class AdminControlService
             _store.Save(env, settings);
         }
 
+        WriteJob(env, "queued", "queued", "Пересборка мира поставлена в очередь.");
         var (code, output) = await RunAsync("/usr/bin/systemctl", ["--no-block", "start", unit], ct);
-        return code == 0
-            ? (true, "Пересборка мира запущена. Следите за статусом на странице.")
-            : (false, $"Не удалось запустить {unit}: код {code}. {output}".Trim());
+        if (code == 0)
+            return (true, "Пересборка мира запущена. Следите за статусом на странице.");
+        WriteJob(env, "failed", "start-failed", $"Не удалось запустить {unit}: код {code}.");
+        return (false, $"Не удалось запустить {unit}: код {code}. {output}".Trim());
+    }
+
+    private void WriteJob(string env, string state, string step, string message)
+    {
+        try
+        {
+            var baseDir = _store.BaseDir(env);
+            Directory.CreateDirectory(baseDir);
+            var now = DateTimeOffset.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ");
+            var payload = new
+            {
+                state,
+                step,
+                message,
+                startedAt = now,
+                finishedAt = state is "queued" or "running" ? null : now,
+            };
+            File.WriteAllText(
+                Path.Combine(baseDir, "admin_job.json"),
+                JsonSerializer.Serialize(payload, new JsonSerializerOptions { WriteIndented = true }));
+        }
+        catch (Exception)
+        {
+            // Статус задачи не должен ломать запуск пересборки.
+        }
     }
 
     private async Task<bool> IsRegenActiveAsync(string env, CancellationToken ct)
