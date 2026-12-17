@@ -1,0 +1,45 @@
+# IZOTOPE — ручной откат окружения test/prod на предыдущий релиз.
+# Запуск только через workflow_dispatch; выполняется на host-runner от pppo.
+name: Rollback
+
+on:
+  workflow_dispatch:
+    inputs:
+      env:
+        description: "Окружение: test или prod"
+        required: true
+        default: "test"
+      confirm:
+        description: "Напиши ROLLBACK для подтверждения"
+        required: true
+
+jobs:
+  rollback:
+    runs-on: izotope-host
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Проверка параметров
+        run: |
+          ENV_NAME="${{ inputs.env }}"
+          if [[ "$ENV_NAME" != "test" && "$ENV_NAME" != "prod" ]]; then
+            echo "Ошибка: env должен быть test или prod, получено: $ENV_NAME" >&2
+            exit 1
+          fi
+          if [[ "${{ inputs.confirm }}" != "ROLLBACK" ]]; then
+            echo "Отменено: в поле confirm не написано ROLLBACK." >&2
+            exit 1
+          fi
+          echo "Параметры OK: env=$ENV_NAME"
+
+      - name: Откат
+        run: bash scripts/ci/rollback.sh "${{ inputs.env }}"
+
+      - name: Итог
+        run: |
+          ENV_NAME="${{ inputs.env }}"
+          echo "$ENV_NAME deployed.sha = $(cat /opt/izotope/$ENV_NAME/deployed.sha 2>/dev/null)"
+          echo "$ENV_NAME current -> $(readlink /opt/izotope/$ENV_NAME/current 2>/dev/null)"
+          echo "previous -> $(readlink /opt/izotope/$ENV_NAME/previous 2>/dev/null)"

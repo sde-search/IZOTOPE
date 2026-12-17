@@ -69,6 +69,14 @@
 - **Обязательные input:** `sha` (полный 40-hex), `confirm` (должно быть `DEPLOY`)
 - Шаги: проверка confirm → проверка что SHA == `/opt/izotope/test/deployed.sha` и healthcheck test зелёный → deploy prod → healthcheck prod
 
+### `.gitea/workflows/rollback.yml`
+- **Триггер:** `workflow_dispatch` (только вручную)
+- **Обязательные input:** `env` (`test` или `prod`), `confirm` (должно быть `ROLLBACK`)
+- `runs-on: izotope-host` (от пользователя `pppo`)
+- Шаги: проверка параметров → `bash scripts/ci/rollback.sh <env>` → вывод `deployed.sha`, `current` и `previous`
+- Откат меняет `current` и `previous` местами; повторный запуск возвращает на исходный релиз.
+- Запускать от shell `hermes` не нужно (у него нет прав на symlink/systemctl); только через этот workflow.
+
 ## Скрипты (`scripts/ci/`)
 
 ### `deploy.sh <test|prod> <full_sha>`
@@ -147,9 +155,9 @@ systemctl status izotope-prod-server izotope-prod-constructors izotope-test-serv
 journalctl -u izotope-prod-server -n 50 --no-pager
 journalctl -u izotope-test-server -f
 
-# Откат
-bash scripts/ci/rollback.sh test
-bash scripts/ci/rollback.sh prod
+# Откат — через Gitea Actions workflow Rollback (env=test|prod, confirm=ROLLBACK)
+# Локальный вызов возможен только от пользователя pppo, владеющего /opt/izotope:
+# bash scripts/ci/rollback.sh test
 
 # Проверка здоровья
 bash scripts/ci/healthcheck.sh test
@@ -158,11 +166,13 @@ bash scripts/ci/healthcheck.sh prod
 
 ## Известные правки кода
 
-- `src/Izotope.Constructors/Program.cs`: порт задаётся через `ASPNETCORE_URLS` с дефолтом `http://localhost:5180` — фикс сделан в коммите 756d817
-- Genesis использует `../..` относительные пути для `.api_key` — при деплое ключ переносится скриптом `deploy.sh`
+- `src/Izotope.Constructors/Program.cs`: порт задаётся через `ASPNETCORE_URLS` с дефолтом `http://localhost:5180` — фикс в ветке `feature/cursor-postgres-ledger`.
+- Genesis использует `../..` относительные пути для `.api_key` — при деплое ключ переносится скриптом `deploy.sh`.
+- Env игровых серверов обязан содержать и `ConnectionStrings__Izotope`, и `IZOTOPE_CONNECTION_STRING` (см. раздел Env-файлы).
 
 ## Runner
 
-- Gitea runner: `izotope-cursor` (id=3), label `self-hosted`, для репозитория IZOTOPE
-- Основной runner: `gitea-runner` (Docker контейнер, id=2), label `self-hosted` добавлен
-- Для деплоя используется `runs-on: self-hosted`
+- **Рабочий runner IZOTOPE:** `izotope-act-runner.service` на хосте (не в Docker), пользователь `pppo`, `ExecStart=/usr/local/bin/act_runner daemon --config /opt/gitea/izotope-host-runner/config.yaml`, label `izotope-host:host`.
+- В workflow используется `runs-on: izotope-host`.
+- Docker-runner `gitea-runner` (id=2) для IZOTOPE не используется: его label ведёт в отдельный контейнер ubuntu-latest без `/opt/izotope` и прав хоста.
+- Каталог runner'а: `/opt/gitea/izotope-host-runner/` (`.runner`, `config.yaml`).
