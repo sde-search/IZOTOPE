@@ -34,7 +34,7 @@
 
 Игровой счёт не уходит в минус: списание только если `credits - debits >= amount`. Ноль затронутых строк — откат. Без этого запрета только `BIG_BANG` и счета чеканки синтеза.
 
-Суммы в SQL — `NUMERIC(39,0)` или два `bigint` (старшие и младшие 64 бита). `NUMERIC(39,0)` вмещает `UInt128` и не является плавающей точкой. `double precision` и `real` для квантов запрещены и на этой ветке.
+Суммы в SQL — `NUMERIC(39,0)`. Он вмещает `UInt128` и не является плавающей точкой. Один `bigint` для кванта запрещён: `UInt128` в него не влезает. `double precision` и `real` запрещены и на этой ветке.
 
 ## Что агенту нельзя
 
@@ -44,6 +44,109 @@
 - Не заменять целые кванты на `decimal` C# и не округлять остаток деления.
 - Не ставить второй леджер (SQLite, Redis, Formance) рядом с Postgres.
 
-## Где жить коду, когда ветка будет писаться
+## Где жить коду
 
-Только `Izotope.Infrastructure`: исполнитель переводов и чтение балансов. Эффекты (`TransferEffect` и цепочка сборки) остаются декларативными. Живой прогон на этой машине — Postgres без контейнера TigerBeetle; `Conservation check: PASS` обязателен так же, как сейчас.
+Только оболочка: `Izotope.Infrastructure` пишет проводки, `Izotope.Server` и `Izotope.Genesis` получают леджер через уже существующий `ILedgerService` (`Izotope.Core/Storage/ILedgerService.cs`). Эффекты (`TransferEffect`, сборка, топливо) остаются декларативными. Механики в `Features/` не переписывать: они не должны знать, Postgres это или TigerBeetle.
+
+Живой прогон на этой машине — Postgres без контейнера TigerBeetle. `Conservation check: PASS` обязателен так же, как сейчас.
+
+## Порядок внедрения (агент следует ему и не переставляет шаги)
+
+Один шаг — один коммит на `feature/cursor-postgres-ledger`. Не смешивать с механиками, чертежами и UI. В каждом коммите строка в `AGENTS.md`. Чужие правки `Data/*.json` не коммитить.
+
+### 0. Не начинать с удаления TigerBeetle
+
+Сначала новый исполнитель проходит те же вызовы, что `TigerBeetleLedgerService`. Пакет `tigerbeetle` снимается последним коммитом этой ветки, когда генезис и час идут без него. На других ветках пакет не трогать.
+
+### 1. Схема — отдельные таблицы, не колонка сущности
+
+Миграция только для этой ветки. Баланс не писать в `world_entities`, `slots`, `state` и не в обзор мира.
+
+- `ledger_accounts`: `account_id NUMERIC(39,0)` первичный ключ (тот же `AccountId` = сущность сдвинута на 32 бита и сложена с `LedgerId`), `entity_id BIGINT`, `ledger_id INT`, `is_system BOOLEAN`, `debits NUMERIC(39,0) NOT NULL DEFAULT 0`, `credits NUMERIC(39,0) NOT NULL DEFAULT 0`. Уникальность `(entity_id, ledger_id)`. Оба счётчика `>= 0`.
+- `ledger_transfers`: `transfer_id NUMERIC(39,0)` первичный ключ, счета дебета и кредита, `ledger_id`, `amount NUMERIC(39,0) CHECK (amount > 0)`.
+
+`double precision`, `real` и денежный `decimal` C# запрещены. В C# сумма по-прежнему `UInt128` / `QuantumMass`. В SQL только `NUMERIC(39,0)`: он вмещает `UInt128` и не округляет.
+
+Инвариант сверки — не сумма усечённых балансов, а по каждому `ledger_id`: сумма `debits` всех счетов равна сумме `credits`. Это и есть закон сохранения в базе.
+
+### 2. Один класс на файл, методы те же, что у `ILedgerService`
+
+`PostgresLedgerService` в `Izotope.Infrastructure/Postgres/`. Не новый фасад и не второй набор имён методов.
+
+Повторить поведение `TigerBeetleLedgerService`, а не «упростить»:
+
+- `CreateAccountAsync` — игровой счёт, `is_system = false`. Повтор создания — не ошибка.
+- `CreateSystemAccountAsync` — `BIG_BANG`, `SYNTHESIS_VAULT`, `SYNTHESIS_MINT`, `ENTROPY_SINK`, `FREE_SPACE`. Только им можно провести дебет больше кредита.
+- `TransferAsync` и `TransferBatchLinkedAsync` — см. шаг 3.
+- `GetBalanceAsync` / `GetBalancesAsync` — как `PostedAmounts.Balance`: если `credits >= debits`, разность, иначе `0`. Не бросать на системном счёте и не возвращать отрицательное. Нет строки — `QuantumMass.Zero`, как пустой lookup TigerBeetle.
+- `GetPostedAsync` отдаёт сырые `credits` и `debits`, без усечения. Сверка генезиса читает их, не усечённый баланс.
+- `ConvertSubstanceAsync` не дублировать формулу. Та же пара проводок: игрок → `SYNTHESIS_VAULT` старого вещества и `SYNTHESIS_MINT` → игрок нового, одна пачка, те же id от `DeterministicTransferId.FromKey`, если передан ключ.
+- Нулевой `amount` не вставлять. Так уже делает `TransferEffectHandler`.
+
+`EffectContext.Ledger`, `WorldView`, `ShipStatsProvider`, `ShipFuelProfile`, `FuelTurnHandler`, `MechanicTurnPhase`, эндпоинты топлива, трюма, обзора и `WorldGenerator` сейчас держат конкретный `TigerBeetleLedgerService`. Менять их на `ILedgerService`, не на новый тип. Иначе леджер снова прирастёт к классу.
+
+### 3. Атомарность цепочки — одна SQL-транзакция
+
+`TransferBatchLinkedAsync(..., linked: true)` = один `BEGIN` … `COMMIT`. Любая нехватка — `ROLLBACK` всей пачки. Это замена `TransferFlags.Linked`, не триггер «на всякий случай» и не перевод по одному с отдельным коммитом.
+
+На каждой проводке пачки, в том же соединении:
+
+1. `INSERT` в `ledger_transfers`. Конфликт по `transfer_id` не обновляет суммы.
+2. Дебет: `UPDATE` увеличивает `debits` на `amount`. Если счёт не системный — только при `credits - debits >= amount`. Ноль строк — откат пачки, проводка не остаётся.
+3. Кредит: `UPDATE` увеличивает `credits` на `amount`. Счета нет — создать в той же транзакции и повторить, не коммитить половину.
+
+Идемпотентность пачки целиком, не по одной строке. Перед применением прочитать, какие `transfer_id` уже есть:
+
+- нет ни одного — применить все;
+- есть все — вернуть успех и ничего не прибавлять (повтор `Idempotency-Key` и `DeterministicTransferId`);
+- есть часть — это порванная цепочка, бросить ошибку, не дописывать хвост. Так нельзя молча разъехать дебет и кредит.
+
+`linked: false` на этой ветке не использовать. Если вызов всё же пришёл, он всё равно одна транзакция: частичный успех не нужен.
+
+Остаток деления в `ENTROPY_SINK` по-прежнему кладёт ядро отдельной проводкой той же пачки. База остаток не вычисляет и не «списывает пыль» сама.
+
+### 4. Блокировки и час
+
+Пачку проводок одного часа слать одним вызовом `TransferBatchLinkedAsync`, как сейчас в эффекты, а не по HTTP-запросу на квант. Внутри транзакции блокировать счета в порядке `account_id`, чтобы два хода не встали взаимно. Час и так сериализован `SemaphoreSlim` в `TurnProcessor`; порядок нужен для генезиса и ручного тика, если они пересекутся.
+
+Не читать 58 леджеров, если вызывающий уже передал список `AccountId`. Редкое чтение — оптимизация после зелёного генезиса, не первый шаг.
+
+### 5. Тесты до живого прогона
+
+В `Izotope.Core.Tests` формулу не дублировать. Новый тест оболочки (или отдельный проект инфраструктуры, если ядро нельзя связывать с Npgsql — ядро с Postgres не связывать):
+
+- пачка из двух проводок: нехватка на второй откатывает первую, оба счёта как до вызова;
+- повтор тех же `transfer_id` не удваивает суммы;
+- смешанный набор «часть id уже есть» падает и не дописывает;
+- системный счёт принимает дебет больше кредита, игровой — нет;
+- после серии проводок сумма `debits` равна сумме `credits` по каждому `ledger_id`;
+- `GetBalanceAsync` на системном счёте с дебетом больше кредита возвращает `0`, `GetPostedAsync` возвращает сырые числа.
+
+Существующие тесты ядра (`Conservation`, механики) не переписывать под SQL.
+
+### 6. Подключение
+
+На этой ветке DI регистрирует `PostgresLedgerService` как `ILedgerService`. Адрес TigerBeetle в конфиге не обязателен. `docker-compose` этой ветки не поднимает TigerBeetle. Обзор мира и `GET /api/world/overview` берут балансы через `ILedgerService`, поле `isBalanced` считается по суммам `debits`/`credits`, не по усечённым балансам.
+
+Генезис: `GenesisLedgerReplay` и `WorldGenerator` ходят в `ILedgerService`. Прогон `dotnet run --project src/Izotope.Genesis` без TigerBeetle, в консоли `Conservation check: PASS`.
+
+Потом сервер без TigerBeetle: `curl` обзора, `isWorldGenerated: true`, `isBalanced: true`.
+
+Только после этого снять `PackageReference` на `tigerbeetle` и удалить `TigerBeetleLedgerService` на этой ветке. Не раньше: иначе не с чем сверить контракт.
+
+### 7. Что считать готовым
+
+- `dotnet build` и `dotnet test` зелёные.
+- Генезис `PASS` на одном PostgreSQL, контейнер TigerBeetle выключен.
+- Обзор мира `isBalanced: true`.
+- В `AGENTS.md` записано, что на этой ветке источник правды — `ledger_accounts`, не TigerBeetle.
+- Ветка не влита в `main`.
+
+## Что агенту нельзя при внедрении
+
+- Не переносить арифметику скорости, топлива, долей и стройки в SQL.
+- Не заводить вторую таблицу балансов «для быстрого чтения» без сверки с `ledger_accounts` в том же тесте сохранения.
+- Не округлять `NUMERIC` до `bigint` PostgreSQL: `UInt128` в один `bigint` не влезает.
+- Не открывать транзакцию на каждую проводку пачки.
+- Не ловить нехватку исключением после `COMMIT`.
+- Не менять `AccountId.From` и системные id. Счета должны совпасть с тем, что уже пишет генезис.
