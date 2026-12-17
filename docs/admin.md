@@ -32,7 +32,10 @@ CSS/JS: `/admin.css`, `/admin.js`, `/version.js`.
   `Старт/Стоп/Перезапуск` для игрового сервера и конструктора;
 - базовые настройки мира: `stars` (1..5000), `planets` (0..20000), `seed`,
   `starMass`, `planetMass`, `starterProtium`;
-- кнопка «Пересобрать мир» с подтверждением `REGENERATE` и блок статуса задачи.
+- кнопка «Пересобрать мир» с подтверждением `REGENERATE` и блок статуса задачи;
+- карточка «Уведомления ntfy»: статусы TEST/PROD (включены/выключены) и кнопки
+  «Только TEST», «Только PROD», «Оба сервера», «Выключить всё» (активная
+  подсвечивается классом `active` по текущему режиму).
 
 API (мутации требуют `X-Admin-Key` или `Authorization: Bearer <admin key>` и
 `Idempotency-Key`):
@@ -41,14 +44,34 @@ API (мутации требуют `X-Admin-Key` или `Authorization: Bearer <
 |---|---|---|
 | GET | `/api/version` | публичная версия |
 | GET | `/api/admin/auto-key` | авто-выдача ключа админки для страницы `/admin.html` |
-| GET | `/api/admin/overview` | статусы, SHA, настройки и задача по test/prod |
+| GET | `/api/admin/overview` | статусы, SHA, настройки, задача и `notifications: { enabled, fileExists }` по test/prod |
 | PUT | `/api/admin/settings/{env}` | сохранить настройки мира `test`/`prod` |
+| PUT | `/api/admin/notifications` | `{test: bool, prod: bool}` — переключатели ntfy-уведомлений test/prod без рестарта |
 | POST | `/api/admin/service/{env}/{server\|constructors}/{start\|stop\|restart}` | управление юнитом через `systemctl --no-block` |
 | POST | `/api/admin/world/{env}/regenerate` | `{confirm:"REGENERATE", settings?}` — запуск `izotope-world-regen@<env>.service` |
 
 `IZOTOPE_ADMIN_KEY` задаётся в `/etc/izotope/{test,prod}.env` и
 `{test,prod}-constructors.env` (один ключ для всех 4 сервисов). Если переменная
 не задана — админ-API отвечает `503`.
+
+## Уведомления ntfy
+
+- `PUT /api/admin/notifications` (X-Admin-Key + Idempotency-Key) принимает
+  `{ "test": bool, "prod": bool }`; если хотя бы одно поле не задано — `400`.
+  Сохраняет оба окружения и возвращает `{ ok, test, prod, message }`. Если
+  запись второго файла не удалась, прежнее значение первого восстанавливается,
+  ответ — `400 { error }`.
+- Файл настроек: `/opt/izotope/<env>/notifications.json` с содержимым
+  `{ "enabled": true }`. Нет файла или он битый — уведомления включены.
+  `NotificationSettingsStore` (`Izotope.Server/Services`) пишет атомарно
+  (`.tmp` + `File.Move(overwrite: true)`); `NtfyNotificationService` проверяет
+  файл текущего `IZOTOPE_ENV` при каждой отправке, поэтому переключение
+  действует без перезапуска сервера. Глобальный `Notifications:Enabled=false`
+  по-прежнему отключает отправку целиком.
+- В `GET /api/admin/overview` у каждого окружения есть блок
+  `notifications: { enabled, fileExists }`.
+- В `Documents/plans/2026-12-17_22-25_admin_notification_switches.md` —
+  исходный план.
 
 ## Пересборка мира
 

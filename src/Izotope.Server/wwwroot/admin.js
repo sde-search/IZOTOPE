@@ -124,11 +124,46 @@
       '<input data-setting="' + esc(name) + '" data-env="' + esc(envName) + '" value="' + esc(value) + '" /></label>';
   }
 
+  function highlightNotifyMode(mode) {
+    var buttons = document.querySelectorAll('[data-notify-mode]');
+    Array.prototype.forEach.call(buttons, function (btn) {
+      if (mode && btn.dataset.notifyMode === mode) btn.classList.add('active');
+      else btn.classList.remove('active');
+    });
+  }
+
+  function renderNotifications(data) {
+    var panel = document.getElementById('notificationsPanel');
+    if (!panel) return;
+    var envs = data && data.environments ? data.environments : null;
+    var testN = envs && envs.test && envs.test.notifications ? envs.test.notifications : null;
+    var prodN = envs && envs.prod && envs.prod.notifications ? envs.prod.notifications : null;
+    if (!testN && !prodN) {
+      panel.textContent = 'Нет данных.';
+      highlightNotifyMode(null);
+      return;
+    }
+    var testOn = !!(testN && testN.enabled);
+    var prodOn = !!(prodN && prodN.enabled);
+    panel.innerHTML =
+      '<span class="notify-status ' + (testN ? (testOn ? 'on' : 'off') : 'off') + '" data-notify-status="test">TEST: ' +
+        (testN ? (testOn ? 'включены' : 'выключены') : '—') + '</span>' +
+      ' <span class="notify-status ' + (prodN ? (prodOn ? 'on' : 'off') : 'off') + '" data-notify-status="prod">PROD: ' +
+        (prodN ? (prodOn ? 'включены' : 'выключены') : '—') + '</span>';
+    if (!testN || !prodN) {
+      highlightNotifyMode(null);
+      return;
+    }
+    var mode = testOn && prodOn ? 'both' : (!testOn && !prodOn ? 'none' : (testOn ? 'test' : 'prod'));
+    highlightNotifyMode(mode);
+  }
+
   function renderOverview(data) {
     state.overview = data;
     var version = (data && data.version) || window.IZOTOPE_VERSION || '1';
     var vEl = document.getElementById('adminVersion');
     if (vEl) vEl.textContent = version;
+    renderNotifications(data);
     var box = document.getElementById('envPanels');
     if (!box) return;
     box.innerHTML = ENVS.map(function (env) {
@@ -196,6 +231,26 @@
     }
   }
 
+  function notifyBody(mode) {
+    if (mode === 'test') return { test: true, prod: false };
+    if (mode === 'prod') return { test: false, prod: true };
+    if (mode === 'both') return { test: true, prod: true };
+    if (mode === 'none') return { test: false, prod: false };
+    return null;
+  }
+
+  async function saveNotifications(mode) {
+    var body = notifyBody(mode);
+    if (!body) return;
+    try {
+      var data = await api('PUT', '/api/admin/notifications', body, newIdem());
+      feedback((data && data.message) || 'Настройки уведомлений сохранены.', 'ok');
+      await refresh();
+    } catch (err) {
+      feedback('Ошибка сохранения уведомлений: ' + err.message, 'err');
+    }
+  }
+
   async function regenerate(envName) {
     var confirmText = window.prompt('Пересборка мира ' + envName.toUpperCase() +
       ' сбросит сущности, игроков, леджер и события. Введите REGENERATE для продолжения:');
@@ -233,6 +288,11 @@
       } else if (btn.dataset.regen) {
         regenerate(btn.dataset.regen);
       }
+    });
+    document.addEventListener('click', function (ev) {
+      var btn = ev.target && ev.target.closest ? ev.target.closest('[data-notify-mode]') : null;
+      if (!btn || !state.key) return;
+      saveNotifications(btn.dataset.notifyMode);
     });
   }
 

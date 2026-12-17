@@ -30,4 +30,100 @@ describe('Админка', () => {
 
     page.dom.window.close();
   });
+
+  test('карточка уведомлений показывает режим и отправляет PUT /api/admin/notifications', async () => {
+    function envFixture(name, enabled) {
+      const isTest = name === 'test';
+      return {
+        name,
+        baseDir: '/opt/izotope/' + name,
+        server: {
+          unit: 'izotope-' + name + '-server',
+          port: isTest ? 7778 : 7777,
+          state: 'active',
+          version: '1',
+          startedAt: '2026-12-17T00:00:00Z',
+          uptimeSeconds: 10
+        },
+        constructors: {
+          unit: 'izotope-' + name + '-constructors',
+          port: isTest ? 5181 : 5180,
+          state: 'active',
+          version: '1',
+          startedAt: '2026-12-17T00:00:00Z',
+          uptimeSeconds: 10
+        },
+        deployedSha: 'abc123',
+        regenState: 'inactive',
+        regenActive: false,
+        worldRebuiltAt: null,
+        sinceRebuildSeconds: null,
+        settings: { stars: 40, planets: 10, seed: 1, starMass: '100', planetMass: '200', starterProtium: '300' },
+        settingsErrors: [],
+        job: null,
+        notifications: { enabled: enabled, fileExists: true }
+      };
+    }
+
+    const overview = {
+      name: 'IZOTOPE',
+      version: '1',
+      env: 'test',
+      deployRoot: '/opt/izotope',
+      environments: {
+        test: envFixture('test', false),
+        prod: envFixture('prod', true)
+      }
+    };
+    const requests = [];
+
+    const page = await createLab({
+      pageFile: 'admin.html',
+      settleMs: 100,
+      beforeScripts(window) {
+        window.fetch = async (url, opts) => {
+          const target = String(url);
+          const method = (opts && opts.method) || 'GET';
+          if (target.includes('/api/admin/auto-key')) {
+            return { ok: true, status: 200, json: async () => ({ adminKey: 'k' }) };
+          }
+          if (target.includes('/api/admin/overview')) {
+            return { ok: true, status: 200, json: async () => overview };
+          }
+          if (target.includes('/api/admin/notifications') && method === 'PUT') {
+            requests.push({
+              method,
+              url: target,
+              body: opts && opts.body ? JSON.parse(opts.body) : null,
+              headers: (opts && opts.headers) || {}
+            });
+            return { ok: true, status: 200, json: async () => ({ ok: true }) };
+          }
+          return { ok: true, status: 200, json: async () => ({}) };
+        };
+      }
+    });
+    const { window, document } = page;
+
+    assert.ok(document.getElementById('notificationsCard'));
+    const panel = document.getElementById('notificationsPanel');
+    assert.match(panel.textContent, /TEST/);
+    assert.match(panel.textContent, /PROD/);
+
+    const modes = ['test', 'prod', 'both', 'none'];
+    const active = modes.filter(m => document.querySelector('[data-notify-mode="' + m + '"]').classList.contains('active'));
+    assert.deepEqual(active, ['prod']);
+
+    const prodButton = document.querySelector('[data-notify-mode="prod"]');
+    prodButton.click();
+    await new Promise(resolve => setTimeout(resolve, 50));
+
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].method, 'PUT');
+    assert.match(requests[0].url, /\/api\/admin\/notifications$/);
+    assert.deepEqual(requests[0].body, { test: false, prod: true });
+    assert.ok(requests[0].headers['Idempotency-Key']);
+
+    page.dom.window.close();
+  });
 });

@@ -54,7 +54,9 @@ var notificationOptions = new NotificationOptions
         ?? builder.Configuration["Notifications:Topic"]
         ?? "izotope",
 };
-builder.Services.AddSingleton<INotificationService>(new NtfyNotificationService(notificationOptions));
+var notificationSettingsStore = new NotificationSettingsStore();
+builder.Services.AddSingleton(notificationSettingsStore);
+builder.Services.AddSingleton<INotificationService>(new NtfyNotificationService(notificationOptions, null, notificationSettingsStore));
 
 // WorldOverview
 builder.Services.AddWorldOverview(pgConnectionString, substanceLedgerId);

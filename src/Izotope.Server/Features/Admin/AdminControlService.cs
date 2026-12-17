@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using Izotope.Core.Constants;
 using Izotope.Core.Simulation;
+using Izotope.Server.Services;
 
 namespace Izotope.Server.Features.Admin;
 
@@ -18,10 +19,14 @@ public sealed class AdminControlService
     ];
 
     private readonly WorldSettingsStore _store;
+    private readonly NotificationSettingsStore _notificationStore;
 
-    public AdminControlService(WorldSettingsStore? store = null)
+    public AdminControlService(
+        WorldSettingsStore? store = null,
+        NotificationSettingsStore? notificationStore = null)
     {
         _store = store ?? new WorldSettingsStore();
+        _notificationStore = notificationStore ?? new NotificationSettingsStore();
     }
 
     public async Task<object> GetOverviewAsync(CancellationToken ct = default)
@@ -79,6 +84,11 @@ public sealed class AdminControlService
                 settings,
                 settingsErrors = settings.Validate(),
                 job,
+                notifications = new
+                {
+                    enabled = _notificationStore.Load(env.Env).Enabled,
+                    fileExists = File.Exists(_notificationStore.SettingsPath(env.Env)),
+                },
             };
         }
 
@@ -107,6 +117,39 @@ public sealed class AdminControlService
             return (false, true, "Пересборка мира уже выполняется — настройки пока не сохраняются.");
         _store.Save(env, settings);
         return (true, false, "Настройки сохранены.");
+    }
+
+    public (bool Ok, string Message) SaveNotifications(bool testEnabled, bool prodEnabled)
+    {
+        NotificationSettings previousTest;
+        try
+        {
+            previousTest = _notificationStore.Load("test");
+            _notificationStore.Save("test", new NotificationSettings { Enabled = testEnabled });
+        }
+        catch (Exception ex)
+        {
+            return (false, $"Не удалось сохранить настройки уведомлений test: {ex.Message}");
+        }
+
+        try
+        {
+            _notificationStore.Save("prod", new NotificationSettings { Enabled = prodEnabled });
+        }
+        catch (Exception ex)
+        {
+            try
+            {
+                _notificationStore.Save("test", previousTest);
+            }
+            catch (Exception)
+            {
+                // Восстановление — лучшая попытка; основную ошибку уже возвращаем.
+            }
+            return (false, $"Не удалось сохранить настройки уведомлений prod: {ex.Message}");
+        }
+
+        return (true, "Настройки уведомлений сохранены.");
     }
 
     public async Task<(bool Ok, string Message)> ControlServiceAsync(

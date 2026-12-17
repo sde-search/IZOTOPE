@@ -58,4 +58,17 @@ button:disabled { opacity: .5; cursor: wait; }
 .job-box.success { color: #4cff9c; }
 .job-box.failed { color: #ff7484; }
 .job-box.running { color: #ffd36e; }
+.notify-modes { margin-top: 10px; }
+.notify-mode { border-color: #2a4c5c; }
+.notify-mode.active {
+  border-color: #4cff9c; color: #4cff9c; background: #123328;
+  box-shadow: 0 0 0 1px rgba(76, 255, 156, .25) inset;
+}
+.notify-status {
+  display: inline-block; padding: 1px 7px; border-radius: 4px;
+  font-family: "JetBrains Mono", monospace; font-size: 12px;
+  background: #10242e; border: 1px solid #1d3a48; color: #93b1bb;
+}
+.notify-status.on { color: #4cff9c; border-color: #2f6a4c; }
+.notify-status.off { color: #ff7484; border-color: #6a2f3a; }
 @media (max-width: 620px) { .env-grid { grid-template-columns: 1fr; } .settings-grid { grid-template-columns: 1fr; } }

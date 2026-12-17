@@ -54,6 +54,21 @@ public static class AdminEndpoint
                 : Results.BadRequest(new { error = message });
         });
 
+        app.MapPut("/api/admin/notifications", (HttpContext http, AdminNotificationRequest req) =>
+        {
+            var denied = Authorize(http.Request);
+            if (denied != null) return denied;
+            var keyError = RequireIdempotency(http.Request);
+            if (keyError != null) return keyError;
+            if (req.Test is null || req.Prod is null)
+                return Results.BadRequest(new { error = "Укажите test и prod (true/false)." });
+
+            var (ok, message) = control.SaveNotifications(req.Test.Value, req.Prod.Value);
+            return ok
+                ? Results.Ok(new { ok = true, test = req.Test.Value, prod = req.Prod.Value, message })
+                : Results.BadRequest(new { error = message });
+        });
+
         app.MapPost("/api/admin/service/{env}/{service}/{action}", async (
             string env,
             string service,

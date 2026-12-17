@@ -34,6 +34,17 @@
       <div id="envLinks" class="env-links"></div>
     </section>
 
+    <section class="admin-card" id="notificationsCard">
+      <h2>Уведомления ntfy</h2>
+      <div id="notificationsPanel" class="admin-note">Нет данных.</div>
+      <div class="admin-row notify-modes">
+        <button type="button" class="notify-mode" data-notify-mode="test">Только TEST</button>
+        <button type="button" class="notify-mode" data-notify-mode="prod">Только PROD</button>
+        <button type="button" class="notify-mode" data-notify-mode="both">Оба сервера</button>
+        <button type="button" class="notify-mode" data-notify-mode="none">Выключить всё</button>
+      </div>
+    </section>
+
     <section class="admin-card">
       <h2>Окружения</h2>
       <div id="envPanels" class="env-grid">
@@ -43,7 +54,7 @@
     </section>
   </main>
 
-  <script src="/admin.js?v=1"></script>
+  <script src="/admin.js?v=2"></script>
   <script src="/version.js"></script>
 </body>
 </html>

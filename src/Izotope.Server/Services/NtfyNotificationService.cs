@@ -8,17 +8,22 @@ public sealed class NtfyNotificationService : INotificationService, IDisposable
 {
     private readonly NotificationOptions _options;
     private readonly HttpClient _httpClient;
+    private readonly NotificationSettingsStore? _settingsStore;
 
-    public NtfyNotificationService(NotificationOptions options, HttpMessageHandler? handler = null)
+    public NtfyNotificationService(
+        NotificationOptions options,
+        HttpMessageHandler? handler = null,
+        NotificationSettingsStore? settingsStore = null)
     {
         _options = options ?? throw new ArgumentNullException(nameof(options));
         _httpClient = handler is null ? new HttpClient() : new HttpClient(handler);
         _httpClient.Timeout = TimeSpan.FromSeconds(5);
+        _settingsStore = settingsStore;
     }
 
     public async Task NotifyAsync(string message, CancellationToken ct = default)
     {
-        if (!_options.Enabled || string.IsNullOrWhiteSpace(message))
+        if (!_options.Enabled || !(_settingsStore?.IsCurrentEnabled() ?? true) || string.IsNullOrWhiteSpace(message))
             return;
 
         try
