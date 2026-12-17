@@ -12,11 +12,22 @@ describe('Админка', () => {
     const { window, document } = page;
 
     const hrefs = Array.from(document.querySelectorAll('#envLinks a')).map(a => a.getAttribute('href'));
-    assert.equal(hrefs.length, 6);
+    assert.equal(hrefs.length, 4);
     assert.ok(hrefs.some(h => h.includes(':7777/')));
     assert.ok(hrefs.some(h => h.includes(':7778/')));
     assert.ok(hrefs.some(h => h.includes(':5180/constructors.html')));
     assert.ok(hrefs.some(h => h.includes(':5181/constructors.html')));
+
+    const sub = document.querySelector('.admin-sub');
+    assert.match(sub.textContent, /единая админка для TEST и PROD/i);
+    assert.match(sub.textContent, /:5180\/admin\.html/);
+
+    const headings = Array.from(document.querySelectorAll('.admin-card h2')).map(h => h.textContent.trim());
+    assert.ok(headings.includes('Сервисы'));
+    assert.ok(!headings.includes('Страницы окружений'));
+    const linkSection = document.getElementById('envLinks').closest('section');
+    assert.ok(linkSection);
+    assert.ok(!/Админка (TEST|PROD)/i.test(document.body.textContent));
 
     assert.ok(document.getElementById('adminKey'));
     assert.ok(document.getElementById('adminConnect'));

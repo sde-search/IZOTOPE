@@ -57,9 +57,7 @@
       ['PROD · игровой сервер', '7777', host() + ':7777/'],
       ['TEST · игровой сервер', '7778', host() + ':7778/'],
       ['PROD · конструктор', '5180', host() + ':5180/constructors.html'],
-      ['TEST · конструктор', '5181', host() + ':5181/constructors.html'],
-      ['Админка TEST', '5181', host() + ':5181/admin.html'],
-      ['Админка PROD', '5180', host() + ':5180/admin.html']
+      ['TEST · конструктор', '5181', host() + ':5181/constructors.html']
     ];
     box.innerHTML = links.map(function (l) {
       return '<a class="env-link" href="' + esc(l[2]) + '" target="_blank" rel="noopener">' +

@@ -52,6 +52,8 @@ recipeStore.LoadAndApply();
 builder.Services.AddSingleton(recipeStore);
 
 var app = builder.Build();
+// Единая админка только на порту 5180, остальные порты редиректят на неё.
+app.UseSingleAdminPage();
 app.UseDefaultFiles();
 app.UseStaticFiles();
 app.MapGet("/", () => Results.Redirect("/constructors.html"));
