@@ -60,19 +60,35 @@ else
     echo "[rollback]   deployed.sha = $PREV_SHA (short — deploy-prod не пройдёт!)" >&2
 fi
 
-restart_unit() {
-    local unit="$1"
+restart_and_wait() {
+    local unit="$1" port="$2" timeout=30
     if systemctl list-unit-files "$unit.service" >/dev/null 2>&1; then
         echo "[rollback]   systemctl restart $unit"
         systemctl restart "$unit.service" || return 1
+        local waited=0
+        while [[ $waited -lt $timeout ]]; do
+            if curl -sf -o /dev/null "http://127.0.0.1:$port/api/" 2>/dev/null; then
+                return 0
+            fi
+            sleep 1
+            waited=$((waited + 1))
+        done
+        echo "[rollback] Таймаут: $unit не открыл порт $port за ${timeout}c." >&2
+        return 1
     else
         echo "[rollback]   юнит $unit не найден — перезапуск пропускаем."
     fi
     return 0
 }
 
-restart_unit "$SERVER_UNIT" || { echo "[rollback] Ошибка restart $SERVER_UNIT." >&2; exit 1; }
-restart_unit "$CTOR_UNIT" || { echo "[rollback] Ошибка restart $CTOR_UNIT." >&2; exit 1; }
+# Определяем порты для healthcheck
+case "$ENV_NAME" in
+    test) P_SERVER_PORT=7778; P_CTOR_PORT=5181 ;;
+    prod) P_SERVER_PORT=7777; P_CTOR_PORT=5180 ;;
+esac
+
+restart_and_wait "$SERVER_UNIT" "$P_SERVER_PORT" || { echo "[rollback] Ошибка restart $SERVER_UNIT." >&2; exit 1; }
+restart_and_wait "$CTOR_UNIT" "$P_CTOR_PORT" || { echo "[rollback] Ошибка restart $CTOR_UNIT." >&2; exit 1; }
 
 # Healthcheck после отката.
 if command -v bash >/dev/null 2>&1; then

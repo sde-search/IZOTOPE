@@ -37,10 +37,15 @@
 
 ## Env-файлы (`/etc/izotope/`, права 0600)
 
-- `prod.env` — `ASPNETCORE_URLS=http://0.0.0.0:7777`, `IZOTOPE_CONNECTION_STRING=...prod...`, `IZOTOPE_GLYPH_SECRET=izotope-prod-glyph-secret`
-- `prod-constructors.env` — `ASPNETCORE_URLS=http://0.0.0.0:5180`
-- `test.env` — `ASPNETCORE_URLS=http://0.0.0.0:7778`, `IZOTOPE_CONNECTION_STRING=...test...`, `IZOTOPE_GLYPH_SECRET=izotope-test-glyph-secret`
-- `test-constructors.env` — `ASPNETCORE_URLS=http://0.0.0.0:5181`
+| `prod.env` | `ASPNETCORE_URLS=http://0.0.0.0:7777`, `IZOTOPE_CONNECTION_STRING=...prod...`, `ConnectionStrings__Izotope=...prod...`, `IZOTOPE_GLYPH_SECRET=izotope-prod-glyph-secret`
+| `prod-constructors.env` | `ASPNETCORE_URLS=http://0.0.0.0:5180`
+| `test.env` | `ASPNETCORE_URLS=http://0.0.0.0:7778`, `IZOTOPE_CONNECTION_STRING=...test...`, `ConnectionStrings__Izotope=...test...`, `IZOTOPE_GLYPH_SECRET=izotope-test-glyph-secret`
+| `test-constructors.env` | `ASPNETCORE_URLS=http://0.0.0.0:5181`
+
+**ВАЖНО:** Для игровых серверов env-файл должен содержать **оба** параметра:
+- `ConnectionStrings__Izotope` — имеет приоритет (ASP.NET Core convention: `__` = путь в конфиге)
+- `IZOTOPE_CONNECTION_STRING` — используется в коде как fallback через `Environment.GetEnvironmentVariable`
+Без `ConnectionStrings__Izotope` сервер читает значение из `appsettings.json` (Database=izotope, а не izotope_test/prod).
 
 ## Systemd-сервисы (все Restart=always)
 

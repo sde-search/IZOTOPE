@@ -186,21 +186,32 @@ echo "[deploy]   current -> $NEW_REL"
 echo "[deploy]   deployed.sha = $SHA"
 
 # --- 4. Перезапуск двух сервисов окружения -----------------------------------
-restart_unit() {
-    local unit="$1"
+restart_and_wait() {
+    local unit="$1" port="$2" timeout=30
     if systemctl is-system-running >/dev/null 2>&1 \
        || systemctl list-unit-files "$unit.service" >/dev/null 2>&1; then
         echo "[deploy]   systemctl restart $unit"
         systemctl restart "$unit.service" || {
             echo "[deploy] Ошибка: systemctl restart $unit" >&2; return 1; }
+        # Ждём пока порт откроется
+        local waited=0
+        while [[ $waited -lt $timeout ]]; do
+            if curl -sf -o /dev/null "http://127.0.0.1:$port/api/" 2>/dev/null; then
+                return 0
+            fi
+            sleep 1
+            waited=$((waited + 1))
+        done
+        echo "[deploy] Таймаут: $unit не открыл порт $port за ${timeout}c." >&2
+        return 1
     else
-        echo "[deploy]   юнит $unit не найден — перезапуск пропускаем (установка unit позже)."
+        echo "[deploy]   юнит $unit не найден — перезапуск пропускаем."
     fi
     return 0
 }
 
-restart_unit "$SERVER_UNIT" || { echo "[deploy] Не удалось перезапустить $SERVER_UNIT." >&2; exit 1; }
-restart_unit "$CTOR_UNIT" || { echo "[deploy] Не удалось перезапустить $CTOR_UNIT." >&2; exit 1; }
+restart_and_wait "$SERVER_UNIT" "$P_SERVER_PORT" || { echo "[deploy] Не удалось запустить $SERVER_UNIT." >&2; exit 1; }
+restart_and_wait "$CTOR_UNIT" "$P_CTOR_PORT" || { echo "[deploy] Не удалось запустить $CTOR_UNIT." >&2; exit 1; }
 
 # --- 5. Healthcheck и автооткат ------------------------------------------------
 echo "[deploy] Healthcheck..."

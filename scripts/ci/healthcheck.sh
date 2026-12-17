@@ -36,9 +36,15 @@ check_overview() {
         return 1
     fi
     # isWorldGenerated / isBalanced в JSON (case-sensitive в самом JSON)
-    if ! grep -q '"isWorldGenerated":[[:space:]]*true' <<<"$resp" \
-       || ! grep -q '"isBalanced":[[:space:]]*true' <<<"$resp"; then
-        echo "[health] ${ENV_NAME}: world IS NOT READY (isWorldGenerated/isBalanced != true)" >&2
+    # isBalanced внутри conservationSummary, проверяем оба уровня
+    if ! grep -q '"isWorldGenerated":[[:space:]]*true' <<<"$resp"; then
+        echo "[health] ${ENV_NAME}: world IS NOT READY (isWorldGenerated != true)" >&2
+        echo "[health]   $resp" >&2
+        FAILED=1
+        return 1
+    fi
+    if ! grep -q '"isBalanced":[[:space:]]*true' <<<"$resp"; then
+        echo "[health] ${ENV_NAME}: world IS NOT BALANCED (isBalanced != true)" >&2
         echo "[health]   $resp" >&2
         FAILED=1
         return 1
