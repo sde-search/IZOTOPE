@@ -1,7 +1,7 @@
 # Память агента: текущее состояние IZOTOPE
 
-**Обновлено:** 2026-12-17. Ветка `feature/cursor-postgres-ledger`: Postgres-леджер реализован. Следующая задача сессии — MCP конструктора, код ещё не написан.
-**Назначение:** короткая карта, чтобы не перечитывать проект. Подробности — в `AGENTS.md`, `docs/`, `Documents/plans/`.
+**Обновлено:** 2026-12-17. Ветка `feature/cursor-postgres-ledger`: Postgres-леджер реализован, CI/CD и автозапуск test/prod на сервере настроены и проверены. Следующая задача сессии — MCP конструктора, код ещё не написан.
+**Назначение:** короткая карта, чтобы не перечитывать проект. Подробности — в `AGENTS.md`, `docs/ci_cd.md`, `docs/`, `Documents/plans/`.
 
 ## Следующая задача сессии — сделать (`[Добавлено 2026-12-17]`)
 
@@ -12,6 +12,52 @@
 - Инструменты `izotope_lab_*`: чтение механик/веществ/свойств/чертежей, превью, сохранение свойства и чертежа. Неизвестный ключ механики — отказ, файл не писать. Доля < 1% — чертёж не сохранять. `Idempotency-Key` ставит Python.
 - Не создавать класс `IMechanic` из конструктора. Нет ключа в `GET /api/dev/mechanics` — стоп, это работа агента с кодом в `Features/Mechanics/`.
 - Не второй MCP, не Lua/JS в тике, не запись рецептов и осей, не `POST /api/blueprints/install`, не коммит `Data/*.json` без указания. В `main` не вливать.
+
+## CI/CD, сервер и деплой (`[Добавлено 2026-12-17]`)
+
+### Сервер и доступ
+- Сервер: `192.168.1.105` (также интерфейсы `192.168.1.131`, WireGuard `10.66.66.6`), Gitea: `http://192.168.1.105:3030/enot/IZOTOPE`.
+- Полный SSH под `pppo` — ключ `~/.ssh/HOR-DOM` (`ssh -i ~/.ssh/HOR-DOM pppo@192.168.1.105`). `pppo` без sudo; root-операции — через пользователя `hermes` (`su - hermes`, пароль у оператора) и `sudo -n`. Docker-сокет доступен `hermes`. **Пароли/ключи в git не писать.**
+- Ветка деплоя в Gitea: `feature/cursor-postgres-ledger` (она же default/HEAD репозитория). В `main` не вливать. Remotes локального клона: `origin` (GitHub) и `local` (Gitea `gitea-izotope:enot/IZOTOPE.git`). После commit срабатывает post-commit hook и пушит все ветки в оба remote — любой коммит в эту ветку сразу запускает `Deploy test`.
+- Перед правками: `git fetch local --prune`, сверить `HEAD` с `local/feature/cursor-postgres-ledger`. Локальные правки `src/Izotope.Server/Data/*.json` сохранять через stash / не коммитить.
+
+### Сервисы и ссылки
+| Окружение | Сервис | Порт | URL |
+|---|---|---|---|
+| prod | `izotope-prod-server` | 7777 | `http://192.168.1.105:7777/` |
+| prod | `izotope-prod-constructors` | 5180 | `http://192.168.1.105:5180/constructors.html` |
+| test | `izotope-test-server` | 7778 | `http://192.168.1.105:7778/` |
+| test | `izotope-test-constructors` | 5181 | `http://192.168.1.105:5181/constructors.html` |
+
+- Health: `GET /api/world/overview` → `isWorldGenerated: true`, `conservationSummary.isBalanced: true`, есть сущности/корабль; `GET /api/dev/mechanics` → `200`.
+- Изолированные БД PostgreSQL 17 в Docker `izotope-postgres` (host port 5432): `izotope_test` и `izotope_prod`; Genesis выполнен для обеих один раз, повторно не запускать. На production-деплое мир и ledger-таблицы не пересоздаются.
+- `/etc/izotope/{test,prod}.env` (root 0600) **обязаны** содержать и `ConnectionStrings__Izotope`, и `IZOTOPE_CONNECTION_STRING`: `appsettings.json` содержит `ConnectionStrings:Izotope` на дефолтную БД `izotope`, и без `ConnectionStrings__Izotope` сервер читает её вместо test/prod. Конструкторы — только `ASPNETCORE_URLS`.
+
+### CI/CD и релизы
+- Runner: host-systemd `izotope-act-runner.service` от `pppo`, `ExecStart=/usr/local/bin/act_runner daemon --config /opt/gitea/izotope-host-runner/config.yaml`, label `izotope-host:host`. Docker-runner `gitea-runner` для IZOTOPE не используется. Workflow: `runs-on: izotope-host`.
+- `.gitea/workflows/deploy-test.yml`: push в `feature/cursor-postgres-ledger` → `dotnet build -c Release` → `dotnet test` (356, с `IZOTOPE_CONNECTION_STRING` на `izotope_test`) → `npm test` (107 UI) → `scripts/ci/deploy.sh test $GITHUB_SHA` → `healthcheck.sh test`.
+- `.gitea/workflows/deploy-prod.yml`: **только** `workflow_dispatch` с `sha` (полный 40-hex) и `confirm=DEPLOY`; проверяет, что `/opt/izotope/test/deployed.sha == sha` и healthcheck test зелёный, затем `deploy.sh prod <sha>` + healthcheck prod. Без команды оператора prod не трогать.
+- `.gitea/workflows/rollback.yml`: `workflow_dispatch`, `env=test|prod`, `confirm=ROLLBACK` → `scripts/ci/rollback.sh` (запуск от `pppo`; из shell `hermes` симлинки/systemctl не работают). Проверен на test (#122/#123). Rollback меняет current/previous местами, `deployed.sha` берёт полный SHA из `.deployed_sha` предыдущего релиза.
+- Каталоги: `/opt/izotope/<env>/releases/<short12>/src/{Izotope.Server,Izotope.Constructors}`, symlink `current`/`previous`, `data/` (устойчивые runtime `Data/*.json`, symlink из релиза), `.api_key`, `.agent_api_key`, `deployed.sha` (полный SHA), `.deployed_sha` внутри релиза. `deploy.sh` сохраняет ключи и Data, ждёт `/api/dev/mechanics` после restart (healthcheck ретраит), при провале healthcheck откатывает на previous.
+- После `systemctl restart` healthcheck должен ретраить (`restart_and_wait` в deploy/rollback); healthcheck ищет `isBalanced` внутри `conservationSummary` (не верхний уровень JSON).
+- Текущее состояние на 2026-12-17: все 4 сервиса + runner active; prod на `145cf5f...` до команды оператора; test — последний успешный `Deploy test`. Проверять: `cat /opt/izotope/{test,prod}/deployed.sha`, `systemctl is-active ...`.
+
+### Автозапуск и восстановление
+- Все `izotope-*` systemd-юниты `enabled`; `Restart=always`, `RestartSec=5`, `StartLimitIntervalSec=0` (бесконечные перезапуски). Игровые серверы: `After/Wants=network-online.target docker.service`; конструкторы: `network-online.target`.
+- `docker.service` enabled; контейнеры `izotope-postgres`, `gitea`, `gitea-runner` — `restart=always`.
+- Проверено: `SIGKILL` test-сервера и test-конструктора → systemd поднял автоматически за ~5 с, порты отвечают. Реальный ребут сервера не выполнялся; конфигурация для него готова.
+- Шаблоны юнитов — `deploy/systemd/` (включая `izotope-act-runner.service`), документация — `docs/ci_cd.md`.
+
+### Команды/промты для агента
+- Проверить последние прогоны Gitea API (basic auth оператора, в git не писать):
+  `GET http://192.168.1.105:3030/api/v1/repos/enot/IZOTOPE/actions/runs?limit=5`.
+- Запустить prod после команды оператора (`confirm=DEPLOY`, SHA = `cat /opt/izotope/test/deployed.sha`):
+  `POST .../actions/workflows/deploy-prod.yml/dispatches` body `{"ref":"feature/cursor-postgres-ledger","inputs":{"sha":"<full-sha>","confirm":"DEPLOY"}}`.
+- Откат: `POST .../actions/workflows/rollback.yml/dispatches` body `{"ref":"feature/cursor-postgres-ledger","inputs":{"env":"test|prod","confirm":"ROLLBACK"}}`.
+- Промт на изменение: «Сделай <задача>. Проверь build/test (UI при необходимости), обнови AGENTS.md, закоммить и запушь в origin и local; prod не трогай, дождись Deploy test success, дай ссылки/статус».
+- Промт на прод: «Оператор сказал выкатить в prod. Проверь test SHA и healthcheck, запусти Deploy production с этим SHA и confirm=DEPLOY, дождись success, проверь 4 URL/overview/mechanics, отчитайся».
+- Промт на откат: «Откати <test|prod>: запусти Rollback workflow, проверь deployed.sha и healthcheck».
+- После любых изменений, затрагивающих git/CI/CD/скрипты — запись в `AGENTS.md` в том же коммите и запуш в оба remote.
 
 ## Ветка Postgres-леджера (`[Добавлено 2026-12-17]`)
 
@@ -27,6 +73,13 @@
 
 ## Последние коммиты
 
+- `a7e727f` — автозапуск test/prod и runner: systemd `Restart=always`/`StartLimitIntervalSec=0`, зависимости от docker, `izotope-postgres` restart=always.
+- `2767e31` — rollback workflow и актуализация CI/CD docs.
+- `145cf5f` — `restart_and_wait` в deploy/rollback, `ConnectionStrings__Izotope` в env, healthcheck ищет `isBalanced` в `conservationSummary`.
+- `aef95f2` — healthcheck retry, env `ConnectionStrings__Izotope`.
+- `6843d4b` — host-runner `izotope-act-runner` / label `izotope-host:host`.
+- `5b448ab` — CI/CD: deploy/healthcheck/rollback, systemd-юниты, workflows, Genesis test/prod, AGENTS/ci_cd.
+- `862cfd1` — полный CI/CD pipeline (workflows, скрипты, docs, фикс порта конструктора).
 - `1d8c348` — свойство = канал: свободный ключ, чистый лист, `IPropertyConsumer`, `SpeedConsumer`, `ChannelOf`, consumers/seed/clear.
 - `41fd8b9` — свойство кормится содержанием ≥ 1% (доли, полезная масса, балласт).
 - `7abf88a` — чертёж = ячейки с массой, плоский список, превью.

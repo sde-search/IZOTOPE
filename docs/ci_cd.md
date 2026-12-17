@@ -176,6 +176,42 @@ systemctl is-active ...   # все active
 docker inspect -f '{{.Name}} {{.HostConfig.RestartPolicy.Name}}' izotope-postgres gitea gitea-runner
 ```
 
+## Рабочий процесс и готовые команды
+
+1. Перед правками синхронизировать клон: `git fetch local --prune`; локальные
+   `src/Izotope.Server/Data/*.json` не коммитить (при необходимости stash).
+2. Разработка → `dotnet build`, `dotnet test` (356), при UI-изменениях
+   `cd tests/ui && npm test` (107) → запись в `AGENTS.md` в том же коммите →
+   commit → push в `origin` и `local`.
+3. Push в `feature/cursor-postgres-ledger` автоматически запускает `Deploy test`
+   (Gitea Actions). Дождаться `success`, проверить test-ссылки/healthcheck.
+4. Production — только по команде оператора: запустить вручную workflow
+   `Deploy production` с `sha` = содержимое `/opt/izotope/test/deployed.sha` и
+   `confirm=DEPLOY`. Workflow сам проверит соответствие test-SHA и healthcheck.
+5. При откате — workflow `Rollback` (`env=test|prod`, `confirm=ROLLBACK`); он
+   выполняется на host-runner от `pppo`, поэтому работает корректно.
+
+Gitea API (basic auth оператора; пароли в git не хранить):
+
+```bash
+# последние прогоны
+curl -sS -u "$GITEA_AUTH" \
+  http://192.168.1.105:3030/api/v1/repos/enot/IZOTOPE/actions/runs?limit=5
+# prod (после команды оператора; SHA — полный 40-hex из test/deployed.sha)
+curl -sS -u "$GITEA_AUTH" -X POST -H 'Content-Type: application/json' \
+  http://192.168.1.105:3030/api/v1/repos/enot/IZOTOPE/actions/workflows/deploy-prod.yml/dispatches \
+  -d '{"ref":"feature/cursor-postgres-ledger","inputs":{"sha":"<SHA>","confirm":"DEPLOY"}}'
+# rollback
+curl -sS -u "$GITEA_AUTH" -X POST -H 'Content-Type: application/json' \
+  http://192.168.1.105:3030/api/v1/repos/enot/IZOTOPE/actions/workflows/rollback.yml/dispatches \
+  -d '{"ref":"feature/cursor-postgres-ledger","inputs":{"env":"test","confirm":"ROLLBACK"}}'
+```
+
+Текущее состояние на 2026-12-17: test — последний успешный `Deploy test`;
+prod на `145cf5f46eddda8b5d249d6cee4ff9a9bb5e6ff8` (обновляется только после
+команды оператора); все 4 сервиса и `izotope-act-runner` active; автозапуск
+включён (`systemctl is-enabled ...` → enabled).
+
 ## Ручное управление
 
 ```bash
