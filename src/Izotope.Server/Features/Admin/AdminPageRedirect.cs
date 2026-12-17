@@ -4,14 +4,16 @@ using Microsoft.AspNetCore.Http;
 namespace Izotope.Server.Features.Admin;
 
 /// <summary>
-/// Единая страница администрирования живёт только на порту 5180.
-/// На остальных портах GET/HEAD /admin.html перенаправляется на
-/// http://&lt;hostname&gt;:5180/admin.html.
+/// Единые служебные страницы (админка и логи) живут только на порту 5180.
+/// На остальных портах GET/HEAD /admin.html и /logs.html перенаправляются на
+/// http://&lt;hostname&gt;:5180/&lt;path&gt;.
 /// </summary>
 public static class AdminPageRedirect
 {
     public const int CanonicalPort = 5180;
     public const string AdminPath = "/admin.html";
+    public const string LogsPath = "/logs.html";
+    private static readonly string[] RedirectPaths = [AdminPath, LogsPath];
 
     public static IApplicationBuilder UseSingleAdminPage(this IApplicationBuilder app)
     {
@@ -31,7 +33,9 @@ public static class AdminPageRedirect
         location = string.Empty;
         if (!HttpMethods.IsGet(method) && !HttpMethods.IsHead(method))
             return false;
-        if (!string.Equals(path.Value, AdminPath, StringComparison.OrdinalIgnoreCase))
+        var matched = RedirectPaths.FirstOrDefault(item =>
+            string.Equals(path.Value, item, StringComparison.OrdinalIgnoreCase));
+        if (matched == null)
             return false;
         if (host.Port == CanonicalPort)
             return false;
@@ -39,7 +43,7 @@ public static class AdminPageRedirect
         var hostName = string.IsNullOrWhiteSpace(host.Host) ? "localhost" : host.Host;
         if (hostName.Contains(':', StringComparison.Ordinal) && !hostName.StartsWith('['))
             hostName = "[" + hostName + "]";
-        location = $"http://{hostName}:{CanonicalPort}{AdminPath}";
+        location = $"http://{hostName}:{CanonicalPort}{matched}";
         return true;
     }
 }

@@ -84,6 +84,55 @@ API (мутации требуют `X-Admin-Key` или `Authorization: Bearer <
 - В `Documents/plans/2026-12-17_22-25_admin_notification_switches.md` —
   исходный план.
 
+## Страница логов `/logs.html`
+
+Единая страница просмотра операционных логов TEST/PROD: канонический адрес
+`http://192.168.1.105:5180/logs.html`. На остальных портах (`7777`, `7778`, `5181`)
+`GET /logs.html` отвечает редиректом `302` на `http://<hostname>:5180/logs.html`
+(`AdminPageRedirect` перенаправляет оба пути: `/admin.html` и `/logs.html`; на 5180
+отдаётся статика). На технических страницах (`admin.html`, `flow.html`,
+`constructors.html`, `material-lab.html`, `property-lab.html`, `blueprint-lab.html`,
+`index.html`, `map.html`, `substances.html`, `blueprints.html`) в навигации есть
+ссылка «Логи» на `/logs.html`.
+
+Страница (`wwwroot/logs.html`, `logs.js`, `logs.css` + стили `admin.css`):
+- тот же доступ, что у админки: ключ `X-Admin-Key` подставляется автоматически из
+  `GET /api/admin/auto-key` (fallback — `localStorage['izo_admin_key']`), поле ключа
+  остаётся для ручного ввода;
+- выбор источника, число строк (100/200/500/1000/2000), кнопка «Обновить»,
+  чекбокс «Автообновление (5 с)», статус/ошибка, счётчик строк, вывод в `<pre>`
+  с сохранением переносов и ссылка «Админка»;
+- заголовок «IZOTOPE · Логи», подзаголовок «Единая страница логов TEST/PROD».
+
+API (оба требуют `X-Admin-Key` или `Authorization: Bearer <admin key>`; без
+`IZOTOPE_ADMIN_KEY` — `503`, без/с неверным ключом — `401`):
+
+| Метод | Путь | Назначение |
+|---|---|---|
+| GET | `/api/admin/logs/sources` | `{ sources: [{ id, title, kind, env, unit, exists }] }` |
+| GET | `/api/admin/logs?source=<id>&lines=<N>` | `{ source, title, lines: string[], count, linesLimit, truncated, error }` |
+
+Источники — жёсткий whitelist в коде (`AdminLogsService`), из запроса принимается
+только `id`; произвольные unit/пути запрещены, неизвестный `source` → `400 { error }`.
+`lines` — целое `1..2000` (по умолчанию `200`, значения вне диапазона зажимаются,
+нецелое → `400`). Источники:
+
+- journal (journalctl без shell через `ArgumentList`, таймаут 8 с, флаг `-q`,
+  `-u <unit> -n N --no-pager -o short-iso`): `test-server` (`izotope-test-server`),
+  `prod-server` (`izotope-prod-server`), `test-constructors`
+  (`izotope-test-constructors`), `prod-constructors` (`izotope-prod-constructors`),
+  `runner` (`izotope-act-runner`), `test-regen`
+  (`izotope-world-regen@test.service`), `prod-regen`
+  (`izotope-world-regen@prod.service`);
+- файлы (читается только хвост, не более 2 МБ, файл не найден → `error`, не `500`):
+  `test-admin-regen-log`, `prod-admin-regen-log`
+  (`/opt/izotope/<env>/admin_regen.log`), `test-admin-job`, `prod-admin-job`
+  (`/opt/izotope/<env>/admin_job.json`).
+
+Ошибки чтения (нет прав, нет файла, таймаут journalctl) возвращаются в поле
+`error` с кодом `200`, строки при этом пустые; ключи админа не логируются и не
+отдаются. Приложение своих файловых логов не пишет — основной источник journald.
+
 ## Пересборка мира
 
 - `POST /api/admin/world/{env}/regenerate` сохраняет настройки в

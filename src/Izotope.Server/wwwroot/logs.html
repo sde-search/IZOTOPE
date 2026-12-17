@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>IZOTOPE — Логи</title>
+  <link rel="stylesheet" href="/admin.css">
+  <link rel="stylesheet" href="/logs.css">
+</head>
+<body class="admin-page">
+  <header class="admin-header">
+    <div>
+      <h1>IZOTOPE · Логи</h1>
+      <div class="admin-sub">Единая страница логов TEST/PROD · канонический адрес <code>:5180/logs.html</code></div>
+    </div>
+    <nav class="admin-nav">
+      <a href="/admin.html">Админка</a>
+      <a href="/">Мостик</a>
+      <a href="/map.html">Карта</a>
+    </nav>
+  </header>
+
+  <main class="admin-main">
+    <section class="admin-card">
+      <h2>Доступ администратора</h2>
+      <div class="admin-row">
+        <input type="password" id="adminKey" placeholder="Ключ IZOTOPE_ADMIN_KEY" autocomplete="off" />
+        <button type="button" id="adminConnect">Подключиться</button>
+        <button type="button" id="adminForget">Забыть ключ</button>
+      </div>
+      <div id="adminAuthState" class="admin-note"></div>
+    </section>
+
+    <section class="admin-card">
+      <h2>Источник</h2>
+      <div class="logs-controls">
+        <label class="logs-field">Источник
+          <select id="logSource">
+            <option value="">Загрузка источников...</option>
+          </select>
+        </label>
+        <label class="logs-field">Строк
+          <select id="logLines">
+            <option value="100">100</option>
+            <option value="200" selected>200</option>
+            <option value="500">500</option>
+            <option value="1000">1000</option>
+            <option value="2000">2000</option>
+          </select>
+        </label>
+        <button type="button" id="logRefresh">Обновить</button>
+        <label class="logs-check"><input type="checkbox" id="logAuto" /> Автообновление (5 с)</label>
+      </div>
+      <div class="logs-meta">
+        <span id="logStatus" class="logs-status">Введите ключ администратора.</span>
+        <span id="logCount" class="admin-note"></span>
+      </div>
+    </section>
+
+    <section class="admin-card">
+      <h2>Вывод</h2>
+      <pre id="logOutput" class="logs-output"></pre>
+    </section>
+  </main>
+
+  <script src="/logs.js?v=1"></script>
+  <script src="/version.js"></script>
+</body>
+</html>

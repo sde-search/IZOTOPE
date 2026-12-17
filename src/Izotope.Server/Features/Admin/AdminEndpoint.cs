@@ -19,6 +19,7 @@ public static class AdminEndpoint
     public static IEndpointRouteBuilder MapAdminEndpoints(this IEndpointRouteBuilder app)
     {
         var control = new AdminControlService();
+        var logs = new AdminLogsService();
 
         app.MapGet("/api/admin/auto-key", () =>
         {
@@ -33,6 +34,35 @@ public static class AdminEndpoint
             var denied = Authorize(req);
             if (denied != null) return denied;
             return Results.Ok(await control.GetOverviewAsync(ct));
+        });
+
+        app.MapGet("/api/admin/logs/sources", (HttpRequest req) =>
+        {
+            var denied = Authorize(req);
+            if (denied != null) return denied;
+            return Results.Ok(new { sources = logs.GetSources() });
+        });
+
+        app.MapGet("/api/admin/logs", async (HttpRequest req, CancellationToken ct) =>
+        {
+            var denied = Authorize(req);
+            if (denied != null) return denied;
+            var source = req.Query["source"].FirstOrDefault();
+            var rawLines = req.Query["lines"].FirstOrDefault();
+            if (!logs.TryValidateRequest(source, rawLines, out var lines, out var error))
+                return Results.BadRequest(new { error });
+
+            var result = await logs.ReadAsync(source!, lines, ct);
+            return Results.Ok(new
+            {
+                source = result.Source,
+                title = result.Title,
+                lines = result.Lines,
+                count = result.Count,
+                linesLimit = result.LinesLimit,
+                truncated = result.Truncated,
+                error = result.Error,
+            });
         });
 
         app.MapPut("/api/admin/settings/{env}", async (
@@ -111,7 +141,12 @@ public static class AdminEndpoint
 
     private static IResult? Authorize(HttpRequest request)
     {
-        var expected = Environment.GetEnvironmentVariable(AdminKeyEnv);
+        return AuthorizeWithKey(request, Environment.GetEnvironmentVariable(AdminKeyEnv));
+    }
+
+    /// <summary>Проверка X-Admin-Key (или Bearer) с заданным ожидаемым ключом; вынесена для тестов.</summary>
+    public static IResult? AuthorizeWithKey(HttpRequest request, string? expected)
+    {
         if (string.IsNullOrWhiteSpace(expected))
             return Results.Json(new { error = "Администрирование не настроено (нет IZOTOPE_ADMIN_KEY)." }, statusCode: 503);
 

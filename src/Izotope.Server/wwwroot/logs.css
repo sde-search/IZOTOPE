@@ -1,0 +1,37 @@
+/* Страница /logs.html — дополнение к admin.css. */
+.logs-controls {
+  display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end;
+}
+.logs-field {
+  display: flex; flex-direction: column; gap: 4px;
+  font-size: 12px; color: #93b1bb;
+}
+.logs-field select {
+  background: #071017; color: #e6f4f8; border: 1px solid #2a4c5c;
+  border-radius: 5px; padding: 7px 9px; font: inherit; min-width: 220px; max-width: 100%;
+}
+.logs-field select:focus { outline: 1px solid #4cff9c; }
+.logs-check {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 13px; color: #b7d2da; padding-bottom: 6px;
+}
+.logs-meta {
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+  gap: 8px; margin-top: 10px;
+}
+.logs-status { font-family: "JetBrains Mono", monospace; font-size: 12px; color: #8ba9b4; }
+.logs-status.ok { color: #4cff9c; }
+.logs-status.err { color: #ff7484; }
+.logs-output {
+  margin: 0; padding: 12px;
+  background: #050d13; border: 1px solid #1d3a48; border-radius: 6px;
+  color: #d7e6ea; font: 12px/1.5 "JetBrains Mono", monospace;
+  white-space: pre-wrap; word-break: break-word;
+  max-height: 70vh; overflow: auto;
+  min-height: 160px;
+}
+@media (max-width: 620px) {
+  .logs-field { width: 100%; }
+  .logs-field select { min-width: 0; width: 100%; }
+  .logs-output { max-height: 60vh; font-size: 11px; }
+}
