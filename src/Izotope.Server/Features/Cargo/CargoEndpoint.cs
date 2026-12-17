@@ -1,8 +1,8 @@
+using Izotope.Core.Storage;
 using Izotope.Core.Blueprints;
 using Izotope.Core.Constants;
 using Izotope.Infrastructure.Blueprints;
 using Izotope.Infrastructure.Postgres;
-using Izotope.Infrastructure.TigerBeetle;
 using Izotope.Server.Models;
 using Izotope.Server.Services;
 using Microsoft.AspNetCore.Builder;
@@ -52,7 +52,7 @@ public static class CargoEndpoint
             var capacity = resolved.Capacity;
 
             var balances = new Dictionary<LedgerId, UInt128>();
-            var ledger = services.GetService<TigerBeetleLedgerService>();
+            var ledger = services.GetService<ILedgerService>();
             if (ledger != null)
             {
                 var ship = new EntityId((ulong)player.ShipEntityId);

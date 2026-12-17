@@ -1,10 +1,10 @@
+using Izotope.Core.Storage;
 using Izotope.Core.Blueprints;
 using Izotope.Core.Constants;
 using Izotope.Core.Mechanics;
 using Izotope.Core.Simulation;
 using Izotope.Infrastructure.Blueprints;
 using Izotope.Infrastructure.Postgres;
-using Izotope.Infrastructure.TigerBeetle;
 
 namespace Izotope.Server.Services;
 
@@ -18,13 +18,13 @@ public sealed class ShipStatsProvider : IShipStatsProvider
     private readonly WorldRepository _worldRepo;
     private readonly LabBlueprintFileStore? _lab;
     private readonly PropertyFileStore? _properties;
-    private readonly TigerBeetleLedgerService? _ledger;
+    private readonly ILedgerService? _ledger;
 
     public ShipStatsProvider(
         WorldRepository worldRepo,
         LabBlueprintFileStore? lab = null,
         PropertyFileStore? properties = null,
-        TigerBeetleLedgerService? ledger = null)
+        ILedgerService? ledger = null)
     {
         _worldRepo = worldRepo;
         _lab = lab;

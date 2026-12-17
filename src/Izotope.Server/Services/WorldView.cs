@@ -2,7 +2,6 @@ using Izotope.Core.Constants;
 using Izotope.Core.Mechanics;
 using Izotope.Core.Storage;
 using Izotope.Infrastructure.Postgres;
-using Izotope.Infrastructure.TigerBeetle;
 
 namespace Izotope.Server.Services;
 
@@ -10,9 +9,9 @@ namespace Izotope.Server.Services;
 public sealed class WorldView : IWorldView
 {
     private readonly WorldRepository _world;
-    private readonly TigerBeetleLedgerService? _ledger;
+    private readonly ILedgerService? _ledger;
 
-    public WorldView(WorldRepository world, TigerBeetleLedgerService? ledger = null)
+    public WorldView(WorldRepository world, ILedgerService? ledger = null)
     {
         _world = world;
         _ledger = ledger;

@@ -1,10 +1,10 @@
+using Izotope.Core.Storage;
 using Izotope.Core.Blueprints;
 using Izotope.Core.Constants;
 using Izotope.Core.Mechanics;
 using Izotope.Core.Simulation;
 using Izotope.Infrastructure.Blueprints;
 using Izotope.Infrastructure.Postgres;
-using Izotope.Infrastructure.TigerBeetle;
 using Izotope.Server.Features.Mechanics.Fuel;
 
 namespace Izotope.Server.Services;
@@ -18,13 +18,13 @@ public sealed class ShipFuelProfile
 {
     private readonly WorldRepository? _worldRepo;
     private readonly PropertyFileStore? _properties;
-    private readonly TigerBeetleLedgerService? _ledger;
+    private readonly ILedgerService? _ledger;
     private readonly IReadOnlyList<IFuelConsumptionModifier> _globalModifiers;
 
     public ShipFuelProfile(
         WorldRepository? worldRepo = null,
         PropertyFileStore? properties = null,
-        TigerBeetleLedgerService? ledger = null,
+        ILedgerService? ledger = null,
         IEnumerable<IFuelConsumptionModifier>? globalModifiers = null)
     {
         _worldRepo = worldRepo;

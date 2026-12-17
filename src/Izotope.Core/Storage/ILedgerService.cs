@@ -4,7 +4,7 @@ using Izotope.Core.Simulation;
 namespace Izotope.Core.Storage;
 
 /// <summary>
-/// Абстракция TigerBeetle-леджера.
+/// Абстракция леджера вещества: TigerBeetle на основной линии, PostgreSQL на ветке postgres-ledger.
 /// </summary>
 public interface ILedgerService : IAsyncDisposable
 {

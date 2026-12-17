@@ -2,7 +2,6 @@ using Izotope.Core.Constants;
 using Izotope.Core.Storage;
 using Izotope.Core.Simulation;
 using Izotope.Infrastructure.Postgres;
-using Izotope.Infrastructure.TigerBeetle;
 
 namespace Izotope.Server.Features.WorldOverview;
 
@@ -13,13 +12,13 @@ public sealed class PgWorldOverviewProvider : IWorldOverviewProvider
 {
     private readonly WorldRepository _repository;
     private readonly PlayerRepository? _players;
-    private readonly TigerBeetleLedgerService? _ledger;
+    private readonly ILedgerService? _ledger;
     private readonly uint _substanceLedgerId;
 
     public PgWorldOverviewProvider(
         WorldRepository repository,
         PlayerRepository? players = null,
-        TigerBeetleLedgerService? ledger = null,
+        ILedgerService? ledger = null,
         uint substanceLedgerId = 1)
     {
         _repository = repository ?? throw new ArgumentNullException(nameof(repository));

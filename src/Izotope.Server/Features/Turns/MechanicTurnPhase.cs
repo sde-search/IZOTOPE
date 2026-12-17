@@ -4,7 +4,6 @@ using Izotope.Core.Mechanics;
 using Izotope.Core.Storage;
 using Izotope.Infrastructure.Mechanics;
 using Izotope.Infrastructure.Postgres;
-using Izotope.Infrastructure.TigerBeetle;
 using Izotope.Server.Services;
 
 namespace Izotope.Server.Features.Turns;
@@ -19,7 +18,7 @@ public sealed class MechanicTurnPhase : IServerTurnPhase
     private readonly WorldRepository? _world;
     private readonly WorldEventRepository? _events;
     private readonly PlayerRepository? _players;
-    private readonly TigerBeetleLedgerService? _ledger;
+    private readonly ILedgerService? _ledger;
     private readonly PropertyFileStore? _properties;
     private readonly IWorldView? _worldView;
     private readonly BlueprintCatalogProvider? _blueprints;
@@ -33,7 +32,7 @@ public sealed class MechanicTurnPhase : IServerTurnPhase
         WorldRepository? world = null,
         WorldEventRepository? events = null,
         PlayerRepository? players = null,
-        TigerBeetleLedgerService? ledger = null,
+        ILedgerService? ledger = null,
         PropertyFileStore? properties = null,
         IWorldView? worldView = null,
         BlueprintCatalogProvider? blueprints = null)

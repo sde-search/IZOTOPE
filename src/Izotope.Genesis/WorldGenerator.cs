@@ -1,6 +1,5 @@
 using Izotope.Core.Constants;
 using Izotope.Infrastructure.Postgres;
-using Izotope.Infrastructure.TigerBeetle;
 using Izotope.Naming;
 
 using Izotope.Core.Storage;
@@ -8,21 +7,21 @@ using Izotope.Core.Storage;
 namespace Izotope.Genesis;
 
 /// <summary>
-/// Генератор мира: координаты + 4-эпохный послойный синтез 58 веществ через TigerBeetle.
+/// Генератор мира: координаты + 4-эпохный послойный синтез 58 веществ через ILedgerService.
 /// </summary>
 public sealed class WorldGenerator
 {
     private readonly GenesisConfig _config;
     private readonly WorldRepository? _repository;
     private readonly PlayerRepository? _playerRepo;
-    private readonly TigerBeetleLedgerService? _ledger;
+    private readonly ILedgerService? _ledger;
     private readonly string? _agentApiKey;
     private readonly LabBlueprintCatalog? _labCatalog;
     private readonly EntityCoordinateGenerator _coordGen;
     private ulong _transferSeq = 1;
 
     public WorldGenerator(GenesisConfig config, WorldRepository? repository = null,
-        PlayerRepository? playerRepo = null, TigerBeetleLedgerService? ledger = null,
+        PlayerRepository? playerRepo = null, ILedgerService? ledger = null,
         string? agentApiKey = null, LabBlueprintCatalog? labCatalog = null)
     {
         _config = config; _repository = repository; _playerRepo = playerRepo; _ledger = ledger;
@@ -90,7 +89,7 @@ public sealed class WorldGenerator
 
         if (_ledger != null)
         {
-            Console.WriteLine($"  Phase 2: layered synthesis for {all.Count} entities via TigerBeetle...");
+            Console.WriteLine($"  Phase 2: layered synthesis for {all.Count} entities via ledger...");
             await AllocateAsync(plan);
         }
 
@@ -147,7 +146,7 @@ public sealed class WorldGenerator
             return;
 
         var accounts = BuildAccountList(plan);
-        Console.WriteLine($"    Creating {accounts.Count} TigerBeetle accounts in batches...");
+        Console.WriteLine($"    Creating {accounts.Count} ledger accounts in batches...");
         await _ledger!.CreateAccountsBatchAsync(accounts);
 
         // 1. BIG_BANG -> FREE_SPACE для веществ глубины 0.
@@ -158,7 +157,7 @@ public sealed class WorldGenerator
             emission.Add((AccountId.From(SystemEntityIds.BigBang, sub),
                 AccountId.From(SystemEntityIds.FreeSpace, sub), new QuantumMass(amount), NextTransferId()));
         }
-        await _ledger.TransferBatchLinkedAsync(emission, linked: false);
+        await _ledger.TransferBatchLinkedAsync(emission);
 
         // 2. Промежуточные вещества: MINT -> FREE_SPACE.
         var mintToFree = new List<(AccountId, AccountId, QuantumMass, UInt128)>();
@@ -168,7 +167,7 @@ public sealed class WorldGenerator
             mintToFree.Add((AccountId.From(SystemEntityIds.SynthesisMint, sub),
                 AccountId.From(SystemEntityIds.FreeSpace, sub), new QuantumMass(amount), NextTransferId()));
         }
-        await _ledger.TransferBatchLinkedAsync(mintToFree, linked: false);
+        await _ledger.TransferBatchLinkedAsync(mintToFree);
 
         // 3. Входы синтеза: FREE_SPACE -> SYNTHESIS_VAULT.
         var toVault = new List<(AccountId, AccountId, QuantumMass, UInt128)>();
@@ -178,7 +177,7 @@ public sealed class WorldGenerator
             toVault.Add((AccountId.From(SystemEntityIds.FreeSpace, sub),
                 AccountId.From(SystemEntityIds.SynthesisVault, sub), new QuantumMass(amount), NextTransferId()));
         }
-        await _ledger.TransferBatchLinkedAsync(toVault, linked: false);
+        await _ledger.TransferBatchLinkedAsync(toVault);
 
         // 4. Итоговые массы: MINT -> тело (для глубины 0 источник — FREE_SPACE).
         var toEntity = new List<(AccountId, AccountId, QuantumMass, UInt128)>();
@@ -191,7 +190,7 @@ public sealed class WorldGenerator
             toEntity.Add((AccountId.From(source, sub), AccountId.From(eid, sub),
                 new QuantumMass(amount), NextTransferId()));
         }
-        await _ledger.TransferBatchLinkedAsync(toEntity, linked: false);
+        await _ledger.TransferBatchLinkedAsync(toEntity);
 
         // 5. Остатки: FREE_SPACE -> ENTROPY_SINK.
         var entropy = new List<(AccountId, AccountId, QuantumMass, UInt128)>();
@@ -201,7 +200,7 @@ public sealed class WorldGenerator
             entropy.Add((AccountId.From(SystemEntityIds.FreeSpace, sub),
                 AccountId.From(SystemEntityIds.EntropySink, sub), new QuantumMass(amount), NextTransferId()));
         }
-        await _ledger.TransferBatchLinkedAsync(entropy, linked: false);
+        await _ledger.TransferBatchLinkedAsync(entropy);
     }
 
     private static List<(EntityId EntityId, LedgerId LedgerId, bool IsSystem)> BuildAccountList(GenesisSynthesisPlan plan)

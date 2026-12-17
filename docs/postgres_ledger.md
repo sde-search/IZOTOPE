@@ -1,6 +1,7 @@
 # Postgres-леджер (отдельная ветка)
 
-**Статус 2026-12-17.** Решение зафиксировано, код не написан. Ветка: `feature/cursor-postgres-ledger`.
+**Статус 2026-12-17.** `[Устарело 2026-12-17]` Решение зафиксировано, код не написан.
+**Статус 2026-12-17 (актуально).** Леджер реализован на ветке `feature/cursor-postgres-ledger`: `PostgresLedgerService : ILedgerService`, таблицы `ledger_accounts` и `ledger_transfers`, DI сервера и генезиса переведены на `ILedgerService`, пакет `tigerbeetle` и `TigerBeetleLedgerService` удалены с этой ветки, `docker-compose` поднимает только PostgreSQL. На остальных ветках источник правды — TigerBeetle.
 
 На всех остальных ветках, включая `main`, источник правды о балансах — TigerBeetle. Авторитативные балансы в PostgreSQL там запрещены. Этот документ не отменяет запрет задним числом.
 

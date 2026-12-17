@@ -169,7 +169,7 @@ public static class BlueprintEndpoint
                 slots = SlotsOf(previewNode),
                 totalMass = previewStats.TotalMass.ToString(),
                 stats = EntityComputedStatsDto.From(previewStats),
-                note = "Сборка и переводы в TigerBeetle ещё не реализованы; массы ячеек не материализуются",
+                note = "Сборка и переводы в леджер ещё не реализованы; массы ячеек не материализуются",
             });
         });
 

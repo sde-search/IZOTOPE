@@ -1,7 +1,6 @@
 using Izotope.Core.Constants;
 using Izotope.Core.Simulation;
 using Izotope.Infrastructure.Postgres;
-using Izotope.Infrastructure.TigerBeetle;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -21,7 +20,7 @@ public static class SubstanceLedgerEndpoint
     {
         app.MapGet("/api/world/substances", async (IServiceProvider services) =>
         {
-            var ledger = services.GetService<TigerBeetleLedgerService>();
+            var ledger = services.GetService<ILedgerService>();
             if (ledger == null)
                 return Results.Ok(new SubstanceLedgerResponse());
 

@@ -201,6 +201,35 @@ public sealed class SchemaInitializer
                 graph_json      JSONB       NOT NULL,
                 updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
             );
+
+            CREATE TABLE IF NOT EXISTS ledger_accounts (
+                account_id  NUMERIC(39,0) PRIMARY KEY,
+                entity_id   BIGINT        NOT NULL,
+                ledger_id   INT           NOT NULL,
+                is_system   BOOLEAN       NOT NULL DEFAULT FALSE,
+                debits      NUMERIC(39,0) NOT NULL DEFAULT 0,
+                credits     NUMERIC(39,0) NOT NULL DEFAULT 0,
+                UNIQUE (entity_id, ledger_id),
+                CHECK (debits >= 0),
+                CHECK (credits >= 0)
+            );
+
+            CREATE TABLE IF NOT EXISTS ledger_transfers (
+                transfer_id       NUMERIC(39,0) PRIMARY KEY,
+                debit_account_id  NUMERIC(39,0) NOT NULL,
+                credit_account_id NUMERIC(39,0) NOT NULL,
+                ledger_id         INT           NOT NULL,
+                amount            NUMERIC(39,0) NOT NULL CHECK (amount > 0)
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_ledger_transfers_ledger
+                ON ledger_transfers (ledger_id);
+
+            CREATE INDEX IF NOT EXISTS idx_ledger_transfers_debit
+                ON ledger_transfers (debit_account_id);
+
+            CREATE INDEX IF NOT EXISTS idx_ledger_transfers_credit
+                ON ledger_transfers (credit_account_id);
             """;
 
         await using var cmd = new NpgsqlCommand(sql, conn);

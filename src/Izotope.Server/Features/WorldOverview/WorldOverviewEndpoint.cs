@@ -1,5 +1,5 @@
+using Izotope.Core.Storage;
 using Izotope.Infrastructure.Postgres;
-using Izotope.Infrastructure.TigerBeetle;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -9,8 +9,8 @@ namespace Izotope.Server.Features.WorldOverview;
 
 /// <summary>
 /// Регистрирует эндпоинт GET /api/world/overview и его зависимости в DI.
-/// При наличии connectionString к PostgreSQL и TigerBeetle — использует
-/// PgWorldOverviewProvider с полной сверкой баланса; без них — заглушку.
+/// При наличии connectionString к PostgreSQL — использует PgWorldOverviewProvider
+/// с полной сверкой баланса через ILedgerService; без него — заглушку.
 /// </summary>
 public static class WorldOverviewEndpoint
 {
@@ -20,7 +20,6 @@ public static class WorldOverviewEndpoint
     public static IServiceCollection AddWorldOverview(
         this IServiceCollection services,
         string? pgConnectionString = null,
-        string? tbAddress = null,
         uint substanceLedgerId = 1)
     {
         if (!string.IsNullOrWhiteSpace(pgConnectionString))
@@ -29,18 +28,11 @@ public static class WorldOverviewEndpoint
             services.AddSingleton(new WorldRepository(pgConnectionString));
             services.AddSingleton(new PlayerRepository(pgConnectionString));
 
-            TigerBeetleLedgerService? ledger = null;
-            if (!string.IsNullOrWhiteSpace(tbAddress))
-            {
-                ledger = new TigerBeetleLedgerService(tbAddress);
-                services.AddSingleton(ledger);
-            }
-
             services.AddSingleton<IWorldOverviewProvider>(sp =>
                 new PgWorldOverviewProvider(
                     sp.GetRequiredService<WorldRepository>(),
                     sp.GetRequiredService<PlayerRepository>(),
-                    ledger,
+                    sp.GetService<ILedgerService>(),
                     substanceLedgerId));
         }
         else

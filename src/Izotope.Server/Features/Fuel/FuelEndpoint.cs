@@ -1,7 +1,7 @@
+using Izotope.Core.Storage;
 using Izotope.Core.Constants;
 using Izotope.Core.Simulation;
 using Izotope.Infrastructure.Postgres;
-using Izotope.Infrastructure.TigerBeetle;
 using Izotope.Server.Services;
 using Izotope.Server.Models;
 using Microsoft.AspNetCore.Builder;
@@ -30,7 +30,7 @@ public static class FuelEndpoint
             if (http.Items["Player"] is not AuthenticatedPlayer player)
                 return Results.Unauthorized();
 
-            var ledger = services.GetService<TigerBeetleLedgerService>();
+            var ledger = services.GetService<ILedgerService>();
             var shipEid = new EntityId((ulong)player.ShipEntityId);
 
             UInt128 protium = UInt128.Zero;

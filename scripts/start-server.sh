@@ -39,11 +39,10 @@ check_container() {
 
 CONTAINERS_OK=true
 check_container "izotope-postgres" || CONTAINERS_OK=false
-check_container "izotope-tigerbeetle" || CONTAINERS_OK=false
 
 if [ "$CONTAINERS_OK" = false ]; then
     echo ""
-    echo "[IZOTOPE] Запустите контейнеры: cd $REPO_DIR && docker compose up -d"
+    echo "[IZOTOPE] Запустите PostgreSQL: cd $REPO_DIR && docker compose up -d postgres"
     exit 1
 fi
 

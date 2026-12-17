@@ -13,7 +13,7 @@ public sealed class BuildEntityEffectHandler : IEffectHandler
         if (effect is not BuildEntityEffect build)
             throw new ArgumentException("Ожидался BuildEntityEffect.", nameof(effect));
         var world = context.World ?? throw new InvalidOperationException("PostgreSQL не подключён.");
-        var ledger = context.Ledger ?? throw new InvalidOperationException("TigerBeetle не подключён.");
+        var ledger = context.Ledger ?? throw new InvalidOperationException("Леджер не подключён.");
 
         var entityId = await world.AllocateEntityIdAsync(ct);
         var plan = BuildEntityPlanner.Create(build, entityId);

@@ -1,7 +1,7 @@
+using Izotope.Core.Storage;
 using Izotope.Core.Constants;
 using Izotope.Core.Simulation;
 using Izotope.Infrastructure.Postgres;
-using Izotope.Infrastructure.TigerBeetle;
 using Izotope.Server.Services;
 
 namespace Izotope.Server.Features.Turns;
@@ -17,7 +17,7 @@ namespace Izotope.Server.Features.Turns;
 /// </summary>
 public sealed class FuelTurnHandler
 {
-    private readonly TigerBeetleLedgerService? _ledger;
+    private readonly ILedgerService? _ledger;
     private readonly AntennaRepository? _antennaRepo;
     private readonly WorldRepository? _worldRepo;
     private readonly PlayerEventRepository? _eventsRepo;
@@ -25,7 +25,7 @@ public sealed class FuelTurnHandler
     private readonly ShipFuelProfile? _fuelProfile;
 
     public FuelTurnHandler(
-        TigerBeetleLedgerService? ledger = null,
+        ILedgerService? ledger = null,
         AntennaRepository? antennaRepo = null,
         WorldRepository? worldRepo = null,
         PlayerEventRepository? eventsRepo = null,

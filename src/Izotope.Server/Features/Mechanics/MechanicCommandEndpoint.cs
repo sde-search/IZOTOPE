@@ -1,10 +1,10 @@
+using Izotope.Core.Storage;
 using System.Globalization;
 using System.Text.Json;
 using Izotope.Core.Constants;
 using Izotope.Core.Mechanics;
 using Izotope.Infrastructure.Mechanics;
 using Izotope.Infrastructure.Postgres;
-using Izotope.Infrastructure.TigerBeetle;
 using Izotope.Server.Models;
 using Izotope.Server.Services;
 using Microsoft.AspNetCore.Builder;
@@ -33,7 +33,7 @@ public static class MechanicCommandEndpoint
             WorldEventRepository? events,
             PlayerRepository? players,
             TurnStateRepository? turns,
-            TigerBeetleLedgerService? ledger,
+            ILedgerService? ledger,
             EffectExecutor effects,
             CancellationToken ct) =>
         {

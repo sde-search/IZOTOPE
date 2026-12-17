@@ -30,20 +30,12 @@ docker compose down -v 2>/dev/null || true
 sleep 1
 
 # 3. Запускаем контейнеры с нуля
-echo "[IZOTOPE] Запускаю Docker-контейнеры..."
-docker compose up -d
+echo "[IZOTOPE] Запускаю PostgreSQL (ветка Postgres-леджера, без TigerBeetle)..."
+docker compose up -d postgres
 echo "[IZOTOPE] Ожидаю готовности PostgreSQL..."
 for i in $(seq 1 30); do
     if docker exec izotope-postgres pg_isready -U izotope &>/dev/null; then
         echo "[IZOTOPE]   ✓ PostgreSQL готов"
-        break
-    fi
-    sleep 1
-done
-echo "[IZOTOPE] Ожидаю готовности TigerBeetle..."
-for i in $(seq 1 30); do
-    if docker exec izotope-tigerbeetle nc -z 127.0.0.1 3000 &>/dev/null; then
-        echo "[IZOTOPE]   ✓ TigerBeetle готов"
         break
     fi
     sleep 1

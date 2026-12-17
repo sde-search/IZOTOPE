@@ -1,7 +1,7 @@
+using Izotope.Core.Storage;
 using Izotope.Core.Constants;
 using Izotope.Core.Simulation;
 using Izotope.Infrastructure.Postgres;
-using Izotope.Infrastructure.TigerBeetle;
 using Izotope.Server.Services;
 using Izotope.Server.Models;
 using Microsoft.AspNetCore.Builder;
@@ -127,7 +127,7 @@ public static class SignalEndpoint
         var burnLedger = new LedgerId(settings.BurnSubstance);
         var wasteLedger = new LedgerId(settings.WasteSubstance);
 
-        var ledger = http.RequestServices.GetService<TigerBeetleLedgerService>();
+        var ledger = http.RequestServices.GetService<ILedgerService>();
         if (ledger != null && energyCost > UInt128.Zero)
         {
             var shipEid = new EntityId((ulong)player.ShipEntityId);

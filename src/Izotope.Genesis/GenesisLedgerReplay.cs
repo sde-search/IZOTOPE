@@ -1,11 +1,11 @@
+using Izotope.Core.Storage;
 using Izotope.Core.Constants;
 using Izotope.Core.Simulation;
-using Izotope.Infrastructure.TigerBeetle;
 
 namespace Izotope.Genesis;
 
 /// <summary>
-/// Решает, можно ли ещё раз провести эмиссию. Счета TigerBeetle переживают повторный Genesis.
+/// Решает, можно ли ещё раз провести эмиссию. Счета леджера переживают повторный Genesis.
 /// </summary>
 public static class GenesisLedgerReplay
 {
@@ -27,7 +27,7 @@ public static class GenesisLedgerReplay
 
     public static async Task<bool> NeedsAllocationAsync(
         IReadOnlyDictionary<LedgerId, UInt128> expectedEmission,
-        TigerBeetleLedgerService ledger)
+        ILedgerService ledger)
     {
         var allocate = false;
         var skip = false;
@@ -55,8 +55,8 @@ public static class GenesisLedgerReplay
             if (decision == Decision.Abort)
             {
                 throw new InvalidOperationException(
-                    $"TigerBeetle ledger {prec.Value} has debits {posted.DebitsPosted}, budget is {budget}. " +
-                    "The data file already contains a previous genesis. Reset the TigerBeetle volume and run Genesis again.");
+                    $"Ledger {prec.Value} has debits {posted.DebitsPosted}, budget is {budget}. " +
+                    "The data file already contains a previous genesis. Reset the ledger data and run Genesis again.");
             }
 
             if (decision == Decision.Skip) skip = true;
@@ -66,11 +66,11 @@ public static class GenesisLedgerReplay
         if (skip && allocate)
         {
             throw new InvalidOperationException(
-                "TigerBeetle has a partial genesis. Reset the TigerBeetle volume and run Genesis again.");
+                "Ledger has a partial genesis. Reset the ledger data and run Genesis again.");
         }
 
         if (skip)
-            Console.WriteLine("  TigerBeetle already holds this budget, transfers skipped.");
+            Console.WriteLine("  Ledger already holds this budget, transfers skipped.");
 
         return allocate;
     }

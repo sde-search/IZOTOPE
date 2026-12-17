@@ -36,7 +36,7 @@ if [ -f "$REPO_DIR/.api_key" ]; then
 fi
 
 # 3. Останавливаем Docker-контейнеры и удаляем volumes (полная очистка данных)
-echo "[IZOTOPE] Останавливаю контейнеры и удаляю volumes (БД, TigerBeetle)..."
+echo "[IZOTOPE] Останавливаю контейнеры и удаляю volume PostgreSQL..."
 docker compose down -v 2>/dev/null || true
 
 # Проверяем, что контейнеры действительно остановлены
@@ -47,7 +47,6 @@ fi
 
 echo ""
 echo "[IZOTOPE]   ✓ PostgreSQL data (pgdata) удалён"
-echo "[IZOTOPE]   ✓ TigerBeetle data (tbdata) удалён"
 echo ""
 echo "╔══════════════════════════════════════════════════╗"
 echo "║   Система полностью очищена.                     ║"

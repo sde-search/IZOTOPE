@@ -1,6 +1,6 @@
+using Izotope.Core.Storage;
 using Izotope.Infrastructure.Glyphs;
 using Izotope.Infrastructure.Postgres;
-using Izotope.Infrastructure.TigerBeetle;
 using Izotope.Server.DI;
 using Izotope.Server.Features.Antenna;
 using Izotope.Server.Features.Auth;
@@ -36,14 +36,15 @@ builder.Services.AddTurnPhasesFromAssemblies(
 var pgConnectionString = builder.Configuration.GetConnectionString("Izotope")
     ?? Environment.GetEnvironmentVariable("IZOTOPE_CONNECTION_STRING");
 
-// Адрес TigerBeetle
-var tbAddress = Environment.GetEnvironmentVariable("IZOTOPE_TB_ADDRESS")
-    ?? builder.Configuration.GetValue<string>("TigerBeetle:Address");
-
 const uint substanceLedgerId = 1;
 
+if (!string.IsNullOrWhiteSpace(pgConnectionString))
+{
+    builder.Services.AddSingleton<ILedgerService>(new PostgresLedgerService(pgConnectionString));
+}
+
 // WorldOverview
-builder.Services.AddWorldOverview(pgConnectionString, tbAddress, substanceLedgerId);
+builder.Services.AddWorldOverview(pgConnectionString, substanceLedgerId);
 
 var labBlueprints = new LabBlueprintFileStore(Path.Combine(builder.Environment.ContentRootPath, "Data", "lab_blueprints.json"));
 builder.Services.AddSingleton(labBlueprints);
@@ -53,7 +54,7 @@ builder.Services.AddSingleton(propertyStore);
 builder.Services.AddSingleton(sp => new Izotope.Server.Services.ShipFuelProfile(
     sp.GetService<WorldRepository>(),
     propertyStore,
-    sp.GetService<TigerBeetleLedgerService>(),
+    sp.GetService<ILedgerService>(),
     sp.GetServices<IFuelConsumptionModifier>()));
 
 // Auth
@@ -77,7 +78,7 @@ if (!string.IsNullOrWhiteSpace(pgConnectionString))
     builder.Services.AddSingleton<Izotope.Core.Mechanics.IWorldView>(
         sp => new Izotope.Server.Services.WorldView(
             sp.GetRequiredService<WorldRepository>(),
-            sp.GetService<TigerBeetleLedgerService>()));
+            sp.GetService<ILedgerService>()));
     builder.Services.AddSingleton<IShipStatsProvider>(
         sp => sp.GetRequiredService<ShipStatsProvider>());
     builder.Services.AddSingleton<Izotope.Core.Mechanics.IMechanicRecordStore>(
@@ -89,7 +90,7 @@ if (!string.IsNullOrWhiteSpace(pgConnectionString))
         sp.GetRequiredService<WorldRepository>(),
         labBlueprints,
         propertyStore,
-        sp.GetService<TigerBeetleLedgerService>()));
+        sp.GetService<ILedgerService>()));
     builder.Services.AddSingleton<IShipStatsProvider>(
         sp => sp.GetRequiredService<ShipStatsProvider>());
 }

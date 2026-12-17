@@ -1,7 +1,7 @@
 ﻿using Izotope.Core.Constants;
+using Izotope.Core.Storage;
 using Izotope.Core.Simulation;
 using Izotope.Genesis;
-using Izotope.Infrastructure.TigerBeetle;
 
 var configPath = args.Length > 0 ? args[0]
     : Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "Data", "genesis_config.json");
@@ -12,10 +12,7 @@ Console.WriteLine($"Loading config from: {configPath}");
 
 var config = GenesisConfig.Load(configPath);
 var pgConn = Environment.GetEnvironmentVariable("IZOTOPE_CONNECTION_STRING") ?? "Host=localhost;Port=5432;Database=izotope;Username=izotope;Password=izotope_dev";
-var tbAddr = Environment.GetEnvironmentVariable("IZOTOPE_TB_ADDRESS") ?? "3000";
-
 Console.WriteLine($"PostgreSQL:  {pgConn}");
-Console.WriteLine($"TigerBeetle: {tbAddr}");
 Console.WriteLine($"Seed:        {config.Seed}");
 
 // PostgreSQL init
@@ -28,10 +25,9 @@ var navRepo = new Izotope.Infrastructure.Postgres.NavigationRepository(pgConn);
 var metaRepo = new Izotope.Infrastructure.Postgres.WorldMetadataRepository(pgConn);
 await metaRepo.SetAsync("genesis_config", File.ReadAllText(configPath));
 
-// TigerBeetle
-TigerBeetleLedgerService? ledger = null;
-try { ledger = new TigerBeetleLedgerService(tbAddr); Console.WriteLine("  TB connected."); }
-catch (Exception ex) { Console.WriteLine($"  WARNING: TB not available: {ex.Message}"); }
+// PostgreSQL ledger
+ILedgerService ledger = new Izotope.Infrastructure.Postgres.PostgresLedgerService(pgConn);
+Console.WriteLine("  PostgreSQL ledger ready.");
 
 // Reset
 await turnRepo.ResetTurnAsync();
