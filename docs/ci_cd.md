@@ -116,6 +116,22 @@ IZOTOPE_CONNECTION_STRING="Host=127.0.0.1;Port=5432;Database=izotope_prod;Userna
 
 На последующих деплоях Genesis **не запускается** — мир уже есть.
 
+## Фактическое состояние
+
+Генезис выполнен для обеих баз:
+- **test** (izotope_test): ключи в `/opt/izotope/test/.api_key` и `.agent_api_key`
+- **prod** (izotope_prod): ключи в `/opt/izotope/prod/.api_key` и `.agent_api_key`
+
+При деплое deploy.sh переносит `.api_key` и `.agent_api_key` из `BASE_DIR` в новый релиз автоматически.
+
+## Polkit-правило
+
+`/etc/polkit-1/rules.d/50-izotope.rules` — пользователь `pppo` может рестартить любой `izotope-*` systemd-юнит без пароля.
+
+## Файл .deployed_sha в релизе
+
+Каждый релиз содержит файл `.deployed_sha` с полным 40-символьным SHA. При откате rollback.sh читает его из previous-релиза для корректной записи `deployed.sha`.
+
 ## Ручное управление
 
 ```bash

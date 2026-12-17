@@ -47,12 +47,18 @@ if [[ -n "$CUR_TARGET" && -d "$CUR_TARGET" ]]; then
     ln -sfn "$CUR_TARGET" "$PREVIOUS_LINK"
 fi
 
-# deployed.sha = SHA откаченного релиза (по имени релизного каталога).
-PREV_SHA=$(basename "$PREV_TARGET")
-# Если каталог называем полным-или-коротким SHA, кладём полный если известен,
-# otherwise short-имя каталога. Здесь каталоги — короткие SHA-префиксы релиза.
-printf '%s\n' "$PREV_SHA" > "$DEPLOYED_FILE"
-echo "[rollback]   deployed.sha = $PREV_SHA"
+# deployed.sha = полный SHA откаченного релиза. Читаем из файла релиза.
+PREV_DEPLOYED_SHA=""
+if [[ -f "$PREV_TARGET/.deployed_sha" ]]; then
+    PREV_DEPLOYED_SHA=$(cat "$PREV_TARGET/.deployed_sha")
+    printf '%s\n' "$PREV_DEPLOYED_SHA" > "$DEPLOYED_FILE"
+    echo "[rollback]   deployed.sha = $PREV_DEPLOYED_SHA"
+else
+    # fallback: short-имя каталога (неполный SHA — не даст пройти deploy-prod.yml)
+    PREV_SHA=$(basename "$PREV_TARGET")
+    printf '%s\n' "$PREV_SHA" > "$DEPLOYED_FILE"
+    echo "[rollback]   deployed.sha = $PREV_SHA (short — deploy-prod не пройдёт!)" >&2
+fi
 
 restart_unit() {
     local unit="$1"

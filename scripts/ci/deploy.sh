@@ -139,7 +139,6 @@ done
 # стать symlink. Publish не создаёт Data/ для Server (JSON не часть csproj content).
 SERVER_DATA_LINK="$NEW_REL/src/Izotope.Server/Data"
 rm -rf "$SERVER_DATA_LINK"
-mkdir -p "$SERVER_DATA_LINK"
 ln -sfn "$DATA_DIR" "$SERVER_DATA_LINK"
 echo "[deploy]   src/Izotope.Server/Data -> $DATA_DIR"
 
@@ -150,6 +149,17 @@ elif [[ -f "$SRC_DIR/.agent_api_key" ]]; then
     cp -a "$SRC_DIR/.agent_api_key" "$NEW_REL/.agent_api_key"
 else
     echo "[deploy]   ВАЖНО: в окружении нет .agent_api_key."
+    echo "[deploy]   Первый генезис выполняется вручную (см. docs/ci_cd.md) — пропускаем."
+fi
+
+# .api_key: ключ авто-входа игрока тоже переносим между релизами, чтобы
+# Auth:AutoLogin продолжал работать после переключения релизов.
+if [[ -f "$BASE_DIR/.api_key" ]]; then
+    cp -a "$BASE_DIR/.api_key" "$NEW_REL/.api_key"
+elif [[ -f "$SRC_DIR/.api_key" ]]; then
+    cp -a "$SRC_DIR/.api_key" "$NEW_REL/.api_key"
+else
+    echo "[deploy]   ВАЖНО: в окружении нет .api_key."
     echo "[deploy]   Первый генезис выполняется вручную (см. docs/ci_cd.md) — пропускаем."
 fi
 
@@ -171,6 +181,7 @@ fi
 
 ln -sfn "$NEW_REL" "$CURRENT_LINK"
 printf '%s\n' "$SHA" > "$DEPLOYED_FILE"
+printf '%s\n' "$SHA" > "$NEW_REL/.deployed_sha"   # полный SHA релиза (для rollback)
 echo "[deploy]   current -> $NEW_REL"
 echo "[deploy]   deployed.sha = $SHA"
 
