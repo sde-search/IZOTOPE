@@ -22,7 +22,8 @@ CSS/JS: `/admin.css`, `/admin.js`, `/version.js`.
 
 На странице:
 - ссылки на все 4 сервиса (prod/test игра и prod/test конструктор) и обе админки;
-- ключ администратора (`X-Admin-Key`), хранится в `localStorage['izo_admin_key']`;
+- ключ администратора (`X-Admin-Key`) подставляется автоматически из
+  `GET /api/admin/auto-key` (пока проект рабочий; fallback — `localStorage['izo_admin_key']`);
 - для test и prod: состояния systemd-юнитов, `deployed.sha`, версии игры и
   конструктора (`server.version`, `constructors.version` из `/api/version`),
   аптайм каждого сервиса (`server.uptimeSeconds`, `constructors.uptimeSeconds`
@@ -39,6 +40,7 @@ API (мутации требуют `X-Admin-Key` или `Authorization: Bearer <
 | Метод | Путь | Назначение |
 |---|---|---|
 | GET | `/api/version` | публичная версия |
+| GET | `/api/admin/auto-key` | авто-выдача ключа админки для страницы `/admin.html` |
 | GET | `/api/admin/overview` | статусы, SHA, настройки и задача по test/prod |
 | PUT | `/api/admin/settings/{env}` | сохранить настройки мира `test`/`prod` |
 | POST | `/api/admin/service/{env}/{server\|constructors}/{start\|stop\|restart}` | управление юнитом через `systemctl --no-block` |

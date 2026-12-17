@@ -20,6 +20,14 @@ public static class AdminEndpoint
     {
         var control = new AdminControlService();
 
+        app.MapGet("/api/admin/auto-key", () =>
+        {
+            var key = Environment.GetEnvironmentVariable(AdminKeyEnv);
+            if (string.IsNullOrWhiteSpace(key))
+                return Results.Json(new { error = "Администрирование не настроено (нет IZOTOPE_ADMIN_KEY)." }, statusCode: 503);
+            return Results.Ok(new { adminKey = key });
+        });
+
         app.MapGet("/api/admin/overview", async (HttpRequest req, CancellationToken ct) =>
         {
             var denied = Authorize(req);

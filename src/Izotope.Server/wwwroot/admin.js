@@ -236,16 +236,38 @@
     });
   }
 
+  function applyKey(key) {
+    state.key = key || '';
+    document.getElementById('adminKey').value = state.key;
+    try {
+      if (state.key) localStorage.setItem('izo_admin_key', state.key);
+    } catch (e) {}
+    if (state.key) refresh();
+  }
+
+  function loadAutoKey() {
+    return fetch('/api/admin/auto-key')
+      .then(function (res) { return res.ok ? res.json() : null; })
+      .then(function (data) { return data && data.adminKey ? data.adminKey : ''; })
+      .catch(function () { return ''; });
+  }
+
   renderLinks();
   bind();
   var saved = '';
   try { saved = localStorage.getItem('izo_admin_key') || ''; } catch (e) {}
   if (saved) {
-    state.key = saved;
-    document.getElementById('adminKey').value = saved;
-    refresh();
+    applyKey(saved);
   } else {
-    authState('Введите ключ администратора.', false);
+    authState('Загрузка ключа администратора...', true);
   }
+  loadAutoKey().then(function (autoKey) {
+    if (autoKey) {
+      applyKey(autoKey);
+      authState('Ключ администратора установлен автоматически.', true);
+    } else if (!saved) {
+      authState('Введите ключ администратора.', false);
+    }
+  });
   setInterval(function () { refresh(); }, 4000);
 })();
