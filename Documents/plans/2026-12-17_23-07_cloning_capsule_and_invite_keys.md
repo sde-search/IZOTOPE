@@ -1,6 +1,7 @@
 # Капсула клонирования, 24 ключа и появление нового игрока
 
 Дата: 2026-12-17 23:07. Ветка: `feature/cursor-postgres-ledger`. Статус: **план, код не написан**.
+Связанный план родовой связи: `Documents/plans/2026-12-17_23-23_clone_lineage_radar_genealogy_and_transfer.md` (радарный IFF, родословная/герб, обмен ресурсами в зоне радара).
 Основа: `Documents/cloning_and_invites.md` (концепция клонилки/инвайтов) и аудит текущего кода
 (`players`, `AuthMiddleware`, `ConstructionMechanic`, `BuildEntityEffect`, `MechanicTurnPhase`,
 PostgreSQL-леджер).
