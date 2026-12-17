@@ -1,7 +1,17 @@
 # Память агента: текущее состояние IZOTOPE
 
-**Обновлено:** 2026-12-17. Ветка `feature/cursor-postgres-ledger`: Postgres-леджер реализован (`ledger_accounts`/`ledger_transfers`, `PostgresLedgerService : ILedgerService`), все вызовы леджера переведены на `ILedgerService`, TigerBeetle удалён с этой ветки, `docker-compose` и скрипты/ярлыки запускают только PostgreSQL.
+**Обновлено:** 2026-12-17. Ветка `feature/cursor-postgres-ledger`: Postgres-леджер реализован. Следующая задача сессии — MCP конструктора, код ещё не написан.
 **Назначение:** короткая карта, чтобы не перечитывать проект. Подробности — в `AGENTS.md`, `docs/`, `Documents/plans/`.
+
+## Следующая задача сессии — сделать (`[Добавлено 2026-12-17]`)
+
+Если текущая ветка `feature/cursor-postgres-ledger` и оператор не дал другую команду, первая работа — MCP конструктора для слабой модели.
+
+- Читать и выполнять `Documents/plans/2026-12-17_12-42_mcp_constructor_for_small_llm.md`. Другие планы не начинать, пока эта задача не закрыта или оператор её не отменил.
+- Куда: существующий `mcp/` (`server.py`, клиент, `README.md`, `AGENT_PLAYBOOK.md`). Порт конструктора `5180`, переменная `IZOTOPE_CONSTRUCTORS_URL`. Игровой порт MCP не менять.
+- Инструменты `izotope_lab_*`: чтение механик/веществ/свойств/чертежей, превью, сохранение свойства и чертежа. Неизвестный ключ механики — отказ, файл не писать. Доля < 1% — чертёж не сохранять. `Idempotency-Key` ставит Python.
+- Не создавать класс `IMechanic` из конструктора. Нет ключа в `GET /api/dev/mechanics` — стоп, это работа агента с кодом в `Features/Mechanics/`.
+- Не второй MCP, не Lua/JS в тике, не запись рецептов и осей, не `POST /api/blueprints/install`, не коммит `Data/*.json` без указания. В `main` не вливать.
 
 ## Ветка Postgres-леджера (`[Добавлено 2026-12-17]`)
 
@@ -115,6 +125,8 @@ cd tests/ui && npm test     # 101 на момент записи
 Конструкторы: `http://localhost:5180` (`DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false ASPNETCORE_URLS=http://localhost:5180 dotnet run --project src/Izotope.Constructors --no-launch-profile`).
 
 ## Ближайшие шаги
+
+`[Добавлено 2026-12-17]` Первым на этой ветке — MCP конструктора, план `Documents/plans/2026-12-17_12-42_mcp_constructor_for_small_llm.md`. Пункты ниже не отменяют эту задачу.
 
 `[Устарело 2026-12-14]` Пункты про бак, трюм, топливо и рождение мира из чертежей сделаны. Очередь теперь такая:
 
