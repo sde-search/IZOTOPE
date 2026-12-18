@@ -1,6 +1,6 @@
 # Память агента: текущее состояние IZOTOPE
 
-**Обновлено:** 2026-12-17. Ветка `feature/cursor-postgres-ledger`: Postgres-леджер реализован, CI/CD и автозапуск test/prod на сервере настроены и проверены. MCP конструктора `izotope_lab_*` реализован и проверен.
+**Обновлено:** 2026-12-18. Ветка `feature/cursor-postgres-ledger`: Postgres-леджер реализован, CI/CD и автозапуск test/prod на сервере настроены и проверены. MCP конструктора `izotope_lab_*` реализован и проверен. Добавлен первый шаг механики `mining` (`IMechanic`, схема параметров, оценка).
 **Назначение:** короткая карта, чтобы не перечитывать проект. Подробности — в `AGENTS.md`, `docs/ci_cd.md`, `docs/`, `Documents/plans/`.
 
 ## MCP конструктора `izotope_lab_*` — сделано (`[Добавлено 2026-12-17]`)
@@ -34,6 +34,14 @@
 - `scripts/ci/deploy.sh`: общий каталог, миграция старого `data` в `data.backup.<ts>`, существующие файлы не перезаписывает; `IZOTOPE_SYNC_DATA=1` — из релиза. `scripts/ci/sync-data.sh push|pull` — локальный репозиторий ↔ сервер (бэкап, 5 последних). Документ `docs/data_editing.md`, `docs/ci_cd.md`.
 - Hot-reload: `MaterialTraitFileStore`, `RecipeFileStore`, `SubstanceNameFileStore`, `TraitAxisNameFileStore` перечитывают по mtime+length, пишут через `AtomicFile` (tmp+move), применяют к реестрам; `MaterialTraitRegistry`/`RecipeRegistry` — `ConcurrentDictionary`. `FileStoreSyncTests` (8), ядро 457, UI 115.
 - Сервер: `DevWriteGuard` блокирует мутации `/api/dev/*` (кроме preview/calc), пишет только конструктор 5180/5181.
+
+## Механика добычи `mining` — шаг 1 (`[Добавлено 2026-12-18]`)
+
+- `MiningMechanic : IMechanic` (`src/Izotope.Server/Features/Mechanics/Mining/MiningMechanic.cs`, ключ `mining`, `Title = "Добыча"`, `Unit = "квант/ч"`) авторегистрируется через `AddPropertyMechanics()`.
+- `MiningSettings` (Core): 6 параметров — `tier1_rate`/`tier2_rate`/`tier3_rate` (Number, квант/ч, дефолты 60/40/20), `composition_trait` (Select из `TraitAxes.All`, дефолт `decayPower`), `composition_influence_permille` (Number, ‰, 0..1000, дефолт 500), `radius` (Number, ед., дефолт 5000); `From`/`Validate`, Number принимает `RandomSpec`, отрицательные в `From` откатываются к дефолтам.
+- `MiningMath.RatePerHour` (Core): 0 без кормящих ячеек/КПД; `Σ ставок × КПД канала / 1000 × (1000 − влияние + влияние × средняя ось состава / 1000) / 1000`; ось состава — среднее по массе ячеек, кормящих свойства `mining` (если таких свойств нет — все ячейки); насыщение к `long.MaxValue`.
+- Свойство «Добыча» (`prop_n_b592bb1c`, `reader = mining`, вещества 322/208/107) в общем `/opt/izotope/data/game_properties.json` после перезапуска/деплоя получит поля; `active` — при покрытии веществ свойства ячейками чертежа; `params` пустые — заполнить значениями в property-lab. Команд/тика/переноса квантов пока нет.
+- Тесты: `tests/Izotope.Core.Tests/MiningMechanicTests.cs` (11), всего 468. План: `Documents/plans/2026-12-18_11-40_mining_mechanic_iface.md`; `docs/trait_axes.md` (ось читает `MiningMath` по `composition_trait`).
 
 ## CI/CD, сервер и деплой (`[Добавлено 2026-12-17]`)
 
@@ -193,6 +201,7 @@
 - `speed`: закон `SpeedMath` (base/min/max, reference_mass, mass_mode total/dry/withoutCargo, curve ratio/amount/sqrt, useful_factor, cargo_penalty); `ShipStatsProvider` применяет его к кораблю, иначе 42; калькулятор `POST /api/dev/mechanics/speed/calc`; в `/property-lab.html` блок «Проверить скорость».
 - `cargo`: `capacity` (default 1000), команды `put`/`take` (`action`, `substance`, `amount`), один `TransferEffect`; `IWorldView.GetBalancesAsync` — 58 веществ; `GET /api/ship/cargo` — `capacitySource` (`property`/`hull`).
 - `construction`: параметры `domain` (`space`/`ground`), `tick_unit` (`hour`/`day`), `rate`, `queue`, `radius`; команда `blueprintId` + `components` (JSON `LedgerId → количество`) + `targetEntityId`; `space: Ship/Base`, `ground: Base`; ячейки — минимум (`ValidateMinimum`), больше того же вещества разрешено и меняет массу/ТТХ, чужие запрещены; перед заказом проверяется баланс (`SourceEntity`/строитель); очередь в `state.construction.orders`; прогресс `rate × (1000 + efficiency(construction.speed) − efficiency(construction.slow)) / 1000`; `day` — раз в 24 хода.
+- `mining` (шаг 1): `MiningSettings`/`MiningMath`, `MiningMechanic : IMechanic`; параметры `tier1_rate`/`tier2_rate`/`tier3_rate` (60/40/20 квант/ч), `composition_trait` (`decayPower`), `composition_influence_permille` (500), `radius` (5000); `Evaluate` — квант/ч по КПД канала и оси состава; команд/тика/переноса квантов нет.
 - `BuildEntityEffect` создаёт запись и переводит компоненты со строителя; id — `world_state.next_entity_id`; `Base` — категория чертежа и шаблон сущности.
 - Имена веществ: `T{tier}_{slug}{NN}`, правится хвост после `T{n}_`, файл `Data/substance_names.json`.
 
@@ -215,6 +224,7 @@
 dotnet build
 dotnet test                 # 333 на момент записи; на ветке postgres-ledger — 356 (включая PostgresLedgerServiceTests)
 cd tests/ui && npm test     # 101 на момент записи
+# 2026-12-18: dotnet test — 468 (после механики mining); UI не менялся
 ```
 
 Индекс символов: `grep -P '^Имя\t' .tags`; пересборка:
