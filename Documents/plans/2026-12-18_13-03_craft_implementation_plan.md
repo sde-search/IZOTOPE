@@ -114,3 +114,12 @@
 - **Изоляция фич:** `Features/Mechanics/Craft` не ссылается на `Construction`/`Cargo`/`Mining`; общая математика — в Core/Infrastructure.
 - **Владение:** команда/план по `entityId` — ограничить своим кораблём/базой (сейчас общий endpoint не проверяет владельца).
 - **UI/мостик:** логи сейчас отдельной секцией `05`; аккуратно добавить нижний ряд, не сломать существующие `cockpit`/`construction`/UI-тесты; в харнессе добавить моки новых эндпоинтов.
+
+## Применено: код этапов 1–3 и данные конструктора (2026-12-18)
+
+- Код: Core (`CraftSettings`, `CraftMath`, `CraftPlacement`, `BlueprintRecipeMath`), эффекты (`TransferBatchEffect`, `ConvertSubstanceEffect`, `CraftEscrow=6`, `BuildEntityEffect.ComponentsFrom`, `BlueprintInfo.Nodes`), сервер (`Features/Mechanics/Craft/*`, `CraftEndpoints`, `MapCraftEndpoints`), UI (`craft.js`, `.cockpit-bottom` в `cockpit.js`/`cockpit.css`, `index.html`), тесты `565` ядра / `121` UI.
+- Конструктор `5181`: `109 → T1_Fabricator`, `201 → T2_Fabricator`, `303 → T3_Fabricator`, `209 → T2_Overclock`; свойства `prop_t1_7b4dbfc3`/`prop_t2_7c4dc156`/`prop_t3_7d4dc2e9` (`craft.t1/t2/t3`, вещества `[109,209]`/`[201,209]`/`[303,209]`, параметры T1 60/1, T2 120/2, T3 240/4, speed coeff 500, fuel 101, waste 216); чертежи `bp_lab_t1_8593b380`/`bp_lab_t2_8893b839`/`bp_lab_t3_8793b6a6` «Крафтовый станок T1/T2/T3» (`Base`, ячейки tier-материал×10, 209×10, 315×10; свойства `craft.tN` + `cargo`); стартовый `bp_lab_n_193784f4` обновлён ячейками `303×10`, `209×10` и свойством `craft.t3`.
+- Превью: станки T1/T2/T3 — `cargo=50000`, `craft.t1=45`, `craft.t2=101`, `craft.t3=300` квант/ч; стартовый корабль — `craft.t3=300`, `speed=8`, `fuel=410`, `tank/cargo=50000` (все `hasMechanic=true`, `covered=true`).
+- Live: `5181` и `7778` содержат `craft.t1/t2/t3` (команда `blueprintId`), свойства/чертежи в `5181`/`5181 Data`; `GET /api/mechanics/craft/plan|status` с Bearer test-ключа работают и возвращают `400 "У станка нет свойства механики craft."`, потому что существующий корабль в PostgreSQL создан до правки чертежа — мир теста не перегенерирован.
+- Важно перед перегенерацией: в `bp_lab_n_193784f4` на сервере ячейка `101` имеет массу `10` (при новой массе чертежа 132 и массе корабля 5 000 000 масштабированное топливо ≈378 787 > бак 50 000 — `FuelCapacityRules` может остановить Genesis); в локальном эталоне было `1`. Уменьшить до `1` через конструктор перед пересборкой мира (оператору решить).
+- Бэкапы Data на сервере: `/tmp/bak_craft_*.json`; `Data/*.json` не коммитились.
