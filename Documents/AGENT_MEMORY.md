@@ -35,13 +35,23 @@
 - Hot-reload: `MaterialTraitFileStore`, `RecipeFileStore`, `SubstanceNameFileStore`, `TraitAxisNameFileStore` перечитывают по mtime+length, пишут через `AtomicFile` (tmp+move), применяют к реестрам; `MaterialTraitRegistry`/`RecipeRegistry` — `ConcurrentDictionary`. `FileStoreSyncTests` (8), ядро 457, UI 115.
 - Сервер: `DevWriteGuard` блокирует мутации `/api/dev/*` (кроме preview/calc), пишет только конструктор 5180/5181.
 
-## Механика добычи `mining` — шаг 1 (`[Добавлено 2026-12-18]`)
+## Механика добычи `mining` — шаг 1 (`[Устарело 2026-12-18]`)
+
+`[Устарело 2026-12-18]` Ключ `mining` и ось `composition_trait` заменены на `mining.t1`/`mining.t2`/`mining.t3` и `power_substance`; см. следующий раздел.
 
 - `MiningMechanic : IMechanic` (`src/Izotope.Server/Features/Mechanics/Mining/MiningMechanic.cs`, ключ `mining`, `Title = "Добыча"`, `Unit = "квант/ч"`) авторегистрируется через `AddPropertyMechanics()`.
 - `MiningSettings` (Core): 6 параметров — `tier1_rate`/`tier2_rate`/`tier3_rate` (Number, квант/ч, дефолты 60/40/20), `composition_trait` (Select из `TraitAxes.All`, дефолт `decayPower`), `composition_influence_permille` (Number, ‰, 0..1000, дефолт 500), `radius` (Number, ед., дефолт 5000); `From`/`Validate`, Number принимает `RandomSpec`, отрицательные в `From` откатываются к дефолтам.
 - `MiningMath.RatePerHour` (Core): 0 без кормящих ячеек/КПД; `Σ ставок × КПД канала / 1000 × (1000 − влияние + влияние × средняя ось состава / 1000) / 1000`; ось состава — среднее по массе ячеек, кормящих свойства `mining` (если таких свойств нет — все ячейки); насыщение к `long.MaxValue`.
 - Свойство «Добыча» (`prop_n_b592bb1c`, `reader = mining`, вещества 322/208/107) в общем `/opt/izotope/data/game_properties.json` после перезапуска/деплоя получит поля; `active` — при покрытии веществ свойства ячейками чертежа; `params` пустые — заполнить значениями в property-lab. Команд/тика/переноса квантов пока нет.
 - Тесты: `tests/Izotope.Core.Tests/MiningMechanicTests.cs` (11), всего 468. План: `Documents/plans/2026-12-18_11-40_mining_mechanic_iface.md`; `docs/trait_axes.md` (ось читает `MiningMath` по `composition_trait`).
+
+## Механика добычи `mining.t1/t2/t3` — полный закон (`[Добавлено 2026-12-18]`)
+
+- Три механики `MiningT1Mechanic`/`MiningT2Mechanic`/`MiningT3Mechanic : MiningMechanicBase : IAsyncTurnMechanic` (`Features/Mechanics/Mining/`), ключи `mining.t1`, `mining.t2`, `mining.t3`; старый `MiningMechanic.cs` удалён.
+- `MiningSettings` (Core): 7 параметров на тир — `rate` (квант/ч, 60/40/20), `power_substance` (Ledger, 110/206/321 — свободные вещества T1/T2/T3), `min_radius_days` (1), `max_radius_days` (10), `units_per_day` (1000), `target` (`any`/`star`/`planet`), `substance_pick` (`lowest`/`highest`/`richest`); `Validate` проверяет свой ярус `power_substance`, неотрицательность, `max≥min`, `units_per_day>0`, Select.
+- `MiningMath` (Core): `TransferAmount = rate × channel.EfficiencyPermille / 1000` (0 без покрытия), `PowerSharePermille` (доля массы `power_substance` в кормящих ячейках), `StarRadiusDays = min + (max−min)×share/1000`, `StarRadiusUnits = дни × units_per_day`, `TargetKindAllowed`/`InReach` (звезда — радиус, прочие — точное `x,y`; `PlayerShip`/`Ship` исключены), `PickSubstance` (вещества своего тира).
+- Часовой тик: обязателен `cargo`; свободный трюм через `CargoCapacity`/`TankCapacity`/`CargoBook`; один `TransferEffect` цель→корабль 1:1, без потерь и `ENTROPY_SINK`.
+- Тесты: `MiningSettingsTests`, `MiningMathTests`, `MiningMechanicTests`; всего 506. План: `Documents/plans/2026-12-18_12-05_mining_full_law.md`; `docs/trait_axes.md` (ось mining не читается).
 
 ## CI/CD, сервер и деплой (`[Добавлено 2026-12-17]`)
 
@@ -201,7 +211,8 @@
 - `speed`: закон `SpeedMath` (base/min/max, reference_mass, mass_mode total/dry/withoutCargo, curve ratio/amount/sqrt, useful_factor, cargo_penalty); `ShipStatsProvider` применяет его к кораблю, иначе 42; калькулятор `POST /api/dev/mechanics/speed/calc`; в `/property-lab.html` блок «Проверить скорость».
 - `cargo`: `capacity` (default 1000), команды `put`/`take` (`action`, `substance`, `amount`), один `TransferEffect`; `IWorldView.GetBalancesAsync` — 58 веществ; `GET /api/ship/cargo` — `capacitySource` (`property`/`hull`).
 - `construction`: параметры `domain` (`space`/`ground`), `tick_unit` (`hour`/`day`), `rate`, `queue`, `radius`; команда `blueprintId` + `components` (JSON `LedgerId → количество`) + `targetEntityId`; `space: Ship/Base`, `ground: Base`; ячейки — минимум (`ValidateMinimum`), больше того же вещества разрешено и меняет массу/ТТХ, чужие запрещены; перед заказом проверяется баланс (`SourceEntity`/строитель); очередь в `state.construction.orders`; прогресс `rate × (1000 + efficiency(construction.speed) − efficiency(construction.slow)) / 1000`; `day` — раз в 24 хода.
-- `mining` (шаг 1): `MiningSettings`/`MiningMath`, `MiningMechanic : IMechanic`; параметры `tier1_rate`/`tier2_rate`/`tier3_rate` (60/40/20 квант/ч), `composition_trait` (`decayPower`), `composition_influence_permille` (500), `radius` (5000); `Evaluate` — квант/ч по КПД канала и оси состава; команд/тика/переноса квантов нет.
+- `[Устарело 2026-12-18]` `mining` (шаг 1): `MiningSettings`/`MiningMath`, `MiningMechanic : IMechanic`; параметры `tier1_rate`/`tier2_rate`/`tier3_rate` (60/40/20 квант/ч), `composition_trait` (`decayPower`), `composition_influence_permille` (500), `radius` (5000); `Evaluate` — квант/ч по КПД канала и оси состава; команд/тика/переноса квантов нет.
+- `mining.t1/t2/t3`: `MiningSettings`/`MiningMath`, `MiningMechanicBase : IAsyncTurnMechanic` + 3 класса; `rate` 60/40/20 квант/ч, `power_substance` 110/206/321, `min_radius_days` 1, `max_radius_days` 10, `units_per_day` 1000, `target` any/star/planet, `substance_pick` lowest/highest/richest; часовой тик переносит 1:1 из цели в трюм при `cargo`; `Evaluate` — квант/ч.
 - `BuildEntityEffect` создаёт запись и переводит компоненты со строителя; id — `world_state.next_entity_id`; `Base` — категория чертежа и шаблон сущности.
 - Имена веществ: `T{tier}_{slug}{NN}`, правится хвост после `T{n}_`, файл `Data/substance_names.json`.
 
@@ -225,6 +236,7 @@ dotnet build
 dotnet test                 # 333 на момент записи; на ветке postgres-ledger — 356 (включая PostgresLedgerServiceTests)
 cd tests/ui && npm test     # 101 на момент записи
 # 2026-12-18: dotnet test — 468 (после механики mining); UI не менялся
+# 2026-12-18: dotnet test — 506 (после полного закона mining.t1/t2/t3); UI не менялся
 ```
 
 Индекс символов: `grep -P '^Имя\t' .tags`; пересборка:
