@@ -36,16 +36,17 @@ public static class GenesisComposition
                 if (entity.BlueprintId == BlueprintRegistry.ShipStarterId)
                 {
                     var starter = StarterShipBlueprintFactory.CreateStarterShip();
-                    result[(ulong)entity.Id] = BlueprintValidator.FlattenTotalMaterials(starter);
+                    var starterComposition = BlueprintValidator.FlattenTotalMaterials(starter);
+                    result[(ulong)entity.Id] = WithPlayerCargo(config, entity, starterComposition);
                     continue;
                 }
 
                 var byId = labCatalog?.Find(entity.BlueprintId);
                 if (byId != null)
                 {
-                    var labComposition = ComposeLab(
+                    var labComposition = WithPlayerCargo(config, entity, ComposeLab(
                         byId.Graph, mass, entity.TemplateName,
-                        (ulong)config.Seed, (ulong)entity.Id, entity.BlueprintId ?? "");
+                        (ulong)config.Seed, (ulong)entity.Id, entity.BlueprintId ?? ""));
                     ValidateLabFuel(entity, byId.Graph, labComposition, propertyCatalog);
                     result[(ulong)entity.Id] = labComposition;
                     continue;
@@ -55,9 +56,9 @@ public static class GenesisComposition
             var labEntry = entity.BlueprintId == null ? null : labCatalog?.Find(entity.BlueprintId);
             if (labEntry != null)
             {
-                var labComposition = ComposeLab(
+                var labComposition = WithPlayerCargo(config, entity, ComposeLab(
                     labEntry.Graph, mass, entity.TemplateName,
-                    (ulong)config.Seed, (ulong)entity.Id, entity.BlueprintId ?? "");
+                    (ulong)config.Seed, (ulong)entity.Id, entity.BlueprintId ?? ""));
                 ValidateLabFuel(entity, labEntry.Graph, labComposition, propertyCatalog);
                 result[(ulong)entity.Id] = labComposition;
                 continue;
@@ -85,10 +86,29 @@ public static class GenesisComposition
                         composition.GetValueOrDefault(SubstanceLedgers.Protium, UInt128.Zero) + starter;
             }
 
-            result[(ulong)entity.Id] = composition;
+            result[(ulong)entity.Id] = WithPlayerCargo(config, entity, composition);
         }
 
         return result;
+    }
+
+    /// <summary>Свободный стартовый груз получают только управляемые игроком корабли (1001 и агент 1002).</summary>
+    private static IReadOnlyDictionary<LedgerId, UInt128> WithPlayerCargo(
+        GenesisConfig config,
+        WorldEntityRecord entity,
+        IReadOnlyDictionary<LedgerId, UInt128> composition)
+    {
+        if (entity.ControllerPlayerId == null)
+            return composition;
+
+        var cargo = config.GetPlayerShipCargo();
+        if (cargo.Count == 0)
+            return composition;
+
+        var withCargo = new Dictionary<LedgerId, UInt128>(composition);
+        foreach (var (ledger, amount) in cargo)
+            withCargo[ledger] = withCargo.GetValueOrDefault(ledger, UInt128.Zero) + amount;
+        return withCargo;
     }
 
     private static void ValidateLabFuel(

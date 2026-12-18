@@ -16,7 +16,8 @@ public static class GenesisSlotPopulator
     public static List<WorldEntityRecord> Populate(
         IReadOnlyList<WorldEntityRecord> entities,
         GenesisSynthesisPlan plan,
-        LabBlueprintCatalog? labCatalog = null)
+        LabBlueprintCatalog? labCatalog = null,
+        IReadOnlyDictionary<LedgerId, UInt128>? playerCargo = null)
     {
         var massesByEntity = new Dictionary<ulong, Dictionary<LedgerId, UInt128>>(entities.Count);
 
@@ -30,10 +31,12 @@ public static class GenesisSlotPopulator
         foreach (var entity in entities)
         {
             var actual = massesByEntity.TryGetValue((ulong)entity.Id, out var dict) ? dict : empty;
+            // Свободный стартовый груз лежит на счетах корабля, но не в ячейках чертежа.
+            var slotsActual = SlotsComposition(entity, actual, playerCargo);
             if (entity.BlueprintId == BlueprintRegistry.ShipStarterId)
             {
                 var shipNode = StarterShipBlueprintFactory.CreateStarterShip();
-                VerifyExactMassMatch(entity, shipNode, actual);
+                VerifyExactMassMatch(entity, shipNode, slotsActual);
                 result.Add(WithSlots(entity, shipNode));
                 continue;
             }
@@ -41,14 +44,14 @@ public static class GenesisSlotPopulator
             var labEntry = entity.BlueprintId == null ? null : labCatalog?.Find(entity.BlueprintId);
             if (labEntry != null)
             {
-                var labNode = BuildLabNode(labEntry, actual);
-                VerifyExactMassMatch(entity, labNode, actual);
+                var labNode = BuildLabNode(labEntry, slotsActual);
+                VerifyExactMassMatch(entity, labNode, slotsActual);
                 result.Add(WithSlots(entity, labNode));
                 continue;
             }
 
             // Старый путь для тел без лабораторного чертежа: только Ярусы 2–3.
-            var legacy = actual
+            var legacy = slotsActual
                 .Where(pair => SubstanceLedgers.GetTier(pair.Key) >= 2)
                 .ToDictionary(pair => pair.Key, pair => pair.Value);
             var node = CelestialBlueprintFactory.CreateForTemplate(entity.TemplateName, legacy);
@@ -70,6 +73,32 @@ public static class GenesisSlotPopulator
         }
 
         return result;
+    }
+
+    /// <summary>Вычитает свободный груз управляемых кораблей; остальное раскладывается по ячейкам.</summary>
+    private static IReadOnlyDictionary<LedgerId, UInt128> SlotsComposition(
+        WorldEntityRecord entity,
+        IReadOnlyDictionary<LedgerId, UInt128> actual,
+        IReadOnlyDictionary<LedgerId, UInt128>? playerCargo)
+    {
+        if (playerCargo == null || playerCargo.Count == 0 || entity.ControllerPlayerId == null)
+            return actual;
+
+        var remaining = actual.ToDictionary(pair => pair.Key, pair => pair.Value);
+        foreach (var (ledger, cargo) in playerCargo)
+        {
+            var have = remaining.GetValueOrDefault(ledger, UInt128.Zero);
+            if (have < cargo)
+                throw new InvalidOperationException(
+                    $"Genesis: у сущности {entity.Id} не хватает {SubstanceNames.GetName(ledger)} для стартового груза.");
+            var left = have - cargo;
+            if (left == UInt128.Zero)
+                remaining.Remove(ledger);
+            else
+                remaining[ledger] = left;
+        }
+
+        return remaining;
     }
 
     private static SlotNode BuildLabNode(

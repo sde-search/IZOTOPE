@@ -70,6 +70,9 @@ public sealed class WorldGenerator
             agentShip = WithController(
                 SpawnAgentShipOpposite(ship, planets, all.Max(entity => entity.Id) + 1),
                 AgentPlayerId);
+            if (targetMasses != null
+                && targetMasses.TryGetValue((ulong)ship.Id, out var shipMass))
+                targetMasses[(ulong)agentShip.Id] = shipMass;
             all.Add(agentShip);
         }
 
@@ -91,7 +94,7 @@ public sealed class WorldGenerator
         var plan = GenesisSynthesisPlanner.Build(bodies, environments, budgets);
 
         Console.WriteLine($"  Phase 1.5: populating blueprints for {all.Count} entities...");
-        all = GenesisSlotPopulator.Populate(all, plan, labCatalog);
+        all = GenesisSlotPopulator.Populate(all, plan, labCatalog, _config.GetPlayerShipCargo());
 
         if (_ledger != null)
         {
@@ -279,11 +282,14 @@ public sealed class WorldGenerator
         return new WorldEntityRecord
         {
             Id = entityId,
-            TemplateName = "PlayerShip",
+            TemplateName = starterShip.TemplateName,
             DisplayName = "SHP-AI01",
             X = sx,
             Y = anchor.Y,
             SlotsJson = "{}",
+            BlueprintId = starterShip.BlueprintId,
+            Properties = starterShip.Properties,
+            State = starterShip.State,
         };
     }
 }

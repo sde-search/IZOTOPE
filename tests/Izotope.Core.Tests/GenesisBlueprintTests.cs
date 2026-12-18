@@ -495,8 +495,74 @@ public class GenesisBlueprintTests
         Assert.Contains("невалиден", error.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Player_and_agent_cargo_stays_out_of_ship_slots()
+    {
+        var catalog = ShipCatalog();
+        var config = ShipConfig(
+            "bp_lab_ship_test",
+            "5000000",
+            cargo: new Dictionary<string, string>
+            {
+                ["101"] = "10",
+            });
+        var spawned = GenesisSpawner.Spawn(config, catalog);
+        var ship = WithController(spawned.Ship, 1001);
+        var agent = WithController(spawned.Ship, 1002, id: spawned.Ship.Id + 1000);
+        var entities = new List<WorldEntityRecord> { ship, agent };
+        var masses = new Dictionary<ulong, UInt128>(spawned.TargetMasses)
+        {
+            [(ulong)agent.Id] = spawned.TargetMasses[(ulong)spawned.Ship.Id],
+        };
+
+        var compositions = GenesisComposition.Build(
+            config, entities, labCatalog: catalog, targetMasses: masses);
+
+        foreach (var entity in entities)
+        {
+            var composition = compositions[(ulong)entity.Id];
+            Assert.Equal(new UInt128(0, 5_000_010),
+                composition.Values.Aggregate(UInt128.Zero, (sum, amount) => sum + amount));
+            Assert.Equal(new UInt128(0, 10), composition[SubstanceLedgers.Protium]);
+        }
+
+        var plan = GenesisSynthesisPlanner.Build(
+            compositions.Select(pair => (new EntityId(pair.Key), pair.Value)).ToList(), []);
+        var populated = GenesisSlotPopulator.Populate(
+            entities, plan, catalog, config.GetPlayerShipCargo());
+
+        foreach (var entity in populated)
+        {
+            var slots = BlueprintSerializer.Deserialize(entity.SlotsJson);
+            Assert.NotNull(slots);
+            var flat = BlueprintValidator.FlattenTotalMaterials(slots!);
+            Assert.Equal(new UInt128(0, 5_000_000),
+                flat.Values.Aggregate(UInt128.Zero, (sum, amount) => sum + amount));
+            Assert.DoesNotContain(SubstanceLedgers.Protium, flat.Keys);
+        }
+    }
+
+    private static WorldEntityRecord WithController(WorldEntityRecord source, long playerId, long? id = null) => new()
+    {
+        Id = id ?? source.Id,
+        TemplateName = source.TemplateName,
+        DisplayName = source.DisplayName,
+        X = source.X,
+        Y = source.Y,
+        SlotsJson = source.SlotsJson,
+        ParentEntityId = source.ParentEntityId,
+        BlueprintId = source.BlueprintId,
+        Properties = source.Properties,
+        State = source.State,
+        ControllerPlayerId = playerId,
+    };
+
     private static GenesisConfig ShipConfig(
-        string blueprintId, string mass, string role = "", string starterProtium = "0") => new()
+        string blueprintId,
+        string mass,
+        string role = "",
+        string starterProtium = "0",
+        Dictionary<string, string>? cargo = null) => new()
     {
         Seed = 42,
         StarterShipProtium = starterProtium,
@@ -505,6 +571,7 @@ public class GenesisBlueprintTests
             BlueprintId = blueprintId,
             Role = role,
             Mass = mass,
+            Cargo = cargo ?? new Dictionary<string, string>(),
         },
         SpiralGalaxy = new GenesisConfig.SpiralGalaxyConfig
         {

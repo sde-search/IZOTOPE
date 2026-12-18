@@ -267,6 +267,12 @@
 - Проверки: `dotnet build` — 0 ошибок, `dotnet test` — 582, `cd tests/ui && npm test` — 122.
 - Live test `fd9f9a0` (7778/5181): через конструктор исправлены `bp_lab_n_193784f4` (101→1), `prop_n_90dc4265` (`mass_mode=total`), `prop_n_b592bb1c` (`mining.t1` числа, радиус 1..3 дн., `units_per_day=1000`, `substance_pick=lowest`); тестовый мир пересобран через админку (Genesis PASS, `isWorldGenerated: true`); `/api/mechanics` — 13 ключей, `/api/dev/mechanics` отдаёт `commands`; крафт `plan/status` 200, запуск без материалов 400, чужой `entityId` 403.
 
+## Стартовый груз и буровой корабль (`[Добавлено 2026-12-18]`)
+
+- `playerShip.cargo` в `genesis_config.json`: 107×10, 110×10, 208×50, 206×100, 322×1000, 321×1000, 101×10, 301×1000, 315×2000 — свободный груз игрока 1001 и агента 1002; обязан быть кратен `RecipeRegistry.GetExactBatch`, иначе Genesis откажет (остаток ушёл бы в энтропию).
+- `GenesisComposition.WithPlayerCargo` добавляет груз, `GenesisSlotPopulator` вычитает его из `MintToEntity` перед ячейками; агентский корабль клонирует шаблон/чертёж/свойства/массу стартового корабля.
+- Проверки: ядро 583, UI 122. План: `Documents/plans/2026-12-18_20-22_starter_cargo_drill_ship.md`.
+
 ## Проверки
 
 ```

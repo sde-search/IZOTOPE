@@ -51,6 +51,27 @@ public sealed partial class GenesisConfig
         return UInt128.Zero;
     }
 
+    /// <summary>Свободный стартовый груз кораблей игрока и агента из playerShip.cargo.</summary>
+    public IReadOnlyDictionary<LedgerId, UInt128> GetPlayerShipCargo()
+    {
+        var result = new Dictionary<LedgerId, UInt128>();
+        foreach (var (key, value) in PlayerShip.Cargo)
+        {
+            if (!uint.TryParse(key, out var ledgerId)
+                || !SubstanceLedgers.AllSubstances.Any(id => id.Value == ledgerId))
+                throw new InvalidOperationException($"playerShip.cargo: неизвестное вещество '{key}'.");
+            if (!UInt128.TryParse(value, out var amount) || amount == UInt128.Zero)
+                throw new InvalidOperationException($"playerShip.cargo: некорректное количество {key}={value}.");
+            var ledger = new LedgerId(ledgerId);
+            var batch = RecipeRegistry.GetExactBatch(ledger).BatchSize;
+            if (amount % batch != UInt128.Zero)
+                throw new InvalidOperationException(
+                    $"playerShip.cargo: количество {key}={value} не кратно партии рецепта {batch} — остаток уйдёт в энтропию.");
+            result[ledger] = result.GetValueOrDefault(ledger) + amount;
+        }
+        return result;
+    }
+
     /// <summary>Возвращает массу шаблона как UInt128.</summary>
     public UInt128 GetEntityMass(string templateName)
     {
@@ -124,6 +145,12 @@ public sealed partial class GenesisConfig
 
         /// <summary>Целевая масса корабля. Пусто — сумма ячеек чертежа (стартер — 5 000 000).</summary>
         public string Mass { get; init; } = "";
+
+        /// <summary>
+        /// Дополнительный свободный груз в трюме стартовых кораблей игрока и агента
+        /// (LedgerId → масса). В ячейки чертежа не входит: можно тратить на постройку.
+        /// </summary>
+        public Dictionary<string, string> Cargo { get; init; } = new();
     }
 
     public sealed class SpiralGalaxyConfig
