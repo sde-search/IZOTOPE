@@ -1,5 +1,6 @@
 using Izotope.Core.Constants;
 using Izotope.Core.Mechanics;
+using Izotope.Core.Storage;
 
 namespace Izotope.Infrastructure.Mechanics;
 
@@ -18,7 +19,7 @@ public sealed class BuildEntityEffectHandler : IEffectHandler
         var entityId = await world.AllocateEntityIdAsync(ct);
         var plan = BuildEntityPlanner.Create(build, entityId);
         var built = new EntityId((ulong)entityId);
-        var builder = build.Builder;
+        var source = build.ComponentsFrom ?? build.Builder;
 
         await world.BulkInsertAsync([plan.Entity], ct);
         context.CreatedEntities[effect] = entityId;
@@ -27,13 +28,13 @@ public sealed class BuildEntityEffectHandler : IEffectHandler
         {
             foreach (var transfer in plan.Transfers)
             {
+                await CreateAccountAsync(ledger, source, transfer.Ledger);
                 await ledger.CreateAccountAsync(built, transfer.Ledger);
-                await ledger.CreateAccountAsync(builder, transfer.Ledger);
             }
 
             var batch = plan.Transfers
                 .Select(transfer => (
-                    AccountId.From(builder, transfer.Ledger),
+                    AccountId.From(source, transfer.Ledger),
                     AccountId.From(built, transfer.Ledger),
                     new QuantumMass(transfer.Amount),
                     ledger.NextTransferId()))
@@ -48,6 +49,14 @@ public sealed class BuildEntityEffectHandler : IEffectHandler
         }
     }
 
+    private static Task CreateAccountAsync(
+        ILedgerService ledger,
+        EntityId entity,
+        LedgerId ledgerId) =>
+        entity.Value < SystemEntityIds.FirstEntityId
+            ? ledger.CreateSystemAccountAsync(entity, ledgerId)
+            : ledger.CreateAccountAsync(entity, ledgerId);
+
     public async Task RollbackAsync(MechanicEffect effect, EffectContext context, CancellationToken ct)
     {
         if (effect is not BuildEntityEffect build
@@ -56,6 +65,7 @@ public sealed class BuildEntityEffectHandler : IEffectHandler
             return;
 
         var built = new EntityId((ulong)entityId);
+        var source = build.ComponentsFrom ?? build.Builder;
         if (context.Ledger != null)
         {
             var batch = build.Components
@@ -63,7 +73,7 @@ public sealed class BuildEntityEffectHandler : IEffectHandler
                 .OrderBy(pair => pair.Key)
                 .Select(pair => (
                     AccountId.From(built, new LedgerId(pair.Key)),
-                    AccountId.From(build.Builder, new LedgerId(pair.Key)),
+                    AccountId.From(source, new LedgerId(pair.Key)),
                     new QuantumMass(pair.Value),
                     context.Ledger.NextTransferId()))
                 .ToList();

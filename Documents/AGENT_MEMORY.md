@@ -75,6 +75,8 @@
 
 - Этап 1 (Core) готов: `CraftSettings`, `CraftMath`, `CraftPlacement`, `BlueprintRecipeMath`; тесты `CraftSettingsTests`/`CraftMathTests`/`CraftPlacementTests`, всего 541; сервер/UI/данные — дальше.
 
+- Этап 2a готов: `CraftEscrow = 6`, `TransferBatchEffect`/handler, `ConvertSubstanceEffect`/handler, `BuildEntityEffect.ComponentsFrom`, `BlueprintInfo.Nodes` + заполнение в `BlueprintCatalogProvider`; `CraftEffectsTests` (7), всего 548.
+
 ## CI/CD, сервер и деплой (`[Добавлено 2026-12-17]`)
 
 ### Сервер и доступ

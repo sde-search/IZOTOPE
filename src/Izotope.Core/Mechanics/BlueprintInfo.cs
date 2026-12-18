@@ -10,6 +10,7 @@ public sealed class BlueprintInfo
     public required string Category { get; init; }
     public IReadOnlyList<BlueprintCellRef> Cells { get; init; } = [];
     public IReadOnlyList<string> Properties { get; init; } = [];
+    public IReadOnlyList<BlueprintGraphNode> Nodes { get; init; } = [];
 
     public UInt128 TotalMass
     {

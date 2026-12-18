@@ -71,6 +71,7 @@ public sealed class BlueprintCatalogProvider
                 .Select(use => use.PropertyId)
                 .Distinct(StringComparer.Ordinal)
                 .ToList(),
+            Nodes = graph.Nodes.ToList(),
         };
     }
 }

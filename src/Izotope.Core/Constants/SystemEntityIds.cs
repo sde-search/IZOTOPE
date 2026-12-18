@@ -22,6 +22,9 @@ public static class SystemEntityIds
     /// <summary>Приёмник энтропии (потери, распад, тепло, остатки деления).</summary>
     public static readonly EntityId EntropySink = new(5);
 
+    /// <summary>Временное хранение компонентов при производстве craft (до завершения).</summary>
+    public static readonly EntityId CraftEscrow = new(6);
+
     // === Системные счета сред Яруса 3 (315..322), пока не разложены на отдельные тела карты ===
     public static readonly EntityId EnvironmentAsteroids     = new(10);
     public static readonly EntityId EnvironmentComets        = new(11);
