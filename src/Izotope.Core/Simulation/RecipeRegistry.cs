@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Izotope.Core.Constants;
 
 namespace Izotope.Core.Simulation;
@@ -12,7 +13,7 @@ public static class RecipeRegistry
     private static readonly Dictionary<LedgerId, SynthesisRecipe> BaseRecipes = BuildRegistry();
 
     /// <summary>Переопределённые рецепты (из файла игры).</summary>
-    private static readonly Dictionary<LedgerId, SynthesisRecipe> OverrideRecipes = new();
+    private static readonly ConcurrentDictionary<LedgerId, SynthesisRecipe> OverrideRecipes = new();
 
     private static Dictionary<LedgerId, SynthesisRecipe> BuildRegistry()
     {
@@ -46,7 +47,7 @@ public static class RecipeRegistry
     /// </summary>
     public static void RemoveOverride(LedgerId product)
     {
-        OverrideRecipes.Remove(product);
+        OverrideRecipes.TryRemove(product, out _);
     }
 
     /// <summary>

@@ -6,6 +6,8 @@ namespace Izotope.Server.Services;
 /// <summary>
 /// Файл игры с ручными именами веществ. Ключ — LedgerId, значение — часть имени
 /// без тирового префикса. Нет ключа — используется дефолт <c>T{tier}_{slug}{NN}</c>.
+/// Файл читают и пишут несколько процессов, поэтому перед каждым чтением/записью
+/// проверяется метка времени и размер файла.
 /// </summary>
 public sealed class SubstanceNameFileStore
 {
@@ -16,18 +18,24 @@ public sealed class SubstanceNameFileStore
 
     private readonly string _path;
     private readonly object _gate = new();
-    private Dictionary<uint, string> _overrides = new();
+    private Dictionary<uint, string> _overrides;
+    private DateTime _lastWriteUtc;
+    private long _lastLength;
+    private bool _registryBound;
 
     public SubstanceNameFileStore(string path)
     {
         _path = path;
+        _overrides = ReadFile();
+        CaptureStamp();
     }
 
     public void LoadAndApply()
     {
         lock (_gate)
         {
-            _overrides = ReadFile();
+            _registryBound = true;
+            RefreshIfChanged();
             SubstanceNames.ApplyOverrides(_overrides);
         }
     }
@@ -35,16 +43,21 @@ public sealed class SubstanceNameFileStore
     public bool IsOverridden(uint ledgerId)
     {
         lock (_gate)
+        {
+            RefreshIfChanged();
             return _overrides.ContainsKey(ledgerId);
+        }
     }
 
     public void Save(uint ledgerId, string editablePart)
     {
         lock (_gate)
         {
+            _registryBound = true;
+            RefreshIfChanged();
             _overrides[ledgerId] = editablePart;
             WriteFile();
-            SubstanceNames.SetOverride(new LedgerId(ledgerId), editablePart);
+            SubstanceNames.ApplyOverrides(_overrides);
         }
     }
 
@@ -52,10 +65,49 @@ public sealed class SubstanceNameFileStore
     {
         lock (_gate)
         {
+            _registryBound = true;
+            RefreshIfChanged();
             _overrides.Remove(ledgerId);
             WriteFile();
-            SubstanceNames.ResetOverride(new LedgerId(ledgerId));
+            SubstanceNames.ApplyOverrides(_overrides);
         }
+    }
+
+    /// <summary>
+    /// Перечитывает файл, если он изменился извне (другой процесс). Вызывается только под <see cref="_gate"/>.
+    /// </summary>
+    private void RefreshIfChanged()
+    {
+        var info = new FileInfo(_path);
+        if (!info.Exists)
+        {
+            if (_overrides.Count > 0 || _lastLength != 0)
+            {
+                _overrides = new Dictionary<uint, string>();
+                _lastWriteUtc = default;
+                _lastLength = 0;
+                if (_registryBound)
+                    SubstanceNames.ApplyOverrides(_overrides);
+            }
+
+            return;
+        }
+
+        if (info.LastWriteTimeUtc == _lastWriteUtc && info.Length == _lastLength)
+            return;
+
+        _overrides = ReadFile();
+        _lastWriteUtc = info.LastWriteTimeUtc;
+        _lastLength = info.Length;
+        if (_registryBound)
+            SubstanceNames.ApplyOverrides(_overrides);
+    }
+
+    private void CaptureStamp()
+    {
+        var info = new FileInfo(_path);
+        _lastWriteUtc = info.Exists ? info.LastWriteTimeUtc : default;
+        _lastLength = info.Exists ? info.Length : 0;
     }
 
     private Dictionary<uint, string> ReadFile()
@@ -82,11 +134,8 @@ public sealed class SubstanceNameFileStore
 
     private void WriteFile()
     {
-        var dir = Path.GetDirectoryName(_path);
-        if (!string.IsNullOrEmpty(dir))
-            Directory.CreateDirectory(dir);
-
         var raw = _overrides.ToDictionary(pair => pair.Key.ToString(), pair => pair.Value);
-        File.WriteAllText(_path, JsonSerializer.Serialize(raw, Json));
+        AtomicFile.WriteAllText(_path, JsonSerializer.Serialize(raw, Json));
+        CaptureStamp();
     }
 }

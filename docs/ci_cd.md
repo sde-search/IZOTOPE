@@ -83,8 +83,8 @@
 1. Определяет порты, каталоги, env-файлы по таблице
 2. Источник: `GITHUB_WORKSPACE` (если CI) или git worktree из origin
 3. `dotnet publish -c Release -r linux-x64 --self-contained false` для Server и Constructors
-4. Создаёт Data-каталог окружения (если первый деплой — seed из коммита)
-5. Symlink: `src/Izotope.Server/Data` → `/opt/izotope/<env>/data`
+4. Общий Data-каталог `/opt/izotope/data` (миграция старого `data` с бэкапом, `IZOTOPE_SYNC_DATA=1` — из релиза)
+5. Symlink: `src/Izotope.Server/Data` → `/opt/izotope/data`
 6. Переносит `.agent_api_key` между релизами
 7. Переключает `current`, `previous`, пишет `deployed.sha`
 8. Перезапускает оба systemd-сервиса окружения
@@ -110,10 +110,18 @@
 
 ## Политика Data/*.json
 
-Сервер и конструктор читают JSON-файлы из `src/Izotope.Server/Data/`. При деплое:
-- В релизе `src/Izotope.Server/Data` — **symlink** на `/opt/izotope/<env>/data/`
-- Runtime-правки (конструктор пишет `lab_blueprints.json`, `game_properties.json`) сохраняются между релизами
-- При первом деплое в пустое окружение Data/*.json копируются из коммита
+Сервер и конструктор читают JSON-файлы из `src/Izotope.Server/Data/`. Общий
+источник для test и prod — `/opt/izotope/data` (подробно — `docs/data_editing.md`).
+При деплое:
+- `/opt/izotope/<env>/data` — symlink на `/opt/izotope/data`; в релизе
+  `src/Izotope.Server/Data` — symlink на `/opt/izotope/data`
+- Runtime-правки сохраняются между релизами; существующие файлы deploy не перезаписывает
+- При первом деплое/миграции отсутствующие Data/*.json копируются из коммита;
+  старый каталог окружения сохраняется в `data.backup.<ts>`
+- `IZOTOPE_SYNC_DATA=1` — перезаписать общий Data из релиза (git как эталон)
+- Писать Data может только конструктор (`5180`/`5181`); игровой сервер отклоняет
+  мутации `/api/dev/*` (`403`, `DevWriteGuard`)
+- Локально↔сервер: `bash scripts/ci/sync-data.sh push|pull` (с бэкапом)
 - `Data/*.json` **не коммитятся** и не удаляются при деплое
 
 ## Первичное развёртывание (Genesis)

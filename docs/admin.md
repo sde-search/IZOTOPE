@@ -165,3 +165,10 @@ API (оба требуют `X-Admin-Key` или `Authorization: Bearer <admin ke
 sudo cp deploy/systemd/izotope-world-regen@.service /etc/systemd/system/
 sudo systemctl daemon-reload
 ```
+
+## Запись Data-файлов
+
+Файлы `src/Izotope.Server/Data/*.json` правятся только через конструктор
+(порты 5180/5181). Игровой сервер отклоняет мутации `/api/dev/*` ответом `403`
+(`DevWriteGuard`), разрешая чтение и read-only превью/калькулятор. Подробности —
+`docs/data_editing.md`.

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Izotope.Core.Constants;
 using Izotope.Core.Simulation;
 
@@ -11,7 +12,7 @@ namespace Izotope.Core.Blueprints;
 /// </summary>
 public sealed class MaterialTraitRegistry
 {
-    private readonly Dictionary<LedgerId, MaterialTraits> _traits = new();
+    private readonly ConcurrentDictionary<LedgerId, MaterialTraits> _traits = new();
 
     private static readonly Dictionary<LedgerId, MaterialTraits> BasePrecursorTraits = new()
     {

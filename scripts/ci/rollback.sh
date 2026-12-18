@@ -3,8 +3,8 @@
 # Откат окружения  <test|prod>  на предыдущий релиз (previous -> current).
 # Использование:  bash scripts/ci/rollback.sh <test|prod>
 #
-# Базу и Data/*.json НЕ трогает: runtime-правки хранятся в устойчивом
-# /opt/izotope/<env>/data и survive между релизами.
+# Базу и Data/*.json НЕ трогает: runtime-правки хранятся в едином
+# /opt/izotope/data (symlink из /opt/izotope/<env>/data) и survive между релизами.
 set -u
 
 ENV_NAME="${1:-}"

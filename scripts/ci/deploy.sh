@@ -51,6 +51,7 @@ CURRENT_LINK="$BASE_DIR/current"
 PREVIOUS_LINK="$BASE_DIR/previous"
 DEPLOYED_FILE="$BASE_DIR/deployed.sha"
 DATA_DIR="$BASE_DIR/data"
+SHARED_DATA_DIR="${IZOTOPE_SHARED_DATA_DIR:-/opt/izotope/data}"
 SHORT_SHA="${SHA:0:12}"
 NEW_REL="$RELEASE_DIR/$SHORT_SHA"
 KEEP_RELEASES=3
@@ -138,26 +139,59 @@ mkdir -p "$NEW_REL/scripts"
 cp -a "$SRC_DIR/scripts/ci" "$NEW_REL/scripts/ci"
 chmod +x "$NEW_REL/scripts/ci/"*.sh
 
-# --- 2. Shared Data-каталог окружения (runtime-правки живут между релизами) ---
+# --- 2. Единый Data-каталог (runtime-правки живут между релизами) ------------
 # Сервер и конструктор читают Data через src/Izotope.Server/Data.
-# В релизе мы делаем src/Izotope.Server/Data -> symlink на устойчивый $DATA_DIR окружения.
-mkdir -p "$DATA_DIR"
-
-# Первый релиз в окружении: если Data/*.json ещё нет — взять чистые из коммита.
-for f in game_properties.json lab_blueprints.json material_traits.json \
-         recipe_overrides.json substance_names.json trait_axis_names.json; do
-    if [[ -f "$SRC_DIR/src/Izotope.Server/Data/$f" && ! -f "$DATA_DIR/$f" ]]; then
-        cp -a "$SRC_DIR/src/Izotope.Server/Data/$f" "$DATA_DIR/$f"
-        echo "[deploy]   seed Data/$f (первый релиз)"
+# Единый источник для test/prod: $SHARED_DATA_DIR; $BASE_DIR/data — symlink на него.
+# При первой миграции старый каталог окружения сохраняется в data.backup.<ts>,
+# а отсутствующие в общем каталоге файлы копируются из него.
+mkdir -p "$SHARED_DATA_DIR"
+if [[ -L "$DATA_DIR" ]]; then
+    if [[ "$(readlink "$DATA_DIR")" != "$SHARED_DATA_DIR" ]]; then
+        rm -f "$DATA_DIR"
+        ln -sfn "$SHARED_DATA_DIR" "$DATA_DIR"
     fi
-done
+elif [[ -d "$DATA_DIR" ]]; then
+    BACKUP_DIR="$BASE_DIR/data.backup.$(date -u +%Y%m%d-%H%M%S)"
+    cp -a "$DATA_DIR" "$BACKUP_DIR"
+    for f in game_properties.json lab_blueprints.json material_traits.json \
+             recipe_overrides.json substance_names.json trait_axis_names.json; do
+        if [[ -f "$DATA_DIR/$f" && ! -f "$SHARED_DATA_DIR/$f" ]]; then
+            cp -a "$DATA_DIR/$f" "$SHARED_DATA_DIR/$f"
+        fi
+    done
+    rm -rf "$DATA_DIR"
+    ln -sfn "$SHARED_DATA_DIR" "$DATA_DIR"
+    echo "[deploy]   data -> $SHARED_DATA_DIR (backup: $BACKUP_DIR)"
+elif [[ ! -e "$DATA_DIR" ]]; then
+    ln -sfn "$SHARED_DATA_DIR" "$DATA_DIR"
+fi
+
+# По умолчанию seed только отсутствующих файлов (runtime-правки сохраняются).
+# IZOTOPE_SYNC_DATA=1 — перезаписать Data из релиза (git как эталон).
+if [[ "${IZOTOPE_SYNC_DATA:-0}" == "1" ]]; then
+    for f in game_properties.json lab_blueprints.json material_traits.json \
+             recipe_overrides.json substance_names.json trait_axis_names.json; do
+        if [[ -f "$SRC_DIR/src/Izotope.Server/Data/$f" ]]; then
+            cp -a "$SRC_DIR/src/Izotope.Server/Data/$f" "$SHARED_DATA_DIR/$f"
+            echo "[deploy]   sync Data/$f из релиза (IZOTOPE_SYNC_DATA=1)"
+        fi
+    done
+else
+    for f in game_properties.json lab_blueprints.json material_traits.json \
+             recipe_overrides.json substance_names.json trait_axis_names.json; do
+        if [[ -f "$SRC_DIR/src/Izotope.Server/Data/$f" && ! -f "$SHARED_DATA_DIR/$f" ]]; then
+            cp -a "$SRC_DIR/src/Izotope.Server/Data/$f" "$SHARED_DATA_DIR/$f"
+            echo "[deploy]   seed Data/$f (первый релиз)"
+        fi
+    done
+fi
 
 # Конструктор пишет в src/Izotope.Server/Data/*.json — эта каталог и должна
 # стать symlink. Publish не создаёт Data/ для Server (JSON не часть csproj content).
 SERVER_DATA_LINK="$NEW_REL/src/Izotope.Server/Data"
 rm -rf "$SERVER_DATA_LINK"
-ln -sfn "$DATA_DIR" "$SERVER_DATA_LINK"
-echo "[deploy]   src/Izotope.Server/Data -> $DATA_DIR"
+ln -sfn "$SHARED_DATA_DIR" "$SERVER_DATA_LINK"
+echo "[deploy]   src/Izotope.Server/Data -> $SHARED_DATA_DIR"
 
 # .agent_api_key: постоянный ключ агента переносим между релизами окружения.
 if [[ -f "$BASE_DIR/.agent_api_key" ]]; then

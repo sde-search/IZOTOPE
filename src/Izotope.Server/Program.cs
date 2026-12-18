@@ -162,6 +162,10 @@ var savedLab = app.Services.GetService<CustomBlueprintRepository>();
 if (savedLab != null)
     labBlueprints.ImportMissing(await savedLab.ListAsync());
 
+// Запись в Data/*.json через /api/dev/* разрешена только конструктору (5180/5181),
+// игровой сервер отвечает 403 до Auth/Idempotency и маппинга эндпоинтов.
+app.UseMiddleware<DevWriteGuard>();
+
 // Auth + persistent Idempotency middleware
 app.UseAuthMiddleware();
 app.UseMiddleware<IdempotencyMiddleware>();

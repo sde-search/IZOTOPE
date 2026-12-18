@@ -7,6 +7,8 @@ namespace Izotope.Server.Services;
 /// <summary>
 /// Файл игры с ручными подписями восьми осей вещества. Ключ — стабильное имя оси
 /// (<c>density</c>…), значение — подпись. Нет ключа — используется дефолт <c>axisNN</c>.
+/// Файл читают и пишут несколько процессов, поэтому перед каждым чтением/записью
+/// проверяется метка времени и размер файла.
 /// </summary>
 public sealed class TraitAxisNameFileStore
 {
@@ -19,18 +21,24 @@ public sealed class TraitAxisNameFileStore
 
     private readonly string _path;
     private readonly object _gate = new();
-    private Dictionary<string, string> _overrides = new(StringComparer.Ordinal);
+    private Dictionary<string, string> _overrides;
+    private DateTime _lastWriteUtc;
+    private long _lastLength;
+    private bool _registryBound;
 
     public TraitAxisNameFileStore(string path)
     {
         _path = path;
+        _overrides = ReadFile();
+        CaptureStamp();
     }
 
     public void LoadAndApply()
     {
         lock (_gate)
         {
-            _overrides = ReadFile();
+            _registryBound = true;
+            RefreshIfChanged();
             TraitAxisNames.ApplyOverrides(_overrides);
         }
     }
@@ -38,7 +46,10 @@ public sealed class TraitAxisNameFileStore
     public bool IsOverridden(string key)
     {
         lock (_gate)
+        {
+            RefreshIfChanged();
             return _overrides.ContainsKey(key);
+        }
     }
 
     public void Save(string key, string title)
@@ -53,9 +64,11 @@ public sealed class TraitAxisNameFileStore
 
         lock (_gate)
         {
+            _registryBound = true;
+            RefreshIfChanged();
             _overrides[key] = value;
             WriteFile();
-            TraitAxisNames.SetOverride(key, value);
+            TraitAxisNames.ApplyOverrides(_overrides);
         }
     }
 
@@ -63,10 +76,49 @@ public sealed class TraitAxisNameFileStore
     {
         lock (_gate)
         {
+            _registryBound = true;
+            RefreshIfChanged();
             _overrides.Remove(key);
             WriteFile();
-            TraitAxisNames.ResetOverride(key);
+            TraitAxisNames.ApplyOverrides(_overrides);
         }
+    }
+
+    /// <summary>
+    /// Перечитывает файл, если он изменился извне (другой процесс). Вызывается только под <see cref="_gate"/>.
+    /// </summary>
+    private void RefreshIfChanged()
+    {
+        var info = new FileInfo(_path);
+        if (!info.Exists)
+        {
+            if (_overrides.Count > 0 || _lastLength != 0)
+            {
+                _overrides = new Dictionary<string, string>(StringComparer.Ordinal);
+                _lastWriteUtc = default;
+                _lastLength = 0;
+                if (_registryBound)
+                    TraitAxisNames.ApplyOverrides(_overrides);
+            }
+
+            return;
+        }
+
+        if (info.LastWriteTimeUtc == _lastWriteUtc && info.Length == _lastLength)
+            return;
+
+        _overrides = ReadFile();
+        _lastWriteUtc = info.LastWriteTimeUtc;
+        _lastLength = info.Length;
+        if (_registryBound)
+            TraitAxisNames.ApplyOverrides(_overrides);
+    }
+
+    private void CaptureStamp()
+    {
+        var info = new FileInfo(_path);
+        _lastWriteUtc = info.Exists ? info.LastWriteTimeUtc : default;
+        _lastLength = info.Exists ? info.Length : 0;
     }
 
     private Dictionary<string, string> ReadFile()
@@ -91,10 +143,7 @@ public sealed class TraitAxisNameFileStore
 
     private void WriteFile()
     {
-        var dir = Path.GetDirectoryName(_path);
-        if (!string.IsNullOrEmpty(dir))
-            Directory.CreateDirectory(dir);
-
-        File.WriteAllText(_path, JsonSerializer.Serialize(_overrides, Json));
+        AtomicFile.WriteAllText(_path, JsonSerializer.Serialize(_overrides, Json));
+        CaptureStamp();
     }
 }

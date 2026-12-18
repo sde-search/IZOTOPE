@@ -22,6 +22,19 @@
 - Данные: `bp_lab_n_193784f4` ячейка 101 масса `10 → 1` (≈48.5 тыс. при массе 5 млн, ≤ бака 50 000); `prop_n_90dc4265` `mass_mode = "total"`, `reference_mass` не задан (=0, сухая масса).
 - План: `Documents/plans/2026-12-18_10-50_fuel_tank_and_mass.md`.
 
+## Запись Data/*.json только через конструктор (`[Добавлено 2026-12-18]`)
+
+- В `Izotope.Server` middleware `DevWriteGuard` (`Features/Materials/DevWriteGuard.cs`) подключён в `Program.cs` до `UseAuthMiddleware`/`IdempotencyMiddleware`/`Map*Endpoints`; не подключён в `Izotope.Constructors`.
+- Для `/api/dev/*`: `GET`/`HEAD`/`OPTIONS` и read-only `POST /api/dev/blueprints/preview`, `POST /api/dev/mechanics/speed/calc` разрешены; остальные `POST`/`PUT`/`PATCH`/`DELETE` → `403` JSON `{ "error": "Запись в Data доступна только через конструктор (порты 5180/5181)." }` до аутентификации и idempotency.
+- Документ: `docs/data_editing.md`; тесты: `DevWriteGuardTests`.
+
+## Единый Data и синхронизация (`[Добавлено 2026-12-18]`)
+
+- `/opt/izotope/data` — единый Data-каталог для test/prod; `/opt/izotope/{test,prod}/data` → symlink; бэкапы в `/opt/izotope/data.backups/`. В релизе `src/Izotope.Server/Data` → symlink на `/opt/izotope/data`.
+- `scripts/ci/deploy.sh`: общий каталог, миграция старого `data` в `data.backup.<ts>`, существующие файлы не перезаписывает; `IZOTOPE_SYNC_DATA=1` — из релиза. `scripts/ci/sync-data.sh push|pull` — локальный репозиторий ↔ сервер (бэкап, 5 последних). Документ `docs/data_editing.md`, `docs/ci_cd.md`.
+- Hot-reload: `MaterialTraitFileStore`, `RecipeFileStore`, `SubstanceNameFileStore`, `TraitAxisNameFileStore` перечитывают по mtime+length, пишут через `AtomicFile` (tmp+move), применяют к реестрам; `MaterialTraitRegistry`/`RecipeRegistry` — `ConcurrentDictionary`. `FileStoreSyncTests` (8), ядро 457, UI 115.
+- Сервер: `DevWriteGuard` блокирует мутации `/api/dev/*` (кроме preview/calc), пишет только конструктор 5180/5181.
+
 ## CI/CD, сервер и деплой (`[Добавлено 2026-12-17]`)
 
 ### Сервер и доступ
