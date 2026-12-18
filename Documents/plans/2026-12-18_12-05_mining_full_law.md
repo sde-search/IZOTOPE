@@ -61,3 +61,10 @@
 - `dotnet build`, `dotnet test`.
 - Живой прогон после деплоя: `GET /api/dev/mechanics` на `5181` содержит `mining.t1/t2/t3`; property-lab показывает 7 полей; превью чертежа с `reader = mining.tN` даёт `hasMechanic: true`.
 - `Data/*.json` не коммитить без указания оператора.
+
+## Применено через конструктор (2026-12-18)
+
+- Вещества: `110` → `T1_Catalyst`, `206` → `T2_Helios`, `321` → `T3_Tachyon` (свободные вещества с дефолтными именами; `Data/substance_names.json`).
+- Свойства: `prop_n_b592bb1c` «Добыча T1» (`mining.t1`, вещества 107/110, rate 60, radius 1..3 дн.); `prop_t2_03ff8e16` «Добыча T2» (`mining.t2`, 208/206, rate 40, radius 1..5 дн.); `prop_t3_04ff8fa9` «Добыча T3» (`mining.t3`, 322/321, rate 20, radius 1..8 дн.). Общие: `units_per_day=1000`, `target=any`, `substance_pick=lowest`.
+- Чертёж `bp_lab_n_9da9fd0a` «Буровой корабль» (`Ship`, масса 100, ячейки 107×10, 110×10, 208×10, 206×10, 322×10, 321×10, 101×10, 301×10, 315×20; свойства cargo/speed/tank/fuel/mining.t1/t2/t3). Превью прошло: все 7 каналов `hasMechanic=true`, `covered=true`; добыча 21/29/20 квант/ч с учётом КПД состава.
+- Live: `5181` и `7778` отдают `mining.t1/t2/t3`; на `7778` имена веществ старые до перезапуска сервера. Бэкапы Data на сервере: `/tmp/bak_mining_*.json`.

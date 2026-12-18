@@ -53,6 +53,13 @@
 - Часовой тик: обязателен `cargo`; свободный трюм через `CargoCapacity`/`TankCapacity`/`CargoBook`; один `TransferEffect` цель→корабль 1:1, без потерь и `ENTROPY_SINK`.
 - Тесты: `MiningSettingsTests`, `MiningMathTests`, `MiningMechanicTests`; всего 506. План: `Documents/plans/2026-12-18_12-05_mining_full_law.md`; `docs/trait_axes.md` (ось mining не читается).
 
+## Добыча в конструкторе: вещества, свойства, чертёж (`[Добавлено 2026-12-18]`)
+
+- Вещества мощности переименованы через конструктор `5181`: `110` → `T1_Catalyst`, `206` → `T2_Helios`, `321` → `T3_Tachyon` (`Data/substance_names.json`).
+- Свойства: `prop_n_b592bb1c` → «Добыча T1» (`mining.t1`, вещества 107/110, rate 60, power 110, радиус 1..3 дн.); `prop_t2_03ff8e16` «Добыча T2» (`mining.t2`, 208/206, rate 40, power 206, радиус 1..5 дн.); `prop_t3_04ff8fa9` «Добыча T3» (`mining.t3`, 322/321, rate 20, power 321, радиус 1..8 дн.); `units_per_day=1000`, `target=any`, `substance_pick=lowest`.
+- Чертёж `bp_lab_n_9da9fd0a` «Буровой корабль» (`Ship`, масса 100, ячейки 107/110/208/206/322/321/101/301/315, свойства cargo/speed/tank/fuel/mining.t1/t2/t3). Превью: все 7 каналов `hasMechanic=true`, `covered=true`, добыча 21/29/20 квант/ч (с КПД состава).
+- Live: `5181` и `7778` отдают механики `mining.t1/t2/t3` и новые свойства; имена на `7778` — старые до перезапуска (чтение материалов не обновляет имена); `Data/*.json` не коммитить, бэкапы `/tmp/bak_mining_*.json`.
+
 ## CI/CD, сервер и деплой (`[Добавлено 2026-12-17]`)
 
 ### Сервер и доступ
