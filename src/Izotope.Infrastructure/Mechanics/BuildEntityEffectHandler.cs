@@ -40,11 +40,13 @@ public sealed class BuildEntityEffectHandler : IEffectHandler
                     ledger.NextTransferId()))
                 .ToList();
             await ledger.TransferBatchLinkedAsync(batch, linked: true);
+            context.AppliedTransferIds[effect] = batch.Select(entry => entry.Item4).ToList();
         }
         catch
         {
             await world.DeleteEntityAsync(entityId, ct);
             context.CreatedEntities.Remove(effect);
+            context.AppliedTransferIds.Remove(effect);
             throw;
         }
     }
@@ -68,16 +70,26 @@ public sealed class BuildEntityEffectHandler : IEffectHandler
         var source = build.ComponentsFrom ?? build.Builder;
         if (context.Ledger != null)
         {
-            var batch = build.Components
+            var active = build.Components
                 .Where(pair => pair.Value > UInt128.Zero)
                 .OrderBy(pair => pair.Key)
-                .Select(pair => (
-                    AccountId.From(built, new LedgerId(pair.Key)),
-                    AccountId.From(source, new LedgerId(pair.Key)),
-                    new QuantumMass(pair.Value),
-                    context.Ledger.NextTransferId()))
                 .ToList();
-            await context.Ledger.TransferBatchLinkedAsync(batch, linked: true);
+            if (active.Count > 0
+                && context.AppliedTransferIds.TryGetValue(effect, out var forwardIds)
+                && forwardIds.Count == active.Count)
+            {
+                // Обратные переводы получают стабильные id от прямых, чтобы откат был идемпотентен.
+                var batch = active
+                    .Select((pair, index) => (
+                        AccountId.From(built, new LedgerId(pair.Key)),
+                        AccountId.From(source, new LedgerId(pair.Key)),
+                        new QuantumMass(pair.Value),
+                        DeterministicTransferId.FromKey($"rollback:{forwardIds[index]}", (uint)index)))
+                    .ToList();
+                await context.Ledger.TransferBatchLinkedAsync(batch, linked: true);
+            }
+
+            context.AppliedTransferIds.Remove(effect);
         }
 
         await context.World.DeleteEntityAsync(entityId, ct);

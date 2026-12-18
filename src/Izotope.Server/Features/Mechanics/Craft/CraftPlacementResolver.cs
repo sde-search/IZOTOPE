@@ -7,65 +7,97 @@ namespace Izotope.Server.Features.Mechanics.Craft;
 /// <summary>Выбор координат и родителя для результата производства.</summary>
 internal static class CraftPlacementResolver
 {
-    private const long NearbyRadius = 128;
-    private const int NearbyLimit = 4096;
+    public sealed record PlacementResult(
+        bool Success,
+        long X,
+        long Y,
+        EntityId? Parent,
+        string? Error = null)
+    {
+        public static PlacementResult Ok(long x, long y, EntityId? parent) =>
+            new(true, x, y, parent);
 
-    public static async Task<(long X, long Y, EntityId? Parent)> ResolveAsync(
+        public static PlacementResult Fail(string error) =>
+            new(false, 0, 0, null, error);
+    }
+
+    public static async Task<PlacementResult> ResolveAsync(
         MechanicRuntimeContext runtime,
         WorldEntityRecord station,
         string category,
         CancellationToken ct)
     {
-        var nearby = await runtime.World.FindNearbyAsync(
-            station.X,
-            station.Y,
-            NearbyRadius,
-            NearbyLimit,
-            ct);
+        var stationId = runtime.EntityId;
+        var atStation = await runtime.World.FindAtAsync(station.X, station.Y, ct);
 
         if (CraftCargo.IsShip(station.TemplateName))
-        {
-            Func<long, long, bool> blocked = category switch
-            {
-                "Planet" => (x, y) => HasAt(nearby, x, y, MiningMath.IsPlanet),
-                "Star" => (x, y) => HasAt(nearby, x, y, MiningMath.IsStar),
-                _ => (x, y) => nearby.Any(entity => entity.X == x && entity.Y == y),
-            };
-            var point = CraftPlacement.NearestFree(station.X, station.Y, true, blocked);
-            return (point.X, point.Y, null);
-        }
+            return await FindNearbyAsync(runtime, station.X, station.Y, stationId, ct);
 
         if (string.Equals(category, "Planet", StringComparison.Ordinal)
             && (MiningMath.IsPlanet(station.TemplateName)
-                || HasAt(nearby, station.X, station.Y, MiningMath.IsPlanet)))
+                || atStation.Any(entity => MiningMath.IsPlanet(entity.TemplateName))))
         {
-            var point = CraftPlacement.NearestFree(
-                station.X,
-                station.Y,
-                true,
-                (x, y) => HasAt(nearby, x, y, MiningMath.IsPlanet));
-            return (point.X, point.Y, null);
+            return await FindNearbyAsync(runtime, station.X, station.Y, stationId, ct);
         }
 
         if (string.Equals(category, "Star", StringComparison.Ordinal)
             && (MiningMath.IsStar(station.TemplateName)
-                || HasAt(nearby, station.X, station.Y, MiningMath.IsStar)))
+                || atStation.Any(entity => MiningMath.IsStar(entity.TemplateName))))
         {
-            var point = CraftPlacement.NearestFree(
-                station.X,
-                station.Y,
-                true,
-                (x, y) => HasAt(nearby, x, y, MiningMath.IsStar));
-            return (point.X, point.Y, null);
+            return await FindNearbyAsync(runtime, station.X, station.Y, stationId, ct);
         }
 
-        return (station.X, station.Y, runtime.EntityId);
+        // База на планете/звезде строится в точке станции: планета или звезда там —
+        // законный якорь, а не коллизия. Корабль или чужая база в той же точке — коллизия.
+        if (string.Equals(category, "Base", StringComparison.Ordinal))
+        {
+            var atStationBlocked = atStation.Any(entity =>
+                (ulong)entity.Id != stationId.Value
+                && !MiningMath.IsPlanet(entity.TemplateName)
+                && !MiningMath.IsStar(entity.TemplateName));
+            return atStationBlocked
+                ? await FindNearbyAsync(runtime, station.X, station.Y, stationId, ct)
+                : PlacementResult.Ok(station.X, station.Y, stationId);
+        }
+
+        if (await IsBlockedAsync(runtime, stationId, station.X, station.Y, ct))
+            return await FindNearbyAsync(runtime, station.X, station.Y, stationId, ct);
+
+        return PlacementResult.Ok(station.X, station.Y, stationId);
     }
 
-    private static bool HasAt(
-        IReadOnlyList<WorldEntityRecord> nearby,
+    private static async Task<PlacementResult> FindNearbyAsync(
+        MechanicRuntimeContext runtime,
         long x,
         long y,
-        Func<string, bool> predicate) =>
-        nearby.Any(entity => entity.X == x && entity.Y == y && predicate(entity.TemplateName));
+        EntityId stationId,
+        CancellationToken ct)
+    {
+        try
+        {
+            var point = await CraftPlacement.NearestFreeAsync(
+                x,
+                y,
+                true,
+                (candidateX, candidateY) =>
+                    IsBlockedAsync(runtime, stationId, candidateX, candidateY, ct));
+            return PlacementResult.Ok(point.X, point.Y, null);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return PlacementResult.Fail(ex.Message);
+        }
+    }
+
+    /// <summary>Точка занята любой другой сущностью, кроме самой станции-родителя.</summary>
+    private static async Task<bool> IsBlockedAsync(
+        MechanicRuntimeContext runtime,
+        EntityId stationId,
+        long x,
+        long y,
+        CancellationToken ct)
+    {
+        var at = await runtime.World.FindAtAsync(x, y, ct);
+        return at.Any(entity => (ulong)entity.Id != stationId.Value);
+    }
 }

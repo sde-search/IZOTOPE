@@ -10,6 +10,7 @@ var CRAFT = {
   shipId: '',
   message: '',
   messageKind: 'info',
+  submitting: false,
 };
 
 var craftRefreshToken = 0;
@@ -103,7 +104,7 @@ function renderCraft() {
 
   var plan = CRAFT.plan;
   var order = CRAFT.status && CRAFT.status.order ? CRAFT.status.order : null;
-  var busy = !!order || !!(plan && plan.busy);
+  var busy = !!order || !!(plan && plan.busy) || !!CRAFT.submitting;
 
   syncCraftSelect(!hasKey || busy);
 
@@ -297,6 +298,7 @@ async function refreshCraftPanel() {
 }
 
 async function startCraft() {
+  if (CRAFT.submitting) return;
   var key = craftApiKey();
   if (!key) {
     setCraftMessage('Войдите на мостике, чтобы управлять производством.', 'warn');
@@ -321,7 +323,9 @@ async function startCraft() {
     return;
   }
 
+  CRAFT.submitting = true;
   setCraftMessage('Отправка команды...', 'info');
+  renderCraft();
   try {
     var res = await fetch('/api/mechanics/' + encodeURIComponent(mechanicKey) + '/execute', {
       method: 'POST',
@@ -336,13 +340,18 @@ async function startCraft() {
     });
     var data = await res.json().catch(function () { return {}; });
     if (!res.ok) {
+      CRAFT.submitting = false;
       setCraftMessage((data && data.error) || ('Ошибка HTTP ' + res.status), 'err');
+      renderCraft();
       return;
     }
+    CRAFT.submitting = false;
     setCraftMessage('Производство «' + craftStr(plan.blueprintName || blueprintId) + '» запущено.', 'ok');
     await refreshCraftPanel();
   } catch (err) {
+    CRAFT.submitting = false;
     setCraftMessage('Нет связи: ' + err.message, 'err');
+    renderCraft();
   }
 }
 

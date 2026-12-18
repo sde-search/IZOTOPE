@@ -11,6 +11,11 @@ namespace Izotope.Server.Features.WorldOverview;
 /// Чистая сборка карточки сущности: состав из <c>world_entities.slots</c> через
 /// <see cref="BlueprintSerializer"/> и <see cref="BlueprintValidator.FlattenTotalMaterials"/>.
 /// Не ходит в БД, поэтому проверяется юнит-тестами.
+/// <para>
+/// <c>slots</c> — проектный состав чертежа, а не текущие балансы леджера: добыча,
+/// сгорание топлива и крафт меняют счета, не переписывая ячейки. Карточка поэтому
+/// показывает установленную конструкцию; живые остатки читаются из леджера.
+/// </para>
 /// </summary>
 public static class WorldEntityCompositionMath
 {

@@ -23,29 +23,9 @@ public sealed class PropertyMechanics
     /// <summary>Результат механики или null, если ключ не реализован.</summary>
     public MechanicResult? Evaluate(string? key, MechanicContext context) => Find(key)?.Evaluate(context);
 
-    /// <summary>Схема для конструктора: ключ, название, описание и параметры.</summary>
-    public IEnumerable<object> Describe() =>
-        _registry.All.Select(mechanic => new
-        {
-            key = mechanic.Key,
-            title = mechanic.Title,
-            description = mechanic.Description,
-            parameters = mechanic.Parameters.Select(parameter => new
-            {
-                name = parameter.Name,
-                title = parameter.Title,
-                kind = parameter.Kind switch
-                {
-                    MechanicParameterKind.Number => "number",
-                    MechanicParameterKind.Select => "select",
-                    MechanicParameterKind.Ledger => "ledger",
-                    _ => "text",
-                },
-                defaultValue = parameter.DefaultValue,
-                description = parameter.Description,
-                unit = parameter.Unit,
-                options = parameter.Options,
-                optionLabels = parameter.OptionLabels,
-            }),
-        });
+    /// <summary>
+    /// Схема для конструктора: ключ, название, описание, параметры, команды и флаги
+    /// (тот же формат, что у <c>GET /api/mechanics</c>, чтобы слабая модель видела <c>blueprintId</c>).
+    /// </summary>
+    public IEnumerable<object> Describe() => _registry.Describe();
 }

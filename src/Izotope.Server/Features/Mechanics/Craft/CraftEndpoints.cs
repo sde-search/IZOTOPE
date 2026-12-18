@@ -269,18 +269,25 @@ public static class CraftEndpoints
         var stationId = player.ShipEntityId;
         if (!string.IsNullOrWhiteSpace(entityId))
         {
-            if (!ulong.TryParse(entityId, out var requested) || requested == 0)
+            if (!ulong.TryParse(entityId, out var requested)
+                || requested == 0
+                || requested > (ulong)long.MaxValue)
             {
                 return new StationResolution(
                     Results.BadRequest(new { error = "entityId: нужен EntityId строкой." }));
             }
 
-            stationId = checked((long)requested);
+            stationId = (long)requested;
         }
 
         var entity = await world.GetEntityWithSlotsAsync(stationId, ct);
         if (entity == null)
             return new StationResolution(Results.NotFound(new { error = "Станок не найден." }));
+        if (stationId != player.ShipEntityId && entity.ControllerPlayerId != player.PlayerId)
+        {
+            return new StationResolution(
+                Results.Json(new { error = "Нет доступа к сущности." }, statusCode: 403));
+        }
 
         var catalog = properties.Catalog();
         var attached = entity.Properties

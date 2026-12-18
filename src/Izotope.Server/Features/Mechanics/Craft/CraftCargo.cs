@@ -19,31 +19,36 @@ internal static class CraftCargo
         IRandomizer randomizer,
         ulong seed)
     {
-        var installed = new Dictionary<LedgerId, UInt128>();
-        var hull = UInt128.Zero;
-        foreach (var cell in cells)
-        {
-            installed[cell.LedgerId] = installed.GetValueOrDefault(cell.LedgerId) + cell.Mass;
-            hull += cell.Mass;
-        }
-
-        IReadOnlyList<CargoStack> stacks;
-        if (IsShip(templateName))
-        {
-            var tank = TankCapacity.Resolve(properties, hull, randomizer, seed).Capacity;
-            var protium = balances.GetValueOrDefault(SubstanceLedgers.Protium);
-            var fuel = protium < tank ? protium : tank;
-            stacks = CargoBook.Stacks(balances, installed, fuel);
-        }
-        else
-        {
-            stacks = CargoBook.Stacks(balances, installed, UInt128.Zero);
-        }
+        var installed = Installed(cells, out var hull);
+        var reserved = ReservedProtium(templateName, properties, balances, installed, hull, randomizer, seed);
 
         var result = new Dictionary<LedgerId, UInt128>();
-        foreach (var stack in stacks)
-            result[stack.Ledger] = stack.Amount;
+        foreach (var (ledger, balance) in balances)
+        {
+            var free = CargoLedger.Free(balance, installed.GetValueOrDefault(ledger));
+            if (ledger == SubstanceLedgers.Protium && reserved > UInt128.Zero)
+                free = free > reserved ? free - reserved : UInt128.Zero;
+            if (free > UInt128.Zero)
+                result[ledger] = free;
+        }
+
         return result;
+    }
+
+    /// <summary>Свободный объём трюма (ёмкость минус занятый свободный груз).</summary>
+    public static UInt128 FreeSpace(
+        string templateName,
+        IReadOnlyList<GameProperty> properties,
+        IReadOnlyDictionary<LedgerId, UInt128> balances,
+        IReadOnlyList<MaterialFill> cells,
+        IRandomizer randomizer,
+        ulong seed)
+    {
+        var installed = Installed(cells, out var hull);
+        var reserved = ReservedProtium(templateName, properties, balances, installed, hull, randomizer, seed);
+        var used = CargoLedger.FreeCargoMass(balances, installed, reserved);
+        var capacity = CargoCapacity.Resolve(properties, hull, randomizer, seed).Capacity;
+        return capacity > used ? capacity - used : UInt128.Zero;
     }
 
     public static UInt128 FuelAvailable(
@@ -55,19 +60,24 @@ internal static class CraftCargo
         IRandomizer randomizer,
         ulong seed)
     {
+        var substance = new LedgerId(fuelSubstance);
         if (IsShip(templateName))
         {
-            var hull = UInt128.Zero;
-            foreach (var cell in cells)
-                hull += cell.Mass;
-            var tank = TankCapacity.Resolve(properties, hull, randomizer, seed).Capacity;
-            var substance = new LedgerId(fuelSubstance);
-            var available = balances.GetValueOrDefault(substance);
-            return available < tank ? available : tank;
+            var installed = Installed(cells, out var hull);
+            var free = CargoLedger.Free(
+                balances.GetValueOrDefault(substance),
+                installed.GetValueOrDefault(substance));
+            if (substance == SubstanceLedgers.Protium)
+            {
+                var tank = TankCapacity.Resolve(properties, hull, randomizer, seed).Capacity;
+                return CargoLedger.ShipFuelReserve(free, tank);
+            }
+
+            return free;
         }
 
         return FreeCargo(templateName, properties, balances, cells, randomizer, seed)
-            .GetValueOrDefault(new LedgerId(fuelSubstance));
+            .GetValueOrDefault(substance);
     }
 
     public static bool HasProperty(IReadOnlyList<GameProperty> properties, string reader)
@@ -77,5 +87,39 @@ internal static class CraftCargo
             PropertyRules.NormalizeKey(property.Reader),
             key,
             StringComparison.Ordinal));
+    }
+
+    private static Dictionary<LedgerId, UInt128> Installed(
+        IReadOnlyList<MaterialFill> cells,
+        out UInt128 hull)
+    {
+        var installed = new Dictionary<LedgerId, UInt128>();
+        hull = UInt128.Zero;
+        foreach (var cell in cells)
+        {
+            installed[cell.LedgerId] = installed.GetValueOrDefault(cell.LedgerId) + cell.Mass;
+            hull += cell.Mass;
+        }
+
+        return installed;
+    }
+
+    private static UInt128 ReservedProtium(
+        string templateName,
+        IReadOnlyList<GameProperty> properties,
+        IReadOnlyDictionary<LedgerId, UInt128> balances,
+        IReadOnlyDictionary<LedgerId, UInt128> installed,
+        UInt128 hull,
+        IRandomizer randomizer,
+        ulong seed)
+    {
+        if (!IsShip(templateName))
+            return UInt128.Zero;
+
+        var freeProtium = CargoLedger.Free(
+            balances.GetValueOrDefault(SubstanceLedgers.Protium),
+            installed.GetValueOrDefault(SubstanceLedgers.Protium));
+        var tank = TankCapacity.Resolve(properties, hull, randomizer, seed).Capacity;
+        return CargoLedger.ShipFuelReserve(freeProtium, tank);
     }
 }

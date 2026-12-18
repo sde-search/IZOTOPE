@@ -48,6 +48,10 @@ public static class BuildEntityPlanner
                 BlueprintId = build.BlueprintId,
                 Properties = build.Properties,
                 State = "{}",
+                ControllerPlayerId = build.ControllerPlayerId is { } controller
+                    && controller <= (ulong)long.MaxValue
+                        ? (long)controller
+                        : null,
             },
             transfers);
     }

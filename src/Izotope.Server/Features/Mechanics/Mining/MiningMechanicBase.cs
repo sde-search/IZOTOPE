@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text.Json;
 using Izotope.Core.Blueprints;
 using Izotope.Core.Constants;
 using Izotope.Core.Mechanics;
@@ -33,6 +35,9 @@ public abstract class MiningMechanicBase : IAsyncTurnMechanic
         MechanicRuntimeContext runtime,
         CancellationToken ct = default)
     {
+        if (LastTickTurnOf(runtime.StateJson) >= runtime.Turn)
+            return [];
+
         if (!runtime.AllProperties.Any(property => string.Equals(
                 PropertyRules.NormalizeKey(property.Reader),
                 CargoCapacity.Key,
@@ -72,9 +77,11 @@ public abstract class MiningMechanicBase : IAsyncTurnMechanic
             runtime.AllProperties, runtime.Context.TotalMass, runtime.Randomizer, runtime.Seed).Capacity;
         var tank = TankCapacity.Resolve(
             runtime.AllProperties, runtime.Context.TotalMass, runtime.Randomizer, runtime.Seed).Capacity;
-        var protium = shipBalances.GetValueOrDefault(SubstanceLedgers.Protium);
-        var fuel = protium < tank ? protium : tank;
-        var used = CargoBook.Used(CargoBook.Stacks(shipBalances, installed, fuel));
+        var freeProtium = CargoLedger.Free(
+            shipBalances.GetValueOrDefault(SubstanceLedgers.Protium),
+            installed.GetValueOrDefault(SubstanceLedgers.Protium));
+        var reserved = CargoLedger.ShipFuelReserve(freeProtium, tank);
+        var used = CargoLedger.FreeCargoMass(shipBalances, installed, reserved);
         var free = capacity > used ? capacity - used : UInt128.Zero;
         if (free == UInt128.Zero)
             return [];
@@ -82,6 +89,13 @@ public abstract class MiningMechanicBase : IAsyncTurnMechanic
         foreach (var candidate in candidates)
         {
             if (candidate.Id == ship.Id)
+                continue;
+            if (candidate.ControllerPlayerId is { } targetController
+                && targetController != ship.ControllerPlayerId)
+                continue;
+            if (ship.ControllerPlayerId == null
+                && !MiningMath.IsStar(candidate.TemplateName)
+                && !MiningMath.IsPlanet(candidate.TemplateName))
                 continue;
             if (!MiningMath.TargetKindAllowed(settings.Target, candidate.TemplateName))
                 continue;
@@ -115,9 +129,35 @@ public abstract class MiningMechanicBase : IAsyncTurnMechanic
                     AccountId.From(runtime.EntityId, picked.Value),
                     picked.Value,
                     amount),
+                new SetStateEffect(
+                    runtime.EntityId,
+                    Key,
+                    "{\"lastTickTurn\":" + runtime.Turn.ToString(CultureInfo.InvariantCulture) + "}"),
             ];
         }
 
         return [];
+    }
+
+    private static long LastTickTurnOf(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+            return -1;
+
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            if (document.RootElement.ValueKind == JsonValueKind.Object
+                && document.RootElement.TryGetProperty("lastTickTurn", out var value)
+                && value.TryGetInt64(out var turn))
+            {
+                return turn;
+            }
+        }
+        catch (JsonException)
+        {
+        }
+
+        return -1;
     }
 }

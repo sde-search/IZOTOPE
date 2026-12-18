@@ -15,6 +15,7 @@ public sealed class ConvertSubstanceEffectHandler : IEffectHandler
         if (convert.Amount == UInt128.Zero)
             return;
         var ledger = context.Ledger ?? throw new InvalidOperationException("Леджер не подключён.");
+        EnsureRollbackKey(convert, context);
 
         await ledger.ConvertSubstanceAsync(
             convert.Entity,
@@ -29,6 +30,7 @@ public sealed class ConvertSubstanceEffectHandler : IEffectHandler
     {
         if (effect is not ConvertSubstanceEffect convert || convert.Amount == UInt128.Zero || context.Ledger == null)
             return;
+        var rollbackKey = EnsureRollbackKey(convert, context);
 
         await context.Ledger.ConvertSubstanceAsync(
             convert.Entity,
@@ -36,6 +38,18 @@ public sealed class ConvertSubstanceEffectHandler : IEffectHandler
             convert.Entity,
             convert.From,
             new QuantumMass(convert.Amount),
-            (convert.IdempotencyKey ?? "") + ":rollback");
+            rollbackKey);
+    }
+
+    /// <summary>Ключ отката создаётся один раз на эффект и повторяется при повторном откате.</summary>
+    private static string EnsureRollbackKey(ConvertSubstanceEffect convert, EffectContext context)
+    {
+        if (context.ConvertRollbackKeys.TryGetValue(convert, out var existing))
+            return existing;
+
+        var baseKey = string.IsNullOrWhiteSpace(convert.IdempotencyKey) ? "convert" : convert.IdempotencyKey;
+        var key = $"{baseKey}:rollback:{Guid.NewGuid():N}";
+        context.ConvertRollbackKeys[convert] = key;
+        return key;
     }
 }

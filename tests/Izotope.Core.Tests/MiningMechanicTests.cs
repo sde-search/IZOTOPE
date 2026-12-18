@@ -207,7 +207,7 @@ public class MiningMechanicTests
 
         var effects = await new MiningT1Mechanic().OnTickAsync(onPlanet);
 
-        var transfer = Assert.IsType<TransferEffect>(Assert.Single(effects));
+        var transfer = TransferOf(effects);
         Assert.Equal(AccountId.From(new EntityId(20), OtherTier1), transfer.From);
         Assert.Equal(AccountId.From(new EntityId(10), OtherTier1), transfer.To);
         Assert.Equal(OtherTier1, transfer.Asset);
@@ -241,7 +241,7 @@ public class MiningMechanicTests
             cells,
             inReachWorld);
         var effects = await new MiningT1Mechanic().OnTickAsync(inReach);
-        var transfer = Assert.IsType<TransferEffect>(Assert.Single(effects));
+        var transfer = TransferOf(effects);
         Assert.Equal(new UInt128(0, 100), transfer.Amount);
         Assert.Equal(5000, inReachWorld.LastRadius);
 
@@ -268,7 +268,7 @@ public class MiningMechanicTests
             Props(MiningProp(1, ("rate", "100"))),
             cells,
             minInWorld);
-        Assert.Single(await new MiningT1Mechanic().OnTickAsync(minIn));
+        Assert.Single((await new MiningT1Mechanic().OnTickAsync(minIn)).OfType<TransferEffect>());
 
         var minOutWorld = World(
             [Star(30, 100, 1201)],
@@ -307,14 +307,14 @@ public class MiningMechanicTests
             Props(MiningProp(1, ("rate", "100"), ("target", "any"))),
             cells,
             anyPlanetWorld);
-        Assert.Single(await new MiningT1Mechanic().OnTickAsync(anyPlanet));
+        Assert.Single((await new MiningT1Mechanic().OnTickAsync(anyPlanet)).OfType<TransferEffect>());
 
         var anyStarWorld = World([Star(30, 100, 2200)], targetBalances: starBalances);
         var anyStar = Runtime(
             Props(MiningProp(1, ("rate", "100"), ("target", "any"))),
             cells,
             anyStarWorld);
-        Assert.Single(await new MiningT1Mechanic().OnTickAsync(anyStar));
+        Assert.Single((await new MiningT1Mechanic().OnTickAsync(anyStar)).OfType<TransferEffect>());
     }
 
     [Fact]
@@ -348,7 +348,7 @@ public class MiningMechanicTests
             tier2Cells,
             tier2OkWorld);
         var tier2Effects = await new MiningT2Mechanic().OnTickAsync(tier2Ok);
-        var tier2Transfer = Assert.IsType<TransferEffect>(Assert.Single(tier2Effects));
+        var tier2Transfer = TransferOf(tier2Effects);
         Assert.Equal(new LedgerId(206), tier2Transfer.Asset);
         Assert.Equal(new UInt128(0, 40), tier2Transfer.Amount);
 
@@ -362,7 +362,7 @@ public class MiningMechanicTests
         var tier3Effects = await new MiningT3Mechanic().OnTickAsync(tier3Ok);
         Assert.Equal(
             new LedgerId(321),
-            Assert.IsType<TransferEffect>(Assert.Single(tier3Effects)).Asset);
+            TransferOf(tier3Effects).Asset);
     }
 
     [Fact]
@@ -381,8 +381,8 @@ public class MiningMechanicTests
             Props(MiningProp(1, ("rate", "100"), ("substance_pick", "lowest"))),
             cells,
             lowestWorld);
-        var lowestTransfer = Assert.IsType<TransferEffect>(
-            Assert.Single(await new MiningT1Mechanic().OnTickAsync(lowest)));
+        var lowestTransfer = TransferOf(
+            await new MiningT1Mechanic().OnTickAsync(lowest));
         Assert.Equal(new LedgerId(101), lowestTransfer.Asset);
         Assert.Equal(new UInt128(0, 10), lowestTransfer.Amount);
 
@@ -393,8 +393,8 @@ public class MiningMechanicTests
             Props(MiningProp(1, ("rate", "100"), ("substance_pick", "highest"))),
             cells,
             highestWorld);
-        var highestTransfer = Assert.IsType<TransferEffect>(
-            Assert.Single(await new MiningT1Mechanic().OnTickAsync(highest)));
+        var highestTransfer = TransferOf(
+            await new MiningT1Mechanic().OnTickAsync(highest));
         Assert.Equal(Tier1Substance, highestTransfer.Asset);
         Assert.Equal(new UInt128(0, 100), highestTransfer.Amount);
 
@@ -405,8 +405,8 @@ public class MiningMechanicTests
             Props(MiningProp(1, ("rate", "100"), ("substance_pick", "richest"))),
             cells,
             richestWorld);
-        var richestTransfer = Assert.IsType<TransferEffect>(
-            Assert.Single(await new MiningT1Mechanic().OnTickAsync(richest)));
+        var richestTransfer = TransferOf(
+            await new MiningT1Mechanic().OnTickAsync(richest));
         Assert.Equal(new LedgerId(102), richestTransfer.Asset);
         Assert.Equal(new UInt128(0, 100), richestTransfer.Amount);
     }
@@ -422,8 +422,8 @@ public class MiningMechanicTests
             [new MaterialFill(Tier1Substance, new UInt128(0, 1000))],
             world);
 
-        var transfer = Assert.IsType<TransferEffect>(
-            Assert.Single(await new MiningT1Mechanic().OnTickAsync(runtime)));
+        var transfer = TransferOf(
+            await new MiningT1Mechanic().OnTickAsync(runtime));
         Assert.Equal(new UInt128(0, 30), transfer.Amount);
     }
 
@@ -440,8 +440,8 @@ public class MiningMechanicTests
             shipBalances: Balances((new LedgerId(1), 450)),
             targetBalances: Targets((20, Balances((OtherTier1, 1000)))));
         var partial = Runtime(properties, cells, partiallyUsedWorld);
-        var partialTransfer = Assert.IsType<TransferEffect>(
-            Assert.Single(await new MiningT1Mechanic().OnTickAsync(partial)));
+        var partialTransfer = TransferOf(
+            await new MiningT1Mechanic().OnTickAsync(partial));
         Assert.Equal(new UInt128(0, 50), partialTransfer.Amount);
 
         var fullWorld = World(
@@ -464,8 +464,8 @@ public class MiningMechanicTests
             [Planet(20, 100, 200)],
             targetBalances: Targets((20, Balances((OtherTier1, 1000)))));
         var first = Runtime(properties, cells, emptyWorld);
-        var transfer = Assert.IsType<TransferEffect>(
-            Assert.Single(await new MiningT1Mechanic().OnTickAsync(first)));
+        var transfer = TransferOf(
+            await new MiningT1Mechanic().OnTickAsync(first));
         Assert.Equal(new UInt128(0, 100), transfer.Amount);
 
         var fullWorld = World(
@@ -504,16 +504,116 @@ public class MiningMechanicTests
 
         var effects = await new MiningT1Mechanic().OnTickAsync(runtime);
 
-        var transfer = Assert.IsType<TransferEffect>(Assert.Single(effects));
+        var transfer = TransferOf(effects);
         Assert.Equal(new UInt128(0, 33), transfer.Amount);
         Assert.Equal(OtherTier1, transfer.Asset);
         Assert.Equal(AccountId.From(new EntityId(20), OtherTier1), transfer.From);
         Assert.Equal(AccountId.From(new EntityId(10), OtherTier1), transfer.To);
-        Assert.DoesNotContain(effects, effect => effect is EmitEventEffect or SetStateEffect);
+        Assert.DoesNotContain(effects, effect => effect is EmitEventEffect);
+        var state = Assert.IsType<SetStateEffect>(Assert.Single(effects.OfType<SetStateEffect>()));
+        Assert.Equal("mining.t1", state.MechanicKey);
+        Assert.Contains("\"lastTickTurn\":0", state.Json);
+    }
+
+    [Fact]
+    public async Task Tick_repeated_same_turn_is_empty_and_next_turn_mines()
+    {
+        var world = World(
+            [Planet(20, 100, 200)],
+            targetBalances: Targets((20, Balances((OtherTier1, 1000)))));
+        var properties = Props(MiningProp(1, ("rate", "100")));
+        var cells = new[] { new MaterialFill(Tier1Substance, new UInt128(0, 1000)) };
+
+        var repeated = Runtime(
+            properties, cells, world, turn: 5, state: "{\"lastTickTurn\":5}");
+        Assert.Empty(await new MiningT1Mechanic().OnTickAsync(repeated));
+
+        var next = Runtime(
+            properties, cells, world, turn: 6, state: "{\"lastTickTurn\":5}");
+        var effects = await new MiningT1Mechanic().OnTickAsync(next);
+        Assert.Equal(new UInt128(0, 100), TransferOf(effects).Amount);
+        var state = Assert.IsType<SetStateEffect>(Assert.Single(effects.OfType<SetStateEffect>()));
+        Assert.Equal("mining.t1", state.MechanicKey);
+        Assert.Contains("\"lastTickTurn\":6", state.Json);
+    }
+
+    [Fact]
+    public async Task Tick_skips_foreign_controller_and_non_celestial_for_uncontrolled_ship()
+    {
+        var properties = Props(MiningProp(1, ("rate", "100")));
+        var cells = new[] { new MaterialFill(Tier1Substance, new UInt128(0, 1000)) };
+
+        var foreignPlanet = new WorldEntityRecord
+        {
+            Id = 20,
+            TemplateName = EntityTemplates.RockyPlanet,
+            X = 100,
+            Y = 200,
+            ControllerPlayerId = 1002,
+        };
+        var uncontrolledShip = Ship(10, 100, 200);
+        var foreignWorld = new FakeWorld(
+            uncontrolledShip,
+            [uncontrolledShip, foreignPlanet],
+            new Dictionary<long, IReadOnlyDictionary<LedgerId, UInt128>>
+            {
+                [10] = Balances(),
+                [20] = Balances((OtherTier1, 1000)),
+            });
+        Assert.Empty(await new MiningT1Mechanic().OnTickAsync(
+            Runtime(properties, cells, foreignWorld)));
+
+        var foreignBase = new WorldEntityRecord
+        {
+            Id = 21,
+            TemplateName = EntityTemplates.Base,
+            X = 100,
+            Y = 200,
+        };
+        var baseWorld = new FakeWorld(
+            uncontrolledShip,
+            [uncontrolledShip, foreignBase],
+            new Dictionary<long, IReadOnlyDictionary<LedgerId, UInt128>>
+            {
+                [10] = Balances(),
+                [21] = Balances((OtherTier1, 1000)),
+            });
+        Assert.Empty(await new MiningT1Mechanic().OnTickAsync(
+            Runtime(properties, cells, baseWorld)));
+
+        var ownShip = new WorldEntityRecord
+        {
+            Id = 10,
+            TemplateName = EntityTemplates.PlayerShip,
+            X = 100,
+            Y = 200,
+            ControllerPlayerId = 1001,
+        };
+        var ownPlanet = new WorldEntityRecord
+        {
+            Id = 22,
+            TemplateName = EntityTemplates.RockyPlanet,
+            X = 100,
+            Y = 200,
+            ControllerPlayerId = 1001,
+        };
+        var ownWorld = new FakeWorld(
+            ownShip,
+            [ownShip, ownPlanet],
+            new Dictionary<long, IReadOnlyDictionary<LedgerId, UInt128>>
+            {
+                [10] = Balances(),
+                [22] = Balances((OtherTier1, 1000)),
+            });
+        Assert.Single((await new MiningT1Mechanic().OnTickAsync(
+            Runtime(properties, cells, ownWorld))).OfType<TransferEffect>());
     }
 
     private static Dictionary<string, string> Parameters(params (string Key, string Value)[] values) =>
         values.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+
+    private static TransferEffect TransferOf(IReadOnlyList<MechanicEffect> effects) =>
+        Assert.Single(effects.OfType<TransferEffect>());
 
     private static Dictionary<LedgerId, UInt128> Balances(
         params (LedgerId Ledger, ulong Amount)[] values) =>
@@ -606,7 +706,9 @@ public class MiningMechanicTests
         IReadOnlyList<GameProperty> properties,
         IReadOnlyList<MaterialFill> cells,
         FakeWorld world,
-        PropertyChannel? channel = null)
+        PropertyChannel? channel = null,
+        long turn = 0,
+        string state = "{}")
     {
         var active = properties.FirstOrDefault(property =>
             PropertyRules.NormalizeKey(property.Reader).StartsWith("mining.", StringComparison.Ordinal));
@@ -621,6 +723,7 @@ public class MiningMechanicTests
                 new UInt128(0, 1000),
                 new UInt128(0, 1000),
                 1000),
+            StateJson = state,
             Randomizer = Randomizer.Default,
             Seed = 0,
         };
@@ -629,6 +732,8 @@ public class MiningMechanicTests
         {
             Context = context,
             EntityId = new EntityId((ulong)world.Ship.Id),
+            StateJson = state,
+            Turn = turn,
             World = world,
             AllProperties = properties,
             AllCells = cells,

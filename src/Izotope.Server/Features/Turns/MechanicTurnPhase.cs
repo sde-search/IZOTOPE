@@ -78,62 +78,85 @@ public sealed class MechanicTurnPhase : IServerTurnPhase
             {
                 if (!seen.Add(PropertyRules.NormalizeKey(property.Reader)))
                     continue;
-                var mechanic = _registry.Find(property.Reader);
-                if (mechanic is not ITurnMechanic turnMechanic)
-                    continue;
 
-                var builtContext = MechanicContextBuilder.Build(
-                    entity, property, catalog, Randomizer.Default, (ulong)entity.Id);
-                var state = builtContext.StateJson;
-                var entityId = new EntityId((ulong)entity.Id);
-                var effects = new List<MechanicEffect>();
-                if (mechanic is IStatefulMechanic stateful && state == "{}")
+                try
                 {
-                    state = stateful.CreateInitialState(builtContext);
-                    effects.Add(new SetStateEffect(entityId, property.Reader, state));
-                }
+                    var mechanic = _registry.Find(property.Reader);
+                    if (mechanic is not ITurnMechanic turnMechanic)
+                        continue;
 
-                var runtime = new MechanicRuntimeContext
-                {
-                    Context = new MechanicContext
+                    var builtContext = MechanicContextBuilder.Build(
+                        entity, property, catalog, Randomizer.Default, (ulong)entity.Id);
+                    var state = builtContext.StateJson;
+                    var entityId = new EntityId((ulong)entity.Id);
+                    var effects = new List<MechanicEffect>();
+                    if (mechanic is IStatefulMechanic stateful && state == "{}")
                     {
-                        Cells = builtContext.Cells,
-                        TotalMass = builtContext.TotalMass,
-                        Properties = builtContext.Properties,
-                        Parameters = builtContext.Parameters,
-                        Traits = builtContext.Traits,
-                        Channel = builtContext.Channel,
+                        state = stateful.CreateInitialState(builtContext);
+                        effects.Add(new SetStateEffect(entityId, property.Reader, state));
+                    }
+
+                    var runtime = new MechanicRuntimeContext
+                    {
+                        Context = new MechanicContext
+                        {
+                            Cells = builtContext.Cells,
+                            TotalMass = builtContext.TotalMass,
+                            Properties = builtContext.Properties,
+                            Parameters = builtContext.Parameters,
+                            Traits = builtContext.Traits,
+                            Channel = builtContext.Channel,
+                            StateJson = state,
+                            Randomizer = builtContext.Randomizer,
+                            Seed = builtContext.Seed,
+                        },
+                        EntityId = entityId,
+                        BlueprintId = entity.BlueprintId,
                         StateJson = state,
-                        Randomizer = builtContext.Randomizer,
-                        Seed = builtContext.Seed,
-                    },
-                    EntityId = entityId,
-                    BlueprintId = entity.BlueprintId,
-                    StateJson = state,
-                    Turn = context.CurrentTurn,
-                    World = view ?? throw new InvalidOperationException("IWorldView не подключён."),
-                    AllProperties = builtContext.Properties,
-                    AllCells = builtContext.Cells,
-                    Blueprints = blueprints,
-                    Randomizer = Randomizer.Default,
-                    Seed = (ulong)entity.Id,
-                };
+                        Turn = context.CurrentTurn,
+                        World = view ?? throw new InvalidOperationException("IWorldView не подключён."),
+                        AllProperties = builtContext.Properties,
+                        AllCells = builtContext.Cells,
+                        Blueprints = blueprints,
+                        Randomizer = Randomizer.Default,
+                        Seed = (ulong)entity.Id,
+                    };
 
-                var mechanicEffects = mechanic is IAsyncTurnMechanic asyncTurn
-                    ? await asyncTurn.OnTickAsync(runtime, ct)
-                    : turnMechanic.OnTick(runtime);
-                effects.AddRange(mechanicEffects);
-                if (effects.Count == 0)
-                    continue;
+                    var mechanicEffects = mechanic is IAsyncTurnMechanic asyncTurn
+                        ? await asyncTurn.OnTickAsync(runtime, ct)
+                        : turnMechanic.OnTick(runtime);
+                    effects.AddRange(mechanicEffects);
+                    if (effects.Count == 0)
+                        continue;
 
-                await _effects.ExecuteAsync(effects, new EffectContext
+                    await _effects.ExecuteAsync(effects, new EffectContext
+                    {
+                        Turn = context.CurrentTurn,
+                        World = _world,
+                        Events = _events,
+                        Players = _players,
+                        Ledger = _ledger,
+                    }, ct);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
                 {
-                    Turn = context.CurrentTurn,
-                    World = _world,
-                    Events = _events,
-                    Players = _players,
-                    Ledger = _ledger,
-                }, ct);
+                    if (_events == null)
+                        continue;
+
+                    try
+                    {
+                        await _events.AppendAsync(
+                            context.CurrentTurn,
+                            "mechanic_error",
+                            $"Механика '{property.Reader}' на сущности {entity.Id}: {ex.Message}",
+                            entity.Id,
+                            ct);
+                    }
+                    catch
+                    {
+                        // Ошибка записи события не должна ронять фазу целиком.
+                    }
+                }
             }
         }
     }

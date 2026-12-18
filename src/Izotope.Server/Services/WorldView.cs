@@ -24,6 +24,10 @@ public sealed class WorldView : IWorldView
         long x, long y, long radius, int limit, CancellationToken ct = default) =>
         _world.FindNearbyAsync(x, y, radius, limit, ct);
 
+    public Task<IReadOnlyList<WorldEntityRecord>> FindAtAsync(
+        long x, long y, CancellationToken ct = default) =>
+        _world.FindAtAsync(x, y, ct);
+
     public async Task<IReadOnlyDictionary<LedgerId, UInt128>> GetBalancesAsync(
         long entityId,
         CancellationToken ct = default)

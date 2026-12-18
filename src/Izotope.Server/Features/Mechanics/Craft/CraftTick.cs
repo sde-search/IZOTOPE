@@ -2,6 +2,7 @@ using System.Globalization;
 using Izotope.Core.Blueprints;
 using Izotope.Core.Constants;
 using Izotope.Core.Mechanics;
+using Izotope.Core.Storage;
 
 namespace Izotope.Server.Features.Mechanics.Craft;
 
@@ -22,22 +23,36 @@ internal static class CraftTick
         if (!CraftMath.ShouldAccrue(order.LastTickTurn, runtime.Turn))
             return [];
 
+        var stationId = checked((long)runtime.EntityId.Value);
+        var station = await runtime.World.GetEntityAsync(stationId, ct);
+        if (station == null)
+            return Abort(key, runtime, state, order, null, "станок не найден");
+
         if (!CraftCargo.HasProperty(runtime.AllProperties, CargoCapacity.Key))
-            return [];
+            return Abort(key, runtime, state, order, station, "нет свойства cargo");
 
         var activeProperty = runtime.AllProperties.FirstOrDefault(property => string.Equals(
             PropertyRules.NormalizeKey(property.Reader),
             key,
             StringComparison.Ordinal));
         if (activeProperty == null)
-            return [];
+            return Abort(key, runtime, state, order, station, "нет свойства механики");
+
+        // Некорректные параметры (например, топливо и отход с разным составом прекурсоров)
+        // не должны сжигать вещество в тике: Validate ловит это и на сохранении свойства.
+        var parameterErrors = CraftSettings.Validate(tier, runtime.Context.Parameters);
+        if (parameterErrors.Count > 0)
+        {
+            return
+            [
+                new EmitEventEffect(
+                    key,
+                    "Производство остановлено: " + parameterErrors[0],
+                    runtime.EntityId),
+            ];
+        }
 
         var settings = CraftSettings.From(tier, runtime.Context.Parameters, runtime.Randomizer, runtime.Seed);
-        var stationId = checked((long)runtime.EntityId.Value);
-        var station = await runtime.World.GetEntityAsync(stationId, ct);
-        if (station == null)
-            return [];
-
         var balances = await runtime.World.GetBalancesAsync(stationId, ct);
         var fuelAvailable = CraftCargo.FuelAvailable(
             station.TemplateName,
@@ -55,10 +70,43 @@ internal static class CraftTick
             runtime.AllCells,
             activeProperty);
         var step = CraftMath.ProgressStep(settings, runtime.Context.Channel, share);
+        if (step == UInt128.Zero)
+        {
+            return
+            [
+                new EmitEventEffect(
+                    key,
+                    "Производство стоит: нулевой шаг прогресса.",
+                    runtime.EntityId),
+            ];
+        }
 
         var effects = new List<MechanicEffect>();
         if (settings.FuelPerHour > 0)
         {
+            var freeSpace = CraftCargo.FreeSpace(
+                station.TemplateName,
+                runtime.AllProperties,
+                balances,
+                runtime.AllCells,
+                runtime.Randomizer,
+                runtime.Seed);
+            var fuelFromCargo = !CraftCargo.IsShip(station.TemplateName)
+                || new LedgerId(settings.FuelSubstance) != SubstanceLedgers.Protium;
+            var space = fuelFromCargo
+                ? CraftMath.SaturatingAdd(freeSpace, (UInt128)settings.FuelPerHour)
+                : freeSpace;
+            if (!CargoLedger.Fits(space, (UInt128)settings.FuelPerHour))
+            {
+                return
+                [
+                    new EmitEventEffect(
+                        key,
+                        "Трюм полон: отход сгорания не помещается.",
+                        runtime.EntityId),
+                ];
+            }
+
             effects.Add(new ConvertSubstanceEffect(
                 runtime.EntityId,
                 new LedgerId(settings.FuelSubstance),
@@ -71,7 +119,9 @@ internal static class CraftTick
                     $"{key}:fuel")));
         }
 
-        var progress = CraftStateJson.MassOf(order.Progress) + step;
+        var progress = CraftMath.SaturatingAdd(
+            CraftStateJson.MassOf(order.Progress),
+            step);
         order.Progress = progress.ToString(CultureInfo.InvariantCulture);
         order.LastTickTurn = runtime.Turn;
 
@@ -84,9 +134,18 @@ internal static class CraftTick
         }
 
         if (!TryParseSnapshot(order, out var components, out var cells))
-            return [];
+            return Abort(key, runtime, state, order, station, "снимок заказа повреждён");
 
         var placement = await CraftPlacementResolver.ResolveAsync(runtime, station, order.Category, ct);
+        if (!placement.Success)
+            return Abort(
+                key,
+                runtime,
+                state,
+                order,
+                station,
+                placement.Error ?? "нет свободной точки");
+
         effects.Add(new BuildEntityEffect(
             runtime.EntityId,
             order.BlueprintId,
@@ -97,7 +156,10 @@ internal static class CraftTick
             placement.Parent,
             components,
             order.Properties,
-            cells)
+            cells,
+            station.ControllerPlayerId is long controller && controller > 0
+                ? (ulong)controller
+                : null)
         {
             ComponentsFrom = SystemEntityIds.CraftEscrow,
         });
@@ -108,6 +170,46 @@ internal static class CraftTick
             key,
             $"Производство «{order.BlueprintName}» завершено.",
             runtime.EntityId));
+        return effects;
+    }
+
+    private static IReadOnlyList<MechanicEffect> Abort(
+        string key,
+        MechanicRuntimeContext runtime,
+        CraftState state,
+        CraftOrder order,
+        WorldEntityRecord? station,
+        string reason)
+    {
+        var effects = new List<MechanicEffect>();
+        if (station != null)
+        {
+            var transfers = new List<TransferEffect>();
+            foreach (var pair in order.Components.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+            {
+                if (!uint.TryParse(pair.Key, NumberStyles.Integer, CultureInfo.InvariantCulture, out var ledgerId)
+                    || !UInt128.TryParse(pair.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var mass)
+                    || mass == UInt128.Zero)
+                    continue;
+
+                var ledger = new LedgerId(ledgerId);
+                transfers.Add(new TransferEffect(
+                    AccountId.From(SystemEntityIds.CraftEscrow, ledger),
+                    AccountId.From(runtime.EntityId, ledger),
+                    ledger,
+                    mass));
+            }
+
+            if (transfers.Count > 0)
+                effects.Add(new TransferBatchEffect(transfers));
+        }
+
+        state.Order = null;
+        effects.Add(new SetStateEffect(runtime.EntityId, key, CraftStateJson.Serialize(state)));
+        var message = station == null
+            ? $"Производство «{order.BlueprintName}» остановлено: {reason}."
+            : $"Производство «{order.BlueprintName}» остановлено: {reason}. Материалы возвращены из escrow.";
+        effects.Add(new EmitEventEffect(key, message, runtime.EntityId));
         return effects;
     }
 

@@ -16,6 +16,40 @@ public static class CraftPlacement
         Func<long, long, bool> isBlocked,
         int maxRadius = 128)
     {
+        foreach (var (x, y) in Candidates(centerX, centerY, skipCenter, maxRadius))
+        {
+            if (isBlocked(x, y))
+                continue;
+            return (x, y);
+        }
+
+        throw new InvalidOperationException("Нет свободной точки рядом со станцией.");
+    }
+
+    /// <summary>Асинхронный вариант: проверка занятости точки может ходить в хранилище.</summary>
+    public static async Task<(long X, long Y)> NearestFreeAsync(
+        long centerX,
+        long centerY,
+        bool skipCenter,
+        Func<long, long, Task<bool>> isBlockedAsync,
+        int maxRadius = 128)
+    {
+        foreach (var (x, y) in Candidates(centerX, centerY, skipCenter, maxRadius))
+        {
+            if (await isBlockedAsync(x, y))
+                continue;
+            return (x, y);
+        }
+
+        throw new InvalidOperationException("Нет свободной точки рядом со станцией.");
+    }
+
+    private static IEnumerable<(long X, long Y)> Candidates(
+        long centerX,
+        long centerY,
+        bool skipCenter,
+        int maxRadius)
+    {
         for (var radius = 0; radius <= maxRadius; radius++)
         {
             var candidates = new List<(int Dx, int Dy, long Dist2)>();
@@ -44,13 +78,9 @@ public static class CraftPlacement
                 if (!TryOffset(centerX, candidate.Dx, out var x)
                     || !TryOffset(centerY, candidate.Dy, out var y))
                     continue;
-                if (isBlocked(x, y))
-                    continue;
-                return (x, y);
+                yield return (x, y);
             }
         }
-
-        throw new InvalidOperationException("Нет свободной точки рядом со станцией.");
     }
 
     private static int CompareCandidate(

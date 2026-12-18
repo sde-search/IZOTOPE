@@ -89,9 +89,18 @@ public sealed class FeatureIsolationTests
     {
         var afterPrefix = ns.AsSpan(FeaturesNamespacePrefix.Length);
         var dotIndex = afterPrefix.IndexOf('.');
-        return dotIndex >= 0
-            ? afterPrefix[..dotIndex].ToString()
-            : afterPrefix.ToString();
+        if (dotIndex < 0)
+            return afterPrefix.ToString();
+
+        var first = afterPrefix[..dotIndex].ToString();
+        if (!string.Equals(first, "Mechanics", StringComparison.Ordinal))
+            return first;
+
+        // Features.Mechanics.<Name>: каждый механизм — отдельный срез, а не общий "Mechanics".
+        var rest = afterPrefix[(dotIndex + 1)..];
+        var nextDot = rest.IndexOf('.');
+        var sub = nextDot >= 0 ? rest[..nextDot].ToString() : rest.ToString();
+        return "Mechanics/" + sub;
     }
     /// <summary>
     /// Собирает все типы, на которые прямо ссылается данный тип.

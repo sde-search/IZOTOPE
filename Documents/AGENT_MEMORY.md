@@ -13,15 +13,6 @@
 - `IMechanic` конструктор не создаёт; рецепты, оси, имена веществ и `POST /api/blueprints/install` не пишутся; `Data/*.json` не коммитить без указания. В `main` не вливать.
 - Проверка live на локальном конструкторе 5180 (изолированный `CONTENT_ROOT`): отказ `scanner` без записи, отказ непокрытого чертежа без записи, сохранение валидных свойства и чертежа. Документация: `mcp/README.md`, `mcp/AGENT_PLAYBOOK.md` §6.
 
-## Топливо: бак, масса, остаток (`[Добавлено 2026-12-18]`)
-
-- `FuelCapacityRules.Validate` (Core) проверяет: масса ячеек с `fuel.burn_substance` ≤ `TankCapacity.Resolve(properties, hull).Capacity`. Вызывается в `CustomBlueprintEndpoint.ErrorsOf` (превью/сохранение) и `GenesisComposition.Build` (по масштабированному lab-составу). Ошибка: «Топливо в чертеже: X, ёмкость бака: Y — уменьшите ячейку топлива или увеличьте capacity».
-- `GenesisComposition` больше не добавляет `StarterShipProtium` к lab-составу (только legacy-путь). `Genesis` читает `Data/game_properties.json` через `PropertyCatalogFile` (`IZOTOPE_GAME_PROPERTIES`, иначе поиск `src/Izotope.Server/Data/game_properties.json`), передаёт каталог в `WorldGenerator` → `GenesisComposition.Build`.
-- `FuelSettings`: по умолчанию `mass_mode = total`, `reference_mass = 0`; `WithDryMass` в `ShipFuelProfile` подставляет сухую массу (сумму ячеек) при `0`. На старте 410/ч, растёт от лишней массы/груза.
-- `FuelEntropyRemainder` (Core) хранит `remainderPermille` (‰ кванта) и `lastTurn` в `world_entities.state["fuel.entropy"]`; при 1000‰ `FuelTurnHandler` переводит 1 квант `burn_substance` со счёта корабля в `ENTROPY_SINK` в той же пачке `ConvertSubstanceAsync` (новый необязательный `entropyDust`, детерминированный id шаг 2). Повтор того же хода остаток не удваивает.
-- Данные: `bp_lab_n_193784f4` ячейка 101 масса `10 → 1` (≈48.5 тыс. при массе 5 млн, ≤ бака 50 000); `prop_n_90dc4265` `mass_mode = "total"`, `reference_mass` не задан (=0, сухая масса).
-- План: `Documents/plans/2026-12-18_10-50_fuel_tank_and_mass.md`.
-
 ## Запись Data/*.json только через конструктор (`[Добавлено 2026-12-18]`)
 
 - В `Izotope.Server` middleware `DevWriteGuard` (`Features/Materials/DevWriteGuard.cs`) подключён в `Program.cs` до `UseAuthMiddleware`/`IdempotencyMiddleware`/`Map*Endpoints`; не подключён в `Izotope.Constructors`.
@@ -34,6 +25,15 @@
 - `scripts/ci/deploy.sh`: общий каталог, миграция старого `data` в `data.backup.<ts>`, существующие файлы не перезаписывает; `IZOTOPE_SYNC_DATA=1` — из релиза. `scripts/ci/sync-data.sh push|pull` — локальный репозиторий ↔ сервер (бэкап, 5 последних). Документ `docs/data_editing.md`, `docs/ci_cd.md`.
 - Hot-reload: `MaterialTraitFileStore`, `RecipeFileStore`, `SubstanceNameFileStore`, `TraitAxisNameFileStore` перечитывают по mtime+length, пишут через `AtomicFile` (tmp+move), применяют к реестрам; `MaterialTraitRegistry`/`RecipeRegistry` — `ConcurrentDictionary`. `FileStoreSyncTests` (8), ядро 457, UI 115.
 - Сервер: `DevWriteGuard` блокирует мутации `/api/dev/*` (кроме preview/calc), пишет только конструктор 5180/5181.
+
+## Топливо: бак, масса, остаток (`[Добавлено 2026-12-18]`)
+
+- `FuelCapacityRules.Validate` (Core) проверяет: масса ячеек с `fuel.burn_substance` ≤ `TankCapacity.Resolve(properties, hull).Capacity`. Вызывается в `CustomBlueprintEndpoint.ErrorsOf` (превью/сохранение) и `GenesisComposition.Build` (по масштабированному lab-составу). Ошибка: «Топливо в чертеже: X, ёмкость бака: Y — уменьшите ячейку топлива или увеличьте capacity».
+- `GenesisComposition` больше не добавляет `StarterShipProtium` к lab-составу (только legacy-путь). `Genesis` читает `Data/game_properties.json` через `PropertyCatalogFile` (`IZOTOPE_GAME_PROPERTIES`, иначе поиск `src/Izotope.Server/Data/game_properties.json`), передаёт каталог в `WorldGenerator` → `GenesisComposition.Build`.
+- `FuelSettings`: по умолчанию `mass_mode = total`, `reference_mass = 0`; `WithDryMass` в `ShipFuelProfile` подставляет сухую массу (сумму ячеек) при `0`. На старте 410/ч, растёт от лишней массы/груза.
+- `FuelEntropyRemainder` (Core) хранит `remainderPermille` (‰ кванта) и `lastTurn` в `world_entities.state["fuel.entropy"]`; при 1000‰ `FuelTurnHandler` переводит 1 квант `burn_substance` со счёта корабля в `ENTROPY_SINK` в той же пачке `ConvertSubstanceAsync` (новый необязательный `entropyDust`, детерминированный id шаг 2). Повтор того же хода остаток не удваивает.
+- Данные: `bp_lab_n_193784f4` ячейка 101 масса `10 → 1` (≈48.5 тыс. при массе 5 млн, ≤ бака 50 000); `prop_n_90dc4265` `mass_mode = "total"`, `reference_mass` не задан (=0, сухая масса).
+- План: `Documents/plans/2026-12-18_10-50_fuel_tank_and_mass.md`.
 
 ## Механика добычи `mining` — шаг 1 (`[Устарело 2026-12-18]`)
 
@@ -72,15 +72,10 @@
 - План: `Documents/plans/2026-12-18_13-03_craft_implementation_plan.md`; код/данные не менялись.
 - Три тира `craft.t1/t2/t3`; материалы `T1_Fabricator` (109), `T2_Fabricator` (201), `T3_Fabricator` (303), общий `T2_Overclock` (209); чертежи станков T1/T2/T3 (tier-материал + 209 + 315; свойства `craft.tN` + `cargo`); стартовый корабль получает `303`/`209` и `craft.t3`.
 - Параметры `rate`, `speed_substance` (209), `speed_coefficient_permille`, `fuel_substance` (101), `waste_substance` (216), `fuel_per_hour`; списание точного состава из свободного трюма при подтверждении в escrow, фиксация `randomMass`, 1 станок = 1 производство, без очереди/отмены; часовой тик: проверка топлива → сгорание Protium→Slag 1:1 → прогресс; при нехватке топлива стоит без списания; корабль — бак Protium, база/планета — трюм; завершение в ближайшей свободной точке или координатах/`parent` станции; запрет планеты/звезды в занятой точке; `GET /api/mechanics/craft/plan|status`, `POST /api/mechanics/craft.tN/execute`; UI-блок на мостике снизу справа в одном ряду с логами.
-
 - Этап 1 (Core) готов: `CraftSettings`, `CraftMath`, `CraftPlacement`, `BlueprintRecipeMath`; тесты `CraftSettingsTests`/`CraftMathTests`/`CraftPlacementTests`, всего 541; сервер/UI/данные — дальше.
-
 - Этап 2a готов: `CraftEscrow = 6`, `TransferBatchEffect`/handler, `ConvertSubstanceEffect`/handler, `BuildEntityEffect.ComponentsFrom`, `BlueprintInfo.Nodes` + заполнение в `BlueprintCatalogProvider`; `CraftEffectsTests` (7), всего 548.
-
 - Этап 2b готов: `Features/Mechanics/Craft/*` — 3 механики `craft.t1/t2/t3`, `CraftCommand` (escrow, снимок `randomMass`, 1 заказ без очереди/отмены), `CraftTick` (топливо Protium→Slag, остановка без топлива, прогресс по КПД/доле скорости, завершение из escrow), `CraftPlacementResolver`, `CraftEndpoints` (`blueprints/plan/status`), `MapCraftEndpoints()` в `Program.cs`; `CraftMechanicTests` (17), всего 565.
-
 - Этап 3 (UI) готов: `craft.js` + блок «06 Производство» на мостике в одном нижнем ряду с логами, стили в `cockpit.css`, `index.html`; UI-тесты `craft.test.js` (6) + моки harness, всего 565 ядра / 121 UI.
-
 - Этап 4 (данные/live) готов: через `5181` — `109→T1_Fabricator`, `201→T2_Fabricator`, `303→T3_Fabricator`, `209→T2_Overclock`; свойства `prop_t1_7b4dbfc3`/`prop_t2_7c4dc156`/`prop_t3_7d4dc2e9` (`craft.t1/t2/t3`); чертежи `bp_lab_t1_8593b380`/`bp_lab_t2_8893b839`/`bp_lab_t3_8793b6a6` «Крафтовый станок T1/T2/T3»; `bp_lab_n_193784f4` с ячейками 303/209 и `craft.t3`. Live `5181/7778`: ключи/команды/свойства на месте; `plan|status` → 400 «нет свойства механики craft» у старого корабля в PostgreSQL (мир не перегенерирован). Перед регенерацией: масса ячейки `101` на сервере `10` → при массе чертежа 132 и массе 5 000 000 ≈378 787 > бак 50 000; локальный эталон `1`. `Data/*.json` не коммитить; бэкапы `/tmp/bak_craft_*.json`.
 
 ## CI/CD, сервер и деплой (`[Добавлено 2026-12-17]`)
@@ -258,6 +253,18 @@
 - Без свойства `speed` полёт идёт старым `MassAndPropulsionContributor` и может остаться на 42. Плоские лабораторные ячейки роли `engine`/`hull` не задают, оси их не читают (`docs/trait_axes.md`).
 - `ITurnPhase` регистрируется в `Program.cs` и нигде не вызывается (`ResolveOrderedTurnPhases` без потребителей).
 - `BlueprintObjectStats` для объекта без массы всё ещё рисует скорость, щит, бак и расход из осей.
+
+## Семь правок корректности (`[Добавлено 2026-12-18]`)
+
+- План: `Documents/plans/2026-12-18_14-04_correctness_seven.md`.
+- Откат эффектов: `SetStateEffectHandler` сохраняет прежний JSON (`GetMechanicStateAsync`), `EmitEventEffectHandler` удаляет своё событие по id, `EffectExecutor` откатывает дальше даже при ошибке отката и не теряет исходное исключение; переводы/конвертации имеют стабильные ключи отката (`ConvertRollbackKeys`, `AppliedTransferIds`).
+- Владение: `world_entities.controller_player_id BIGINT NULL` (`WorldEntityRecord.ControllerPlayerId`), Genesis ставит `1001`/`1002`; `MechanicCommandEndpoint`/`CraftEndpoints` пускают только свой корабль или сущность с `ControllerPlayerId == player.PlayerId` (`403`), `entityId > long.MaxValue` → `400`; `EntityCommandGate` сериализует команды по сущности.
+- Топливо/трюм: `CargoLedger` (Core) — `Free`, `ShipFuelReserve`, `FreeCargoMass`, `Fits`; `CraftCargo`/`MiningMechanicBase` используют его, бак резервирует только свободный Protium; `CraftSettings.Validate` требует совпадения прекурсоров fuel/waste («Топливо и отход должны сохранять прекурсоры»), `CraftTick` не жжёт топливо при ошибке параметров/`step == 0`/полном трюме; прогресс — `CraftMath.SaturatingAdd`.
+- Добыча: `MiningMechanicBase` хранит `{"lastTickTurn":N}`, повтор хода пустой; чужие цели и (при неизвестном контроллере) не-звёзды/не-планеты пропускаются.
+- Зависший заказ: `CraftTick.Abort` возвращает escrow станции, сбрасывает заказ и пишет событие; `CraftPlacementResolver` использует `FindAtAsync(x,y)` (без лимитов), `CraftPlacement.NearestFreeAsync` не бросает наружу; `Base` на планете/звезде остаётся в точке станции.
+- Чертежи/тик: `BlueprintCatalogProvider.Cells` включает `randomMass` по `Min`; `EntityTemplates.ShipModule`; `MechanicTurnPhase` ловит ошибку механики и пишет `mechanic_error`; `FeatureIsolationTests` группирует `Features.Mechanics.<Name>`; превью проверяет топливо на масштабе `playerShip.mass` для `Ship`/`player_start`; `PropertyMechanics.Describe` = формат `MechanicRegistry.Describe` (есть `commands/stateful/turn`).
+- Data/UI: `DataHotReloadService` раз в секунду применяет имена/оси/рецепты/характеристики; `craft.js` блокирует повторный запуск; `WorldEntityCompositionMath` документирует, что `slots` — проект, а не живой леджер.
+- Проверки: `dotnet build` — 0 ошибок, `dotnet test` — 582, `cd tests/ui && npm test` — 122.
 
 ## Проверки
 

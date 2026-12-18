@@ -16,6 +16,7 @@ public static class EntityTemplates
     public const string Custom      = "Custom";
     public const string Container   = "Container";
     public const string Base        = "Base";
+    public const string ShipModule  = "ShipModule";
 
     public const byte MapKindStar        = 0;
     public const byte MapKindRockyPlanet = 1;
@@ -32,6 +33,7 @@ public static class EntityTemplates
         [Planet]      = EntityCapabilities.IsVisibleOnMap | EntityCapabilities.IsExtractable,
         [Ship]        = EntityCapabilities.IsVisibleOnMap | EntityCapabilities.CanMove | EntityCapabilities.HasAntenna | EntityCapabilities.CanReceiveChat,
         [Base]        = EntityCapabilities.IsVisibleOnMap | EntityCapabilities.IsExtractable,
+        [ShipModule]  = EntityCapabilities.IsVisibleOnMap,
     };
 
     public static EntityCapabilities GetCapabilities(string templateName) =>

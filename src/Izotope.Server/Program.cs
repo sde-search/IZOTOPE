@@ -143,6 +143,8 @@ var recipeFile = Path.Combine(builder.Environment.ContentRootPath, "Data", "reci
 var recipeStore = new RecipeFileStore(recipeFile);
 recipeStore.LoadAndApply();
 builder.Services.AddSingleton(recipeStore);
+builder.Services.AddHostedService<Izotope.Server.Services.DataHotReloadService>();
+builder.Services.AddSingleton<Izotope.Server.Services.EntityCommandGate>();
 
 builder.Services.AddAuth();
 builder.Services.AddNavigation();

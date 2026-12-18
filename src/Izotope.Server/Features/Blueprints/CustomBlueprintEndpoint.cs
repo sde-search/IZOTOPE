@@ -316,10 +316,64 @@ public static class CustomBlueprintEndpoint
                 .Calculate(BlueprintGraphRules.ToSlotNode(graph, "bp_preview"))
                 .TankCapacity;
             var seed = (ulong)RandomSeed.FromText(graph.Name);
-            errors.AddRange(FuelCapacityRules.Validate(materials, attached, hull, seed));
+            var directErrors = FuelCapacityRules.Validate(materials, attached, hull, seed);
+            errors.AddRange(directErrors);
+
+            // Стартовый корабль в Genesis масштабируется на playerShip.mass, а capacity
+            // бака из свойства остаётся абсолютной. Превью обязано ловить этот случай.
+            if (directErrors.Count == 0 && IsPlayerStart(graph, category))
+            {
+                var targetMass = PlayerShipMass();
+                var totalMass = materials.Values.Aggregate(UInt128.Zero, (sum, value) => sum + value);
+                if (targetMass > UInt128.Zero && totalMass > UInt128.Zero && targetMass != totalMass)
+                {
+                    var scaled = materials.ToDictionary(
+                        pair => pair.Key,
+                        pair => pair.Value * targetMass / totalMass);
+                    errors.AddRange(FuelCapacityRules.Validate(scaled, attached, hull, seed));
+                }
+            }
         }
 
         return errors;
+    }
+
+    private static bool IsPlayerStart(BlueprintGraph graph, string category) =>
+        string.Equals(category, "Ship", StringComparison.OrdinalIgnoreCase)
+        && graph.Roles.Any(role => string.Equals(role, "player_start", StringComparison.Ordinal));
+
+    private static UInt128 PlayerShipMass()
+    {
+        foreach (var path in GenesisConfigCandidates())
+        {
+            try
+            {
+                if (!File.Exists(path))
+                    continue;
+                using var doc = JsonDocument.Parse(File.ReadAllText(path));
+                if (doc.RootElement.TryGetProperty("playerShip", out var ship)
+                    && ship.TryGetProperty("mass", out var mass)
+                    && UInt128.TryParse(mass.GetString(), out var value)
+                    && value > UInt128.Zero)
+                    return value;
+            }
+            catch (Exception)
+            {
+                // Битый/недоступный конфиг не должен ломать превью.
+            }
+        }
+
+        return UInt128.Zero;
+    }
+
+    private static IEnumerable<string> GenesisConfigCandidates()
+    {
+        var env = Environment.GetEnvironmentVariable("IZOTOPE_GENESIS_CONFIG");
+        if (!string.IsNullOrWhiteSpace(env))
+            yield return env;
+        yield return Path.Combine(Directory.GetCurrentDirectory(), "src", "Izotope.Genesis", "Data", "genesis_config.json");
+        yield return Path.Combine(Directory.GetCurrentDirectory(), "..", "Izotope.Genesis", "Data", "genesis_config.json");
+        yield return Path.Combine(AppContext.BaseDirectory, "..", "Izotope.Genesis", "Data", "genesis_config.json");
     }
 
     private static UInt128 CellMassForValidation(BlueprintGraphNode node)

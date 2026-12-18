@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Runtime.ExceptionServices;
 using Izotope.Core.Mechanics;
 
 namespace Izotope.Infrastructure.Mechanics;
@@ -32,10 +34,30 @@ public sealed class EffectExecutor
                 applied.Add(effect);
             }
         }
-        catch
+        catch (Exception original)
         {
+            var rollbackErrors = new List<string>();
             for (var i = applied.Count - 1; i >= 0; i--)
-                await _handlers[applied[i].GetType()].RollbackAsync(applied[i], context, ct);
+            {
+                var effect = applied[i];
+                try
+                {
+                    // Откат идёт даже при отмене токена: иначе применённое останется в мире.
+                    await _handlers[effect.GetType()].RollbackAsync(effect, context, CancellationToken.None);
+                }
+                catch (Exception rollbackError)
+                {
+                    // Ошибка отката не маскирует исходное исключение и не останавливает остальные откаты.
+                    var message = $"{effect.GetType().Name}: {rollbackError.GetType().Name}: {rollbackError.Message}";
+                    rollbackErrors.Add(message);
+                    Trace.TraceError($"Откат эффекта {message}");
+                }
+            }
+
+            if (rollbackErrors.Count > 0)
+                original.Data["rollback"] = rollbackErrors;
+
+            ExceptionDispatchInfo.Capture(original).Throw();
             throw;
         }
     }

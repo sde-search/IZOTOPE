@@ -217,6 +217,8 @@ public class MechanicsFrameworkTests
             Task.FromResult<IReadOnlyList<WorldEntityRecord>>(_entities);
         public Task UpdateMechanicStateAsync(long entityId, string mechanicKey, string json, CancellationToken ct = default) =>
             Task.CompletedTask;
+        public Task<string> GetMechanicStateAsync(long entityId, string mechanicKey, CancellationToken ct = default) =>
+            Task.FromResult("{}");
     }
 
     private sealed class FakeWorldView : IWorldView

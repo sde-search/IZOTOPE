@@ -211,6 +211,7 @@ public static class GenesisSpawner
             BlueprintId = ship.BlueprintId,
             Properties = ship.Properties,
             ParentEntityId = ship.ParentEntityId,
+            ControllerPlayerId = ship.ControllerPlayerId,
         };
     }
 
@@ -227,6 +228,7 @@ public static class GenesisSpawner
         SlotsJson = "{}",
         BlueprintId = blueprintId,
         Properties = properties,
+        ControllerPlayerId = legacyShip.ControllerPlayerId,
     };
 
     private static UInt128 ResolveMass(string? configured, UInt128 fallback, string scope)

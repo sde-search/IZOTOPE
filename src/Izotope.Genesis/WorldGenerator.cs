@@ -48,7 +48,7 @@ public sealed class WorldGenerator
             var spawned = GenesisSpawner.Spawn(_config, labCatalog, _coordGen);
             stars = spawned.Bodies.Where(e => e.TemplateName == EntityTemplates.Star).ToList();
             planets = spawned.Bodies.Where(e => e.TemplateName == EntityTemplates.Planet).ToList();
-            ship = spawned.Ship;
+            ship = WithController(spawned.Ship, StarterPlayerId);
             targetMasses = spawned.TargetMasses;
             all.AddRange(spawned.Bodies);
             all.Add(ship);
@@ -58,7 +58,7 @@ public sealed class WorldGenerator
             var legacy = _coordGen.Generate();
             stars = legacy.Stars;
             planets = legacy.Planets;
-            ship = legacy.Ship;
+            ship = WithController(legacy.Ship, StarterPlayerId);
             all.AddRange(stars);
             all.AddRange(planets);
             all.Add(ship);
@@ -67,7 +67,9 @@ public sealed class WorldGenerator
         WorldEntityRecord? agentShip = null;
         if (!string.IsNullOrWhiteSpace(_agentApiKey) && planets.Count > 0)
         {
-            agentShip = SpawnAgentShipOpposite(ship, planets, all.Max(entity => entity.Id) + 1);
+            agentShip = WithController(
+                SpawnAgentShipOpposite(ship, planets, all.Max(entity => entity.Id) + 1),
+                AgentPlayerId);
             all.Add(agentShip);
         }
 
@@ -111,8 +113,8 @@ public sealed class WorldGenerator
             var (raw, hash, prefix) = ApiKeyHasher.Generate();
             await _playerRepo.ClearAllAsync();
             await _playerRepo.CreateAsync(
-                id: 1001,
-                displayName: IdNameGenerator.Generate(1001L, NameKind.Player),
+                id: StarterPlayerId,
+                displayName: IdNameGenerator.Generate(StarterPlayerId, NameKind.Player),
                 shipEntityId: ship.Id,
                 keyHash: hash,
                 keyPrefix: prefix);
@@ -124,8 +126,8 @@ public sealed class WorldGenerator
                 var agentHash = ApiKeyHasher.HashSha256Hex(trimmed);
                 var agentPrefix = trimmed.Length >= 14 ? trimmed[..14] : trimmed;
                 await _playerRepo.CreateAsync(
-                    id: 1002,
-                    displayName: IdNameGenerator.Generate(1002L, NameKind.Player),
+                    id: AgentPlayerId,
+                    displayName: IdNameGenerator.Generate(AgentPlayerId, NameKind.Player),
                     shipEntityId: agentShip.Id,
                     keyHash: agentHash,
                     keyPrefix: agentPrefix);
@@ -237,6 +239,25 @@ public sealed class WorldGenerator
     /// Стабильный id перевода. Повторный Genesis с тем же миром не создаёт вторую проводку.
     /// </summary>
     private UInt128 NextTransferId() => new(0x495A4F_0001, _transferSeq++);
+
+    /// <summary>Постоянные id игроков Genesis: стартовый игрок и постоянный AI-агент.</summary>
+    private const long StarterPlayerId = 1001;
+    private const long AgentPlayerId = 1002;
+
+    private static WorldEntityRecord WithController(WorldEntityRecord record, long playerId) => new()
+    {
+        Id = record.Id,
+        TemplateName = record.TemplateName,
+        DisplayName = record.DisplayName,
+        X = record.X,
+        Y = record.Y,
+        SlotsJson = record.SlotsJson,
+        ParentEntityId = record.ParentEntityId,
+        BlueprintId = record.BlueprintId,
+        Properties = record.Properties,
+        State = record.State,
+        ControllerPlayerId = playerId,
+    };
 
     private WorldEntityRecord SpawnAgentShipOpposite(WorldEntityRecord starterShip, List<WorldEntityRecord> planets, long entityId)
     {

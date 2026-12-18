@@ -17,7 +17,8 @@ public sealed record BuildEntityEffect(
     EntityId? Parent,
     IReadOnlyDictionary<uint, UInt128> Components,
     IReadOnlyList<string> Properties,
-    IReadOnlyList<BlueprintCellRef> Cells) : MechanicEffect
+    IReadOnlyList<BlueprintCellRef> Cells,
+    ulong? ControllerPlayerId = null) : MechanicEffect
 {
     /// <summary>Откуда списывать компоненты; null — строитель.</summary>
     public EntityId? ComponentsFrom { get; init; }

@@ -36,7 +36,6 @@ internal static class CraftCommand
         if (state.Order != null)
             throw new MechanicCommandException("Станок уже занят производством.");
 
-        var settings = CraftSettings.From(tier, runtime.Context.Parameters, runtime.Randomizer, runtime.Seed);
         IReadOnlyList<BlueprintCellRef> cells;
         if (blueprint.Nodes.Count > 0)
         {
@@ -85,7 +84,6 @@ internal static class CraftCommand
             }
         }
 
-        _ = settings;
         var order = new CraftOrder
         {
             BlueprintId = blueprint.Id,

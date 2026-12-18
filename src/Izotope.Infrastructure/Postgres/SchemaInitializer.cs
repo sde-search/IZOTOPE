@@ -162,6 +162,7 @@ public sealed class SchemaInitializer
             ALTER TABLE world_entities ADD COLUMN IF NOT EXISTS blueprint_id TEXT NULL;
             ALTER TABLE world_entities ADD COLUMN IF NOT EXISTS properties JSONB NOT NULL DEFAULT '[]'::jsonb;
             ALTER TABLE world_entities ADD COLUMN IF NOT EXISTS state JSONB NOT NULL DEFAULT '{}'::jsonb;
+            ALTER TABLE world_entities ADD COLUMN IF NOT EXISTS controller_player_id BIGINT NULL;
 
             CREATE INDEX IF NOT EXISTS idx_world_entities_parent
                 ON world_entities (parent_entity_id)

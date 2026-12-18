@@ -371,7 +371,7 @@ public class CraftMechanicTests
     }
 
     [Fact]
-    public async Task Tick_requires_cargo_property()
+    public async Task Tick_requires_cargo_property_and_refunds_escrow()
     {
         var mechanic = new CraftT1Mechanic();
         var world = new FakeWorld(Entity(10, EntityTemplates.PlayerShip, 100, 200))
@@ -385,7 +385,15 @@ public class CraftMechanicTests
             world: world,
             channel: new PropertyChannel(new UInt128(0, 100), new UInt128(0, 100), 1000));
 
-        Assert.Empty(await mechanic.OnTickAsync(runtime));
+        var effects = await mechanic.OnTickAsync(runtime);
+
+        var batch = effects.OfType<TransferBatchEffect>().Single();
+        Assert.Equal(2, batch.Transfers.Count);
+        Assert.Equal(new EntityId(10), batch.Transfers[0].To.GetEntityId());
+        Assert.Equal(new EntityId(10), batch.Transfers[1].To.GetEntityId());
+        Assert.Null(CraftStateJson.Parse(effects.OfType<SetStateEffect>().Single().Json).Order);
+        Assert.Contains(effects.OfType<EmitEventEffect>(), evt =>
+            evt.Message.Contains("cargo", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]
@@ -682,6 +690,124 @@ public class CraftMechanicTests
         Assert.Equal("125", state.Order!.Progress);
     }
 
+    [Fact]
+    public async Task Tick_zero_step_does_not_burn_fuel_or_move_progress()
+    {
+        var mechanic = new CraftT1Mechanic();
+        var property = CraftProperty(rate: "100", fuel: "4", coeff: "500");
+        var world = new FakeWorld(Entity(10, EntityTemplates.PlayerShip, 100, 200))
+            .WithBalances(10, (new LedgerId(101), new UInt128(0, 10)));
+        var runtime = Runtime(
+            mechanic,
+            property,
+            StateWithOrder(Order(totalMass: "1000")),
+            turn: 3,
+            allProperties: [property, CargoProperty(), TankProperty(100)],
+            cells: [new MaterialFill(new LedgerId(201), new UInt128(0, 50))],
+            world: world,
+            channel: new PropertyChannel(new UInt128(0, 50), new UInt128(0, 50), 0));
+
+        var effects = await mechanic.OnTickAsync(runtime);
+
+        Assert.Empty(effects.OfType<ConvertSubstanceEffect>());
+        Assert.Empty(effects.OfType<SetStateEffect>());
+        Assert.Contains(effects.OfType<EmitEventEffect>(), evt =>
+            evt.Message.Contains("нулевой шаг", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task Tick_progress_saturates_on_overflow_and_completes()
+    {
+        var mechanic = new CraftT1Mechanic();
+        var property = CraftProperty(rate: "100", fuel: "0", coeff: "500");
+        var properties = new[] { property, CargoProperty(), TankProperty(100) };
+        var cells = new[]
+        {
+            new MaterialFill(new LedgerId(209), new UInt128(0, 50)),
+            new MaterialFill(new LedgerId(201), new UInt128(0, 50)),
+        };
+        var order = Order(
+            totalMass: "100",
+            progress: (UInt128.MaxValue - 10).ToString());
+        var world = new FakeWorld(Entity(10, EntityTemplates.PlayerShip, 100, 200))
+            .WithBalances(10);
+        var runtime = Runtime(
+            mechanic,
+            property,
+            StateWithOrder(order),
+            turn: 2,
+            allProperties: properties,
+            cells: cells,
+            world: world,
+            channel: new PropertyChannel(new UInt128(0, 100), new UInt128(0, 100), 1000));
+
+        var effects = await mechanic.OnTickAsync(runtime);
+
+        Assert.Single(effects.OfType<BuildEntityEffect>());
+        Assert.Null(CraftStateJson.Parse(effects.OfType<SetStateEffect>().Single().Json).Order);
+    }
+
+    [Fact]
+    public async Task Tick_full_cargo_stops_without_burning_fuel_and_keeps_order()
+    {
+        var mechanic = new CraftT1Mechanic();
+        var property = CraftProperty(rate: "100", fuel: "1", coeff: "500");
+        var order = Order(totalMass: "1000");
+        var world = new FakeWorld(Entity(10, EntityTemplates.PlayerShip, 100, 200))
+            .WithBalances(
+                10,
+                (new LedgerId(101), new UInt128(0, 10)),
+                (new LedgerId(1), new UInt128(0, 10)));
+        var runtime = Runtime(
+            mechanic,
+            property,
+            StateWithOrder(order),
+            turn: 2,
+            allProperties: [property, CargoProperty("10"), TankProperty(100)],
+            cells: [new MaterialFill(new LedgerId(201), new UInt128(0, 50))],
+            world: world,
+            channel: new PropertyChannel(new UInt128(0, 50), new UInt128(0, 50), 1000));
+
+        var effects = await mechanic.OnTickAsync(runtime);
+
+        Assert.Empty(effects.OfType<ConvertSubstanceEffect>());
+        Assert.Empty(effects.OfType<SetStateEffect>());
+        Assert.Contains(effects.OfType<EmitEventEffect>(), evt =>
+            evt.Message.Contains("трюм полон", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task Tick_broken_snapshot_refunds_escrow_and_clears_order()
+    {
+        var mechanic = new CraftT1Mechanic();
+        var property = CraftProperty(rate: "100", fuel: "0", coeff: "500");
+        var order = Order(
+            totalMass: "100",
+            progress: "100",
+            cells: [new CraftOrderCell { Id = 1, LedgerId = 201, Mass = "bad" }]);
+        var world = new FakeWorld(Entity(10, EntityTemplates.PlayerShip, 100, 200))
+            .WithBalances(10);
+        var runtime = Runtime(
+            mechanic,
+            property,
+            StateWithOrder(order),
+            turn: 2,
+            allProperties: [property, CargoProperty()],
+            cells: [new MaterialFill(new LedgerId(201), new UInt128(0, 50))],
+            world: world,
+            channel: new PropertyChannel(new UInt128(0, 50), new UInt128(0, 50), 1000));
+
+        var effects = await mechanic.OnTickAsync(runtime);
+
+        var batch = effects.OfType<TransferBatchEffect>().Single();
+        Assert.Equal(2, batch.Transfers.Count);
+        Assert.Equal(SystemEntityIds.CraftEscrow, batch.Transfers[0].From.GetEntityId());
+        Assert.Equal(new EntityId(10), batch.Transfers[0].To.GetEntityId());
+        Assert.Null(CraftStateJson.Parse(effects.OfType<SetStateEffect>().Single().Json).Order);
+        Assert.Contains(effects.OfType<EmitEventEffect>(), evt =>
+            evt.Message.Contains("снимок", StringComparison.OrdinalIgnoreCase));
+    }
+
     private static GameProperty CraftProperty(
         int tier = 1,
         string rate = "100",
@@ -701,7 +827,7 @@ public class CraftMechanicTests
             },
         };
 
-    private static GameProperty CargoProperty() =>
+    private static GameProperty CargoProperty(string capacity = "50000") =>
         new()
         {
             Id = "prop_cargo",
@@ -710,7 +836,7 @@ public class CraftMechanicTests
             Substances = [new LedgerId(315)],
             Parameters = new Dictionary<string, string>(StringComparer.Ordinal)
             {
-                ["capacity"] = "50000",
+                ["capacity"] = capacity,
             },
         };
 

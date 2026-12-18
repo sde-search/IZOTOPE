@@ -19,4 +19,19 @@ public sealed class EffectContext
     /// <summary>Сущности, созданные BuildEntityEffect (эффект → id), для отката.</summary>
     public Dictionary<Izotope.Core.Mechanics.MechanicEffect, long> CreatedEntities { get; } =
         new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>Прежние состояния механик до SetStateEffect, для отката.</summary>
+    public Dictionary<(long EntityId, string Key), string> PreviousMechanicState { get; } = [];
+
+    /// <summary>Id событий, записанных EmitEventEffect, для отката.</summary>
+    public Dictionary<Izotope.Core.Mechanics.MechanicEffect, long> EmittedEventIds { get; } =
+        new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>Ключи отката ConvertSubstanceEffect, уникальные на эффект.</summary>
+    public Dictionary<Izotope.Core.Mechanics.MechanicEffect, string> ConvertRollbackKeys { get; } =
+        new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>Id прямых переводов TransferEffect/TransferBatchEffect/BuildEntityEffect, для стабильного отката.</summary>
+    public Dictionary<Izotope.Core.Mechanics.MechanicEffect, List<UInt128>> AppliedTransferIds { get; } =
+        new(ReferenceEqualityComparer.Instance);
 }

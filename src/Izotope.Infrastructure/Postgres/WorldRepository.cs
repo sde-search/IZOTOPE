@@ -30,7 +30,7 @@ public sealed class WorldRepository : IWorldRepository, IMechanicEntityStore
         await conn.OpenAsync(ct);
 
         await using var writer = conn.BeginBinaryImport(
-            "COPY world_entities (id, template_name, display_name, x, y, slots, blueprint_id, properties, state, parent_entity_id) " +
+            "COPY world_entities (id, template_name, display_name, x, y, slots, blueprint_id, properties, state, parent_entity_id, controller_player_id) " +
             "FROM STDIN (FORMAT BINARY)");
 
         foreach (var record in records)
@@ -52,6 +52,10 @@ public sealed class WorldRepository : IWorldRepository, IMechanicEntityStore
                 writer.WriteNull();
             else
                 writer.Write(record.ParentEntityId.Value, NpgsqlTypes.NpgsqlDbType.Bigint);
+            if (record.ControllerPlayerId == null)
+                writer.WriteNull();
+            else
+                writer.Write(record.ControllerPlayerId.Value, NpgsqlTypes.NpgsqlDbType.Bigint);
         }
 
         await writer.CompleteAsync(ct);
@@ -120,7 +124,7 @@ public sealed class WorldRepository : IWorldRepository, IMechanicEntityStore
         await conn.OpenAsync(ct);
 
         const string sql = """
-            SELECT id, template_name, display_name, x, y, slots::text, blueprint_id, properties::text, state::text
+            SELECT id, template_name, display_name, x, y, slots::text, blueprint_id, properties::text, state::text, controller_player_id
             FROM world_entities
             ORDER BY id
             LIMIT @limit OFFSET @offset
@@ -146,6 +150,7 @@ public sealed class WorldRepository : IWorldRepository, IMechanicEntityStore
                 BlueprintId = reader.IsDBNull(6) ? null : reader.GetString(6),
                 Properties = ReadProperties(reader.GetString(7)),
                 State = reader.GetString(8),
+                ControllerPlayerId = reader.IsDBNull(9) ? null : reader.GetInt64(9),
             });
         }
 
@@ -161,7 +166,7 @@ public sealed class WorldRepository : IWorldRepository, IMechanicEntityStore
         await conn.OpenAsync(ct);
 
         const string sql = """
-            SELECT id, template_name, display_name, x, y, slots::text, blueprint_id, properties::text, state::text
+            SELECT id, template_name, display_name, x, y, slots::text, blueprint_id, properties::text, state::text, controller_player_id
             FROM world_entities
             ORDER BY id
             """;
@@ -183,6 +188,7 @@ public sealed class WorldRepository : IWorldRepository, IMechanicEntityStore
                 BlueprintId = reader.IsDBNull(6) ? null : reader.GetString(6),
                 Properties = ReadProperties(reader.GetString(7)),
                 State = reader.GetString(8),
+                ControllerPlayerId = reader.IsDBNull(9) ? null : reader.GetInt64(9),
             });
         }
 
@@ -199,7 +205,7 @@ public sealed class WorldRepository : IWorldRepository, IMechanicEntityStore
         await conn.OpenAsync(ct);
 
         const string sql = """
-            SELECT id, template_name, display_name, x, y, slots::text, blueprint_id, properties::text, state::text
+            SELECT id, template_name, display_name, x, y, slots::text, blueprint_id, properties::text, state::text, controller_player_id
             FROM world_entities
             WHERE template_name = @template
                OR (@template = 'PlayerShip' AND template_name = 'Ship')
@@ -225,6 +231,7 @@ public sealed class WorldRepository : IWorldRepository, IMechanicEntityStore
                 BlueprintId = reader.IsDBNull(6) ? null : reader.GetString(6),
                 Properties = ReadProperties(reader.GetString(7)),
                 State = reader.GetString(8),
+                ControllerPlayerId = reader.IsDBNull(9) ? null : reader.GetInt64(9),
             };
         }
 
@@ -398,7 +405,7 @@ public sealed class WorldRepository : IWorldRepository, IMechanicEntityStore
         await conn.OpenAsync(ct);
 
         const string sql = """
-            SELECT id, template_name, display_name, x, y, slots::text, parent_entity_id, blueprint_id, properties::text, state::text
+            SELECT id, template_name, display_name, x, y, slots::text, parent_entity_id, blueprint_id, properties::text, state::text, controller_player_id
             FROM world_entities
             WHERE id = @id
             """;
@@ -422,6 +429,7 @@ public sealed class WorldRepository : IWorldRepository, IMechanicEntityStore
             BlueprintId = reader.IsDBNull(7) ? null : reader.GetString(7),
             Properties = ReadProperties(reader.GetString(8)),
             State = reader.GetString(9),
+            ControllerPlayerId = reader.IsDBNull(10) ? null : reader.GetInt64(10),
         };
     }
 
@@ -451,6 +459,26 @@ public sealed class WorldRepository : IWorldRepository, IMechanicEntityStore
         cmd.Parameters.AddWithValue("key", mechanicKey);
         cmd.Parameters.AddWithValue("json", json);
         await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    /// <summary>Читает JSON одного ключа механики из world_entities.state; "{}" если ключа нет.</summary>
+    public async Task<string> GetMechanicStateAsync(
+        long entityId, string mechanicKey, CancellationToken ct = default)
+    {
+        await using var conn = new NpgsqlConnection(_connectionString);
+        await conn.OpenAsync(ct);
+
+        const string sql = """
+            SELECT COALESCE(state -> @key, '{}'::jsonb)::text
+            FROM world_entities
+            WHERE id = @id
+            """;
+
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("id", entityId);
+        cmd.Parameters.AddWithValue("key", mechanicKey);
+        var result = await cmd.ExecuteScalarAsync(ct);
+        return result as string ?? "{}";
     }
 
     public async Task<bool> DeleteEntityAsync(long entityId, CancellationToken ct = default)
@@ -490,7 +518,7 @@ public sealed class WorldRepository : IWorldRepository, IMechanicEntityStore
         await conn.OpenAsync(ct);
 
         const string sql = """
-            SELECT id, template_name, display_name, x, y, slots::text, blueprint_id, properties::text, state::text
+            SELECT id, template_name, display_name, x, y, slots::text, blueprint_id, properties::text, state::text, controller_player_id
             FROM world_entities
             WHERE x BETWEEN @minX AND @maxX
               AND y BETWEEN @minY AND @maxY
@@ -522,6 +550,47 @@ public sealed class WorldRepository : IWorldRepository, IMechanicEntityStore
                 BlueprintId = reader.IsDBNull(6) ? null : reader.GetString(6),
                 Properties = ReadProperties(reader.GetString(7)),
                 State = reader.GetString(8),
+                ControllerPlayerId = reader.IsDBNull(9) ? null : reader.GetInt64(9),
+            });
+        }
+
+        return results;
+    }
+
+    /// <summary>Сущности точно в точке (x, y) без усечения лимитом (для проверки коллизий результата).</summary>
+    public async Task<IReadOnlyList<WorldEntityRecord>> FindAtAsync(
+        long x, long y, CancellationToken ct = default)
+    {
+        await using var conn = new NpgsqlConnection(_connectionString);
+        await conn.OpenAsync(ct);
+
+        const string sql = """
+            SELECT id, template_name, display_name, x, y, slots::text, blueprint_id, properties::text, state::text, controller_player_id
+            FROM world_entities
+            WHERE x = @x AND y = @y
+            ORDER BY id
+            """;
+
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("x", x);
+        cmd.Parameters.AddWithValue("y", y);
+
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        var results = new List<WorldEntityRecord>();
+        while (await reader.ReadAsync(ct))
+        {
+            results.Add(new WorldEntityRecord
+            {
+                Id = reader.GetInt64(0),
+                TemplateName = reader.GetString(1),
+                DisplayName = reader.GetString(2),
+                X = reader.GetInt64(3),
+                Y = reader.GetInt64(4),
+                SlotsJson = reader.GetString(5),
+                BlueprintId = reader.IsDBNull(6) ? null : reader.GetString(6),
+                Properties = ReadProperties(reader.GetString(7)),
+                State = reader.GetString(8),
+                ControllerPlayerId = reader.IsDBNull(9) ? null : reader.GetInt64(9),
             });
         }
 

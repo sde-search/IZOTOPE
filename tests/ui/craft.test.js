@@ -230,6 +230,30 @@ describe('блок производства на мостике', () => {
     });
   });
 
+  test('повторный запуск во время отправки не шлёт вторую команду и блокирует кнопку', async () => {
+    let calls = 0;
+    let release = null;
+    const gate = new Promise((resolve) => { release = resolve; });
+    await withIndex(baseOptions({
+      craftPlan: plan({ canCraft: true, reasons: [] }),
+      onCraftExecute: async () => {
+        calls++;
+        await gate;
+        return { applied: 1 };
+      }
+    }), async ({ window, document }) => {
+      const first = window.startCraft();
+      const second = window.startCraft();
+      assert.equal(calls, 1, 'вторая команда не отправлена');
+      assert.equal(document.getElementById('craftButton').disabled, true, 'кнопка заблокирована на время запроса');
+      release();
+      await Promise.all([first, second]);
+      assert.equal(calls, 1);
+      await wait(20);
+      assert.equal(document.getElementById('craftButton').disabled, false, 'после ответа кнопка снова доступна');
+    });
+  });
+
   test('ошибка сервера 400 показывается в блоке', async () => {
     await withIndex(baseOptions({
       craftPlan: plan({ canCraft: true, reasons: [] }),

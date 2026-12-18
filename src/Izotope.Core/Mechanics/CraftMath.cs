@@ -153,6 +153,6 @@ public static class CraftMath
         return false;
     }
 
-    private static UInt128 SaturatingAdd(UInt128 left, UInt128 right) =>
-        right > UInt128.MaxValue - left ? UInt128.MaxValue : left + right;
+    public static UInt128 SaturatingAdd(UInt128 a, UInt128 b) =>
+        a > UInt128.MaxValue - b ? UInt128.MaxValue : a + b;
 }

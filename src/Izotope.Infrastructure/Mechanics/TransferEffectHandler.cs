@@ -18,17 +18,24 @@ public sealed class TransferEffectHandler : IEffectHandler
 
         await ledger.CreateAccountAsync(transfer.From.GetEntityId(), transfer.Asset);
         await ledger.CreateAccountAsync(transfer.To.GetEntityId(), transfer.Asset);
+        var transferId = ledger.NextTransferId();
         await ledger.TransferBatchLinkedAsync([
-            (transfer.From, transfer.To, new QuantumMass(transfer.Amount), ledger.NextTransferId())
+            (transfer.From, transfer.To, new QuantumMass(transfer.Amount), transferId)
         ], linked: true);
+        context.AppliedTransferIds[transfer] = [transferId];
     }
 
     public async Task RollbackAsync(MechanicEffect effect, EffectContext context, CancellationToken ct)
     {
         if (effect is not TransferEffect transfer || context.Ledger == null || transfer.Amount == UInt128.Zero)
             return;
+        if (!context.AppliedTransferIds.TryGetValue(transfer, out var ids) || ids.Count == 0)
+            return;
+
+        // Обратный перевод получает стабильный id от прямого, поэтому повторный откат идемпотентен.
+        var rollbackId = DeterministicTransferId.FromKey($"rollback:{ids[0]}", 0);
         await context.Ledger.TransferBatchLinkedAsync([
-            (transfer.To, transfer.From, new QuantumMass(transfer.Amount), context.Ledger.NextTransferId())
+            (transfer.To, transfer.From, new QuantumMass(transfer.Amount), rollbackId)
         ], linked: true);
     }
 }

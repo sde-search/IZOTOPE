@@ -1,6 +1,7 @@
 using System.Globalization;
 using Izotope.Core.Constants;
 using Izotope.Core.Mechanics;
+using Izotope.Core.Storage;
 
 namespace Izotope.Server.Features.Mechanics.Construction;
 
@@ -28,7 +29,7 @@ internal static class ConstructionTick
         var events = new List<MechanicEffect>();
         var remaining = new List<ConstructionOrder>();
         var changed = false;
-        (long X, long Y)? builder = null;
+        WorldEntityRecord? builder = null;
 
         foreach (var order in state.Orders)
         {
@@ -57,10 +58,11 @@ internal static class ConstructionTick
                 continue;
             }
 
-            if (order.ParentEntityId == null && builder == null)
-                builder = await ReadBuilder(context, ct);
-            var x = order.ParentEntityId == null ? builder!.Value.X : order.X;
-            var y = order.ParentEntityId == null ? builder!.Value.Y : order.Y;
+            if (builder == null)
+                builder = await context.World.GetEntityAsync(checked((long)context.EntityId.Value), ct)
+                    ?? throw new InvalidOperationException("Строитель не найден.");
+            var x = order.ParentEntityId == null ? builder.X : order.X;
+            var y = order.ParentEntityId == null ? builder.Y : order.Y;
 
             builds.Add(new BuildEntityEffect(
                 context.EntityId,
@@ -72,7 +74,10 @@ internal static class ConstructionTick
                 order.ParentEntityId == null ? null : new EntityId((ulong)order.ParentEntityId.Value),
                 components,
                 blueprint.Properties,
-                blueprint.Cells));
+                blueprint.Cells,
+                builder.ControllerPlayerId is long controller && controller > 0
+                    ? (ulong)controller
+                    : null));
 
             events.Add(new EmitEventEffect(
                 ConstructionMechanic.KeyName,
@@ -92,14 +97,5 @@ internal static class ConstructionTick
             ConstructionStateJson.Serialize(state)));
         effects.AddRange(events);
         return effects;
-    }
-
-    private static async Task<(long X, long Y)> ReadBuilder(
-        MechanicRuntimeContext context,
-        CancellationToken ct)
-    {
-        var builder = await context.World.GetEntityAsync(checked((long)context.EntityId.Value), ct)
-            ?? throw new InvalidOperationException("Строитель не найден.");
-        return (builder.X, builder.Y);
     }
 }

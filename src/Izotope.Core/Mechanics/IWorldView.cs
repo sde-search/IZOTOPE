@@ -15,6 +15,13 @@ public interface IWorldView
         int limit,
         CancellationToken ct = default);
 
+    /// <summary>Сущности точно в точке (x, y) без усечения лимитом.</summary>
+    Task<IReadOnlyList<WorldEntityRecord>> FindAtAsync(
+        long x,
+        long y,
+        CancellationToken ct = default) =>
+        FindNearbyAsync(x, y, 0, int.MaxValue, ct);
+
     /// <summary>Балансы всех 58 веществ сущности в TigerBeetle.</summary>
     Task<IReadOnlyDictionary<LedgerId, UInt128>> GetBalancesAsync(
         long entityId,

@@ -35,6 +35,7 @@ public static class MechanicCommandEndpoint
             TurnStateRepository? turns,
             ILedgerService? ledger,
             EffectExecutor effects,
+            EntityCommandGate gate,
             CancellationToken ct) =>
         {
             if (http.Items["Player"] is not AuthenticatedPlayer player)
@@ -51,14 +52,24 @@ public static class MechanicCommandEndpoint
             var builderId = player.ShipEntityId;
             if (!string.IsNullOrWhiteSpace(req.EntityId))
             {
-                if (!ulong.TryParse(req.EntityId, out var requested) || requested == 0)
+                if (!ulong.TryParse(req.EntityId, out var requested)
+                    || requested == 0
+                    || requested > (ulong)long.MaxValue)
+                {
                     return Results.BadRequest(new { error = "entityId: нужен EntityId строкой." });
-                builderId = checked((long)requested);
+                }
+
+                builderId = (long)requested;
             }
 
+            // Захват на всю операцию «прочитать состояние → посчитать эффекты → применить»:
+            // двойной клик или два игрока не пройдут проверку state.Order == null одновременно.
+            using var lease = await gate.AcquireAsync(builderId, ct);
             var entity = await world.GetEntityWithSlotsAsync(builderId, ct);
             if (entity == null)
                 return Results.NotFound(new { error = "Строитель не найден" });
+            if (builderId != player.ShipEntityId && entity.ControllerPlayerId != player.PlayerId)
+                return Results.Json(new { error = "Нет доступа к сущности." }, statusCode: 403);
 
             var catalog = properties.Catalog();
             var property = entity.Properties

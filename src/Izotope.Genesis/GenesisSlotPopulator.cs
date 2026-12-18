@@ -96,6 +96,8 @@ public static class GenesisSlotPopulator
         ParentEntityId = entity.ParentEntityId,
         BlueprintId = entity.BlueprintId,
         Properties = entity.Properties,
+        State = entity.State,
+        ControllerPlayerId = entity.ControllerPlayerId,
     };
 
     private static void AddMass(

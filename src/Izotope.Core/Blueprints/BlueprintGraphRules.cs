@@ -45,7 +45,9 @@ public static class BlueprintGraphRules
         "Star" => EntityTemplates.Star,
         "Planet" => EntityTemplates.RockyPlanet,
         "Base" => EntityTemplates.Base,
-        _ => "ShipModule",
+        "Hull" or "Engine" or "Scanner" or "Tank" or "LifeSupport" or "Utility" =>
+            EntityTemplates.ShipModule,
+        _ => EntityTemplates.ShipModule,
     };
 
     public static IReadOnlyList<string> Validate(BlueprintGraph graph, string category)

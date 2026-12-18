@@ -73,8 +73,14 @@ public sealed class BlueprintCatalogProvider
             Name = row.DisplayName,
             Category = row.Category,
             Cells = graph.Nodes
-                .Where(node => node.Mass > UInt128.Zero)
-                .Select(node => new BlueprintCellRef(node.Id, new LedgerId(node.LedgerId), node.Mass))
+                .Select(node => (
+                    Node: node,
+                    Mass: node.Mass > UInt128.Zero ? node.Mass : node.RandomMass?.Min ?? UInt128.Zero))
+                .Where(entry => entry.Mass > UInt128.Zero)
+                .Select(entry => new BlueprintCellRef(
+                    entry.Node.Id,
+                    new LedgerId(entry.Node.LedgerId),
+                    entry.Mass))
                 .ToList(),
             Properties = graph.Properties
                 .Select(use => use.PropertyId)

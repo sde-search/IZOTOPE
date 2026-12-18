@@ -1,6 +1,7 @@
 using System.Globalization;
 using Izotope.Core.Blueprints;
 using Izotope.Core.Constants;
+using Izotope.Core.Simulation;
 
 namespace Izotope.Core.Mechanics;
 
@@ -141,8 +142,33 @@ public readonly record struct CraftSettings(
         var waste = SubstanceOf(parameters, "waste_substance", DefaultWasteSubstance);
         if (fuel == waste)
             errors.Add("Топливо и отход сгорания не могут быть одним веществом.");
+        else if (!SamePrecursors(fuel, waste))
+            errors.Add("Топливо и отход должны сохранять прекурсоры.");
 
         return errors;
+    }
+
+    private static bool SamePrecursors(uint fuelSubstance, uint wasteSubstance)
+    {
+        var (fuelBatch, fuelPrecursors) = RecipeRegistry.GetExactBatch(new LedgerId(fuelSubstance));
+        var (wasteBatch, wastePrecursors) = RecipeRegistry.GetExactBatch(new LedgerId(wasteSubstance));
+
+        foreach (var ledger in fuelPrecursors.Keys.Concat(wastePrecursors.Keys).Distinct())
+        {
+            var fuelCount = fuelPrecursors.GetValueOrDefault(ledger);
+            var wasteCount = wastePrecursors.GetValueOrDefault(ledger);
+            try
+            {
+                if (checked(fuelCount * wasteBatch) != checked(wasteCount * fuelBatch))
+                    return false;
+            }
+            catch (OverflowException)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static IReadOnlyList<MechanicParameter> BuildSchema(int tier) =>

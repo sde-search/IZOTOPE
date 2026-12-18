@@ -41,6 +41,9 @@ public sealed class WorldEntityRecord
 
     /// <summary>JSON состояния механик (ключ механики → данные).</summary>
     public string State { get; init; } = "{}";
+
+    /// <summary>Id игрока-владельца сущности; null — нейтральная сущность мира.</summary>
+    public long? ControllerPlayerId { get; init; }
 }
 
 /// <summary>

@@ -34,6 +34,7 @@ public sealed class TransferBatchEffectHandler : IEffectHandler
             return;
 
         await ledger.TransferBatchLinkedAsync(batch, linked: true);
+        context.AppliedTransferIds[batchEffect] = batch.Select(entry => entry.TransferId).ToList();
     }
 
     public async Task RollbackAsync(MechanicEffect effect, EffectContext context, CancellationToken ct)
@@ -42,16 +43,22 @@ public sealed class TransferBatchEffectHandler : IEffectHandler
             return;
         var ledger = context.Ledger;
 
-        var batch = batchEffect.Transfers
+        var active = batchEffect.Transfers
             .Where(transfer => transfer.Amount > UInt128.Zero)
-            .Select(transfer => (
+            .ToList();
+        if (active.Count == 0)
+            return;
+        if (!context.AppliedTransferIds.TryGetValue(batchEffect, out var forwardIds) || forwardIds.Count != active.Count)
+            return;
+
+        // Обратная пачка получает стабильные id от прямых, поэтому повторный откат идемпотентен.
+        var batch = active
+            .Select((transfer, index) => (
                 transfer.To,
                 transfer.From,
                 new QuantumMass(transfer.Amount),
-                ledger.NextTransferId()))
+                DeterministicTransferId.FromKey($"rollback:{forwardIds[index]}", (uint)index)))
             .ToList();
-        if (batch.Count == 0)
-            return;
 
         await ledger.TransferBatchLinkedAsync(batch, linked: true);
     }
