@@ -77,6 +77,8 @@
 
 - Этап 2a готов: `CraftEscrow = 6`, `TransferBatchEffect`/handler, `ConvertSubstanceEffect`/handler, `BuildEntityEffect.ComponentsFrom`, `BlueprintInfo.Nodes` + заполнение в `BlueprintCatalogProvider`; `CraftEffectsTests` (7), всего 548.
 
+- Этап 2b готов: `Features/Mechanics/Craft/*` — 3 механики `craft.t1/t2/t3`, `CraftCommand` (escrow, снимок `randomMass`, 1 заказ без очереди/отмены), `CraftTick` (топливо Protium→Slag, остановка без топлива, прогресс по КПД/доле скорости, завершение из escrow), `CraftPlacementResolver`, `CraftEndpoints` (`blueprints/plan/status`), `MapCraftEndpoints()` в `Program.cs`; `CraftMechanicTests` (17), всего 565.
+
 ## CI/CD, сервер и деплой (`[Добавлено 2026-12-17]`)
 
 ### Сервер и доступ

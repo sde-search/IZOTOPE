@@ -37,6 +37,15 @@ public sealed class BlueprintCatalogProvider
     public async Task<IBlueprintView> LoadAsync(CancellationToken ct = default)
     {
         var map = new Dictionary<string, BlueprintInfo>(StringComparer.Ordinal);
+        foreach (var info in await LoadInfosAsync(ct))
+            map[info.Id] = info;
+        return new BlueprintCatalogView(map);
+    }
+
+    /// <summary>Полный список чертежей: файл конструкторов, затем PostgreSQL.</summary>
+    public async Task<IReadOnlyList<BlueprintInfo>> LoadInfosAsync(CancellationToken ct = default)
+    {
+        var map = new Dictionary<string, BlueprintInfo>(StringComparer.Ordinal);
         if (_file != null)
         {
             foreach (var row in _file.List())
@@ -49,7 +58,7 @@ public sealed class BlueprintCatalogProvider
                 Add(map, row);
         }
 
-        return new BlueprintCatalogView(map);
+        return map.Values.ToList();
     }
 
     private static void Add(Dictionary<string, BlueprintInfo> map, StoredCustomBlueprint row)
