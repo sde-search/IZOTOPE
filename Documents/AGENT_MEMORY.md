@@ -73,6 +73,8 @@
 - Три тира `craft.t1/t2/t3`; материалы `T1_Fabricator` (109), `T2_Fabricator` (201), `T3_Fabricator` (303), общий `T2_Overclock` (209); чертежи станков T1/T2/T3 (tier-материал + 209 + 315; свойства `craft.tN` + `cargo`); стартовый корабль получает `303`/`209` и `craft.t3`.
 - Параметры `rate`, `speed_substance` (209), `speed_coefficient_permille`, `fuel_substance` (101), `waste_substance` (216), `fuel_per_hour`; списание точного состава из свободного трюма при подтверждении в escrow, фиксация `randomMass`, 1 станок = 1 производство, без очереди/отмены; часовой тик: проверка топлива → сгорание Protium→Slag 1:1 → прогресс; при нехватке топлива стоит без списания; корабль — бак Protium, база/планета — трюм; завершение в ближайшей свободной точке или координатах/`parent` станции; запрет планеты/звезды в занятой точке; `GET /api/mechanics/craft/plan|status`, `POST /api/mechanics/craft.tN/execute`; UI-блок на мостике снизу справа в одном ряду с логами.
 
+- Этап 1 (Core) готов: `CraftSettings`, `CraftMath`, `CraftPlacement`, `BlueprintRecipeMath`; тесты `CraftSettingsTests`/`CraftMathTests`/`CraftPlacementTests`, всего 541; сервер/UI/данные — дальше.
+
 ## CI/CD, сервер и деплой (`[Добавлено 2026-12-17]`)
 
 ### Сервер и доступ
