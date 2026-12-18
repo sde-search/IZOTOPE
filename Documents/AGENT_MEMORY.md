@@ -79,6 +79,8 @@
 
 - Этап 2b готов: `Features/Mechanics/Craft/*` — 3 механики `craft.t1/t2/t3`, `CraftCommand` (escrow, снимок `randomMass`, 1 заказ без очереди/отмены), `CraftTick` (топливо Protium→Slag, остановка без топлива, прогресс по КПД/доле скорости, завершение из escrow), `CraftPlacementResolver`, `CraftEndpoints` (`blueprints/plan/status`), `MapCraftEndpoints()` в `Program.cs`; `CraftMechanicTests` (17), всего 565.
 
+- Этап 3 (UI) готов: `craft.js` + блок «06 Производство» на мостике в одном нижнем ряду с логами, стили в `cockpit.css`, `index.html`; UI-тесты `craft.test.js` (6) + моки harness, всего 565 ядра / 121 UI.
+
 ## CI/CD, сервер и деплой (`[Добавлено 2026-12-17]`)
 
 ### Сервер и доступ

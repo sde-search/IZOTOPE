@@ -99,12 +99,17 @@ function defaultTraitAxes() {
 //   GET    /api/world/map               → worldMap (объект или функция)
 //   GET    /api/world/entity/{id}       → worldEntity (объект или функция; { status: 404 } — ошибка)
 //   POST/PUT/DELETE                     → onRequest(url, opts, method), ответ с id
+//   GET    /api/mechanics/construction/plan|status, craft/blueprints|plan|status
+//   POST   /api/mechanics/construction/execute, /api/mechanics/craft.{tier}/execute
+//   GET    /api/events                  → events
+//   GET    /api/auth/me                 → authMe (по умолчанию 400 Unauthorized)
 //   GET    /api/dev/trait-axes          → traitAxes (массив или функция) — имена восьми осей
 // Имена веществ (`name`) приходят с API по-английски (Protium, Anchor):
 // страница больше не подключает `/substance-names.js` с русским словарём.
 function installFetch(window, {
   properties, mechanics, materials, blueprints, blueprintDetails, preview, onRequest,
   authMe, catalog, constructionPlan, constructionStatus, onConstructionExecute, speedCalc, events,
+  craftBlueprints, craftPlan, craftStatus, onCraftExecute,
   blueprintSamples, worldMap, worldEntity, traitAxes
 }) {
   window.fetch = async (url, opts) => {
@@ -157,6 +162,45 @@ function installFetch(window, {
     if (target.includes('/api/mechanics/construction/execute') && method === 'POST') {
       const answer = onConstructionExecute ? await onConstructionExecute(target, opts, method) : { applied: 1 };
       return jsonResponse(true, answer);
+    }
+
+    if (target.includes('/api/mechanics/craft/blueprints')) {
+      const answer = typeof craftBlueprints === 'function'
+        ? await craftBlueprints(target)
+        : craftBlueprints;
+      if (answer && typeof answer.status === 'number' && answer.status >= 400) {
+        return { ok: false, status: answer.status, json: async () => answer };
+      }
+      return jsonResponse(true, answer || { blueprints: [] });
+    }
+
+    if (target.includes('/api/mechanics/craft/plan')) {
+      const answer = typeof craftPlan === 'function'
+        ? await craftPlan(target, body)
+        : craftPlan;
+      if (answer && typeof answer.status === 'number' && answer.status >= 400) {
+        return { ok: false, status: answer.status, json: async () => answer };
+      }
+      return jsonResponse(true, answer || {});
+    }
+
+    if (target.includes('/api/mechanics/craft/status')) {
+      const answer = typeof craftStatus === 'function'
+        ? await craftStatus(target)
+        : craftStatus;
+      if (answer && typeof answer.status === 'number' && answer.status >= 400) {
+        return { ok: false, status: answer.status, json: async () => answer };
+      }
+      return jsonResponse(true, answer || { mechanicKey: '', order: null });
+    }
+
+    if (/\/api\/mechanics\/craft\.[^/]+\/execute$/.test(target) && method === 'POST') {
+      const answer = onCraftExecute ? await onCraftExecute(target, opts, method) : { applied: 1 };
+      if (answer && typeof answer.status === 'number' && answer.status >= 400) {
+        const body = answer.body && typeof answer.body === 'object' ? answer.body : answer;
+        return { ok: false, status: answer.status, json: async () => body };
+      }
+      return jsonResponse(true, answer || { applied: 1 });
     }
 
     if (target.includes('/api/dev/mechanics/speed/calc')) {
@@ -264,6 +308,10 @@ async function createLab(options = {}) {
     constructionPlan = null,
     constructionStatus = null,
     onConstructionExecute = null,
+    craftBlueprints = null,
+    craftPlan = null,
+    craftStatus = null,
+    onCraftExecute = null,
     speedCalc = null,
     events = [],
     blueprintSamples = null,
@@ -290,6 +338,7 @@ async function createLab(options = {}) {
   installFetch(window, {
     properties, mechanics, materials, blueprints, blueprintDetails, preview, onRequest,
     authMe, catalog, constructionPlan, constructionStatus, onConstructionExecute, speedCalc, events,
+    craftBlueprints, craftPlan, craftStatus, onCraftExecute,
     blueprintSamples, worldMap, worldEntity, traitAxes
   });
   window.confirm = () => confirmResult;

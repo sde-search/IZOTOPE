@@ -20,6 +20,7 @@ async function loadCockpit() {
 
   if (!IZOTOPE.player || !IZOTOPE.apiKey) {
     renderDisconnected();
+    refreshCraftPanelSafe();
     return;
   }
 
@@ -47,6 +48,13 @@ async function loadCockpit() {
   renderAntenna();
   renderEvents();
   fillResources();
+  refreshCraftPanelSafe();
+}
+
+function refreshCraftPanelSafe() {
+  if (typeof window.refreshCraftPanel === 'function') {
+    window.refreshCraftPanel();
+  }
 }
 
 function renderDisconnected() {
@@ -318,9 +326,28 @@ function buildCockpitHtml() {
       '<div class="panel-actions"><button id="fastChargeBtn" style="display:none;" onclick="setAntenna(\'silence\')">Перейти в Молчание (быстрый сбор +840/ч)</button></div>' +
     '</div></section>' +
     '</div>' +
-    '<section class="panel"><h3><span>05 // Постоянный журнал событий</span></h3>' +
-      '<div class="log-panel" id="logPanel"><div class="log-entry"><span class="log-info">Загрузка журнала...</span></div></div>' +
-    '</section>';
+    '<div class="cockpit-bottom">' +
+      '<section class="panel panel-log"><h3><span>05 // Постоянный журнал событий</span></h3>' +
+        '<div class="log-panel" id="logPanel"><div class="log-entry"><span class="log-info">Загрузка журнала...</span></div></div>' +
+      '</section>' +
+      '<section class="panel panel-craft"><h3><span>06 // Производство</span></h3>' +
+        '<div class="panel-body craft-body" id="craftPanel">' +
+          '<div class="craft-field"><label for="craftBlueprintSelect">Чертёж</label>' +
+            '<select id="craftBlueprintSelect" onchange="craftBlueprintChanged()" disabled></select></div>' +
+          '<div id="craftFuel" class="craft-fuel"></div>' +
+          '<div id="craftReasons" class="craft-reasons"></div>' +
+          '<table class="craft-table">' +
+            '<thead><tr><th>Вещество</th><th>Нужно</th><th>В трюме</th><th>Хватает</th></tr></thead>' +
+            '<tbody id="craftRows"></tbody>' +
+          '</table>' +
+          '<div id="craftStatus" class="craft-status"></div>' +
+          '<div class="craft-actions">' +
+            uiButton({ id: 'craftButton', action: 'startCraft', icon: 'build', label: 'Крафт', primary: true, disabled: true }) +
+          '</div>' +
+          '<div id="craftMessage" class="action-feedback info">Войдите на мостике, чтобы управлять производством.</div>' +
+        '</div>' +
+      '</section>' +
+    '</div>';
 }
 
 async function navFly() {
