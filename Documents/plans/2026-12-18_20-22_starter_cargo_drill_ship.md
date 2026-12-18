@@ -15,3 +15,4 @@
 
 ## Проверки
 - `dotnet build`, `dotnet test` (583), `tests/ui` (122).
+- Live test `86a5d31`: `bp_lab_n_9da9fd0a` дополнен `mining.t1/t2`; мир пересобран (Genesis PASS); у игрока `33720` и агента `34061` груз в трюме; `construction` (exact 100) + `POST /api/admin/tick?count=1` → построены `34062` (игрок 1001) и `34063` (агент 1002), масса 100, свойства `cargo/speed/tank/fuel/mining.t1/t2/t3`.
