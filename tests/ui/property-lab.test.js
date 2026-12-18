@@ -6,7 +6,7 @@
 const { describe, test } = require('node:test');
 const assert = require('node:assert/strict');
 
-const { createLab } = require('./harness');
+const { createLab, disableRandomUUID, TEST_UUID } = require('./harness');
 
 function speedProperty() {
   return {
@@ -808,5 +808,48 @@ describe('конструктор свойств: параметры не тер�
 
     assert.ok(sent, 'запрос ушёл');
     assert.equal(sent.params.capacity, '50000', 'параметр ёмкости не потерян');
+  });
+});
+
+describe('конструктор свойств: HTTP-контекст без crypto.randomUUID', () => {
+  test('saveDraft шлёт POST с fallback Idempotency-Key и сохраняет', async () => {
+    let sent = null;
+    const properties = [];
+    const { window, document } = await createLab({
+      properties,
+      mechanics: mechanics(),
+      materials: materialCatalogue(),
+      beforeScripts: disableRandomUUID,
+      onRequest: (url, opts, method) => {
+        sent = { url, method, headers: opts.headers, body: JSON.parse(opts.body) };
+        const saved = {
+          id: 'prop_n_saved',
+          title: 'Свойство без UUID',
+          draft: true,
+          reader: '',
+          params: {},
+          substances: ['101']
+        };
+        properties.push(saved);
+        return saved;
+      }
+    });
+
+    assert.equal(typeof window.crypto.randomUUID, 'undefined', 'randomUUID недоступен');
+    window.selectDraft('');
+    document.getElementById('propTitle').value = 'Свойство без UUID';
+    addSubstance(window, document, 101);
+
+    await window.saveDraft();
+
+    assert.ok(sent, 'запрос должен уйти');
+    assert.equal(sent.method, 'POST');
+    const key = sent.headers['Idempotency-Key'];
+    assert.ok(typeof key === 'string' && key.trim().length > 0, 'Idempotency-Key не пуст');
+    assert.match(key, /^[0-9a-f-]{36}$/, 'fallback-ключ похож на UUID');
+    assert.notEqual(key, TEST_UUID, 'использован fallback, а не заглушка harness');
+    assert.ok(document.getElementById('listPane').textContent.includes('Свойство без UUID'),
+      'свойство появилось в списке после сохранения');
+    assert.ok(!document.getElementById('status').textContent.includes('Ошибка сети'));
   });
 });

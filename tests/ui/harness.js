@@ -44,6 +44,30 @@ function installCrypto(window) {
   }
 }
 
+// Имитирует небезопасный HTTP-контекст: `crypto` есть, `randomUUID` нет,
+// остаётся только `getRandomValues`.
+function disableRandomUUID(window) {
+  const stub = {
+    getRandomValues: (array) => {
+      for (let i = 0; i < array.length; i++) array[i] = Math.floor(Math.random() * 256);
+      return array;
+    }
+  };
+  try {
+    Object.defineProperty(window, 'crypto', {
+      value: stub,
+      configurable: true,
+      writable: true
+    });
+  } catch (err) {
+    try {
+      window.crypto.randomUUID = undefined;
+    } catch (e) {
+      // не удалось убрать randomUUID
+    }
+  }
+}
+
 function jsonResponse(ok, body) {
   return {
     ok,
@@ -290,4 +314,4 @@ async function createLab(options = {}) {
   return { dom, window, document: window.document };
 }
 
-module.exports = { createLab, WWWROOT, TEST_UUID };
+module.exports = { createLab, disableRandomUUID, WWWROOT, TEST_UUID };

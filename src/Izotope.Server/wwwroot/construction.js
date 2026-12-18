@@ -197,7 +197,7 @@ async function buildOrder() {
     method: 'POST',
     headers: authHeaders({
       'Content-Type': 'application/json',
-      'Idempotency-Key': (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now())
+      'Idempotency-Key': izoIdempotencyKey()
     }),
     body: JSON.stringify({
       entityId: state.shipId,

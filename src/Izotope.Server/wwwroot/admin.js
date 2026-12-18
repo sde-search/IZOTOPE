@@ -29,9 +29,7 @@
   }
 
   function newIdem() {
-    if (window.crypto && typeof window.crypto.randomUUID === 'function') {
-      try { return window.crypto.randomUUID(); } catch (e) {}
-    }
+    if (typeof window.izoIdempotencyKey === 'function') return window.izoIdempotencyKey();
     var rnd = Math.random().toString(16).slice(2) + Date.now().toString(16);
     return 'adm-' + rnd;
   }

@@ -329,7 +329,7 @@ async function navFly() {
   try {
     var res = await fetch('/api/glyphs/course', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + IZOTOPE.apiKey, 'Idempotency-Key': crypto.randomUUID() },
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + IZOTOPE.apiKey, 'Idempotency-Key': izoIdempotencyKey() },
       body: JSON.stringify({ glyph: glyph }),
     });
     var data = await res.json().catch(function() { return {}; });
@@ -349,7 +349,7 @@ async function navHeading() {
   try {
     var res = await fetch('/api/glyphs/heading', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + IZOTOPE.apiKey, 'Idempotency-Key': crypto.randomUUID() },
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + IZOTOPE.apiKey, 'Idempotency-Key': izoIdempotencyKey() },
       body: JSON.stringify({ headingDeg: deg, hours: hrs }),
     });
     var data = await res.json().catch(function() { return {}; });
@@ -365,7 +365,7 @@ async function setAntenna(mode) {
   try {
     var res = await fetch('/api/antenna/mode', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + IZOTOPE.apiKey, 'Idempotency-Key': crypto.randomUUID() },
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + IZOTOPE.apiKey, 'Idempotency-Key': izoIdempotencyKey() },
       body: JSON.stringify({ mode: mode }),
     });
     var data = await res.json().catch(function() { return {}; });
@@ -420,7 +420,7 @@ async function sendScanPulse() {
   try {
     var res = await fetch('/api/scan/pulse', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + IZOTOPE.apiKey, 'Idempotency-Key': crypto.randomUUID() },
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + IZOTOPE.apiKey, 'Idempotency-Key': izoIdempotencyKey() },
       body: JSON.stringify({ angleStart: a1, angleEnd: a2 }),
     });
     var data = await res.json().catch(function() { return {}; });
@@ -440,7 +440,7 @@ async function sendChatWave() {
   try {
     var res = await fetch('/api/scan/chat', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + IZOTOPE.apiKey, 'Idempotency-Key': crypto.randomUUID() },
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + IZOTOPE.apiKey, 'Idempotency-Key': izoIdempotencyKey() },
       body: JSON.stringify({ angleStart: isNaN(a1) ? 0 : a1, angleEnd: isNaN(a2) ? 360 : a2, message: msg }),
     });
     var data = await res.json().catch(function() { return {}; });

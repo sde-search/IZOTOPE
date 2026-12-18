@@ -233,7 +233,7 @@ async function saveDraft() {
   try {
     var res = await fetch(url, {
       method: updating ? 'PUT' : 'POST',
-      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': izoIdempotencyKey() },
       body: JSON.stringify(body)
     });
     var data = await res.json();
@@ -253,7 +253,7 @@ async function deleteDraft() {
   try {
     var res = await fetch('/api/dev/properties/' + encodeURIComponent(prop.id), {
       method: 'DELETE',
-      headers: { 'Idempotency-Key': crypto.randomUUID() }
+      headers: { 'Idempotency-Key': izoIdempotencyKey() }
     });
     if (!res.ok) { setStatus('Не удалось удалить'); return; }
     await load();
@@ -614,7 +614,7 @@ async function seedExamples() {
   try {
     var res = await fetch('/api/dev/properties/seed-examples', {
       method: 'POST',
-      headers: { 'Idempotency-Key': crypto.randomUUID() }
+      headers: { 'Idempotency-Key': izoIdempotencyKey() }
     });
     var data = await res.json();
     if (!res.ok) { setStatus(data.error || 'Не удалось загрузить примеры'); return; }
@@ -631,7 +631,7 @@ async function clearAll() {
   try {
     var res = await fetch('/api/dev/properties/clear-all', {
       method: 'POST',
-      headers: { 'Idempotency-Key': crypto.randomUUID() }
+      headers: { 'Idempotency-Key': izoIdempotencyKey() }
     });
     var data = await res.json();
     if (!res.ok) { setStatus(data.error || 'Не удалось очистить'); return; }

@@ -101,7 +101,7 @@ async function reloadAxes() {
 // ─── Имя вещества: префикс T{n}_ фиксирован, правится только хвост ───
 
 function nameIdempotencyKey() {
-  return crypto.randomUUID ? crypto.randomUUID() : String(Date.now());
+  return izoIdempotencyKey();
 }
 
 function validateNamePart(part) {
@@ -514,6 +514,10 @@ async function saveRecipe() {
     setStatus('Распределено ' + total + ' из ' + budget + '. Уменьшите значения — сохранение заблокировано.');
     return;
   }
+  if (total < budget) {
+    setStatus('Распределено ' + total + ' из ' + budget + '. Сумма рецепта должна быть ровно ' + budget + '.');
+    return;
+  }
   var inputs = readRecipeForm();
   if (inputs.length === 0) {
     setStatus('Нужен хотя бы один ингредиент с количеством > 0');
@@ -525,7 +529,7 @@ async function saveRecipe() {
     method: 'PUT',
     headers: {
       'Content-Type': 'application/json',
-      'Idempotency-Key': crypto.randomUUID ? crypto.randomUUID() : String(Date.now())
+      'Idempotency-Key': izoIdempotencyKey()
     },
     body: JSON.stringify(body)
   });
@@ -545,7 +549,7 @@ async function saveRecipe() {
 async function resetRecipe() {
   var res = await fetch('/api/dev/recipes/' + selectedId, {
     method: 'DELETE',
-    headers: { 'Idempotency-Key': crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) }
+    headers: { 'Idempotency-Key': izoIdempotencyKey() }
   });
   var data = await res.json();
   if (!res.ok) { setStatus(data.error || 'Не сбросилось'); return; }
@@ -571,7 +575,7 @@ async function saveTraits() {
     method: 'PUT',
     headers: {
       'Content-Type': 'application/json',
-      'Idempotency-Key': crypto.randomUUID ? crypto.randomUUID() : String(Date.now())
+      'Idempotency-Key': izoIdempotencyKey()
     },
     body: JSON.stringify(body)
   });
@@ -594,7 +598,7 @@ async function resetTraits() {
   }
   var res = await fetch('/api/dev/materials/' + selectedId, {
     method: 'DELETE',
-    headers: { 'Idempotency-Key': crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) }
+    headers: { 'Idempotency-Key': izoIdempotencyKey() }
   });
   var data = await res.json();
   if (!res.ok) { setStatus(data.error || 'Не сбросилось'); return; }

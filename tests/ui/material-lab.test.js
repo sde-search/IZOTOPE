@@ -7,7 +7,7 @@
 const { describe, test } = require('node:test');
 const assert = require('node:assert/strict');
 
-const { createLab, TEST_UUID } = require('./harness');
+const { createLab, disableRandomUUID, TEST_UUID } = require('./harness');
 
 function zeroTraits() {
   return {
@@ -162,6 +162,55 @@ describe('material-lab: ползунки без связей', () => {
 
     assert.equal(requests, 0);
     assert.ok(document.querySelector('.status').textContent.includes('заблокировано'));
+  });
+
+  test('сумма рецепта меньше бюджета блокирует PUT', async () => {
+    let requests = 0;
+    const { window, document } = await createLab({
+      pageFile: 'material-lab.html',
+      materials: [material({ ledgerId: 101, name: 'T1_compound00', tier: 1 })],
+      onRequest: () => { requests++; return {}; }
+    });
+    window.selectMaterial(101);
+
+    const first = document.getElementById('rn_1');
+    first.value = '5';
+    first.dispatchEvent(new window.Event('input', { bubbles: true }));
+
+    button(document, 'Применить рецепт').click();
+    await tick(30);
+
+    assert.equal(requests, 0, 'неполный рецепт не отправляется');
+    assert.ok(document.querySelector('.status').textContent.includes('ровно 10'));
+  });
+});
+
+describe('material-lab: HTTP-контекст без crypto.randomUUID', () => {
+  test('сохранение имени шлёт PUT с fallback Idempotency-Key', async () => {
+    let request = null;
+    const { window, document } = await createLab({
+      pageFile: 'material-lab.html',
+      materials: [material()],
+      beforeScripts: disableRandomUUID,
+      onRequest: (url, opts, method) => {
+        request = { url, method, headers: opts.headers, body: JSON.parse(opts.body) };
+        return material({ name: 'T2_Custom', editable: 'Custom', nameOverridden: true });
+      }
+    });
+
+    assert.equal(typeof window.crypto.randomUUID, 'undefined', 'randomUUID недоступен');
+    window.selectMaterial(201);
+    document.getElementById('namePart').value = 'Custom';
+    button(document, 'Сохранить имя').click();
+    await tick();
+
+    assert.ok(request, 'запрос должен уйти');
+    assert.equal(request.method, 'PUT');
+    const key = request.headers['Idempotency-Key'];
+    assert.ok(typeof key === 'string' && key.trim().length > 0, 'Idempotency-Key не пуст');
+    assert.match(key, /^[0-9a-f-]{36}$/, 'fallback-ключ похож на UUID');
+    assert.notEqual(key, TEST_UUID, 'использован fallback, а не заглушка harness');
+    assert.ok(document.getElementById('status').textContent.includes('Имя сохранено'));
   });
 });
 

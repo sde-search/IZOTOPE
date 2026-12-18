@@ -22,7 +22,7 @@ function setStatus(text) {
 }
 
 function idemKey() {
-  return (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now());
+  return izoIdempotencyKey();
 }
 
 function materialOf(id) {
