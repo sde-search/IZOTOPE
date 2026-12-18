@@ -265,6 +265,7 @@
 - Чертежи/тик: `BlueprintCatalogProvider.Cells` включает `randomMass` по `Min`; `EntityTemplates.ShipModule`; `MechanicTurnPhase` ловит ошибку механики и пишет `mechanic_error`; `FeatureIsolationTests` группирует `Features.Mechanics.<Name>`; превью проверяет топливо на масштабе `playerShip.mass` для `Ship`/`player_start`; `PropertyMechanics.Describe` = формат `MechanicRegistry.Describe` (есть `commands/stateful/turn`).
 - Data/UI: `DataHotReloadService` раз в секунду применяет имена/оси/рецепты/характеристики; `craft.js` блокирует повторный запуск; `WorldEntityCompositionMath` документирует, что `slots` — проект, а не живой леджер.
 - Проверки: `dotnet build` — 0 ошибок, `dotnet test` — 582, `cd tests/ui && npm test` — 122.
+- Live test `fd9f9a0` (7778/5181): через конструктор исправлены `bp_lab_n_193784f4` (101→1), `prop_n_90dc4265` (`mass_mode=total`), `prop_n_b592bb1c` (`mining.t1` числа, радиус 1..3 дн., `units_per_day=1000`, `substance_pick=lowest`); тестовый мир пересобран через админку (Genesis PASS, `isWorldGenerated: true`); `/api/mechanics` — 13 ключей, `/api/dev/mechanics` отдаёт `commands`; крафт `plan/status` 200, запуск без материалов 400, чужой `entityId` 403.
 
 ## Проверки
 
