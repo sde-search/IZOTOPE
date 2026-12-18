@@ -22,6 +22,33 @@ public class FuelMechanicTests
         Assert.Equal(SubstanceLedgers.Slag.Value, settings.WasteSubstance);
         Assert.Equal(SubstanceLedgers.CoronaPlasma.Value, settings.HarvestSubstance);
         Assert.Equal(0, settings.HarvestRadius);
+        Assert.Equal("total", settings.MassMode);
+        Assert.Equal(0UL, settings.ReferenceMass);
+    }
+
+    [Fact]
+    public void WithDryMass_scales_burn_from_dry_mass()
+    {
+        var settings = FuelSettings.Default.WithDryMass(new UInt128(0, 5_000_000));
+        Assert.Equal(5_000_000UL, settings.ReferenceMass);
+
+        var dry = FuelMath.ComputeFlightBurn(
+            settings, "silence", null,
+            mass: new UInt128(0, 5_000_000),
+            totalMass: new UInt128(0, 5_000_000),
+            cargoMass: UInt128.Zero);
+        Assert.Equal(new UInt128(0, 410), dry.FuelToBurn);
+
+        var heavy = FuelMath.ComputeFlightBurn(
+            settings, "silence", null,
+            mass: new UInt128(0, 10_000_000),
+            totalMass: new UInt128(0, 10_000_000),
+            cargoMass: UInt128.Zero);
+        Assert.Equal(new UInt128(0, 820), heavy.FuelToBurn);
+
+        var explicitReference = (FuelSettings.Default with { MassMode = "total", ReferenceMass = 112 })
+            .WithDryMass(new UInt128(0, 5_000_000));
+        Assert.Equal(112UL, explicitReference.ReferenceMass);
     }
 
     [Fact]

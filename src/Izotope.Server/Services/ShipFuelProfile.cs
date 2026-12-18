@@ -67,7 +67,7 @@ public sealed class ShipFuelProfile
 
         if (settings.MassMode == FuelSettings.OffMassMode)
             return new ShipFuelProfileData(
-                settings, modifiers, UInt128.Zero, UInt128.Zero, UInt128.Zero);
+                settings, modifiers, UInt128.Zero, UInt128.Zero, UInt128.Zero, record.State);
 
         var node = BlueprintSerializer.Deserialize(record.SlotsJson)
             ?? new SlotNode { BlueprintId = record.BlueprintId ?? "" };
@@ -96,9 +96,10 @@ public sealed class ShipFuelProfile
             fuel = tank;
 
         var cargoMass = CargoBook.Used(CargoBook.Stacks(balances, materials, fuel));
+        settings = settings.WithDryMass(slotsMass);
         var mass = settings.MassMode == "cargo" ? cargoMass : totalMass;
 
-        return new ShipFuelProfileData(settings, modifiers, mass, totalMass, cargoMass);
+        return new ShipFuelProfileData(settings, modifiers, mass, totalMass, cargoMass, record.State);
     }
 
     private async Task<IReadOnlyDictionary<LedgerId, UInt128>> BalancesAsync(

@@ -1,7 +1,9 @@
-﻿using Izotope.Core.Constants;
+﻿using Izotope.Core.Blueprints;
+using Izotope.Core.Constants;
 using Izotope.Core.Storage;
 using Izotope.Core.Simulation;
 using Izotope.Genesis;
+using Izotope.Infrastructure.Blueprints;
 using System.Text.Json;
 
 var configPath = args.Length > 0 ? args[0]
@@ -75,7 +77,17 @@ else
 
 // Generate (таблица player_events НЕ очищается при перегенерации)
 Console.WriteLine("\n=== World Generation ===");
-var gen = new WorldGenerator(config, repository: repo, playerRepo: playerRepo, ledger: ledger, agentApiKey: agentApiKey);
+var propertiesPath = Environment.GetEnvironmentVariable("IZOTOPE_GAME_PROPERTIES");
+if (string.IsNullOrWhiteSpace(propertiesPath))
+    propertiesPath = PropertyCatalogFile.FindDefaultPath();
+if (string.IsNullOrWhiteSpace(propertiesPath) || !File.Exists(propertiesPath))
+    Console.WriteLine("WARN: game_properties.json не найден — проверка топлива по свойствам в Genesis отключена.");
+var propertyCatalog = PropertyCatalogFile.ReadAll(propertiesPath)
+    .GroupBy(property => property.Id, StringComparer.Ordinal)
+    .ToDictionary(group => group.Key, group => group.Last(), StringComparer.Ordinal);
+var gen = new WorldGenerator(
+    config, repository: repo, playerRepo: playerRepo, ledger: ledger,
+    agentApiKey: agentApiKey, propertyCatalog: propertyCatalog);
 WorldGenerationResult result;
 try
 {

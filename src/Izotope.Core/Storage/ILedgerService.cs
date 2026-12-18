@@ -9,7 +9,7 @@ namespace Izotope.Core.Storage;
 public interface ILedgerService : IAsyncDisposable
 {
     UInt128 NextTransferId();
-    Task ConvertSubstanceAsync(EntityId debitEntity, LedgerId debitLedger, EntityId creditEntity, LedgerId creditLedger, QuantumMass amount, string? idempotencyKey = null);
+    Task ConvertSubstanceAsync(EntityId debitEntity, LedgerId debitLedger, EntityId creditEntity, LedgerId creditLedger, QuantumMass amount, string? idempotencyKey = null, QuantumMass entropyDust = default);
     Task CreateAccountAsync(EntityId entityId, LedgerId ledgerId);
     Task CreateSystemAccountAsync(EntityId entityId, LedgerId ledgerId);
     Task TransferAsync(AccountId debitAccount, AccountId creditAccount, QuantumMass amount, UInt128 transferId);

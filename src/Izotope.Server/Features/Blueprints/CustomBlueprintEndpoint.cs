@@ -299,7 +299,40 @@ public static class CustomBlueprintEndpoint
         errors.AddRange(PropertyRules.ValidateChannelParameters(
             attached,
             key => mechanics?.Find(key)?.Parameters));
+
+        if (attached.Count > 0)
+        {
+            var materials = new Dictionary<LedgerId, UInt128>();
+            foreach (var node in graph.Nodes)
+            {
+                var mass = CellMassForValidation(node);
+                if (mass == UInt128.Zero)
+                    continue;
+                var ledger = new LedgerId(node.LedgerId);
+                materials[ledger] = materials.GetValueOrDefault(ledger, UInt128.Zero) + mass;
+            }
+
+            var hull = EntityStatsCalculator.Default
+                .Calculate(BlueprintGraphRules.ToSlotNode(graph, "bp_preview"))
+                .TankCapacity;
+            var seed = (ulong)RandomSeed.FromText(graph.Name);
+            errors.AddRange(FuelCapacityRules.Validate(materials, attached, hull, seed));
+        }
+
         return errors;
+    }
+
+    private static UInt128 CellMassForValidation(BlueprintGraphNode node)
+    {
+        if (node.Mass > UInt128.Zero || node.RandomMass == null)
+            return node.Mass;
+
+        return node.RandomMass.Rule == "range"
+            ? node.RandomMass.Max
+            : node.RandomMass.Values
+                .Select(value => value.Value)
+                .DefaultIfEmpty(UInt128.Zero)
+                .Max();
     }
 
 }

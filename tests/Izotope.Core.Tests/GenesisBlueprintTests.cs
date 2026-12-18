@@ -270,6 +270,109 @@ public class GenesisBlueprintTests
     }
 
     [Fact]
+    public void Lab_ship_composition_ignores_starter_protium_extra()
+    {
+        var config = ShipConfig("bp_lab_ship_test", "5000000", starterProtium: "10000");
+        var catalog = ShipCatalog();
+        var result = GenesisSpawner.Spawn(ShipConfig("bp_lab_ship_test", "5000000"), catalog);
+        var entities = result.Bodies.Append(result.Ship).ToList();
+
+        var compositions = GenesisComposition.Build(
+            config, entities, labCatalog: catalog, targetMasses: result.TargetMasses);
+        var composition = compositions[(ulong)result.Ship.Id];
+
+        Assert.Equal(new UInt128(0, 5_000_000),
+            composition.Values.Aggregate(UInt128.Zero, (sum, amount) => sum + amount));
+    }
+
+    [Fact]
+    public void Lab_ship_with_fuel_over_tank_capacity_fails_build()
+    {
+        var graph = new BlueprintGraph
+        {
+            Name = "Корабль с баком",
+            Nodes = [new() { Id = 1, Label = "Топливо", LedgerId = 101, Mass = 100 }],
+            Properties =
+            [
+                new() { PropertyId = "prop_fuel" },
+                new() { PropertyId = "prop_tank" },
+            ],
+        };
+        var entry = new LabBlueprintEntry
+        {
+            BlueprintId = "bp_lab_fuel_ship",
+            Category = "Ship",
+            Graph = graph,
+        };
+        var catalog = new LabBlueprintCatalog
+        {
+            ById = new Dictionary<string, LabBlueprintEntry>(StringComparer.Ordinal)
+            {
+                [entry.BlueprintId] = entry,
+            },
+        };
+        var config = ShipConfig("bp_lab_fuel_ship", "5000000", starterProtium: "10000");
+        var result = GenesisSpawner.Spawn(config, catalog);
+        var record = result.Ship;
+        Assert.Equal(["prop_fuel", "prop_tank"], record.Properties);
+
+        var propertyCatalog = new Dictionary<string, GameProperty>(StringComparer.Ordinal)
+        {
+            ["prop_fuel"] = new()
+            {
+                Id = "prop_fuel",
+                Title = "Топливо",
+                Reader = "fuel",
+                Substances = [SubstanceLedgers.Protium],
+                Parameters = new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["burn_substance"] = "101",
+                },
+            },
+            ["prop_tank"] = new()
+            {
+                Id = "prop_tank",
+                Title = "Бак",
+                Reader = "tank",
+                Substances = [SubstanceLedgers.Protium],
+                Parameters = new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["capacity"] = "50000",
+                },
+            },
+        };
+
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            GenesisComposition.Build(
+                config,
+                [record],
+                labCatalog: catalog,
+                targetMasses: result.TargetMasses,
+                propertyCatalog: propertyCatalog));
+        Assert.Contains("Топливо в чертеже:", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Legacy_ship_composition_still_adds_starter_protium()
+    {
+        var config = new GenesisConfig
+        {
+            StarterShipProtium = "10000",
+            EntityMasses = new Dictionary<string, string>
+            {
+                [EntityTemplates.PlayerShip] = "1000",
+            },
+        };
+        var record = Entity(5, EntityTemplates.PlayerShip);
+
+        var compositions = GenesisComposition.Build(config, [record]);
+        var composition = compositions[5];
+
+        Assert.Equal(new UInt128(0, 11_000),
+            composition.Values.Aggregate(UInt128.Zero, (sum, amount) => sum + amount));
+    }
+
+    [Fact]
     public void Player_ship_mass_defaults_to_blueprint_cells()
     {
         var config = ShipConfig("bp_lab_ship_test", "");
@@ -392,10 +495,11 @@ public class GenesisBlueprintTests
         Assert.Contains("невалиден", error.Message, StringComparison.Ordinal);
     }
 
-    private static GenesisConfig ShipConfig(string blueprintId, string mass, string role = "") => new()
+    private static GenesisConfig ShipConfig(
+        string blueprintId, string mass, string role = "", string starterProtium = "0") => new()
     {
         Seed = 42,
-        StarterShipProtium = "0",
+        StarterShipProtium = starterProtium,
         PlayerShip = new GenesisConfig.PlayerShipConfig
         {
             BlueprintId = blueprintId,

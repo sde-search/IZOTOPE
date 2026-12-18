@@ -95,7 +95,7 @@
 - `TransferAsync` и `TransferBatchLinkedAsync` — см. шаг 3.
 - `GetBalanceAsync` / `GetBalancesAsync` — как `PostedAmounts.Balance`: если `credits >= debits`, разность, иначе `0`. Не бросать на системном счёте и не возвращать отрицательное. Нет строки — `QuantumMass.Zero`, как пустой lookup TigerBeetle.
 - `GetPostedAsync` отдаёт сырые `credits` и `debits`, без усечения. Сверка генезиса читает их, не усечённый баланс.
-- `ConvertSubstanceAsync` не дублировать формулу. Та же пара проводок: игрок → `SYNTHESIS_VAULT` старого вещества и `SYNTHESIS_MINT` → игрок нового, одна пачка, те же id от `DeterministicTransferId.FromKey`, если передан ключ.
+- `ConvertSubstanceAsync` не дублировать формулу. Та же пара проводок: игрок → `SYNTHESIS_VAULT` старого вещества и `SYNTHESIS_MINT` → игрок нового, одна пачка, те же id от `DeterministicTransferId.FromKey`, если передан ключ. `[Добавлено 2026-12-18]` Необязательный `entropyDust` добавляет в ту же пачку третий перевод «игрок → `ENTROPY_SINK`» в леджере сгоревшего вещества (шаг id 2) — туда уходит накопленный дробный остаток расхода топлива.
 - Нулевой `amount` не вставлять. Так уже делает `TransferEffectHandler`.
 
 `EffectContext.Ledger`, `WorldView`, `ShipStatsProvider`, `ShipFuelProfile`, `FuelTurnHandler`, `MechanicTurnPhase`, эндпоинты топлива, трюма, обзора и `WorldGenerator` сейчас держат конкретный `TigerBeetleLedgerService`. Менять их на `ILedgerService`, не на новый тип. Иначе леджер снова прирастёт к классу.

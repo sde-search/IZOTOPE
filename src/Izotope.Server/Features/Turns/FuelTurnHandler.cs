@@ -62,7 +62,8 @@ public sealed class FuelTurnHandler
             profile.CargoMass);
         var burnLedger = new LedgerId(profile.Settings.BurnSubstance);
         var balance = await _ledger.GetBalanceAsync(AccountId.From(shipEid, burnLedger));
-
+        var remainder = FuelEntropyRemainder.FromStateJson(profile.StateJson);
+        var (nextRemainder, dust) = remainder.Accrue(plan.EntropyRemainder, currentTurn);
         if (balance.Value < plan.FuelToBurn)
         {
             if (_eventsRepo != null)
@@ -77,6 +78,12 @@ public sealed class FuelTurnHandler
             return false;
         }
 
+        if (balance.Value < plan.FuelToBurn + dust)
+        {
+            dust = UInt128.Zero;
+            nextRemainder = remainder;
+        }
+
         var opKey = DeterministicTransferId.BuildTurnOperationKey(currentTurn, 100, shipEid, "flight-burn");
         await _ledger.ConvertSubstanceAsync(
             debitEntity: shipEid,
@@ -84,7 +91,15 @@ public sealed class FuelTurnHandler
             creditEntity: shipEid,
             creditLedger: new LedgerId(profile.Settings.WasteSubstance),
             amount: new QuantumMass(plan.FuelToBurn),
-            idempotencyKey: opKey);
+            idempotencyKey: opKey,
+            entropyDust: new QuantumMass(dust));
+
+        if (_worldRepo != null
+            && (nextRemainder.Permille != remainder.Permille || dust > UInt128.Zero))
+        {
+            await _worldRepo.UpdateMechanicStateAsync(
+                shipId, FuelEntropyRemainder.StateKey, nextRemainder.ToJson(), ct);
+        }
 
         var remaining = await _ledger.GetBalanceAsync(AccountId.From(shipEid, burnLedger));
         if (remaining.Value < balance.Value)

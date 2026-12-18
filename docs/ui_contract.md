@@ -103,8 +103,8 @@
 - `harvest_silence`/`harvest_active` — квант/ч, `pulse_cost` — квант;
 - `burn_substance`/`waste_substance`/`harvest_substance` — LedgerId (`kind: "ledger"` в API);
 - `harvest_radius` — ед., 0 — без ограничения;
-- `mass_mode` — `off`/`total`/`cargo` (`kind: "select"`, подписи «Выключено/Вся масса/Только груз»);
-- `reference_mass` — квант, `curve` — `ratio`/`amount`/`sqrt` («Доля/Количество/Корень»);
+- `mass_mode` — `off`/`total`/`cargo` (`kind: "select"`, по умолчанию `total`, подписи «Выключено/Вся масса/Только груз»);
+- `reference_mass` — квант, по умолчанию `0` = сухая масса корабля (сумма ячеек чертежа); `curve` — `ratio`/`amount`/`sqrt` («Доля/Количество/Корень»);
 - `cargo_penalty_permille` — ‰.
 
 `GET /api/ship/fuel` отдаёт `burnPerHour`, `harvestPerHour`, LedgerId-поля,
@@ -117,6 +117,16 @@
 
 `tank.capacity` — ёмкость бака в квантах (default 10000). Несколько свойств — максимум.
 `GET /api/ship/fuel` отдаёт `tankCapacity` в квантах.
+
+Согласование с чертежом: `FuelCapacityRules` требует, чтобы масса ячеек с `fuel.burn_substance`
+не превышала эффективную ёмкость (`tank.capacity` или корпус/дефолт). Проверка выполняется в
+превью/сохранении чертежа (`/api/dev/blueprints/preview|PUT`) и в `Genesis` по итоговому
+масштабированному составу. Ошибка: «Топливо в чертеже: X, ёмкость бака: Y — уменьшите ячейку
+топлива или увеличьте capacity»; если ячейки с `burn_substance` нет — «В чертеже нет топлива».
+Seed для случайных параметров — `entityId` корабля (`Genesis`), в превью — от имени чертежа.
+Дробный остаток расхода (`EntropyRemainder`, ‰ кванта)
+накапливается в `world_entities.state["fuel.entropy"]` (`remainderPermille`, `lastTurn`) и при 1000‰
+переводит 1 квант `burn_substance` в `ENTROPY_SINK`.
 
 ## Ползунки и бюджет
 

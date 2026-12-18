@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Izotope.Core.Blueprints;
 using Izotope.Core.Constants;
+using Izotope.Infrastructure.Blueprints;
 
 namespace Izotope.Server.Services;
 
@@ -203,45 +204,7 @@ public sealed class PropertyFileStore
         _lastLength = info.Exists ? info.Length : 0;
     }
 
-    private List<GameProperty> Read()
-    {
-        if (!File.Exists(_path))
-            return [];
-        var body = JsonSerializer.Deserialize<List<StoredBody>>(File.ReadAllText(_path), Json) ?? [];
-        return body.Select(ToProperty).Where(p => p != null).Select(p => p!).ToList();
-    }
-
-    private static GameProperty? ToProperty(StoredBody row)
-    {
-        if (string.IsNullOrWhiteSpace(row.Id))
-            return null;
-        return new GameProperty
-        {
-            Id = row.Id,
-            Title = row.Title,
-            Substances = ParseSubstances(row.Substances),
-            Reader = PropertyRules.NormalizeKey(row.Reader),
-            Parameters = PropertyRules.NormalizeParameters(row.Params),
-            Description = row.Description ?? "",
-        };
-    }
-
-    // Файл правят руками: элемент может быть числом, строкой или мусором.
-    // Число и строка дают одно и то же, мусор молча пропускается.
-    private static List<LedgerId> ParseSubstances(IEnumerable<JsonElement>? elements)
-    {
-        var result = new List<LedgerId>();
-        foreach (var element in elements ?? [])
-        {
-            if (element.ValueKind == JsonValueKind.Number && element.TryGetUInt32(out var number))
-                result.Add(new LedgerId(number));
-            else if (element.ValueKind == JsonValueKind.String
-                     && LedgerId.TryParse(element.GetString(), out var parsed))
-                result.Add(parsed);
-        }
-
-        return result;
-    }
+    private List<GameProperty> Read() => PropertyCatalogFile.ReadAll(_path);
 
     private void Write()
     {
@@ -257,16 +220,6 @@ public sealed class PropertyFileStore
         Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
         File.WriteAllText(_path, JsonSerializer.Serialize(body, Json));
         CaptureStamp();
-    }
-
-    private sealed class StoredBody
-    {
-        public string Id { get; set; } = "";
-        public string Title { get; set; } = "";
-        public string? Reader { get; set; }
-        public string? Description { get; set; }
-        public Dictionary<string, string>? Params { get; set; }
-        public List<JsonElement>? Substances { get; set; }
     }
 
     private sealed class StoredProperty

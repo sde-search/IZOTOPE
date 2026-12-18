@@ -8,4 +8,5 @@ public sealed record ShipFuelProfileData(
     IReadOnlyList<IFuelConsumptionModifier> Modifiers,
     UInt128 Mass,
     UInt128 TotalMass,
-    UInt128 CargoMass);
+    UInt128 CargoMass,
+    string StateJson = "{}");

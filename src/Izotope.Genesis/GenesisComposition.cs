@@ -17,7 +17,8 @@ public static class GenesisComposition
         IReadOnlyList<WorldEntityRecord> entities,
         RegionalCompositionProfile? regionalProfile = null,
         LabBlueprintCatalog? labCatalog = null,
-        IReadOnlyDictionary<ulong, UInt128>? targetMasses = null)
+        IReadOnlyDictionary<ulong, UInt128>? targetMasses = null,
+        IReadOnlyDictionary<string, GameProperty>? propertyCatalog = null)
     {
         var result = new Dictionary<ulong, IReadOnlyDictionary<LedgerId, UInt128>>();
         foreach (var entity in entities)
@@ -45,7 +46,8 @@ public static class GenesisComposition
                     var labComposition = ComposeLab(
                         byId.Graph, mass, entity.TemplateName,
                         (ulong)config.Seed, (ulong)entity.Id, entity.BlueprintId ?? "");
-                    result[(ulong)entity.Id] = AddStarterProtium(config, labComposition, entity.TemplateName);
+                    ValidateLabFuel(entity, byId.Graph, labComposition, propertyCatalog);
+                    result[(ulong)entity.Id] = labComposition;
                     continue;
                 }
             }
@@ -56,7 +58,8 @@ public static class GenesisComposition
                 var labComposition = ComposeLab(
                     labEntry.Graph, mass, entity.TemplateName,
                     (ulong)config.Seed, (ulong)entity.Id, entity.BlueprintId ?? "");
-                result[(ulong)entity.Id] = AddStarterProtium(config, labComposition, entity.TemplateName);
+                ValidateLabFuel(entity, labEntry.Graph, labComposition, propertyCatalog);
+                result[(ulong)entity.Id] = labComposition;
                 continue;
             }
 
@@ -88,19 +91,30 @@ public static class GenesisComposition
         return result;
     }
 
-    private static IReadOnlyDictionary<LedgerId, UInt128> AddStarterProtium(
-        GenesisConfig config,
+    private static void ValidateLabFuel(
+        WorldEntityRecord entity,
+        BlueprintGraph graph,
         IReadOnlyDictionary<LedgerId, UInt128> composition,
-        string templateName)
+        IReadOnlyDictionary<string, GameProperty>? propertyCatalog)
     {
-        if (templateName is not (EntityTemplates.Ship or EntityTemplates.PlayerShip))
-            return composition;
-        var starter = UInt128.Parse(config.StarterShipProtium);
-        if (starter == UInt128.Zero)
-            return composition;
-        var copy = new Dictionary<LedgerId, UInt128>(composition);
-        copy[SubstanceLedgers.Protium] = copy.GetValueOrDefault(SubstanceLedgers.Protium, UInt128.Zero) + starter;
-        return copy;
+        if (propertyCatalog == null || entity.Properties.Count == 0)
+            return;
+
+        var properties = entity.Properties
+            .Select(id => propertyCatalog.GetValueOrDefault(id))
+            .Where(property => property != null)
+            .Select(property => property!)
+            .ToList();
+        if (properties.Count == 0)
+            return;
+
+        var hull = EntityStatsCalculator.Default
+            .Calculate(BlueprintGraphRules.ToSlotNode(graph, entity.BlueprintId ?? ""))
+            .TankCapacity;
+        var errors = FuelCapacityRules.Validate(composition, properties, hull, (ulong)entity.Id);
+        if (errors.Count > 0)
+            throw new InvalidOperationException(
+                $"{entity.BlueprintId}: {errors[0]}");
     }
 
     /// <summary>Корабль обязан прийти в слоты без потерь остатка: количества выровнены по партиям рецептов.</summary>

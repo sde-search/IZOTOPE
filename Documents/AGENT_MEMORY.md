@@ -13,6 +13,15 @@
 - `IMechanic` конструктор не создаёт; рецепты, оси, имена веществ и `POST /api/blueprints/install` не пишутся; `Data/*.json` не коммитить без указания. В `main` не вливать.
 - Проверка live на локальном конструкторе 5180 (изолированный `CONTENT_ROOT`): отказ `scanner` без записи, отказ непокрытого чертежа без записи, сохранение валидных свойства и чертежа. Документация: `mcp/README.md`, `mcp/AGENT_PLAYBOOK.md` §6.
 
+## Топливо: бак, масса, остаток (`[Добавлено 2026-12-18]`)
+
+- `FuelCapacityRules.Validate` (Core) проверяет: масса ячеек с `fuel.burn_substance` ≤ `TankCapacity.Resolve(properties, hull).Capacity`. Вызывается в `CustomBlueprintEndpoint.ErrorsOf` (превью/сохранение) и `GenesisComposition.Build` (по масштабированному lab-составу). Ошибка: «Топливо в чертеже: X, ёмкость бака: Y — уменьшите ячейку топлива или увеличьте capacity».
+- `GenesisComposition` больше не добавляет `StarterShipProtium` к lab-составу (только legacy-путь). `Genesis` читает `Data/game_properties.json` через `PropertyCatalogFile` (`IZOTOPE_GAME_PROPERTIES`, иначе поиск `src/Izotope.Server/Data/game_properties.json`), передаёт каталог в `WorldGenerator` → `GenesisComposition.Build`.
+- `FuelSettings`: по умолчанию `mass_mode = total`, `reference_mass = 0`; `WithDryMass` в `ShipFuelProfile` подставляет сухую массу (сумму ячеек) при `0`. На старте 410/ч, растёт от лишней массы/груза.
+- `FuelEntropyRemainder` (Core) хранит `remainderPermille` (‰ кванта) и `lastTurn` в `world_entities.state["fuel.entropy"]`; при 1000‰ `FuelTurnHandler` переводит 1 квант `burn_substance` со счёта корабля в `ENTROPY_SINK` в той же пачке `ConvertSubstanceAsync` (новый необязательный `entropyDust`, детерминированный id шаг 2). Повтор того же хода остаток не удваивает.
+- Данные: `bp_lab_n_193784f4` ячейка 101 масса `10 → 1` (≈48.5 тыс. при массе 5 млн, ≤ бака 50 000); `prop_n_90dc4265` `mass_mode = "total"`, `reference_mass` не задан (=0, сухая масса).
+- План: `Documents/plans/2026-12-18_10-50_fuel_tank_and_mass.md`.
+
 ## CI/CD, сервер и деплой (`[Добавлено 2026-12-17]`)
 
 ### Сервер и доступ

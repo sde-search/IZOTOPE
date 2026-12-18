@@ -17,16 +17,19 @@ public sealed class WorldGenerator
     private readonly ILedgerService? _ledger;
     private readonly string? _agentApiKey;
     private readonly LabBlueprintCatalog? _labCatalog;
+    private readonly IReadOnlyDictionary<string, Izotope.Core.Blueprints.GameProperty>? _propertyCatalog;
     private readonly EntityCoordinateGenerator _coordGen;
     private ulong _transferSeq = 1;
 
     public WorldGenerator(GenesisConfig config, WorldRepository? repository = null,
         PlayerRepository? playerRepo = null, ILedgerService? ledger = null,
-        string? agentApiKey = null, LabBlueprintCatalog? labCatalog = null)
+        string? agentApiKey = null, LabBlueprintCatalog? labCatalog = null,
+        IReadOnlyDictionary<string, Izotope.Core.Blueprints.GameProperty>? propertyCatalog = null)
     {
         _config = config; _repository = repository; _playerRepo = playerRepo; _ledger = ledger;
         _agentApiKey = agentApiKey;
         _labCatalog = labCatalog;
+        _propertyCatalog = propertyCatalog;
         _coordGen = new EntityCoordinateGenerator(config);
     }
 
@@ -73,7 +76,8 @@ public sealed class WorldGenerator
         var profile = new Izotope.Core.Simulation.RegionalCompositionProfile(
             _config.Seed, sg.Radius, sg.ProvinceNoiseScale, hotspots);
 
-        var compositions = GenesisComposition.Build(_config, all, profile, labCatalog, targetMasses);
+        var compositions = GenesisComposition.Build(
+            _config, all, profile, labCatalog, targetMasses, _propertyCatalog);
         var bodies = compositions
             .Select(pair => (new EntityId(pair.Key), pair.Value))
             .ToList();

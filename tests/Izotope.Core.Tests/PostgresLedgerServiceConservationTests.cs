@@ -56,6 +56,67 @@ public sealed class PostgresLedgerServiceConservationTests
     }
 
     [Fact]
+    public async Task Convert_substance_with_entropy_dust_moves_dust_and_is_idempotent()
+    {
+        await using var test = await PostgresLedgerTestContext.TryCreateAsync();
+        if (test is null) return;
+        var ledger = test.Ledger;
+        var protium = new LedgerId(101);
+        var slag = new LedgerId(216);
+        var ship = new EntityId(2001);
+
+        await ledger.CreateAccountsBatchAsync([
+            (SystemEntityIds.SynthesisMint, protium, true),
+            (SystemEntityIds.SynthesisMint, slag, true),
+            (ship, protium, false),
+        ]);
+        await ledger.TransferAsync(
+            Acc(SystemEntityIds.SynthesisMint, protium),
+            Acc(ship, protium),
+            Q(1000),
+            ledger.NextTransferId());
+
+        await ledger.ConvertSubstanceAsync(
+            ship, protium,
+            ship, slag,
+            Q(300),
+            idempotencyKey: "fuel-burn-1",
+            entropyDust: Q(5));
+
+        var shipProtium = await ledger.GetBalanceAsync(Acc(ship, protium));
+        var shipSlag = await ledger.GetBalanceAsync(Acc(ship, slag));
+        var entropySink = await ledger.GetBalanceAsync(Acc(SystemEntityIds.EntropySink, protium));
+
+        Assert.Equal(new QuantumMass((UInt128)695), shipProtium);
+        Assert.Equal(new QuantumMass((UInt128)300), shipSlag);
+        Assert.Equal(new QuantumMass((UInt128)5), entropySink);
+
+        var transfersAfterFirst = await test.CountTransfersAsync();
+        Assert.Equal(4, transfersAfterFirst);
+
+        await ledger.ConvertSubstanceAsync(
+            ship, protium,
+            ship, slag,
+            Q(300),
+            idempotencyKey: "fuel-burn-1",
+            entropyDust: Q(5));
+
+        Assert.Equal(transfersAfterFirst, await test.CountTransfersAsync());
+        Assert.Equal(new QuantumMass((UInt128)695), await ledger.GetBalanceAsync(Acc(ship, protium)));
+        Assert.Equal(new QuantumMass((UInt128)300), await ledger.GetBalanceAsync(Acc(ship, slag)));
+        Assert.Equal(new QuantumMass((UInt128)5),
+            await ledger.GetBalanceAsync(Acc(SystemEntityIds.EntropySink, protium)));
+
+        var sums = await test.QueryLedgerSumsAsync();
+        Assert.Equal((UInt128)1305, sums[101].Debits);
+        Assert.Equal((UInt128)1305, sums[101].Credits);
+        Assert.Equal((UInt128)300, sums[216].Debits);
+        Assert.Equal((UInt128)300, sums[216].Credits);
+        foreach (var (ledgerId, (debits, credits)) in sums)
+            Assert.Equal(debits, credits);
+    }
+
+    [Fact]
     public async Task System_account_overdrawn_balance_is_zero_but_posted_returns_raw_numbers()
     {
         await using var test = await PostgresLedgerTestContext.TryCreateAsync();

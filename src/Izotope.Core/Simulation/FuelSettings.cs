@@ -79,10 +79,22 @@ public readonly record struct FuelSettings(
             WasteSubstance: Substance("waste_substance", SubstanceLedgers.Slag.Value),
             HarvestSubstance: Substance("harvest_substance", SubstanceLedgers.CoronaPlasma.Value),
             HarvestRadius: Number("harvest_radius", 0),
-            MassMode: Choice("mass_mode", OffMassMode, "off", "total", "cargo"),
-            ReferenceMass: (ulong)Number("reference_mass", 1000),
+            MassMode: Choice("mass_mode", "total", "off", "total", "cargo"),
+            ReferenceMass: (ulong)Number("reference_mass", 0),
             Curve: Choice("curve", "ratio", "ratio", "amount", "sqrt"),
             CargoPenaltyPermille: (ulong)Number("cargo_penalty_permille", 0));
+    }
+
+    /// <summary>
+    /// Если опорная масса не задана (0), подставляет сухую массу корабля —
+    /// тогда при пустом корабле множитель 1000‰, а груз/лишняя масса увеличивают расход.
+    /// </summary>
+    public FuelSettings WithDryMass(UInt128 dryMass)
+    {
+        if (ReferenceMass > 0 || dryMass == UInt128.Zero || dryMass > ulong.MaxValue)
+            return this;
+
+        return this with { ReferenceMass = (ulong)dryMass };
     }
 
     /// <summary>Берёт первое свойство с ключом `fuel`, иначе дефолты.</summary>
@@ -189,7 +201,7 @@ public readonly record struct FuelSettings(
             Name = "mass_mode",
             Title = "Что учитывать в массе",
             Kind = MechanicParameterKind.Select,
-            DefaultValue = OffMassMode,
+            DefaultValue = "total",
             Options = ["off", "total", "cargo"],
             OptionLabels = ["Выключено", "Вся масса", "Только груз"],
             Description = "Влияет ли масса на расход топлива.",
@@ -200,8 +212,8 @@ public readonly record struct FuelSettings(
             Title = "Опорная масса",
             Kind = MechanicParameterKind.Number,
             Unit = "квант",
-            DefaultValue = "1000",
-            Description = "Масса, при которой расход не меняется.",
+            DefaultValue = "0",
+            Description = "Масса, при которой расход не меняется; 0 — сухая масса корабля (сумма ячеек чертежа).",
         },
         new()
         {

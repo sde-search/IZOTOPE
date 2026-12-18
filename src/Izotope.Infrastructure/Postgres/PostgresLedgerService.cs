@@ -30,26 +30,38 @@ public sealed class PostgresLedgerService : ILedgerService
         EntityId creditEntity,
         LedgerId creditLedger,
         QuantumMass amount,
-        string? idempotencyKey = null)
+        string? idempotencyKey = null,
+        QuantumMass entropyDust = default)
     {
-        if (amount.Value == UInt128.Zero) return;
+        if (amount.Value == UInt128.Zero && entropyDust.Value == UInt128.Zero) return;
 
-        var debitTransferId = string.IsNullOrWhiteSpace(idempotencyKey)
-            ? NextTransferId()
-            : DeterministicTransferId.FromKey(idempotencyKey, 0);
-        var creditTransferId = string.IsNullOrWhiteSpace(idempotencyKey)
-            ? NextTransferId()
-            : DeterministicTransferId.FromKey(idempotencyKey, 1);
+        var deterministic = !string.IsNullOrWhiteSpace(idempotencyKey);
+        var transfers = new List<(AccountId Debit, AccountId Credit, QuantumMass Amount, UInt128 TransferId)>(3);
+        if (amount.Value > UInt128.Zero)
+        {
+            await _accounts.CreateAccountAsync(creditEntity, creditLedger);
+            transfers.Add((
+                AccountId.From(debitEntity, debitLedger),
+                AccountId.From(SystemEntityIds.SynthesisVault, debitLedger),
+                amount,
+                deterministic ? DeterministicTransferId.FromKey(idempotencyKey!, 0) : NextTransferId()));
+            transfers.Add((
+                AccountId.From(SystemEntityIds.SynthesisMint, creditLedger),
+                AccountId.From(creditEntity, creditLedger),
+                amount,
+                deterministic ? DeterministicTransferId.FromKey(idempotencyKey!, 1) : NextTransferId()));
+        }
 
-        await _accounts.CreateAccountAsync(creditEntity, creditLedger);
-        await _transfers.TransferBatchLinkedAsync([
-            (AccountId.From(debitEntity, debitLedger),
-             AccountId.From(SystemEntityIds.SynthesisVault, debitLedger),
-             amount, debitTransferId),
-            (AccountId.From(SystemEntityIds.SynthesisMint, creditLedger),
-             AccountId.From(creditEntity, creditLedger),
-             amount, creditTransferId),
-        ]);
+        if (entropyDust.Value > UInt128.Zero)
+        {
+            transfers.Add((
+                AccountId.From(debitEntity, debitLedger),
+                AccountId.From(SystemEntityIds.EntropySink, debitLedger),
+                entropyDust,
+                deterministic ? DeterministicTransferId.FromKey(idempotencyKey!, 2) : NextTransferId()));
+        }
+
+        await _transfers.TransferBatchLinkedAsync(transfers);
     }
 
     public Task CreateAccountAsync(EntityId entityId, LedgerId ledgerId) =>
