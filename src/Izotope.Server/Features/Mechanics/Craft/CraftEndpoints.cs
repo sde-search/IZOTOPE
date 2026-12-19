@@ -91,13 +91,7 @@ public static class CraftEndpoints
 
             var balances = await worldView.GetBalancesAsync(entity.Id, ct);
             var cells = MechanicContextBuilder.ReadMaterials(entity.SlotsJson);
-            var free = CraftCargo.FreeCargo(
-                entity.TemplateName,
-                resolved.Attached,
-                balances,
-                cells,
-                Randomizer.Default,
-                (ulong)stationId);
+            var free = CraftCargo.FreeCargo(balances, cells);
 
             var ordered = components.OrderBy(pair => pair.Key.Value).ToList();
             var required = ordered.Select(pair =>
@@ -144,12 +138,9 @@ public static class CraftEndpoints
 
             var fuelAvailable = CraftCargo.FuelAvailable(
                 entity.TemplateName,
-                resolved.Attached,
                 balances,
                 cells,
-                settings.FuelSubstance,
-                Randomizer.Default,
-                (ulong)stationId);
+                settings.FuelSubstance);
             var fuelEnough = CraftMath.CanBurnFuel(fuelAvailable, settings.FuelPerHour);
 
             return Results.Ok(new
@@ -217,12 +208,9 @@ public static class CraftEndpoints
             var effectiveRate = CraftMath.EffectiveRatePerHour(settings, built.Channel, share);
             var fuelAvailable = CraftCargo.FuelAvailable(
                 entity.TemplateName,
-                resolved.Attached,
                 balances,
                 cells,
-                settings.FuelSubstance,
-                Randomizer.Default,
-                (ulong)stationId);
+                settings.FuelSubstance);
             var fuelEnough = CraftMath.CanBurnFuel(fuelAvailable, settings.FuelPerHour);
 
             var total = CraftStateJson.MassOf(order.TotalMass);

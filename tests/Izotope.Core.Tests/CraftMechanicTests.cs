@@ -29,6 +29,16 @@ public class CraftMechanicTests
         ],
     };
 
+    private static readonly BlueprintInfo ProtiumBlueprint = new()
+    {
+        Id = "bp_protium",
+        Name = "Протиевый модуль",
+        Category = "Base",
+        Cells = [new BlueprintCellRef(1, new LedgerId(101), new UInt128(0, 10))],
+        Properties = ["prop_cargo"],
+        Nodes = [new BlueprintGraphNode { Id = 1, Label = "Protium", LedgerId = 101, Mass = new UInt128(0, 10) }],
+    };
+
     [Fact]
     public void Add_property_mechanics_registers_craft_tiers_and_commands()
     {
@@ -347,6 +357,60 @@ public class CraftMechanicTests
         Assert.Equal(frozenMass, build.Components[201]);
         Assert.Equal(new UInt128(0, 40), build.Components[209]);
         Assert.Equal(frozenMass, build.Cells.Single(cell => cell.Id == 1).Mass);
+    }
+
+    [Fact]
+    public async Task Command_spends_free_protium_on_top_of_installed_tank_cell()
+    {
+        var mechanic = new CraftT1Mechanic();
+        var cells = new[] { new MaterialFill(new LedgerId(101), new UInt128(0, 40650)) };
+        var world = new FakeWorld(Entity(10, EntityTemplates.PlayerShip, 100, 200))
+            .WithBalances(10, (new LedgerId(101), new UInt128(0, 40660)));
+        var runtime = Runtime(
+            mechanic,
+            CraftProperty(),
+            "{}",
+            allProperties: [CraftProperty(), CargoProperty(), TankProperty(50000)],
+            cells: cells,
+            blueprints: new FakeBlueprints(ProtiumBlueprint),
+            world: world);
+
+        var effects = await mechanic.ExecuteAsync(Command(runtime, ProtiumBlueprint.Id));
+
+        var batch = effects.OfType<TransferBatchEffect>().Single();
+        var transfer = Assert.Single(batch.Transfers);
+        Assert.Equal(new LedgerId(101), transfer.Asset);
+        Assert.Equal(new UInt128(0, 10), transfer.Amount);
+        Assert.Equal(new EntityId(10), transfer.From.GetEntityId());
+        Assert.Equal(SystemEntityIds.CraftEscrow, transfer.To.GetEntityId());
+    }
+
+    [Fact]
+    public async Task Tick_ship_burns_protium_from_installed_tank_cell()
+    {
+        var mechanic = new CraftT1Mechanic();
+        var property = CraftProperty(rate: "100", fuel: "4", coeff: "500");
+        var cells = new[] { new MaterialFill(new LedgerId(101), new UInt128(0, 40650)) };
+        var world = new FakeWorld(Entity(10, EntityTemplates.PlayerShip, 100, 200))
+            .WithBalances(10, (new LedgerId(101), new UInt128(0, 40650)));
+        var runtime = Runtime(
+            mechanic,
+            property,
+            StateWithOrder(Order(totalMass: "1000")),
+            turn: 1,
+            allProperties: [property, CargoProperty(), TankProperty(50000)],
+            cells: cells,
+            world: world,
+            channel: new PropertyChannel(new UInt128(0, 40650), new UInt128(0, 40650), 1000));
+
+        var effects = await mechanic.OnTickAsync(runtime);
+
+        var convert = effects.OfType<ConvertSubstanceEffect>().Single();
+        Assert.Equal(new EntityId(10), convert.Entity);
+        Assert.Equal(new LedgerId(101), convert.From);
+        Assert.Equal(new LedgerId(216), convert.To);
+        Assert.Equal(new UInt128(0, 4), convert.Amount);
+        Assert.NotEmpty(effects.OfType<SetStateEffect>());
     }
 
     [Fact]

@@ -165,6 +165,29 @@ public class ConstructionMechanicTests
     }
 
     [Fact]
+    public async Task Command_rejects_when_only_installed_materials_cover_components()
+    {
+        var mechanic = new ConstructionMechanic();
+        var property = Parameters(domain: "space");
+        var world = new FakeWorld(Entity(10, 0, 0))
+            .WithBalances(10, (new LedgerId(1), new UInt128(0, 1000)));
+        var runtime = Runtime(
+            mechanic,
+            property,
+            "{}",
+            allProperties: [property],
+            cells: [new MaterialFill(new LedgerId(1), new UInt128(0, 1000))],
+            blueprints: new FakeBlueprints(BaseBlueprint),
+            world: world);
+
+        var error = await Assert.ThrowsAsync<MechanicCommandException>(() =>
+            mechanic.ExecuteAsync(Command(runtime, BaseBlueprint.Id, "{\"1\":\"1000\"}")));
+
+        Assert.Contains("Не хватает вещества", error.Message, StringComparison.Ordinal);
+        Assert.Contains("нужно 1000, есть 0", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Command_accepts_more_of_the_same_substance()
     {
         var mechanic = new ConstructionMechanic();

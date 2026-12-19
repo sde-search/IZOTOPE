@@ -56,12 +56,9 @@ internal static class CraftTick
         var balances = await runtime.World.GetBalancesAsync(stationId, ct);
         var fuelAvailable = CraftCargo.FuelAvailable(
             station.TemplateName,
-            runtime.AllProperties,
             balances,
             runtime.AllCells,
-            settings.FuelSubstance,
-            runtime.Randomizer,
-            runtime.Seed);
+            settings.FuelSubstance);
         if (!CraftMath.CanBurnFuel(fuelAvailable, settings.FuelPerHour))
             return [];
 

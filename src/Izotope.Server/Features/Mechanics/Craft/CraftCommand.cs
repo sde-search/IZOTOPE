@@ -65,13 +65,7 @@ internal static class CraftCommand
         var station = await runtime.World.GetEntityAsync(stationId, ct)
             ?? throw new MechanicCommandException("Станок не найден.");
         var balances = await runtime.World.GetBalancesAsync(stationId, ct);
-        var free = CraftCargo.FreeCargo(
-            station.TemplateName,
-            runtime.AllProperties,
-            balances,
-            runtime.AllCells,
-            runtime.Randomizer,
-            runtime.Seed);
+        var free = CraftCargo.FreeCargo(balances, runtime.AllCells);
 
         foreach (var pair in components.OrderBy(pair => pair.Key.Value))
         {

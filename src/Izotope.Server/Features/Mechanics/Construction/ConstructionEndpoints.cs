@@ -48,13 +48,17 @@ public static class ConstructionEndpoints
                 MechanicContextBuilder.ReadState(resolved.Entity.State, ConstructionMechanic.KeyName));
             var payer = builderId == player.ShipEntityId ? builderId : player.ShipEntityId;
             var balances = await worldView.GetBalancesAsync(payer, ct);
+            var payerEntity = payer == builderId
+                ? resolved.Entity
+                : await world.GetEntityWithSlotsAsync(payer, ct);
+            var free = FreeBalances(balances, payerEntity);
 
             return Results.Ok(ConstructionPlanService.Build(
                 builderId,
                 blueprint,
                 settings,
                 ConstructionMath.ExpectedComponents(blueprint),
-                balances,
+                free,
                 state.Orders.Count));
         });
 
@@ -125,6 +129,29 @@ public static class ConstructionEndpoints
         }
 
         return new BuilderResolution(builderId, entity, property);
+    }
+
+    /// <summary>Свободные остатки плательщика: баланс минус установленные ячейки.</summary>
+    private static IReadOnlyDictionary<LedgerId, UInt128> FreeBalances(
+        IReadOnlyDictionary<LedgerId, UInt128> balances,
+        WorldEntityRecord? entity)
+    {
+        var installed = new Dictionary<LedgerId, UInt128>();
+        if (entity != null)
+        {
+            foreach (var cell in MechanicContextBuilder.ReadMaterials(entity.SlotsJson))
+                installed[cell.LedgerId] = installed.GetValueOrDefault(cell.LedgerId) + cell.Mass;
+        }
+
+        var result = new Dictionary<LedgerId, UInt128>();
+        foreach (var (ledger, balance) in balances)
+        {
+            var free = CargoLedger.Free(balance, installed.GetValueOrDefault(ledger));
+            if (free > UInt128.Zero)
+                result[ledger] = free;
+        }
+
+        return result;
     }
 
     private sealed record BuilderResolution(

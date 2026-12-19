@@ -11,23 +11,20 @@ internal static class CraftCargo
         string.Equals(templateName, EntityTemplates.PlayerShip, StringComparison.Ordinal)
         || string.Equals(templateName, EntityTemplates.Ship, StringComparison.Ordinal);
 
+    /// <summary>
+    /// Свободные остатки веществ (баланс минус установленные ячейки) для траты в производстве.
+    /// Протий не резервируется здесь: его топливный остаток учитывается только в <see cref="FreeSpace"/>,
+    /// а списать свободный протий как материал чертежа можно.
+    /// </summary>
     public static IReadOnlyDictionary<LedgerId, UInt128> FreeCargo(
-        string templateName,
-        IReadOnlyList<GameProperty> properties,
         IReadOnlyDictionary<LedgerId, UInt128> balances,
-        IReadOnlyList<MaterialFill> cells,
-        IRandomizer randomizer,
-        ulong seed)
+        IReadOnlyList<MaterialFill> cells)
     {
-        var installed = Installed(cells, out var hull);
-        var reserved = ReservedProtium(templateName, properties, balances, installed, hull, randomizer, seed);
-
+        var installed = Installed(cells, out _);
         var result = new Dictionary<LedgerId, UInt128>();
         foreach (var (ledger, balance) in balances)
         {
             var free = CargoLedger.Free(balance, installed.GetValueOrDefault(ledger));
-            if (ledger == SubstanceLedgers.Protium && reserved > UInt128.Zero)
-                free = free > reserved ? free - reserved : UInt128.Zero;
             if (free > UInt128.Zero)
                 result[ledger] = free;
         }
@@ -53,31 +50,19 @@ internal static class CraftCargo
 
     public static UInt128 FuelAvailable(
         string templateName,
-        IReadOnlyList<GameProperty> properties,
         IReadOnlyDictionary<LedgerId, UInt128> balances,
         IReadOnlyList<MaterialFill> cells,
-        uint fuelSubstance,
-        IRandomizer randomizer,
-        ulong seed)
+        uint fuelSubstance)
     {
         var substance = new LedgerId(fuelSubstance);
         if (IsShip(templateName))
         {
-            var installed = Installed(cells, out var hull);
-            var free = CargoLedger.Free(
-                balances.GetValueOrDefault(substance),
-                installed.GetValueOrDefault(substance));
-            if (substance == SubstanceLedgers.Protium)
-            {
-                var tank = TankCapacity.Resolve(properties, hull, randomizer, seed).Capacity;
-                return CargoLedger.ShipFuelReserve(free, tank);
-            }
-
-            return free;
+            // Корабль жжёт топливо из общего баланса счёта (включая установленную ячейку бака),
+            // как FuelTurnHandler и GET /api/ship/fuel; установленные ячейки не вычитаем.
+            return balances.GetValueOrDefault(substance);
         }
 
-        return FreeCargo(templateName, properties, balances, cells, randomizer, seed)
-            .GetValueOrDefault(substance);
+        return FreeCargo(balances, cells).GetValueOrDefault(substance);
     }
 
     public static bool HasProperty(IReadOnlyList<GameProperty> properties, string reader)

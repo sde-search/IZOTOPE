@@ -269,10 +269,19 @@
 
 ## Стартовый груз и буровой корабль (`[Добавлено 2026-12-18]`)
 
-- `playerShip.cargo` в `genesis_config.json`: 107×10, 110×10, 208×50, 206×100, 322×1000, 321×1000, 101×10, 301×1000, 315×2000 — свободный груз игрока 1001 и агента 1002; обязан быть кратен `RecipeRegistry.GetExactBatch`, иначе Genesis откажет (остаток ушёл бы в энтропию).
+- `playerShip.cargo` в `genesis_config.json` `[Изменено 2026-12-19]`: 101/107/110/206/208 по 100, 301/321/322 по 1000, 315×2000 (прежний состав 101/107/110×10, 208×50 устарел) — свободный груз игрока 1001 и агента 1002; обязан быть кратен `RecipeRegistry.GetExactBatch`, иначе Genesis откажет (остаток ушёл бы в энтропию).
 - `GenesisComposition.WithPlayerCargo` добавляет груз, `GenesisSlotPopulator` вычитает его из `MintToEntity` перед ячейками; агентский корабль клонирует шаблон/чертёж/свойства/массу стартового корабля.
 - Проверки: ядро 583, UI 122. План: `Documents/plans/2026-12-18_20-22_starter_cargo_drill_ship.md`.
 - Live test `86a5d31` (7778/5181): `bp_lab_n_9da9fd0a` дополнен `mining.t1/t2`; мир пересобран (Genesis PASS); трюмы игрока `33720` и агента `34061` с грузом; `construction` + `+1ч` построили буровые `34062` (1001) и `34063` (1002) массой 100 с `mining.t1/t2/t3`.
+
+## Протий в производстве и стройке (`[Добавлено 2026-12-19]`)
+
+- Симптом на test (2026-12-19): в плане `craft.t3` для `bp_lab_n_9da9fd0a` не хватало `T1_Protium 10/0`, `T1_compound06 10/0`, `T1_Catalyst 10/0`; предыдущий live-тест `construction` израсходовал 100 из трюма `33720` на `34062`, а `FreeCargo` дополнительно скрывал свободный протий как топливный резерв.
+- `CraftCargo.FreeCargo`: `баланс − установленные ячейки` для всех веществ, включая `101`; топливный резерв остаётся только в `FreeSpace`.
+- `CraftCargo.FuelAvailable`: для корабля — общий баланс `fuel_substance` (согласовано с `FuelTurnHandler` и `/api/ship/fuel`), для базы — свободный трюм.
+- `ConstructionCommand` и `GET /api/mechanics/construction/plan` проверяют свободный остаток плательщика (`CargoLedger.Free`), установленные ячейки списать нельзя.
+- `genesis_config.json` `playerShip.cargo`: `101/107/110/206/208` по `100`, `301/321/322` по `1000`, `315×2000` — запас на 10 буровых кораблей.
+- Тесты: `CraftMechanicTests` (+2), `ConstructionMechanicTests` (+1), `dotnet test` — 586, UI — 122. План: `Documents/plans/2026-12-19_15-30_craft_protium_starter_cargo.md`.
 
 ## Проверки
 

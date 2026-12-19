@@ -1,7 +1,9 @@
 using System.Globalization;
+using Izotope.Core.Blueprints;
 using Izotope.Core.Constants;
 using Izotope.Core.Mechanics;
 using Izotope.Core.Storage;
+using Izotope.Server.Services;
 
 namespace Izotope.Server.Features.Mechanics.Construction;
 
@@ -55,13 +57,28 @@ internal static class ConstructionCommand
             ? context.SourceEntity
             : runtime.EntityId;
         var balances = await runtime.World.GetBalancesAsync(checked((long)payer.Value), ct);
+        var installed = new Dictionary<LedgerId, UInt128>();
+        if (payer == runtime.EntityId)
+        {
+            AddInstalled(installed, runtime.AllCells);
+        }
+        else
+        {
+            var payerEntity = await runtime.World.GetEntityAsync(checked((long)payer.Value), ct);
+            if (payerEntity != null)
+                AddInstalled(installed, MechanicContextBuilder.ReadMaterials(payerEntity.SlotsJson));
+        }
+
         foreach (var (ledger, amount) in components)
         {
-            var have = balances.GetValueOrDefault(new LedgerId(ledger));
+            var substance = new LedgerId(ledger);
+            var have = CargoLedger.Free(
+                balances.GetValueOrDefault(substance),
+                installed.GetValueOrDefault(substance));
             if (have < amount)
             {
                 throw new MechanicCommandException(
-                    $"Не хватает вещества {SubstanceNames.GetName(new LedgerId(ledger))}: "
+                    $"Не хватает вещества {SubstanceNames.GetName(substance)}: "
                     + $"нужно {amount}, есть {have}.");
             }
         }
@@ -104,6 +121,14 @@ internal static class ConstructionCommand
 
     private static string Field(MechanicCommandContext context, string name) =>
         context.Fields.TryGetValue(name, out var value) ? value.Trim() : "";
+
+    private static void AddInstalled(
+        Dictionary<LedgerId, UInt128> installed,
+        IReadOnlyList<MaterialFill> cells)
+    {
+        foreach (var cell in cells)
+            installed[cell.LedgerId] = installed.GetValueOrDefault(cell.LedgerId) + cell.Mass;
+    }
 
     private static bool WithinRadius(Izotope.Core.Storage.WorldEntityRecord builder, WorldEntityRecord target, long radius)
     {
