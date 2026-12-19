@@ -59,3 +59,11 @@
 - Live `/api/version` на 7778/7777? test: `version=0.0.224`, `commitShort` совпадает с `deployed.sha`;
   бейдж на `/` и `/admin.html` показывает `v0.0.224 · <sha7>`; overview окружений — версии с хэшем.
 - `Data/*.json` не коммитить; prod отдельно не деплоить.
+
+## Live-проверка (`2026-12-19`, коммит `2f93fd5`)
+- Первый коммит с хуком получил версию в сообщении: `2f93fd5 feat(version): ... [v0.0.224]`.
+- Deploy test прошёл (`deployed.sha = 2f93fd56b71a5d3b78a599eefc923c5649bb830b`), все 4 сервиса active.
+- `GET /api/version` на test 7778 и constructors 5181: `{"version":"0.0.224","commit":"2f93fd56b71a5d3b78a599eefc923c5649bb830b","commitShort":"2f93fd5","assemblyVersion":"0.0.224.0"}`.
+- `GET /api/admin/overview` (X-Admin-Key): корень `0.0.224 / 2f93fd5`, тестовые игра и конструктор `0.0.224 / 2f93fd5`; prod-окружение не деплоилось — `1 / None` (ожидаемо).
+- Статика 7778: `/` подключает `version.js?v=20261219-version`; `/version.js` содержит fallback `0.0.0`, `data-commit`, `commitShort`; `admin.html` — `admin.js?v=20261219-version`, `version.js?v=20261219-version`.
+- Следующий docs-коммит получит `[v0.0.225]`, и Deploy test покажет `0.0.225` — версия растёт автоматически.
