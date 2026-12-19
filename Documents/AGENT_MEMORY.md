@@ -292,6 +292,7 @@
 - `construction.js` + backend: `GET /api/mechanics/construction/status` отдаёт `tickUnit` и у заказа `remainingTicks` (ceil `remainingMass / step`, step с КПД `construction.speed`/`slow`; `step == 0` при остатке → `""`, UI `—`); `construction.js` рисует `до окончания: N д N ч N мин N с` и обновляет раз в секунду (`hour` = 3600 с, `day` = 86400 с), большие значения клампятся.
 - Cache-busting: на `index.html` и `construction.html` версии `ui-components.js`, `cockpit.css/js`, `craft.js`, `construction.js` обновлены на `?v=20261219-cargo`.
 - Тесты: `ConstructionPlanTests`, новый `tests/ui/cockpit.test.js`, `craft.test.js`, `construction.test.js`, `ui-contract.test.js`, `harness.js`; ядро 587/587, UI 129/129. План: `Documents/plans/2026-12-19_15-55_ui_cargo_and_countdown.md`.
+- Live `bec7fa8` (7778/5181): Deploy test OK, мир test пересобран через админку (`success`, Genesis PASS, `isBalanced: true`); трюм 107/110/206/208×100, 301/321/322×1000, 315×2000 (`used 5400`), `craft/plan` и `construction/plan` для `bp_lab_n_9da9fd0a` — `canCraft/canBuild: true`, всё `enough: true`, топливо `40750 ≥ 4`; `construction/status` — `tickUnit: "hour"`, `orders: []`; статика `/` отдаёт `?v=20261219-cargo`, `cockpit.js` с `05 // Трюм`/`renderCargo`, `ui-components.js`/`craft.js`/`construction.js` с `formatDuration`, `construction.js` с `order-countdown`.
 
 ## Проверки
 

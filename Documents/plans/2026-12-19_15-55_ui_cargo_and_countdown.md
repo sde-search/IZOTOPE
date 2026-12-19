@@ -36,3 +36,10 @@
 - Commit/push в `origin` и `local` → Deploy test; затем `POST /api/admin/world/test/regenerate` (`confirm = REGENERATE`) — свежий мир с грузом 101/107/110/206/208 по 100, 301/321/322 по 1000, 315×2000.
 - Live test 7778: `/api/ship/cargo` отдаёт состав; `/api/mechanics/construction/status` — `tickUnit`/`remainingTicks`; проверить static `/` отдаёт новую разметку/скрипты.
 - `Data/*.json` не коммитить; prod не трогать.
+
+## Live-проверка (`2026-12-19`, `bec7fa8`)
+- Deploy test прошёл, `izotope-world-regen@test` (`success`, Genesis PASS, `isWorldGenerated: true`, `isBalanced: true`), все 4 сервиса active; ключ test новый.
+- `/api/ship/cargo`: `used 5400` из `50000`, строки 107/110/206/208 по 100, 301/321/322 по 1000, 315×2000; `101×100` — в баке (топливо 40750).
+- `craft/plan` и `construction/plan` для `bp_lab_n_9da9fd0a`: `canCraft/canBuild: true`, все позиции `enough: true`.
+- `construction/status`: `tickUnit: "hour"`, `orders: []`, `queue 0/3`.
+- Статика 7778: `/` содержит `?v=20261219-cargo` у `cockpit.css`, `ui-components.js`, `craft.js`, `cockpit.js`; `/cockpit.js` — `05 // Трюм`, `renderCargo`; `/ui-components.js` — `formatDuration`; `/construction.js` — `order-countdown`, `tickUnit`; `/construction.html` — `?v=20261219-cargo`, `.order-countdown`.
