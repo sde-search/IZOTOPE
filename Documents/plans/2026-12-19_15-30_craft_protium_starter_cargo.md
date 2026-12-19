@@ -42,3 +42,16 @@
 - Живой заказ `craft.t3` (по желанию, с последующей чистой пересборкой мира): прогресс и
   завершение, списание топлива, новый корабль с составом из escrow.
 - `Data/*.json` не коммитить; prod не трогать.
+
+## Live-проверка (`2026-12-19`)
+- Деплой test `ce2ca40` (7778/5181), затем пересборка мира test через
+  `POST /api/admin/world/test/regenerate` (`confirm = REGENERATE`): `admin_job` `success`, Genesis PASS,
+  `isWorldGenerated: true`, `isBalanced: true`, все 4 сервиса active, корабль игрока 1001 — `33720`.
+- `GET /api/ship/cargo`: 107/110/206/208 по 100, 301/321/322 по 1000, 315×2000, `used 5400` из `50000`
+  (101×100 — в баке/топливе, не в строках трюма).
+- `GET /api/mechanics/craft/plan?blueprintId=bp_lab_n_9da9fd0a`: `canCraft: true`, все 9 позиций
+  `enough: true` (включая `T1_Protium 10/100`), `fuel.available 40750 ≥ 4`, `reasons: []`.
+- `GET /api/mechanics/construction/plan` для того же чертежа: `canBuild: true`, все позиции `enough: true`.
+- `GET /api/mechanics`: 13 ключей, включая `mining.t1-t3`/`craft.t1-t3`; `craft/status` — `order: null`.
+- Сам заказ `craft.t3` в живом мире не запускался, чтобы не расходовать свежий стартовый груз;
+  запуск/тик проверены юнит-тестами. Ключ test после Genesis — новый (`/opt/izotope/test/.api_key`).

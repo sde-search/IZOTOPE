@@ -282,6 +282,7 @@
 - `ConstructionCommand` и `GET /api/mechanics/construction/plan` проверяют свободный остаток плательщика (`CargoLedger.Free`), установленные ячейки списать нельзя.
 - `genesis_config.json` `playerShip.cargo`: `101/107/110/206/208` по `100`, `301/321/322` по `1000`, `315×2000` — запас на 10 буровых кораблей.
 - Тесты: `CraftMechanicTests` (+2), `ConstructionMechanicTests` (+1), `dotnet test` — 586, UI — 122. План: `Documents/plans/2026-12-19_15-30_craft_protium_starter_cargo.md`.
+- Live `ce2ca40` (7778/5181): Deploy test OK, мир test пересобран через админку (`success`, Genesis PASS, `isWorldGenerated/isBalanced` true, ключ `33720` у 1001); `craft/plan` и `construction/plan` для `bp_lab_n_9da9fd0a` — `canCraft/canBuild: true`, все позиции `enough: true` (101 10/100), топливо 40750 ≥ 4; статус `order: null`. Заказ не запускался, чтобы не расходовать свежий груз.
 
 ## Проверки
 
