@@ -1,5 +1,5 @@
 (function () {
-  var VERSION_FALLBACK = '1';
+  var VERSION_FALLBACK = '0.0.0';
 
   function ensureStyle() {
     if (document.getElementById('appVersionStyle')) return;
@@ -13,7 +13,9 @@
     (document.head || document.documentElement).appendChild(style);
   }
 
-  function render(version) {
+  function render(version, commit) {
+    version = version || VERSION_FALLBACK;
+    commit = commit || '';
     ensureStyle();
     var badge = document.getElementById('appVersionBadge');
     if (!badge) {
@@ -25,21 +27,29 @@
       document.body.appendChild(badge);
     }
     badge.setAttribute('data-version', version);
-    badge.textContent = 'v' + version + ' · админка';
+    badge.setAttribute('data-commit', commit);
+    badge.textContent = 'v' + version + (commit ? ' · ' + commit : '') + ' · админка';
+    var adminVersion = document.getElementById('adminVersion');
+    if (adminVersion) adminVersion.textContent = version + (commit ? ' · ' + commit : '');
   }
 
   window.IZOTOPE_VERSION = VERSION_FALLBACK;
+  window.IZOTOPE_COMMIT = '';
   window.loadIzotopeVersion = function () {
-    return fetch('/api/version')
+    return fetch('/api/version', { cache: 'no-store' })
       .then(function (res) { return res.ok ? res.json() : null; })
       .then(function (data) {
         var version = data && data.version ? String(data.version) : VERSION_FALLBACK;
+        var commit = data && data.commitShort
+          ? String(data.commitShort)
+          : (data && data.commit ? String(data.commit).slice(0, 7) : '');
         window.IZOTOPE_VERSION = version;
-        render(version);
+        window.IZOTOPE_COMMIT = commit;
+        render(version, commit);
         return version;
       })
       .catch(function () {
-        render(VERSION_FALLBACK);
+        render(VERSION_FALLBACK, '');
         return VERSION_FALLBACK;
       });
   };

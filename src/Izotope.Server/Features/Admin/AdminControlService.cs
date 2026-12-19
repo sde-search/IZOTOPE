@@ -63,7 +63,8 @@ public sealed class AdminControlService
                     unit = env.ServerUnit,
                     port = env.ServerPort,
                     state = serverInfo.State,
-                    version = serverVersion,
+                    version = serverVersion.Version,
+                    commitShort = serverVersion.CommitShort,
                     startedAt = serverInfo.StartedAt?.ToString("O"),
                     uptimeSeconds = serverInfo.UptimeSeconds,
                 },
@@ -72,7 +73,8 @@ public sealed class AdminControlService
                     unit = env.CtorUnit,
                     port = env.CtorPort,
                     state = ctorInfo.State,
-                    version = ctorVersion,
+                    version = ctorVersion.Version,
+                    commitShort = ctorVersion.CommitShort,
                     startedAt = ctorInfo.StartedAt?.ToString("O"),
                     uptimeSeconds = ctorInfo.UptimeSeconds,
                 },
@@ -96,6 +98,8 @@ public sealed class AdminControlService
         {
             name = "IZOTOPE",
             version = AppVersion.Number,
+            commit = AppVersion.Commit,
+            commitShort = AppVersion.CommitShort,
             env = Environment.GetEnvironmentVariable("IZOTOPE_ENV") ?? "dev",
             deployRoot = _store.Root,
             environments = envs,
@@ -274,18 +278,31 @@ public sealed class AdminControlService
         return new UnitInfo(state, startedAt, uptime);
     }
 
-    private static async Task<string?> VersionAsync(int port, CancellationToken ct)
+    private static async Task<(string? Version, string? CommitShort)> VersionAsync(int port, CancellationToken ct)
     {
         try
         {
             using var http = new HttpClient { Timeout = TimeSpan.FromMilliseconds(900) };
             var json = await http.GetStringAsync($"http://127.0.0.1:{port}/api/version", ct);
             using var doc = JsonDocument.Parse(json);
-            return doc.RootElement.TryGetProperty("version", out var version) ? version.GetString() : null;
+            var root = doc.RootElement;
+            var version = root.TryGetProperty("version", out var versionProp) ? versionProp.GetString() : null;
+            string? commitShort = null;
+            if (root.TryGetProperty("commitShort", out var shortProp) && shortProp.ValueKind == JsonValueKind.String)
+                commitShort = shortProp.GetString();
+            if (string.IsNullOrWhiteSpace(commitShort)
+                && root.TryGetProperty("commit", out var commitProp)
+                && commitProp.ValueKind == JsonValueKind.String)
+            {
+                var commit = commitProp.GetString() ?? string.Empty;
+                if (commit.Length > 7) commitShort = commit[..7];
+                else if (commit.Length > 0) commitShort = commit;
+            }
+            return (version, string.IsNullOrWhiteSpace(commitShort) ? null : commitShort);
         }
         catch (Exception)
         {
-            return null;
+            return (null, null);
         }
     }
 

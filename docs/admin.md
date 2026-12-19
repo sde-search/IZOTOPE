@@ -1,20 +1,62 @@
 # Администрирование IZOTOPE и версионирование
 
-**Статус 2026-12-17.** Единая админка живёт на каноническом адресе
+**Статус 2026-12-19.** Единая админка живёт на каноническом адресе
 `http://192.168.1.105:5180/admin.html` и управляет обоими окружениями `test` и
-`prod`. Версия приложения — `1`.
+`prod`. Версия приложения — автоматическая `0.0.N` из git с коротким хэшем коммита.
 
 ## Версия
 
-- Единая точка: `Directory.Build.props` (`<Version>1</Version>`,
-  `<InformationalVersion>1</InformationalVersion>`) и `AppVersion.Number = "1"`
-  (`src/Izotope.Core/Constants/AppVersion.cs`).
-- `GET /api/version` (игра и конструктор) → `{ "name": "IZOTOPE", "version": "1",
-  "assemblyVersion": "1.0.0.0" }`.
-- `wwwroot/version.js` подключается ко всем HTML-страницам, запрашивает
-  `/api/version` и показывает в правом нижнем углу бейдж `v1 · админка`
-  (ссылка на `/admin.html`). Fallback при недоступном API — `v1`.
-- Версия видна на test и prod, в игре, карте, конструкторах и на странице админки.
+- Версия вычисляется из git: `0.0.<N>`, где `N = git rev-list --count HEAD`.
+  Новый `Directory.Build.targets` (`SetIzotopeVersionFromGit`, до
+  `GetAssemblyVersion`/`GetAssemblyAttributes`/`AddSourceRevisionToInformationalVersion`)
+  принимает `-p:IzotopeVersion`: `^[0-9]+$` → `0.0.<N>`, `^[0-9]+\.[0-9]+\.[0-9]+$` →
+  как есть, пусто/невалидно → `0.0.0`; без параметра выполняет
+  `git rev-list --count HEAD` (не цифры → `0.0.0`) и ставит
+  `Version`/`InformationalVersion = 0.0.N`. SDK добавляет
+  `+$(SourceRevisionId)` в `InformationalVersion` (`IncludeSourceRevisionInInformationalVersion=true`
+  в `Directory.Build.props`), поэтому получается `0.0.N+<полный sha>`.
+- `AppVersion` (`src/Izotope.Core/Constants/AppVersion.cs`): `Number` — часть до
+  `+` (fallback `0.0.0`), `Commit` — часть после `+` (полный sha, fallback `""`),
+  `CommitShort` — первые 7 символов `Commit` (fallback `""`).
+- `GET /api/version` (игра и конструктор) → `{ "name": "IZOTOPE",
+  "version": "0.0.N", "commit": "<40 hex>", "commitShort": "<7 hex>",
+  "assemblyVersion": "0.0.N.0" }`.
+- `wwwroot/version.js` подключается ко всем HTML-страницам как
+  `/version.js?v=20261219-version`, запрашивает `/api/version` с
+  `{cache:'no-store'}` и показывает в правом нижнем углу бейдж
+  `v0.0.N · abc1234 · админка` (ссылка на `/admin.html`, `data-version`,
+  `data-commit`). Fallback при недоступном API — `v0.0.0 · админка`.
+  На странице админки `version.js` также обновляет `#adminVersion` текстом
+  `0.0.N · abc1234` (админка может перезаписать его данными overview).
+- `admin.js`/`admin.html` (`admin.js?v=20261219-version`): заголовок
+  «Версия 0.0.N · abc1234» из `data.version` + `data.commitShort`
+  (fallback — `window.IZOTOPE_VERSION`/`window.IZOTOPE_COMMIT`); в панели
+  окружений версии игры и конструктора показываются как `v0.0.N · abc1234`
+  (из `server.version`/`server.commitShort` и
+  `constructors.version`/`constructors.commitShort`).
+- Версия и хэш видны на test и prod, в игре, карте, конструкторах и на
+  странице админки.
+
+### Сообщения коммитов и хук
+
+- Версия коммита в сообщении: `[v0.0.N]` в первой строке; `N` — номер коммита,
+  совпадающий с `git rev-list --count HEAD` после коммита.
+- `scripts/git/hooks/prepare-commit-msg` проверяет `[vX.Y.Z]` только в первой
+  непустой/некомментарной строке и дописывает ` [v0.0.N]` к ней же, остальные
+  строки не меняет; если значащей строки нет (пустое сообщение/только
+  комментарии) — файл не меняется. Обычный коммит: `N = count HEAD + 1`;
+  amend (`$2=commit` или `GIT_REFLOG_ACTION` содержит `amend`): `N = count HEAD`.
+  Ограничение: `git commit --amend -m` на неверсионированном старом коммите
+  передаёт `$2=message` и даёт `count+1`; обычные новые коммиты версионируются
+  и amend их пропускается.
+- Установка в клон: `bash scripts/git/install-hooks.sh` (копирует в
+  `.git/hooks/prepare-commit-msg`, `chmod +x`).
+- `scripts/ci/deploy.sh` считает `COMMIT_COUNT=$(git -C "$SRC_DIR" rev-list --count "$SHA")`
+  и передаёт во все три `dotnet publish` `-p:IzotopeVersion="0.0.$COMMIT_COUNT"`
+  и `-p:SourceRevisionId="$SHA"`; если `HEAD` рабочей копии не равен деплоимому
+  `SHA`, собирает временную `git -C "$REPO_ROOT" worktree add --detach "$WT" "$SHA"`
+  (`REPO_ROOT` — `GITHUB_WORKSPACE` или `git rev-parse --show-toplevel`) и удаляет
+  её на EXIT через `git -C "$REPO_ROOT" worktree remove --force`.
 
 ## Страница и API
 
@@ -55,7 +97,7 @@ API (мутации требуют `X-Admin-Key` или `Authorization: Bearer <
 |---|---|---|
 | GET | `/api/version` | публичная версия |
 | GET | `/api/admin/auto-key` | авто-выдача ключа админки для страницы `/admin.html` |
-| GET | `/api/admin/overview` | статусы, SHA, настройки, задача и `notifications: { enabled, fileExists }` по test/prod |
+| GET | `/api/admin/overview` | корень: `version`/`commit`/`commitShort`; по test/prod статусы, версии с `commitShort`, SHA, настройки, задача и `notifications: { enabled, fileExists }` |
 | PUT | `/api/admin/settings/{env}` | сохранить настройки мира `test`/`prod` |
 | PUT | `/api/admin/notifications` | `{test: bool, prod: bool}` — переключатели ntfy-уведомлений test/prod без рестарта |
 | POST | `/api/admin/service/{env}/{server\|constructors}/{start\|stop\|restart}` | управление юнитом через `systemctl --no-block` |

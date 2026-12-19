@@ -1,13 +1,13 @@
 'use strict';
 
-// Страница админки: ссылки на 4 сервиса, ключ администратора и бейдж версии 1.
+// Страница админки: ссылки на 4 сервиса, ключ администратора и бейдж версии 0.0.N с хэшем.
 
 const { describe, test } = require('node:test');
 const assert = require('node:assert/strict');
 const { createLab } = require('./harness');
 
 describe('Админка', () => {
-  test('показывает ссылки на test/prod игру и конструктор, поле ключа и версию 1', async () => {
+  test('показывает ссылки на test/prod игру и конструктор, поле ключа и версию 0.0.N с хэшем', async () => {
     const page = await createLab({ pageFile: 'admin.html', settleMs: 50 });
     const { window, document } = page;
 
@@ -32,11 +32,13 @@ describe('Админка', () => {
     assert.ok(document.getElementById('adminKey'));
     assert.ok(document.getElementById('adminConnect'));
     assert.ok(document.getElementById('envPanels'));
-    assert.equal(document.getElementById('adminVersion').textContent, '1');
+    assert.match(document.getElementById('adminVersion').textContent, /0\.0\.42 · abcdef1/);
 
     const badge = document.getElementById('appVersionBadge');
     assert.ok(badge);
-    assert.match(badge.textContent, /v1/);
+    assert.equal(badge.textContent, 'v0.0.42 · abcdef1 · админка');
+    assert.equal(badge.getAttribute('data-version'), '0.0.42');
+    assert.equal(badge.getAttribute('data-commit'), 'abcdef1');
     assert.equal(badge.getAttribute('href'), '/admin.html');
 
     page.dom.window.close();
@@ -52,7 +54,8 @@ describe('Админка', () => {
           unit: 'izotope-' + name + '-server',
           port: isTest ? 7778 : 7777,
           state: 'active',
-          version: '1',
+          version: '0.0.42',
+          commitShort: 'abcdef1',
           startedAt: '2026-12-17T00:00:00Z',
           uptimeSeconds: 10
         },
@@ -60,7 +63,8 @@ describe('Админка', () => {
           unit: 'izotope-' + name + '-constructors',
           port: isTest ? 5181 : 5180,
           state: 'active',
-          version: '1',
+          version: '0.0.42',
+          commitShort: 'abcdef1',
           startedAt: '2026-12-17T00:00:00Z',
           uptimeSeconds: 10
         },
@@ -78,7 +82,8 @@ describe('Админка', () => {
 
     const overview = {
       name: 'IZOTOPE',
-      version: '1',
+      version: '0.0.42',
+      commitShort: 'abcdef1',
       env: 'test',
       deployRoot: '/opt/izotope',
       environments: {
@@ -97,6 +102,17 @@ describe('Админка', () => {
           const method = (opts && opts.method) || 'GET';
           if (target.includes('/api/admin/auto-key')) {
             return { ok: true, status: 200, json: async () => ({ adminKey: 'k' }) };
+          }
+          if (target.includes('/api/version')) {
+            return {
+              ok: true,
+              status: 200,
+              json: async () => ({
+                name: 'IZOTOPE', version: '0.0.42',
+                commit: 'abcdef1234567890abcdef1234567890abcdef12',
+                commitShort: 'abcdef1', assemblyVersion: '0.0.42.0'
+              })
+            };
           }
           if (target.includes('/api/admin/overview')) {
             return { ok: true, status: 200, json: async () => overview };
@@ -120,6 +136,9 @@ describe('Админка', () => {
     const panel = document.getElementById('notificationsPanel');
     assert.match(panel.textContent, /TEST/);
     assert.match(panel.textContent, /PROD/);
+    assert.match(document.getElementById('adminVersion').textContent, /0\.0\.42 · abcdef1/);
+    const envHtml = document.getElementById('envPanels').textContent;
+    assert.match(envHtml, /v0\.0\.42 · abcdef1/);
 
     const modes = ['test', 'prod', 'both', 'none'];
     const active = modes.filter(m => document.querySelector('[data-notify-mode="' + m + '"]').classList.contains('active'));

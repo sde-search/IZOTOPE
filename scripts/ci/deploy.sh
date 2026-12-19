@@ -65,23 +65,49 @@ echo "[deploy] SHA: $SHA  ->  $NEW_REL"
 #   * если GITHUB_WORKSPACE задан — там уже checkout нужного коммита,
 #     публикуем прямо из него;
 #   * иначе используем локальный git-remote и свежую `git worktree` в TMP.
-if [[ -n "$GITHUB_WORKSPACE" && -d "$GITHUB_WORKSPACE/.git" ]]; then
-    SRC_DIR="$GITHUB_WORKSPACE"
-    echo "[deploy] Источник: GITHUB_WORKSPACE=$SRC_DIR"
-    # Проверяем, что workspace находится на нужном SHA (workflow раскладывает target-SHA)
-    WS_SHA=$(git -C "$SRC_DIR" rev-parse --verify -q "$SHA" 2>/dev/null)
+CLEANUP_WT=""
+REPO_ROOT=""
+cleanup_wt() {
+    if [[ -n "$CLEANUP_WT" ]]; then
+        if [[ -n "$REPO_ROOT" ]]; then
+            git -C "$REPO_ROOT" worktree remove --force "$CLEANUP_WT" >/dev/null 2>&1 || true
+        fi
+        rm -rf "$CLEANUP_WT"
+    fi
+}
+trap cleanup_wt EXIT
+
+if [[ -n "${GITHUB_WORKSPACE:-}" && -d "$GITHUB_WORKSPACE/.git" ]]; then
+    REPO_ROOT="$GITHUB_WORKSPACE"
+    echo "[deploy] Источник: GITHUB_WORKSPACE=$GITHUB_WORKSPACE"
+    # Публикуем ровно указанный SHA: если HEAD не совпадает — временная worktree.
+    WS_SHA=$(git -C "$REPO_ROOT" rev-parse --verify -q "$SHA" 2>/dev/null)
     if [[ -z "$WS_SHA" ]]; then
         echo "[deploy] Ошибка: SHA $SHA не найден в GITHUB_WORKSPACE." >&2
         exit 1
     fi
+    WS_HEAD=$(git -C "$REPO_ROOT" rev-parse HEAD 2>/dev/null)
+    if [[ "$WS_HEAD" == "$SHA" ]]; then
+        SRC_DIR="$GITHUB_WORKSPACE"
+    else
+        echo "[deploy] HEAD ($WS_HEAD) != $SHA — создаём временную worktree в TMPDIR."
+        WT=$(mktemp -d "${TMPDIR:-/tmp}/izotope-wt.XXXXXX")
+        CLEANUP_WT="$WT"
+        if ! git -C "$REPO_ROOT" worktree add --detach "$WT" "$SHA" >/dev/null 2>&1; then
+            echo "[deploy] Ошибка: не удалось создать worktree на $SHA." >&2
+            exit 1
+        fi
+        SRC_DIR="$WT"
+    fi
 else
     # локальный remote (origin) на 192.168.1.105:3030 — erve@runner/server
-    ORIGIN_URL=$(git remote get-url origin 2>/dev/null)
+    REPO_ROOT=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
+    ORIGIN_URL=$(git -C "$REPO_ROOT" remote get-url origin 2>/dev/null)
     echo "[deploy] Источник: локальный remote '$ORIGIN_URL', git worktree в TMPDIR."
     # Работаем из отдельной временной worktree, чтобы не трогать runner workspace
     WT=$(mktemp -d "${TMPDIR:-/tmp}/izotope-wt.XXXXXX")
-    trap 'rm -rf "$WT"' EXIT
-    git worktree add --detach "$WT" "$SHA" 2>/dev/null || { git worktree add "$WT" 2>/dev/null; }
+    CLEANUP_WT="$WT"
+    git -C "$REPO_ROOT" worktree add --detach "$WT" "$SHA" 2>/dev/null || { git -C "$REPO_ROOT" worktree add "$WT" 2>/dev/null; }
     SRC_DIR="$WT"
 fi
 
@@ -95,6 +121,10 @@ if [[ ! -f "$SRC_DIR/SpaceSim.slnx" && ! -d "$SRC_DIR/src/Izotope.Server" ]]; th
 fi
 
 # --- 1. Новый релиз и publish ------------------------------------------------
+COMMIT_COUNT=$(git -C "$SRC_DIR" rev-list --count "$SHA" 2>/dev/null || echo 0)
+[[ "$COMMIT_COUNT" =~ ^[0-9]+$ ]] || COMMIT_COUNT=0
+VERSION="0.0.$COMMIT_COUNT"
+echo "[deploy] Версия: $VERSION (commit $SHA)"
 mkdir -p "$NEW_REL"
 echo "[deploy] dotnet publish (linux-x64, self-contained=false, Release)..."
 
@@ -104,6 +134,8 @@ dotnet publish "$SRC_DIR/src/Izotope.Server/Izotope.Server.csproj" \
     -r linux-x64 \
     --self-contained false \
     -p:PublishSingleFile=false \
+    -p:IzotopeVersion="$VERSION" \
+    -p:SourceRevisionId="$SHA" \
     -o "$NEW_REL/src/Izotope.Server"
 if [[ $? -ne 0 ]]; then
     echo "[deploy] Ошибка: publish Izotope.Server." >&2
@@ -116,6 +148,8 @@ dotnet publish "$SRC_DIR/src/Izotope.Constructors/Izotope.Constructors.csproj" \
     -r linux-x64 \
     --self-contained false \
     -p:PublishSingleFile=false \
+    -p:IzotopeVersion="$VERSION" \
+    -p:SourceRevisionId="$SHA" \
     -o "$NEW_REL/src/Izotope.Constructors"
 if [[ $? -ne 0 ]]; then
     echo "[deploy] Ошибка: publish Izotope.Constructors." >&2
@@ -128,6 +162,8 @@ dotnet publish "$SRC_DIR/src/Izotope.Genesis/Izotope.Genesis.csproj" \
     -r linux-x64 \
     --self-contained false \
     -p:PublishSingleFile=false \
+    -p:IzotopeVersion="$VERSION" \
+    -p:SourceRevisionId="$SHA" \
     -o "$NEW_REL/src/Izotope.Genesis"
 if [[ $? -ne 0 ]]; then
     echo "[deploy] Ошибка: publish Izotope.Genesis." >&2

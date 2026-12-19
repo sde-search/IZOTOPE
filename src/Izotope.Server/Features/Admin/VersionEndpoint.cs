@@ -14,7 +14,9 @@ public static class VersionEndpoint
         {
             name = "IZOTOPE",
             version = AppVersion.Number,
-            assemblyVersion = typeof(AppVersion).Assembly.GetName().Version?.ToString() ?? "1.0.0.0",
+            commit = AppVersion.Commit,
+            commitShort = AppVersion.CommitShort,
+            assemblyVersion = typeof(AppVersion).Assembly.GetName().Version?.ToString() ?? "0.0.0.0",
         }));
 
         return app;

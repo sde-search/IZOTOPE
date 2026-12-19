@@ -91,8 +91,10 @@
     return '<div class="env-panel" data-env-panel="' + esc(env.name) + '">' +
       '<h3>' + esc(env.title) + '<span class="tag ' + esc(env.name) + '">' + esc(env.name) + '</span></h3>' +
       '<div class="admin-note">deployed.sha: <code>' + esc(data.deployedSha || '—') + '</code></div>' +
-      '<div class="admin-note">Версии: игра <strong>' + esc(data.server && data.server.version ? 'v' + data.server.version : '—') +
-        '</strong> · конструктор <strong>' + esc(data.constructors && data.constructors.version ? 'v' + data.constructors.version : '—') +
+      '<div class="admin-note">Версии: игра <strong>' + esc(data.server && data.server.version
+        ? 'v' + data.server.version + (data.server.commitShort ? ' · ' + data.server.commitShort : '') : '—') +
+        '</strong> · конструктор <strong>' + esc(data.constructors && data.constructors.version
+        ? 'v' + data.constructors.version + (data.constructors.commitShort ? ' · ' + data.constructors.commitShort : '') : '—') +
         '</strong></div>' +
       (data.worldRebuiltAt
         ? '<div class="admin-note">Мир пересобран: ' + esc(data.worldRebuiltAt) +
@@ -156,9 +158,10 @@
 
   function renderOverview(data) {
     state.overview = data;
-    var version = (data && data.version) || window.IZOTOPE_VERSION || '1';
+    var version = (data && data.version) || window.IZOTOPE_VERSION || '0.0.0';
+    var commit = (data && data.commitShort) || window.IZOTOPE_COMMIT || '';
     var vEl = document.getElementById('adminVersion');
-    if (vEl) vEl.textContent = version;
+    if (vEl) vEl.textContent = version + (commit ? ' · ' + commit : '');
     renderNotifications(data);
     var box = document.getElementById('envPanels');
     if (!box) return;

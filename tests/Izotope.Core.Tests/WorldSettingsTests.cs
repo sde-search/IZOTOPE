@@ -7,13 +7,14 @@ namespace Izotope.Core.Tests;
 public sealed class WorldSettingsTests
 {
     [Fact]
-    public void Default_world_settings_are_valid_and_version_is_1()
+    public void Default_world_settings_are_valid_and_version_has_git_format()
     {
         var defaults = WorldSettings.Default;
         Assert.Empty(defaults.Validate());
         Assert.Equal(40, defaults.Stars);
         Assert.Equal(300, defaults.Planets);
-        Assert.Equal("1", AppVersion.Number);
+        Assert.Matches(@"^0\.0\.\d+$", AppVersion.Number);
+        Assert.NotEqual("1", AppVersion.Number);
     }
 
     [Fact]

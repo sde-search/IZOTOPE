@@ -203,8 +203,33 @@ docker inspect -f '{{.Name}} {{.HostConfig.RestartPolicy.Name}}' izotope-postgre
   `scripts/ci/regenerate-world.sh`, публикация Genesis и скриптов добавлена в
   `deploy.sh`; в `/etc/izotope/*.env` добавлены `IZOTOPE_ENV` и
   `IZOTOPE_ADMIN_KEY`.
-- Версия `1`: `Directory.Build.props` + `AppVersion.Number`; `/api/version` и
-  `version.js` показывают `v1` на всех страницах test/prod/конструкторов/админки.
+- Версия `1` (`Directory.Build.props` + `AppVersion.Number`) заменена на
+  авто-версию `0.0.<N>` из git с хэшем коммита:
+  - `Directory.Build.targets` `SetIzotopeVersionFromGit` →
+    `InformationalVersion = 0.0.N+<sha>` (N = `git rev-list --count HEAD`,
+    fallback `0.0.0`); `-p:IzotopeVersion` принимает `N` → `0.0.N` или `X.Y.Z`
+    как есть, пусто/невалидно → `0.0.0`; `AppVersion.Number`/`Commit`/`CommitShort`.
+  - `GET /api/version` → `{ name, version, commit, commitShort, assemblyVersion }`;
+    `/api/admin/overview` отдаёт `version` + `commit`/`commitShort`, у
+    окружений `server`/`constructors` — `version` + `commitShort`.
+  - `version.js` (в 13 HTML как `version.js?v=20261219-version`) показывает бейдж
+    `v0.0.N · abc1234 · админка`, fallback `v0.0.0 · админка`; `admin.js` —
+    версии игры/конструктора с коротким хэшем.
+  - `scripts/ci/deploy.sh`: `COMMIT_COUNT=$(git -C "$SRC_DIR" rev-list --count "$SHA")`,
+    во все три `dotnet publish` (`Server`, `Constructors`, `Genesis`) передаются
+    `-p:IzotopeVersion="0.0.$COMMIT_COUNT"` и `-p:SourceRevisionId="$SHA"`; если
+    `HEAD` workspace не равен `$SHA`, собирается временная worktree через
+    `git -C "$REPO_ROOT" worktree add --detach` (`REPO_ROOT` — `GITHUB_WORKSPACE`
+    в runner-ветке или `git rev-parse --show-toplevel`), cleanup — `git -C "$REPO_ROOT"
+    worktree remove --force` на EXIT.
+  - Хук `scripts/git/hooks/prepare-commit-msg`: проверяет `[vX.Y.Z]` только в
+    первой непустой/некомментарной строке и дописывает к ней ` [v0.0.N]`;
+    остальные строки не меняет; пустое сообщение/только комментарии — файл не
+    меняется; обычный коммит `N = HEAD + 1`, amend (`$2=commit` или
+    `GIT_REFLOG_ACTION` содержит `amend`) — `N = HEAD`; ограничение:
+    `--amend -m` на неверсионированном старом коммите даёт `HEAD+1`
+    (`$2=message`), обычные новые коммиты версионируются и amend их
+    пропускается. Установка — `bash scripts/git/install-hooks.sh`.
 
 ## Рабочий процесс и готовые команды
 

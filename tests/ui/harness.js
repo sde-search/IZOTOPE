@@ -96,6 +96,7 @@ function defaultTraitAxes() {
 //   GET    /api/dev/blueprints          → blueprints (список)
 //   GET    /api/dev/blueprints/{id}     → blueprintDetails[id]
 //   POST   /api/dev/blueprints/preview  → preview (объект или функция)
+//   GET    /api/version                 → versionInfo (по умолчанию 0.0.42 + хэш)
 //   GET    /api/world/map               → worldMap (объект или функция)
 //   GET    /api/world/entity/{id}       → worldEntity (объект или функция; { status: 404 } — ошибка)
 //   POST/PUT/DELETE                     → onRequest(url, opts, method), ответ с id
@@ -111,12 +112,23 @@ function installFetch(window, {
   authMe, catalog, constructionPlan, constructionStatus, onConstructionExecute, speedCalc, events,
   craftBlueprints, craftPlan, craftStatus, onCraftExecute,
   shipCargo, shipFuel, serverClock,
-  blueprintSamples, worldMap, worldEntity, traitAxes
+  blueprintSamples, worldMap, worldEntity, traitAxes, versionInfo
 }) {
   window.fetch = async (url, opts) => {
     const target = String(url);
     const method = (opts && opts.method) || 'GET';
     const body = opts && opts.body ? JSON.parse(opts.body) : null;
+
+    if (target.includes('/api/version')) {
+      const answer = typeof versionInfo === 'function' ? await versionInfo(target) : versionInfo;
+      return jsonResponse(true, answer || {
+        name: 'IZOTOPE',
+        version: '0.0.42',
+        commit: 'abcdef1234567890abcdef1234567890abcdef12',
+        commitShort: 'abcdef1',
+        assemblyVersion: '0.0.42.0'
+      });
+    }
 
     if (target.includes('/api/world/map')) {
       if (typeof worldMap === 'function') return jsonResponse(true, await worldMap(target));
@@ -342,6 +354,7 @@ async function createLab(options = {}) {
     worldMap = null,
     worldEntity = null,
     traitAxes = null,
+    versionInfo = null,
     // jsdom не реализует canvas: страница с getContext('2d') падает без заглушки.
     beforeScripts = null,
     // jsdom не реализует confirm(): по умолчанию соглашаемся, а тест может отказать.
@@ -364,7 +377,7 @@ async function createLab(options = {}) {
     authMe, catalog, constructionPlan, constructionStatus, onConstructionExecute, speedCalc, events,
     craftBlueprints, craftPlan, craftStatus, onCraftExecute,
     shipCargo, shipFuel, serverClock,
-    blueprintSamples, worldMap, worldEntity, traitAxes
+    blueprintSamples, worldMap, worldEntity, traitAxes, versionInfo
   });
   window.confirm = () => confirmResult;
   if (beforeScripts) beforeScripts(window);

@@ -1,0 +1,30 @@
+<Project>
+  <PropertyGroup>
+    <_IzotopeGitVersionDone>false</_IzotopeGitVersionDone>
+  </PropertyGroup>
+
+  <Target Name="SetIzotopeVersionFromGit"
+          BeforeTargets="GetAssemblyVersion;GetAssemblyAttributes;AddSourceRevisionToInformationalVersion"
+          Condition="'$(_IzotopeGitVersionDone)' != 'true'">
+    <PropertyGroup>
+      <_IzotopeVersionRaw>$([System.String]::Copy('$(IzotopeVersion)').Trim())</_IzotopeVersionRaw>
+    </PropertyGroup>
+    <Exec Condition="'$(_IzotopeVersionRaw)' == ''"
+          Command="git rev-list --count HEAD"
+          WorkingDirectory="$(MSBuildThisFileDirectory)"
+          ConsoleToMsBuild="true"
+          IgnoreExitCode="true"
+          StandardOutputImportance="low">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_IzotopeGitCount" />
+    </Exec>
+    <PropertyGroup>
+      <_IzotopeVersionRaw Condition="'$(_IzotopeVersionRaw)' == ''">$([System.String]::Copy('$(_IzotopeGitCount)').Trim())</_IzotopeVersionRaw>
+      <_IzotopeVersionResolved>0.0.0</_IzotopeVersionResolved>
+      <_IzotopeVersionResolved Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('$(_IzotopeVersionRaw)', '^[0-9]+$'))">0.0.$(_IzotopeVersionRaw)</_IzotopeVersionResolved>
+      <_IzotopeVersionResolved Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('$(_IzotopeVersionRaw)', '^[0-9]+\.[0-9]+\.[0-9]+$'))">$(_IzotopeVersionRaw)</_IzotopeVersionResolved>
+      <_IzotopeGitVersionDone>true</_IzotopeGitVersionDone>
+      <Version>$(_IzotopeVersionResolved)</Version>
+      <InformationalVersion>$(_IzotopeVersionResolved)</InformationalVersion>
+    </PropertyGroup>
+  </Target>
+</Project>
