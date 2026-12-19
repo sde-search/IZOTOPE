@@ -314,6 +314,7 @@
 - Статус API: `GET /api/mechanics/mining/status?entityId=...` (`MiningEndpoints`, Bearer, свой корабль/сущность, 401/400/403/404/503, read-only), DTO в `Features/Mechanics/Mining/`; `MapMiningEndpoints()` в `Program.cs`. Причины: `not_covered/zero_rate/no_target/out_of_range/zero_distance_factor/target_no_substance/cargo_full/no_destination`.
 - Проверки: `dotnet build` — 0 ошибок; `dotnet test` — **641/641** (новые `MiningEndpointTests`, расширены `MiningMathTests`/`MiningSettingsTests`/`MiningMechanicTests`/`MiningStatusTests`, архитектурные тесты зелёные); `cd tests/ui && npm test` — **129/129** (UI не менялся).
 - План: `Documents/plans/2026-12-19_21-46_mining_implementation_plan.md`. Данные: `Data/*.json` не коммитились; существующие свойства в `/opt/izotope/data` пока со старыми параметрами (60/40/20, 1..3/1..5/1..8) — обновить через конструктор `5181`/MCP (10/50/100, 1..1/1..5/1..10) после согласования (каталог общий с prod).
+- Live test `38d9915` (`0.0.226`): Deploy test OK; `/api/version` test `7778`/`5181` — `0.0.226 · 38d9915`; `/api/mechanics` отдаёт `mining.t1/t2/t3` с новыми дефолтами/подписями; `GET /api/mechanics/mining/status` без токена `401`, с ключом `200` `{entityId:"33720", channels:[]}`, `?entityId=abc` → `400`; `/api/world/overview` — `isWorldGenerated: true`, `isBalanced: true`.
 
 ## Проверки
 
