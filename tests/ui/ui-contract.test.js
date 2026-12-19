@@ -79,4 +79,16 @@ describe('UI-компоненты', () => {
     assert.ok(document.querySelector('[data-action="scanSpace"]'));
     page.dom.window.close();
   });
+
+  test('formatDuration выводит дни, часы, минуты и секунды', async () => {
+    const page = await createLab({ pageFile: 'construction.html' });
+    const { window } = page;
+    assert.equal(window.formatDuration(90061), '1 д 1 ч 1 мин 1 с');
+    assert.equal(window.formatDuration(0), '0 д 0 ч 0 мин 0 с');
+    assert.equal(window.formatDuration(59.9), '0 д 0 ч 0 мин 59 с');
+    assert.equal(window.formatDuration(-1), '0 д 0 ч 0 мин 0 с');
+    assert.equal(window.formatDuration(NaN), '0 д 0 ч 0 мин 0 с');
+    assert.equal(window.formatDuration(undefined), '0 д 0 ч 0 мин 0 с');
+    page.dom.window.close();
+  });
 });

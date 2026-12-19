@@ -284,6 +284,15 @@
 - Тесты: `CraftMechanicTests` (+2), `ConstructionMechanicTests` (+1), `dotnet test` — 586, UI — 122. План: `Documents/plans/2026-12-19_15-30_craft_protium_starter_cargo.md`.
 - Live `ce2ca40` (7778/5181): Deploy test OK, мир test пересобран через админку (`success`, Genesis PASS, `isWorldGenerated/isBalanced` true, ключ `33720` у 1001); `craft/plan` и `construction/plan` для `bp_lab_n_9da9fd0a` — `canCraft/canBuild: true`, все позиции `enough: true` (101 10/100), топливо 40750 ≥ 4; статус `order: null`. Заказ не запускался, чтобы не расходовать свежий груз.
 
+## Трюм и таймеры UI (`[Добавлено 2026-12-19]`)
+
+- Мостик: панель `04 // Топливо` (только бак/поток/шлак) и отдельная панель `05 // Трюм` с `#cargoBlock`; `renderCargo()` рисует `GET /api/ship/cargo` (`used / capacity`, строки `lines[]` с иконкой, именем и количеством; UInt128-строки без `Number()`, старый трюм сбрасывается перед запросом), пустой — «Трюм пуст.», без данных/ошибке — «Нет данных о трюме.». Журнал и производство перенумерованы в `06`/`07`.
+- `ui-components.js`: `formatDuration(seconds)` → `N д N ч N мин N с`.
+- `craft.js`: `#craftRemaining` с посекундным отсчётом из `remainingHours`; дедлайн по `window._clockState.nextMs`, ключ `blueprintId|progress|remainingHours|blocked`.
+- `construction.js` + backend: `GET /api/mechanics/construction/status` отдаёт `tickUnit` и у заказа `remainingTicks` (ceil `remainingMass / step`, step с КПД `construction.speed`/`slow`; `step == 0` при остатке → `""`, UI `—`); `construction.js` рисует `до окончания: N д N ч N мин N с` и обновляет раз в секунду (`hour` = 3600 с, `day` = 86400 с), большие значения клампятся.
+- Cache-busting: на `index.html` и `construction.html` версии `ui-components.js`, `cockpit.css/js`, `craft.js`, `construction.js` обновлены на `?v=20261219-cargo`.
+- Тесты: `ConstructionPlanTests`, новый `tests/ui/cockpit.test.js`, `craft.test.js`, `construction.test.js`, `ui-contract.test.js`, `harness.js`; ядро 587/587, UI 129/129. План: `Documents/plans/2026-12-19_15-55_ui_cargo_and_countdown.md`.
+
 ## Проверки
 
 ```

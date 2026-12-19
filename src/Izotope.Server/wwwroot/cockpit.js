@@ -19,13 +19,16 @@ async function loadCockpit() {
   }
 
   if (!IZOTOPE.player || !IZOTOPE.apiKey) {
+    COCKPIT.cargo = null;
     renderDisconnected();
+    renderCargo();
     refreshCraftPanelSafe();
     return;
   }
 
   try {
     var headers = { 'Authorization': 'Bearer ' + IZOTOPE.apiKey };
+    COCKPIT.cargo = null;
     var quad = await Promise.all([
       fetch('/api/glyphs/self', { headers: headers }),
       fetch('/api/antenna/status', { headers: headers }),
@@ -48,6 +51,7 @@ async function loadCockpit() {
   renderAntenna();
   renderEvents();
   fillResources();
+  renderCargo();
   refreshCraftPanelSafe();
 }
 
@@ -219,15 +223,6 @@ function antennaLabel(mode) {
   return names[mode] || mode;
 }
 
-function cargoRow() {
-  var cargo = COCKPIT.cargo;
-  if (!cargo) return '';
-  var used = Number(cargo.used || 0);
-  var cap = Number(cargo.capacity || 0);
-  var mark = cargo.overCapacity ? ' class="status-warn"' : '';
-  return '<div class="panel-row"><label>Трюм</label><span' + mark + '>' + formatInt(used) + ' / ' + formatInt(cap) + '</span></div>';
-}
-
 function fillResources() {
   var block = document.getElementById('resourcesBlock');
   if (!block) return;
@@ -250,14 +245,46 @@ function fillResources() {
     '<div class="panel-row">' + substanceIconImg(101, 16) + ' <label>Протий (101)</label><strong>' + formatInt(prot) + ' / ' + formatInt(cap) + ' (' + pct + '%)</strong></div>' +
     '<div class="fuel-bar"><div class="fuel-bar-fill" style="width:' + pct + '%"></div></div>' +
     '<div class="panel-row"><label>Поток топлива</label>' + flow + '</div>' +
-    '<div class="panel-row">' + substanceIconImg(216, 16) + ' <label>Шлак в трюме (216)</label><span>' + formatInt(slag) + '</span></div>' +
-    cargoRow();
+    '<div class="panel-row">' + substanceIconImg(216, 16) + ' <label>Шлак в трюме (216)</label><span>' + formatInt(slag) + '</span></div>';
 
   var silentBtn = document.getElementById('fastChargeBtn');
   if (silentBtn) {
     var canFastCharge = !f.inTransit && prot < cap && f.antennaMode !== 'silence';
     silentBtn.style.display = canFastCharge ? 'inline-block' : 'none';
   }
+}
+
+function renderCargo() {
+  var block = document.getElementById('cargoBlock');
+  if (!block) return;
+  var cargo = COCKPIT.cargo;
+  if (!cargo) {
+    block.innerHTML = '<p class="empty-state">Нет данных о трюме.</p>';
+    return;
+  }
+  var used = cargo.used === undefined || cargo.used === null ? '0' : String(cargo.used);
+  var cap = cargo.capacity === undefined || cargo.capacity === null ? '0' : String(cargo.capacity);
+  var lines = cargo.lines || [];
+  var html = '<div class="cargo-summary' + (cargo.overCapacity ? ' warning' : '') + '">' +
+    '<span class="cargo-summary-label">Занято</span>' +
+    '<span class="cargo-summary-value">' + formatInt(used) + ' / ' + formatInt(cap) + '</span>' +
+    '</div>';
+  if (!lines.length) {
+    html += '<p class="empty-state">Трюм пуст.</p>';
+  } else {
+    html += lines.map(function(line) {
+      var ledgerId = Number(line.ledgerId);
+      var amount = line.amount === undefined || line.amount === null || line.amount === ''
+        ? '0'
+        : String(line.amount);
+      return '<div class="cargo-line">' + substanceIconImg(ledgerId, 16) +
+        '<span class="cargo-name">' + escapeHtml(String(line.name || ledgerId)) + '</span>' +
+        '<span class="cargo-amount">' + formatInt(amount) + '</span>' +
+        '</div>';
+    }).join('');
+  }
+  html += '<p class="cargo-hint">Топливо (протий) — в блоке «Топливо».</p>';
+  block.innerHTML = html;
 }
 
 function renderEvents() {
@@ -321,16 +348,19 @@ function buildCockpitHtml() {
       '<div id="antennaFeedback" class="action-feedback"></div>' +
       '<div class="scanner-list" id="scannerList"><p class="empty-state">Нажмите «Сканер» для ближнего обзора или «Луч сканера» для дальнего импульса.</p></div>' +
     '</div></section>' +
-    '<section class="panel"><h3><span>04 // Топливо и трюм</span></h3><div class="panel-body">' +
+    '<section class="panel"><h3><span>04 // Топливо</span></h3><div class="panel-body">' +
       '<div id="resourcesBlock"></div>' +
       '<div class="panel-actions"><button id="fastChargeBtn" style="display:none;" onclick="setAntenna(\'silence\')">Перейти в Молчание (быстрый сбор +840/ч)</button></div>' +
     '</div></section>' +
+    '<section class="panel"><h3><span>05 // Трюм</span></h3><div class="panel-body">' +
+      '<div id="cargoBlock"><p class="empty-state">Загрузка...</p></div>' +
+    '</div></section>' +
     '</div>' +
     '<div class="cockpit-bottom">' +
-      '<section class="panel panel-log"><h3><span>05 // Постоянный журнал событий</span></h3>' +
+      '<section class="panel panel-log"><h3><span>06 // Постоянный журнал событий</span></h3>' +
         '<div class="log-panel" id="logPanel"><div class="log-entry"><span class="log-info">Загрузка журнала...</span></div></div>' +
       '</section>' +
-      '<section class="panel panel-craft"><h3><span>06 // Производство</span></h3>' +
+      '<section class="panel panel-craft"><h3><span>07 // Производство</span></h3>' +
         '<div class="panel-body craft-body" id="craftPanel">' +
           '<div class="craft-field"><label for="craftBlueprintSelect">Чертёж</label>' +
             '<select id="craftBlueprintSelect" onchange="craftBlueprintChanged()" disabled></select></div>' +

@@ -221,21 +221,88 @@ async function loadStatus() {
     { headers: authHeaders() });
   if (!res.ok) {
     byId('statusBox').textContent = (res.data && res.data.error) || 'Статус недоступен.';
+    constructionCountdowns = {};
+    stopConstructionCountdownTimer();
     return;
   }
 
   var data = res.data || {};
   var orders = data.orders || [];
-  byId('statusBox').innerHTML = orders.length
-    ? orders.map(function (order) {
+  var unitSeconds = data.tickUnit === 'day' ? 86400 : 3600;
+  var now = Date.now();
+  constructionCountdowns = {};
+  var entries = orders.map(function (order) {
+    var ticks = parseRemainingTicks(order.remainingTicks);
+    var seconds = null;
+    if (ticks !== null) {
+      seconds = ticks * unitSeconds;
+      if (!isFinite(seconds) || seconds < 0) seconds = 0;
+      if (seconds > Number.MAX_SAFE_INTEGER) seconds = Number.MAX_SAFE_INTEGER;
+      constructionCountdowns[String(order.id)] = now + seconds * 1000;
+    }
+    return { order: order, ticks: ticks, seconds: seconds };
+  });
+  var hasCountdown = entries.some(function (entry) { return entry.ticks !== null; });
+
+  byId('statusBox').innerHTML = entries.length
+    ? entries.map(function (entry) {
+        var order = entry.order;
+        var countdownText = entry.ticks === null ? '—' : formatDuration(entry.seconds);
         return '<div class="order">' +
           '<div class="name">' + escapeHtml(order.name) + ' · ' + escapeHtml(order.id) + '</div>' +
           '<div class="meta">прогресс ' + escapeHtml(order.progress) + ' / ' +
           escapeHtml(order.totalMass) + ' · осталось ' + escapeHtml(order.remainingMass) +
           (order.targetEntityId ? ' · площадка ' + escapeHtml(order.targetEntityId) : '') +
-          '</div></div>';
+          '</div>' +
+          '<div class="order-countdown" data-order-id="' + escapeHtml(order.id) + '">до окончания: ' +
+          escapeHtml(countdownText) + '</div>' +
+          '</div>';
       }).join('')
     : '<div class="note">Очередь пуста.</div>';
+
+  if (hasCountdown) {
+    startConstructionCountdownTimer();
+  } else {
+    stopConstructionCountdownTimer();
+  }
+}
+
+// Пустая строка/нет данных — таймера нет (null); прочее число ≥ 0, с клампом.
+function parseRemainingTicks(raw) {
+  if (raw === null || raw === undefined) return null;
+  if (typeof raw === 'string' && raw.trim() === '') return null;
+  var value = Number(raw);
+  if (!isFinite(value) || value < 0) value = 0;
+  value = Math.floor(value);
+  if (value > Number.MAX_SAFE_INTEGER) value = Number.MAX_SAFE_INTEGER;
+  return value;
+}
+
+var constructionCountdowns = {};
+var constructionCountdownTimer = null;
+
+function updateConstructionCountdowns() {
+  var now = Date.now();
+  document.querySelectorAll('.order-countdown').forEach(function (el) {
+    var id = el.getAttribute('data-order-id');
+    if (id === null || constructionCountdowns[id] === undefined) return;
+    var left = Math.ceil((constructionCountdowns[id] - now) / 1000);
+    if (!isFinite(left) || left < 0) left = 0;
+    el.textContent = 'до окончания: ' + formatDuration(left);
+  });
+}
+
+function startConstructionCountdownTimer() {
+  if (constructionCountdownTimer === null) {
+    constructionCountdownTimer = window.setInterval(updateConstructionCountdowns, 1000);
+  }
+}
+
+function stopConstructionCountdownTimer() {
+  if (constructionCountdownTimer !== null) {
+    window.clearInterval(constructionCountdownTimer);
+    constructionCountdownTimer = null;
+  }
 }
 
 load();

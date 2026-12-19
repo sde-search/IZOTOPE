@@ -11,9 +11,11 @@ var CRAFT = {
   message: '',
   messageKind: 'info',
   submitting: false,
+  countdown: null,
 };
 
 var craftRefreshToken = 0;
+var craftCountdownTimer = null;
 
 function craftApiKey() {
   try {
@@ -144,6 +146,7 @@ function renderCraft() {
   }
 
   if (order) {
+    var countdown = syncCraftCountdown(order);
     statusBox.innerHTML =
       '<div class="craft-order">' +
         '<div class="craft-order-name">' + escapeHtml(craftStr(order.name || order.blueprintId)) +
@@ -154,8 +157,8 @@ function renderCraft() {
           value: craftStr(order.progress, '0') + ' / ' + craftStr(order.totalMass, '0'),
           unit: 'квант'
         }) +
-        '<div class="panel-row"><label>Осталось</label><span>' +
-          escapeHtml(craftStr(order.remainingHours, '0')) + ' ч</span></div>' +
+        '<div class="panel-row"><label>Осталось</label><span id="craftRemaining">' +
+          escapeHtml(formatDuration(craftSecondsLeft(countdown))) + '</span></div>' +
         (order.effectiveRate !== undefined && order.effectiveRate !== null
           ? '<div class="panel-row"><label>Скорость</label><span>' +
               escapeHtml(craftStr(order.effectiveRate)) + ' / ч</span></div>'
@@ -166,9 +169,14 @@ function renderCraft() {
               '</div>'
           : '') +
       '</div>';
+    startCraftCountdownTimer();
   } else if (hasKey && CRAFT.status) {
+    CRAFT.countdown = null;
+    stopCraftCountdownTimer();
     statusBox.innerHTML = '<div class="craft-idle">Станок свободен.</div>';
   } else {
+    CRAFT.countdown = null;
+    stopCraftCountdownTimer();
     statusBox.innerHTML = '';
   }
 
@@ -180,6 +188,59 @@ function renderCraft() {
   } else {
     messageBox.textContent = CRAFT.message || '';
     messageBox.className = 'action-feedback ' + (CRAFT.messageKind || 'info');
+  }
+}
+
+function craftCountdownKey(order) {
+  return craftStr(order.blueprintId) + '|' + craftStr(order.progress) + '|' +
+    craftStr(order.remainingHours) + '|' + (order.blocked ? '1' : '0');
+}
+
+function syncCraftCountdown(order) {
+  var key = craftCountdownKey(order);
+  if (CRAFT.countdown && CRAFT.countdown.key === key) return CRAFT.countdown;
+  var hours = Number(order.remainingHours || 0);
+  if (!isFinite(hours) || hours < 0) hours = 0;
+  var blocked = !!order.blocked;
+  var seconds = hours * 3600;
+  if (!blocked && hours > 0 && window._clockState && window._clockState.enabled &&
+      Number(window._clockState.nextMs) > Date.now()) {
+    seconds = Math.ceil((Number(window._clockState.nextMs) - Date.now()) / 1000) +
+      (hours - 1) * 3600;
+  }
+  if (!isFinite(seconds) || seconds < 0) seconds = 0;
+  CRAFT.countdown = {
+    key: key,
+    blocked: blocked,
+    seconds: seconds,
+    deadlineMs: Date.now() + seconds * 1000,
+  };
+  return CRAFT.countdown;
+}
+
+function craftSecondsLeft(countdown) {
+  if (!countdown) return 0;
+  if (countdown.blocked) return Math.max(0, Math.ceil(countdown.seconds));
+  var left = Math.ceil((countdown.deadlineMs - Date.now()) / 1000);
+  return left > 0 ? left : 0;
+}
+
+function updateCraftCountdown() {
+  var el = document.getElementById('craftRemaining');
+  if (!el) return;
+  el.textContent = formatDuration(craftSecondsLeft(CRAFT.countdown));
+}
+
+function startCraftCountdownTimer() {
+  if (craftCountdownTimer === null) {
+    craftCountdownTimer = window.setInterval(updateCraftCountdown, 1000);
+  }
+}
+
+function stopCraftCountdownTimer() {
+  if (craftCountdownTimer !== null) {
+    window.clearInterval(craftCountdownTimer);
+    craftCountdownTimer = null;
   }
 }
 

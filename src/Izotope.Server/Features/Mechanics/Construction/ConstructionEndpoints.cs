@@ -84,12 +84,28 @@ public static class ConstructionEndpoints
             var state = ConstructionStateJson.Parse(
                 MechanicContextBuilder.ReadState(entity.State, ConstructionMechanic.KeyName));
             var blueprints = await blueprintCatalog.LoadAsync(ct);
+            var catalog = properties.Catalog();
+            var built = MechanicContextBuilder.Build(
+                entity,
+                property,
+                catalog,
+                Izotope.Core.Mechanics.Randomizer.Default,
+                (ulong)builderId);
+            var speed = MechanicChannels.EfficiencyPermille(
+                built.Cells,
+                MechanicChannels.WithKey(built.Properties, "construction.speed"));
+            var slow = MechanicChannels.EfficiencyPermille(
+                built.Cells,
+                MechanicChannels.WithKey(built.Properties, "construction.slow"));
+            var step = ConstructionMath.ProgressStep(settings.Rate, speed, slow);
 
             return Results.Ok(ConstructionStatusService.Build(
                 builderId,
                 state,
                 blueprints,
-                checked((int)settings.Queue)));
+                checked((int)settings.Queue),
+                settings.TickUnit,
+                step));
         });
 
         return app;

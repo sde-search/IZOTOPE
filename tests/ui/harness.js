@@ -110,6 +110,7 @@ function installFetch(window, {
   properties, mechanics, materials, blueprints, blueprintDetails, preview, onRequest,
   authMe, catalog, constructionPlan, constructionStatus, onConstructionExecute, speedCalc, events,
   craftBlueprints, craftPlan, craftStatus, onCraftExecute,
+  shipCargo, shipFuel, serverClock,
   blueprintSamples, worldMap, worldEntity, traitAxes
 }) {
   window.fetch = async (url, opts) => {
@@ -147,6 +148,26 @@ function installFetch(window, {
 
     if (target.includes('/api/auth/me')) {
       return authMe ? jsonResponse(true, authMe) : jsonResponse(false, { error: 'Unauthorized' });
+    }
+
+    if (target.includes('/api/ship/cargo')) {
+      const answer = typeof shipCargo === 'function' ? await shipCargo(target) : shipCargo;
+      return jsonResponse(true, answer || { lines: [], capacity: '0', used: '0' });
+    }
+
+    if (target.includes('/api/ship/fuel')) {
+      const answer = typeof shipFuel === 'function' ? await shipFuel(target) : shipFuel;
+      return jsonResponse(true, answer || {});
+    }
+
+    if (target.includes('/api/turns/clock')) {
+      const answer = typeof serverClock === 'function' ? await serverClock(target) : serverClock;
+      return jsonResponse(true, answer || {
+        currentTurn: 0,
+        autoTickEnabled: false,
+        intervalSeconds: 3600,
+        nextTickUtc: null
+      });
     }
 
     if (target.includes('/api/mechanics/construction/plan')) {
@@ -312,6 +333,9 @@ async function createLab(options = {}) {
     craftPlan = null,
     craftStatus = null,
     onCraftExecute = null,
+    shipCargo = null,
+    shipFuel = null,
+    serverClock = null,
     speedCalc = null,
     events = [],
     blueprintSamples = null,
@@ -339,6 +363,7 @@ async function createLab(options = {}) {
     properties, mechanics, materials, blueprints, blueprintDetails, preview, onRequest,
     authMe, catalog, constructionPlan, constructionStatus, onConstructionExecute, speedCalc, events,
     craftBlueprints, craftPlan, craftStatus, onCraftExecute,
+    shipCargo, shipFuel, serverClock,
     blueprintSamples, worldMap, worldEntity, traitAxes
   });
   window.confirm = () => confirmResult;

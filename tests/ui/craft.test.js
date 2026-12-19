@@ -223,6 +223,9 @@ describe('блок производства на мостике', () => {
       assert.ok(status.includes('Буровой корабль'));
       assert.ok(status.includes('70 / 100'));
       assert.ok(status.includes('2 ч'));
+      const remaining = document.getElementById('craftRemaining');
+      assert.ok(remaining, 'строка «Осталось» имеет id craftRemaining');
+      assert.ok(remaining.textContent.includes('0 д 2 ч 0 мин 0 с'));
       assert.ok(status.includes('Остановлен: нет топлива'));
       assert.ok(status.includes('Нет топлива: нужно 4, есть 0.'));
       assert.equal(document.getElementById('craftBlueprintSelect').disabled, true);

@@ -86,14 +86,43 @@ public class ConstructionPlanTests
             10,
             state,
             new FakeBlueprints(BaseBlueprint),
-            3);
+            3,
+            "hour",
+            100);
 
         var order = Assert.Single(status.Orders);
         Assert.Equal("База", order.Name);
         Assert.Equal("250", order.Progress);
         Assert.Equal("750", order.RemainingMass);
+        Assert.Equal("8", order.RemainingTicks);
         Assert.Equal("30", order.TargetEntityId);
+        Assert.Equal("hour", status.TickUnit);
         Assert.Equal(1, status.Queue.Used);
+    }
+
+    [Fact]
+    public void Status_with_zero_step_leaves_remaining_ticks_blank()
+    {
+        var state = new ConstructionState();
+        state.Orders.Add(new ConstructionOrder
+        {
+            Id = "c1",
+            BlueprintId = "bp_base",
+            TotalMass = "1000",
+            Progress = "250",
+        });
+
+        var status = ConstructionStatusService.Build(
+            10,
+            state,
+            new FakeBlueprints(BaseBlueprint),
+            3,
+            "hour",
+            UInt128.Zero);
+
+        var order = Assert.Single(status.Orders);
+        Assert.Equal("", order.RemainingTicks);
+        Assert.Equal("750", order.RemainingMass);
     }
 
     private static ConstructionPlanResponse Build(

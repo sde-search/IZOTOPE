@@ -108,6 +108,67 @@ describe('страница постройки', () => {
     assert.deepEqual(sent.fields.components, { '316': '5' });
   });
 
+  test('статус заказа показывает прогресс, осталось, площадку и отсчёт до окончания', async () => {
+    const page = await createLab(options({
+      constructionStatus: {
+        entityId: '33720',
+        tickUnit: 'hour',
+        orders: [{
+          id: 'c1',
+          blueprintId: 'bp_base',
+          name: 'Тестовая база',
+          progress: '250',
+          totalMass: '1000',
+          remainingMass: '750',
+          remainingTicks: '8',
+          targetEntityId: '30'
+        }],
+        queue: { used: 1, max: 3 }
+      }
+    }));
+    try {
+      const { document } = page;
+      const box = document.getElementById('statusBox');
+      assert.ok(box.textContent.includes('прогресс 250 / 1000'));
+      assert.ok(box.textContent.includes('осталось 750'));
+      assert.ok(box.textContent.includes('площадка 30'));
+      assert.ok(box.textContent.includes('до окончания'));
+      assert.ok(box.textContent.includes('0 д 8 ч 0 мин 0 с'));
+      const countdown = box.querySelector('.order-countdown');
+      assert.ok(countdown);
+      assert.equal(countdown.getAttribute('data-order-id'), 'c1');
+    } finally {
+      page.dom.window.close();
+    }
+  });
+
+  test('при нулевом шаге (пустой remainingTicks) показывает «—» без отсчёта', async () => {
+    const page = await createLab(options({
+      constructionStatus: {
+        entityId: '33720',
+        tickUnit: 'hour',
+        orders: [{
+          id: 'c1',
+          blueprintId: 'bp_base',
+          name: 'Тестовая база',
+          progress: '250',
+          totalMass: '1000',
+          remainingMass: '750',
+          remainingTicks: '',
+          targetEntityId: '30'
+        }],
+        queue: { used: 1, max: 3 }
+      }
+    }));
+    try {
+      const box = page.document.getElementById('statusBox');
+      assert.ok(box.textContent.includes('до окончания: —'));
+      assert.ok(!box.textContent.includes('0 д 0 ч 0 мин 0 с'));
+    } finally {
+      page.dom.window.close();
+    }
+  });
+
   test('нехватка блокирует кнопку и объясняет причину', async () => {
     const { window, document } = await createLab(options({
       constructionPlan: plan({

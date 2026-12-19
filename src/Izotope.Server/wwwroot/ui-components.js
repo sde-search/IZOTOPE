@@ -54,3 +54,15 @@ function uiButton(options) {
     (o.action ? ' onclick="' + uiEscape(o.action) + '()"' : '') + '>' +
     uiIcon(o.icon, 16) + '<span>' + uiEscape(o.label) + '</span></button>';
 }
+
+// Длительность в формате «N д N ч N мин N с» (целые неотрицательные секунды).
+function formatDuration(seconds) {
+  var value = Number(seconds);
+  if (!isFinite(value) || value < 0) value = 0;
+  var total = Math.floor(value);
+  var days = Math.floor(total / 86400);
+  var hours = Math.floor((total % 86400) / 3600);
+  var minutes = Math.floor((total % 3600) / 60);
+  var secs = total % 60;
+  return days + ' д ' + hours + ' ч ' + minutes + ' мин ' + secs + ' с';
+}
