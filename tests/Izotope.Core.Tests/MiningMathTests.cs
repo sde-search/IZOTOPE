@@ -288,6 +288,27 @@ public class MiningMathTests
     }
 
     [Fact]
+    public void PickSubstance_skips_slag()
+    {
+        var slagOnly = new Dictionary<LedgerId, UInt128>
+        {
+            [SubstanceLedgers.Slag] = new UInt128(0, 1000),
+        };
+        Assert.Null(MiningMath.PickSubstance(2, slagOnly, "lowest"));
+        Assert.Null(MiningMath.PickSubstance(2, slagOnly, "highest"));
+        Assert.Null(MiningMath.PickSubstance(2, slagOnly, "richest"));
+
+        var mixed = new Dictionary<LedgerId, UInt128>
+        {
+            [SubstanceLedgers.Slag] = new UInt128(0, 9000),
+            [new LedgerId(206)] = new UInt128(0, 20),
+        };
+        Assert.Equal(new LedgerId(206), MiningMath.PickSubstance(2, mixed, "lowest"));
+        Assert.Equal(new LedgerId(206), MiningMath.PickSubstance(2, mixed, "highest"));
+        Assert.Equal(new LedgerId(206), MiningMath.PickSubstance(2, mixed, "richest"));
+    }
+
+    [Fact]
     public void PickSubstance_skips_zero_foreign_and_unknown_entries_and_returns_null()
     {
         var balances = new Dictionary<LedgerId, UInt128>
@@ -316,5 +337,139 @@ public class MiningMathTests
 
         Assert.Equal(100, settings.RatePerHour);
         Assert.Equal(110u, settings.PowerSubstance);
+    }
+
+    [Fact]
+    public void DistanceUnits_is_integer_floor_sqrt_and_saturates()
+    {
+        Assert.Equal(UInt128.Zero, MiningMath.DistanceSquared(0, 0, 0, 0));
+        Assert.Equal(new UInt128(0, 25), MiningMath.DistanceSquared(0, 0, 3, 4));
+        Assert.Equal(new UInt128(0, 25), MiningMath.DistanceSquared(long.MaxValue - 3, 0, long.MaxValue, 4));
+        Assert.Equal(
+            UInt128.MaxValue,
+            MiningMath.DistanceSquared(long.MinValue, long.MinValue, long.MaxValue, long.MaxValue));
+
+        Assert.Equal(0, MiningMath.DistanceUnits(0, 0, 0, 0));
+        Assert.Equal(5, MiningMath.DistanceUnits(0, 0, 3, 4));
+        Assert.Equal(5, MiningMath.DistanceUnits(10, 20, 13, 24));
+        Assert.Equal(long.MaxValue, MiningMath.DistanceUnits(0, 0, long.MaxValue, 0));
+
+        // Большие координаты: разница без переполнения long и корень без переполнения.
+        Assert.Equal(5, MiningMath.DistanceUnits(long.MaxValue - 3, 0, long.MaxValue, 4));
+        Assert.Equal(4, MiningMath.DistanceUnits(long.MinValue, 0, long.MinValue + 4, 0));
+        Assert.Equal(
+            long.MaxValue,
+            MiningMath.DistanceUnits(long.MinValue, long.MinValue, long.MaxValue, long.MaxValue));
+    }
+
+    [Fact]
+    public void DistanceFactorPermille_is_one_at_zero_and_zero_at_radius_or_beyond()
+    {
+        Assert.Equal(1000, MiningMath.DistanceFactorPermille(0, 1000));
+        Assert.Equal(500, MiningMath.DistanceFactorPermille(500, 1000));
+        Assert.Equal(1, MiningMath.DistanceFactorPermille(999, 1000));
+        Assert.Equal(0, MiningMath.DistanceFactorPermille(1000, 1000));
+        Assert.Equal(0, MiningMath.DistanceFactorPermille(1001, 1000));
+        Assert.Equal(0, MiningMath.DistanceFactorPermille(0, 0));
+        Assert.Equal(0, MiningMath.DistanceFactorPermille(100, -5));
+
+        // Отрицательная дистанция трактуется как ноль.
+        Assert.Equal(1000, MiningMath.DistanceFactorPermille(-10, 1000));
+
+        // Большой радиус не переполняет при умножении на 1000.
+        Assert.Equal(1000, MiningMath.DistanceFactorPermille(0, long.MaxValue));
+        var halfRadius = long.MaxValue / 2;
+        var expected = (UInt128)(long.MaxValue - halfRadius)
+            * (UInt128)1000
+            / (UInt128)long.MaxValue;
+        Assert.Equal((int)expected, MiningMath.DistanceFactorPermille(halfRadius, long.MaxValue));
+    }
+
+    [Fact]
+    public void EffectiveNumerator_multiplies_and_clamps_permille_factors()
+    {
+        Assert.Equal(UInt128.Zero, MiningMath.EffectiveNumerator(0, 1000, 1000));
+        Assert.Equal(UInt128.Zero, MiningMath.EffectiveNumerator(-5, 1000, 1000));
+        Assert.Equal(UInt128.Zero, MiningMath.EffectiveNumerator(100, 0, 1000));
+        Assert.Equal(UInt128.Zero, MiningMath.EffectiveNumerator(100, 1000, 0));
+
+        Assert.Equal(new UInt128(0, 100_000_000), MiningMath.EffectiveNumerator(100, 1000, 1000));
+        Assert.Equal(new UInt128(0, 25_000_000), MiningMath.EffectiveNumerator(100, 500, 500));
+        Assert.Equal(new UInt128(0, 10_000_000), MiningMath.EffectiveNumerator(100, 1000, 100));
+
+        // Кламп множителей 0..1000.
+        Assert.Equal(new UInt128(0, 100_000_000), MiningMath.EffectiveNumerator(100, 2000, 1000));
+        Assert.Equal(new UInt128(0, 100_000_000), MiningMath.EffectiveNumerator(100, 1000, 2000));
+        Assert.Equal(UInt128.Zero, MiningMath.EffectiveNumerator(100, -1, 1000));
+
+        // Большой rate не переполняет UInt128.
+        var huge = MiningMath.EffectiveNumerator(long.MaxValue, 1000, 1000);
+        Assert.Equal((UInt128)long.MaxValue * (UInt128)1_000_000, huge);
+    }
+
+    [Fact]
+    public void Accumulate_splits_whole_quanta_and_keeps_remainder()
+    {
+        Assert.Equal((UInt128.Zero, UInt128.Zero), MiningMath.Accumulate(UInt128.Zero, UInt128.Zero));
+        Assert.Equal(
+            (UInt128.Zero, new UInt128(0, 999_999)),
+            MiningMath.Accumulate(UInt128.Zero, new UInt128(0, 999_999)));
+        Assert.Equal(
+            (new UInt128(0, 1), UInt128.Zero),
+            MiningMath.Accumulate(UInt128.Zero, new UInt128(0, 1_000_000)));
+        Assert.Equal(
+            (new UInt128(0, 1), new UInt128(0, 100_000)),
+            MiningMath.Accumulate(new UInt128(0, 500_000), new UInt128(0, 600_000)));
+
+        // Прогресс >= D нормализуется (не превращается в лишний квант).
+        Assert.Equal(
+            (UInt128.Zero, new UInt128(0, 500_000)),
+            MiningMath.Accumulate(new UInt128(0, 1_500_000), UInt128.Zero));
+
+        // Переполнение UInt128 насыщается.
+        Assert.Equal(
+            (UInt128.MaxValue / (UInt128)1_000_000, UInt128.MaxValue % (UInt128)1_000_000),
+            MiningMath.Accumulate(UInt128.MaxValue, UInt128.MaxValue));
+    }
+
+    [Fact]
+    public void IsAllowedTarget_rejects_ships_and_foreign_structures_but_allows_celestial_bodies()
+    {
+        Assert.False(MiningMath.IsAllowedTarget("any", EntityTemplates.PlayerShip, null, 1001));
+        Assert.False(MiningMath.IsAllowedTarget("any", EntityTemplates.Ship, 1001, 1001));
+        Assert.False(MiningMath.IsAllowedTarget("star", EntityTemplates.Ship, null, 1001));
+
+        // Чужая постройка запрещена, своя и нейтральная — разрешены.
+        Assert.False(MiningMath.IsAllowedTarget("any", EntityTemplates.Base, 1002, 1001));
+        Assert.True(MiningMath.IsAllowedTarget("any", EntityTemplates.Base, 1001, 1001));
+        Assert.True(MiningMath.IsAllowedTarget("any", EntityTemplates.Base, null, 1001));
+        Assert.False(MiningMath.IsAllowedTarget("any", EntityTemplates.ShipModule, 1002, 1001));
+        Assert.True(MiningMath.IsAllowedTarget("any", EntityTemplates.ShipModule, 1001, 1001));
+
+        // Чужие и свои звёзды/планеты разрешены при любом контроллере.
+        Assert.True(MiningMath.IsAllowedTarget("any", EntityTemplates.Star, 1002, 1001));
+        Assert.True(MiningMath.IsAllowedTarget("any", EntityTemplates.RockyPlanet, 1002, 1001));
+        Assert.True(MiningMath.IsAllowedTarget("any", EntityTemplates.GasPlanet, 1001, 1001));
+        Assert.True(MiningMath.IsAllowedTarget("any", EntityTemplates.Planet, null, 1001));
+    }
+
+    [Fact]
+    public void IsAllowedTarget_applies_star_planet_filter_and_treats_unknown_as_any()
+    {
+        Assert.True(MiningMath.IsAllowedTarget("star", EntityTemplates.Star, null, 1001));
+        Assert.False(MiningMath.IsAllowedTarget("star", EntityTemplates.RockyPlanet, null, 1001));
+        Assert.False(MiningMath.IsAllowedTarget("star", EntityTemplates.Base, null, 1001));
+
+        Assert.True(MiningMath.IsAllowedTarget("planet", EntityTemplates.Planet, 1002, 1001));
+        Assert.True(MiningMath.IsAllowedTarget("planet", EntityTemplates.RockyPlanet, null, 1001));
+        Assert.True(MiningMath.IsAllowedTarget("planet", EntityTemplates.GasPlanet, null, 1001));
+        Assert.False(MiningMath.IsAllowedTarget("planet", EntityTemplates.Star, null, 1001));
+        Assert.False(MiningMath.IsAllowedTarget("planet", EntityTemplates.Base, null, 1001));
+
+        // Неизвестный фильтр трактуется как any.
+        Assert.True(MiningMath.IsAllowedTarget("moon", EntityTemplates.Base, null, 1001));
+        Assert.True(MiningMath.IsAllowedTarget("moon", EntityTemplates.Star, null, 1001));
+        Assert.False(MiningMath.IsAllowedTarget("moon", EntityTemplates.PlayerShip, null, 1001));
+        Assert.False(MiningMath.IsAllowedTarget("moon", EntityTemplates.Base, 1002, 1001));
     }
 }

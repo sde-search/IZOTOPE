@@ -5,9 +5,10 @@ using Izotope.Core.Simulation;
 namespace Izotope.Core.Mechanics;
 
 /// <summary>Чистая целочисленная математика добычи `mining.t1/t2/t3`.</summary>
-public static class MiningMath
+public static partial class MiningMath
 {
     public const int Scale = 1000;
+    public const int AccumulatorScale = 1_000_000;
 
     public static UInt128 TransferAmount(MiningSettings settings, PropertyChannel channel)
     {
@@ -147,6 +148,8 @@ public static class MiningMath
             if (amount == UInt128.Zero)
                 continue;
             if (!SubstanceLedgers.AllSubstances.Contains(ledger))
+                continue;
+            if (ledger == SubstanceLedgers.Slag)
                 continue;
             if (SubstanceLedgers.GetTier(ledger) != tier)
                 continue;

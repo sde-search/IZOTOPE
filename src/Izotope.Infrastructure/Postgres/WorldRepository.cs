@@ -396,6 +396,27 @@ public sealed class WorldRepository : IWorldRepository, IMechanicEntityStore
             : null;
     }
 
+    /// <summary>ID основного корабля активного игрока-владельца.</summary>
+    public async Task<long?> FindPlayerShipIdAsync(
+        long controllerPlayerId,
+        CancellationToken ct = default)
+    {
+        await using var conn = new NpgsqlConnection(_connectionString);
+        await conn.OpenAsync(ct);
+
+        const string sql = """
+            SELECT ship_entity_id
+            FROM players
+            WHERE id = @id AND is_active = TRUE
+            LIMIT 1
+            """;
+
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("id", controllerPlayerId);
+        var result = await cmd.ExecuteScalarAsync(ct);
+        return result is long shipId ? shipId : null;
+    }
+
     /// <summary>
     /// Возвращает сущность по ID вместе с деревом слотов (slots::text) и parent_entity_id.
     /// </summary>
@@ -509,6 +530,86 @@ public sealed class WorldRepository : IWorldRepository, IMechanicEntityStore
             ? value
             : throw new InvalidOperationException("world_state.next_entity_id не настроен.");
     }
+
+    /// <summary>Ближайшая разрешённая цель добычи в радиусе (0 — без ограничения радиуса).</summary>
+    public async Task<WorldEntityRecord?> FindNearestAllowedTargetAsync(
+        long minerId,
+        long x,
+        long y,
+        long radius,
+        string targetFilter,
+        long? minerControllerId,
+        CancellationToken ct = default)
+    {
+        await using var conn = new NpgsqlConnection(_connectionString);
+        await conn.OpenAsync(ct);
+
+        var filter = (targetFilter ?? "").Trim().ToLowerInvariant();
+        var targetSql = filter switch
+        {
+            "star" => "AND template_name = 'Star'",
+            "planet" => "AND template_name IN ('Planet', 'RockyPlanet', 'GasPlanet')",
+            _ => "",
+        };
+        var radiusSql = radius > 0
+            ? "AND x BETWEEN @minX AND @maxX AND y BETWEEN @minY AND @maxY"
+            : "";
+
+        var sql = $"""
+            SELECT id, template_name, display_name, x, y, slots::text, blueprint_id, properties::text, state::text, controller_player_id
+            FROM world_entities
+            WHERE id <> @minerId
+              AND template_name NOT IN ('PlayerShip', 'Ship')
+              {targetSql}
+              AND (
+                template_name IN ('Star', 'Planet', 'RockyPlanet', 'GasPlanet')
+                OR controller_player_id IS NULL
+                OR (@minerController IS NOT NULL AND controller_player_id = @minerController)
+              )
+              {radiusSql}
+            ORDER BY ((x::numeric - @x) * (x::numeric - @x) + (y::numeric - @y) * (y::numeric - @y)) ASC, id ASC
+            LIMIT 1
+            """;
+
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("minerId", minerId);
+        cmd.Parameters.AddWithValue("x", x);
+        cmd.Parameters.AddWithValue("y", y);
+        cmd.Parameters.Add(new NpgsqlParameter("minerController", NpgsqlTypes.NpgsqlDbType.Bigint)
+        {
+            Value = minerControllerId.HasValue ? minerControllerId.Value : DBNull.Value,
+        });
+        if (radius > 0)
+        {
+            cmd.Parameters.AddWithValue("minX", ClampToLong((Int128)x - radius));
+            cmd.Parameters.AddWithValue("maxX", ClampToLong((Int128)x + radius));
+            cmd.Parameters.AddWithValue("minY", ClampToLong((Int128)y - radius));
+            cmd.Parameters.AddWithValue("maxY", ClampToLong((Int128)y + radius));
+        }
+
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        if (!await reader.ReadAsync(ct))
+            return null;
+
+        return new WorldEntityRecord
+        {
+            Id = reader.GetInt64(0),
+            TemplateName = reader.GetString(1),
+            DisplayName = reader.GetString(2),
+            X = reader.GetInt64(3),
+            Y = reader.GetInt64(4),
+            SlotsJson = reader.GetString(5),
+            BlueprintId = reader.IsDBNull(6) ? null : reader.GetString(6),
+            Properties = ReadProperties(reader.GetString(7)),
+            State = reader.GetString(8),
+            ControllerPlayerId = reader.IsDBNull(9) ? null : reader.GetInt64(9),
+        };
+    }
+
+    private static long ClampToLong(Int128 value) =>
+        value < long.MinValue ? long.MinValue
+        : value > long.MaxValue ? long.MaxValue
+        : (long)value;
 
     /// <summary>Ближайшие сущности в квадрате (для IWorldView механик).</summary>
     public async Task<IReadOnlyList<WorldEntityRecord>> FindNearbyAsync(

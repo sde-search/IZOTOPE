@@ -305,6 +305,16 @@
 - Тесты: `WorldSettingsTests` (проверка `^0\.0\.\d+$`, `!= "1"`), новый `VersionTests` (4: формат `Number`, `CommitShort` 7 hex/пусто, `Commit` 40 hex/пусто, префикс); `tests/ui/harness.js` — опция `versionInfo` и маршрут `/api/version` (default `0.0.42`/`abcdef1`), `admin.test.js` — `#adminVersion` `0.0.42 · abcdef1`, бейдж `v0.0.42 · abcdef1 · админка`, панель окружений с хэшем. Документы: `docs/admin.md`, `docs/ci_cd.md`, `AGENTS.md`. План: `Documents/plans/2026-12-19_20-13_versioning_auto.md`.
 - Live `2f93fd5` (коммит с `[v0.0.224]`): Deploy test OK, все 4 сервиса active; `/api/version` test 7778/5181 — `version 0.0.224`, `commitShort 2f93fd5`, `assemblyVersion 0.0.224.0`; overview test — `0.0.224 · 2f93fd5`, prod не деплоился (`1`, ожидаемо); `/` и `/admin.html` отдают `version.js?v=20261219-version` / `admin.js?v=20261219-version`; следующий коммит (docs) получил `[v0.0.225]` и версия растёт автоматически.
 
+## Добыча `mining.t1/t2/t3` — ближайшее тело, дистанция, прогресс, статус (`[Добавлено 2026-12-19]`)
+
+- Ключи/7 параметров свойств прежние; дефолты `rate` 10/50/100 квант/ч, `min_radius_days=1`, `max_radius_days` 1/5/10 (Вариант A: T3 100%, T2 50%, T1 10%; 1 день = `units_per_day=1000` ед.). Радиус = `min+(max−min)×PowerSharePermille/1000`; максимум при 1000‰ доли `power_substance` (110/206/321), при 0 — минимальный радиус 1 дн. Шлак 216 не выбирается `PickSubstance` и не разрешён как `power_substance`.
+- Цель — только одна ближайшая разрешённая: `MiningMath.IsAllowedTarget` (корабли нельзя; чужие не-небесные постройки нельзя; звёзды/планеты любого контроллера, свои постройки и нейтральные можно; фильтр `target`); выбор `WorldRepository.FindNearestAllowedTargetAsync` (SQL-фильтр до `LIMIT 1`, порядок `d², id`), в `IWorldView` есть дефолтная реализация для фейков.
+- Дистанция: `DistanceUnits=floor(sqrt(dx²+dy²))`, `DistanceFactorPermille=(R−d)×1000/R` (`d>=R`→0), `EffectiveNumerator=rate×efficiency‰×factor‰` (масштаб 1 000 000), `Accumulate` — новый partial-файл `MiningMath.Measure.cs`. В `state["mining.tN"]`: `lastTickTurn` + строковый `progress` 0..999999 (старое состояние без progress читается). Переносятся целые кванты 1:1; при `planned=0` пишется только `SetStateEffect`; при блокировке прогресс заморожен.
+- Назначение: своё `cargo` → свой трюм с лимитом (`CargoCapacity`, свободное место, резерв протия у корабля); без `cargo` → счёт основного корабля владельца (`players.ship_entity_id` через `IWorldView.FindPlayerShipIdAsync`/`WorldRepository.FindPlayerShipIdAsync`) без лимита ёмкости; нет владельца → добычи нет. Пустая цель (все 58 балансов 0) удаляется `DeleteEntityEffect`, только если это звезда/планета или нейтральная сущность без свойств; структуры с `properties` не удаляются.
+- Статус API: `GET /api/mechanics/mining/status?entityId=...` (`MiningEndpoints`, Bearer, свой корабль/сущность, 401/400/403/404/503, read-only), DTO в `Features/Mechanics/Mining/`; `MapMiningEndpoints()` в `Program.cs`. Причины: `not_covered/zero_rate/no_target/out_of_range/zero_distance_factor/target_no_substance/cargo_full/no_destination`.
+- Проверки: `dotnet build` — 0 ошибок; `dotnet test` — **641/641** (новые `MiningEndpointTests`, расширены `MiningMathTests`/`MiningSettingsTests`/`MiningMechanicTests`/`MiningStatusTests`, архитектурные тесты зелёные); `cd tests/ui && npm test` — **129/129** (UI не менялся).
+- План: `Documents/plans/2026-12-19_21-46_mining_implementation_plan.md`. Данные: `Data/*.json` не коммитились; существующие свойства в `/opt/izotope/data` пока со старыми параметрами (60/40/20, 1..3/1..5/1..8) — обновить через конструктор `5181`/MCP (10/50/100, 1..1/1..5/1..10) после согласования (каталог общий с prod).
+
 ## Проверки
 
 ```
@@ -313,6 +323,7 @@ dotnet test                 # 333 на момент записи; на ветк�
 cd tests/ui && npm test     # 101 на момент записи
 # 2026-12-18: dotnet test — 468 (после механики mining); UI не менялся
 # 2026-12-18: dotnet test — 506 (после полного закона mining.t1/t2/t3); UI не менялся
+# 2026-12-19: dotnet test — 641 (добыча: ближайшее тело/дистанция/прогресс/статус); UI 129
 ```
 
 Индекс символов: `grep -P '^Имя\t' .tags`; пересборка:

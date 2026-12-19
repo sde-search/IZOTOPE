@@ -15,8 +15,6 @@ public readonly record struct MiningSettings(
     string SubstancePick)
 {
     private const long DefaultUnitsPerDay = 1000;
-    private const long DefaultMinRadiusDays = 1;
-    private const long DefaultMaxRadiusDays = 10;
 
     private static readonly string[] TargetValues = ["any", "star", "planet"];
     private static readonly string[] TargetLabels = ["Любая сущность", "Звезда", "Планета"];
@@ -31,9 +29,23 @@ public readonly record struct MiningSettings(
 
     public static long DefaultRate(int tier) => tier switch
     {
-        1 => 60,
-        2 => 40,
-        3 => 20,
+        1 => 10,
+        2 => 50,
+        3 => 100,
+        _ => throw new ArgumentOutOfRangeException(nameof(tier), tier, "Тир добычи должен быть 1, 2 или 3."),
+    };
+
+    public static long DefaultMinRadiusDays(int tier) => tier switch
+    {
+        1 or 2 or 3 => 1,
+        _ => throw new ArgumentOutOfRangeException(nameof(tier), tier, "Тир добычи должен быть 1, 2 или 3."),
+    };
+
+    public static long DefaultMaxRadiusDays(int tier) => tier switch
+    {
+        1 => 1,
+        2 => 5,
+        3 => 10,
         _ => throw new ArgumentOutOfRangeException(nameof(tier), tier, "Тир добычи должен быть 1, 2 или 3."),
     };
 
@@ -62,8 +74,8 @@ public readonly record struct MiningSettings(
         randomizer ??= Randomizer.Default;
 
         var rate = Number(parameters, "rate", DefaultRate(tier), randomizer, seed);
-        var minDays = Number(parameters, "min_radius_days", DefaultMinRadiusDays, randomizer, seed);
-        var maxDays = Number(parameters, "max_radius_days", DefaultMaxRadiusDays, randomizer, seed);
+        var minDays = Number(parameters, "min_radius_days", DefaultMinRadiusDays(tier), randomizer, seed);
+        var maxDays = Number(parameters, "max_radius_days", DefaultMaxRadiusDays(tier), randomizer, seed);
         var unitsPerDay = Number(parameters, "units_per_day", DefaultUnitsPerDay, randomizer, seed);
         if (unitsPerDay <= 0)
             unitsPerDay = DefaultUnitsPerDay;
@@ -101,25 +113,25 @@ public readonly record struct MiningSettings(
         var minDays = ValidateNumber(
             parameters,
             "min_radius_days",
-            "Мин. радиус звезды",
-            DefaultMinRadiusDays,
+            "Мин. радиус добычи",
+            DefaultMinRadiusDays(tier),
             errors,
             value =>
             {
                 if (value < 0)
-                    errors.Add("Параметр «Мин. радиус звезды»: не может быть отрицательным.");
+                    errors.Add("Параметр «Мин. радиус добычи»: не может быть отрицательным.");
             });
 
         var maxDays = ValidateNumber(
             parameters,
             "max_radius_days",
-            "Макс. радиус звезды",
-            DefaultMaxRadiusDays,
+            "Макс. радиус добычи",
+            DefaultMaxRadiusDays(tier),
             errors,
             value =>
             {
                 if (value < 0)
-                    errors.Add("Параметр «Макс. радиус звезды»: не может быть отрицательным.");
+                    errors.Add("Параметр «Макс. радиус добычи»: не может быть отрицательным.");
             });
 
         _ = rate;
@@ -137,7 +149,7 @@ public readonly record struct MiningSettings(
             });
 
         if (maxDays < minDays)
-            errors.Add("Параметр «Макс. радиус звезды»: не меньше минимального.");
+            errors.Add("Параметр «Макс. радиус добычи»: не меньше минимального.");
 
         if (parameters.TryGetValue("power_substance", out var powerRaw)
             && !string.IsNullOrWhiteSpace(powerRaw))
@@ -184,25 +196,25 @@ public readonly record struct MiningSettings(
             Title = "Материал мощности",
             Kind = MechanicParameterKind.Ledger,
             DefaultValue = DefaultPowerSubstance(tier).ToString(CultureInfo.InvariantCulture),
-            Description = "Вещество яруса свойства, задающее мощность добытчика и радиус у звезды.",
+            Description = "Вещество яруса свойства, задающее мощность добытчика и радиус добычи.",
         },
         new MechanicParameter
         {
             Name = "min_radius_days",
-            Title = "Мин. радиус звезды",
+            Title = "Мин. радиус добычи",
             Kind = MechanicParameterKind.Number,
             Unit = "дн.",
-            DefaultValue = DefaultMinRadiusDays.ToString(CultureInfo.InvariantCulture),
-            Description = "Минимальный радиус добычи у звезды в днях пути (при нулевой доле материала мощности).",
+            DefaultValue = DefaultMinRadiusDays(tier).ToString(CultureInfo.InvariantCulture),
+            Description = "Минимальный радиус добычи цели в днях пути — действует при нулевой доле материала мощности.",
         },
         new MechanicParameter
         {
             Name = "max_radius_days",
-            Title = "Макс. радиус звезды",
+            Title = "Макс. радиус добычи",
             Kind = MechanicParameterKind.Number,
             Unit = "дн.",
-            DefaultValue = DefaultMaxRadiusDays.ToString(CultureInfo.InvariantCulture),
-            Description = "Максимальный радиус добычи у звезды в днях пути (при полной доле материала мощности).",
+            DefaultValue = DefaultMaxRadiusDays(tier).ToString(CultureInfo.InvariantCulture),
+            Description = "Максимальный радиус добычи цели в днях пути — действует при полной (100%) доле материала мощности.",
         },
         new MechanicParameter
         {
@@ -290,6 +302,8 @@ public readonly record struct MiningSettings(
 
     private static bool IsKnownSubstanceOfTier(uint id, int tier)
     {
+        if (id == SubstanceLedgers.Slag.Value)
+            return false;
         var ledger = new LedgerId(id);
         if (!SubstanceLedgers.AllSubstances.Contains(ledger))
             return false;

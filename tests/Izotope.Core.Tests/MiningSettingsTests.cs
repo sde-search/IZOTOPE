@@ -6,10 +6,10 @@ namespace Izotope.Core.Tests;
 public class MiningSettingsTests
 {
     [Theory]
-    [InlineData(1, 60, 110u)]
-    [InlineData(2, 40, 206u)]
-    [InlineData(3, 20, 321u)]
-    public void Schema_has_seven_parameters_with_tier_defaults(int tier, long rate, uint power)
+    [InlineData(1, 10, 110u, 1)]
+    [InlineData(2, 50, 206u, 5)]
+    [InlineData(3, 100, 321u, 10)]
+    public void Schema_has_seven_parameters_with_tier_defaults(int tier, long rate, uint power, long maxDays)
     {
         var schema = MiningSettings.SchemaFor(tier);
 
@@ -40,16 +40,20 @@ public class MiningSettingsTests
         Assert.NotEmpty(powerParameter.Description);
 
         var minRadius = schema.Single(parameter => parameter.Name == "min_radius_days");
-        Assert.Equal("Мин. радиус звезды", minRadius.Title);
+        Assert.Equal("Мин. радиус добычи", minRadius.Title);
         Assert.Equal(MechanicParameterKind.Number, minRadius.Kind);
         Assert.Equal("дн.", minRadius.Unit);
         Assert.Equal("1", minRadius.DefaultValue);
+        Assert.Contains("радиус добычи цели", minRadius.Description);
+        Assert.DoesNotContain("звезды", minRadius.Description);
 
         var maxRadius = schema.Single(parameter => parameter.Name == "max_radius_days");
-        Assert.Equal("Макс. радиус звезды", maxRadius.Title);
+        Assert.Equal("Макс. радиус добычи", maxRadius.Title);
         Assert.Equal(MechanicParameterKind.Number, maxRadius.Kind);
         Assert.Equal("дн.", maxRadius.Unit);
-        Assert.Equal("10", maxRadius.DefaultValue);
+        Assert.Equal(maxDays.ToString(System.Globalization.CultureInfo.InvariantCulture), maxRadius.DefaultValue);
+        Assert.Contains("радиус добычи цели", maxRadius.Description);
+        Assert.DoesNotContain("звезды", maxRadius.Description);
 
         var unitsPerDay = schema.Single(parameter => parameter.Name == "units_per_day");
         Assert.Equal("Единиц в дне", unitsPerDay.Title);
@@ -74,6 +78,8 @@ public class MiningSettingsTests
         Assert.Equal($"mining.t{tier}", MiningSettings.KeyForTier(tier));
         Assert.Equal(rate, MiningSettings.DefaultRate(tier));
         Assert.Equal(power, MiningSettings.DefaultPowerSubstance(tier));
+        Assert.Equal(1, MiningSettings.DefaultMinRadiusDays(tier));
+        Assert.Equal(maxDays, MiningSettings.DefaultMaxRadiusDays(tier));
     }
 
     [Fact]
@@ -81,22 +87,37 @@ public class MiningSettingsTests
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => MiningSettings.DefaultRate(0));
         Assert.Throws<ArgumentOutOfRangeException>(() => MiningSettings.DefaultRate(4));
+        Assert.Throws<ArgumentOutOfRangeException>(() => MiningSettings.DefaultMinRadiusDays(0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => MiningSettings.DefaultMinRadiusDays(4));
+        Assert.Throws<ArgumentOutOfRangeException>(() => MiningSettings.DefaultMaxRadiusDays(0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => MiningSettings.DefaultMaxRadiusDays(4));
         Assert.Throws<ArgumentOutOfRangeException>(() => MiningSettings.DefaultPowerSubstance(0));
         Assert.Throws<ArgumentOutOfRangeException>(() => MiningSettings.SchemaFor(4));
     }
 
+    [Fact]
+    public void Tier1_radius_defaults_are_fixed_at_one_day()
+    {
+        Assert.Equal(1, MiningSettings.DefaultMinRadiusDays(1));
+        Assert.Equal(1, MiningSettings.DefaultMaxRadiusDays(1));
+        Assert.Equal(1, MiningSettings.DefaultMinRadiusDays(2));
+        Assert.Equal(5, MiningSettings.DefaultMaxRadiusDays(2));
+        Assert.Equal(1, MiningSettings.DefaultMinRadiusDays(3));
+        Assert.Equal(10, MiningSettings.DefaultMaxRadiusDays(3));
+    }
+
     [Theory]
-    [InlineData(1, 60, 110u)]
-    [InlineData(2, 40, 206u)]
-    [InlineData(3, 20, 321u)]
-    public void From_empty_dictionary_returns_tier_defaults(int tier, long rate, uint power)
+    [InlineData(1, 10, 110u, 1)]
+    [InlineData(2, 50, 206u, 5)]
+    [InlineData(3, 100, 321u, 10)]
+    public void From_empty_dictionary_returns_tier_defaults(int tier, long rate, uint power, long maxDays)
     {
         var settings = MiningSettings.From(tier, new Dictionary<string, string>(StringComparer.Ordinal));
 
         Assert.Equal(rate, settings.RatePerHour);
         Assert.Equal(power, settings.PowerSubstance);
         Assert.Equal(1, settings.MinRadiusDays);
-        Assert.Equal(10, settings.MaxRadiusDays);
+        Assert.Equal(maxDays, settings.MaxRadiusDays);
         Assert.Equal(1000, settings.UnitsPerDay);
         Assert.Equal("any", settings.Target);
         Assert.Equal("lowest", settings.SubstancePick);
@@ -113,9 +134,9 @@ public class MiningSettingsTests
             ["units_per_day"] = "0",
         });
 
-        Assert.Equal(60, settings.RatePerHour);
+        Assert.Equal(10, settings.RatePerHour);
         Assert.Equal(1, settings.MinRadiusDays);
-        Assert.Equal(10, settings.MaxRadiusDays);
+        Assert.Equal(1, settings.MaxRadiusDays);
         Assert.Equal(1000, settings.UnitsPerDay);
     }
 
@@ -234,7 +255,7 @@ public class MiningSettingsTests
         });
 
         Assert.Contains(errors, error => error.Contains("Скорость добычи"));
-        Assert.Contains(errors, error => error.Contains("Мин. радиус звезды"));
+        Assert.Contains(errors, error => error.Contains("Мин. радиус добычи"));
         Assert.Contains(errors, error => error.Contains("нужно целое число или корректный RandomSpec"));
         Assert.Contains(errors, error => error.Contains("Единиц в дне"));
     }
@@ -253,7 +274,7 @@ public class MiningSettingsTests
             ["min_radius_days"] = "20",
             ["max_radius_days"] = "10",
         });
-        Assert.Contains(reversed, error => error.Contains("Макс. радиус звезды") && error.Contains("не меньше минимального"));
+        Assert.Contains(reversed, error => error.Contains("Макс. радиус добычи") && error.Contains("не меньше минимального"));
     }
 
     [Fact]
@@ -276,6 +297,22 @@ public class MiningSettingsTests
             ["power_substance"] = "abc",
         });
         Assert.Contains(notNumber, error => error.Contains("Материал мощности") && error.Contains("яруса 3"));
+    }
+
+    [Fact]
+    public void Validate_rejects_slag_as_power_substance()
+    {
+        var errors = MiningSettings.Validate(2, new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["power_substance"] = "216",
+        });
+        Assert.Contains(errors, error => error.Contains("Материал мощности") && error.Contains("яруса 2"));
+
+        var from = MiningSettings.From(2, new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["power_substance"] = "216",
+        });
+        Assert.Equal(206u, from.PowerSubstance);
     }
 
     [Fact]

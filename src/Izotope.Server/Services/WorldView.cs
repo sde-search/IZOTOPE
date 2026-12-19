@@ -28,6 +28,22 @@ public sealed class WorldView : IWorldView
         long x, long y, CancellationToken ct = default) =>
         _world.FindAtAsync(x, y, ct);
 
+    public Task<long?> FindPlayerShipIdAsync(
+        long controllerPlayerId,
+        CancellationToken ct = default) =>
+        _world.FindPlayerShipIdAsync(controllerPlayerId, ct);
+
+    public Task<WorldEntityRecord?> FindNearestAllowedTargetAsync(
+        long minerId,
+        long x,
+        long y,
+        long radius,
+        string targetFilter,
+        long? minerControllerId,
+        CancellationToken ct = default) =>
+        _world.FindNearestAllowedTargetAsync(
+            minerId, x, y, radius, targetFilter, minerControllerId, ct);
+
     public async Task<IReadOnlyDictionary<LedgerId, UInt128>> GetBalancesAsync(
         long entityId,
         CancellationToken ct = default)

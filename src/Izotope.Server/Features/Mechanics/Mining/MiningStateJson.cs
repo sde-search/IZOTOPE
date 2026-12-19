@@ -1,0 +1,74 @@
+using System.Globalization;
+using System.Text.Json;
+using Izotope.Core.Mechanics;
+
+namespace Izotope.Server.Features.Mechanics.Mining;
+
+/// <summary>Чтение и запись состояния добычи; прогресс хранится строкой UInt128.</summary>
+public static class MiningStateJson
+{
+    public static MiningState Parse(string? json)
+    {
+        var turn = -1L;
+        var progress = UInt128.Zero;
+        if (!string.IsNullOrWhiteSpace(json))
+        {
+            try
+            {
+                using var document = JsonDocument.Parse(json);
+                if (document.RootElement.ValueKind == JsonValueKind.Object)
+                {
+                    if (document.RootElement.TryGetProperty("lastTickTurn", out var turnElement)
+                        && TryReadInt64(turnElement, out var parsedTurn))
+                        turn = parsedTurn;
+
+                    if (document.RootElement.TryGetProperty("progress", out var progressElement)
+                        && TryReadUInt128(progressElement, out var parsedProgress))
+                        progress = parsedProgress;
+                }
+            }
+            catch (JsonException)
+            {
+                turn = -1L;
+                progress = UInt128.Zero;
+            }
+        }
+
+        return new MiningState(turn, progress % (UInt128)MiningMath.AccumulatorScale);
+    }
+
+    public static string Serialize(long lastTickTurn, UInt128 progress) =>
+        "{\"lastTickTurn\":" + lastTickTurn.ToString(CultureInfo.InvariantCulture)
+        + ",\"progress\":\"" + progress.ToString(CultureInfo.InvariantCulture) + "\"}";
+
+    private static bool TryReadInt64(JsonElement element, out long value)
+    {
+        value = 0;
+        return element.ValueKind switch
+        {
+            JsonValueKind.Number => element.TryGetInt64(out value),
+            JsonValueKind.String => long.TryParse(
+                element.GetString(),
+                NumberStyles.Integer,
+                CultureInfo.InvariantCulture,
+                out value),
+            _ => false,
+        };
+    }
+
+    private static bool TryReadUInt128(JsonElement element, out UInt128 value)
+    {
+        value = UInt128.Zero;
+        var text = element.ValueKind switch
+        {
+            JsonValueKind.String => element.GetString(),
+            JsonValueKind.Number => element.GetRawText(),
+            _ => null,
+        };
+        if (string.IsNullOrWhiteSpace(text))
+            return false;
+
+        return UInt128.TryParse(
+            text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out value);
+    }
+}

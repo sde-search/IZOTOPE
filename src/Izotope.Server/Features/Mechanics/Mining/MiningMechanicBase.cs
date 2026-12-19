@@ -1,16 +1,13 @@
-using System.Globalization;
-using System.Text.Json;
 using Izotope.Core.Blueprints;
 using Izotope.Core.Constants;
 using Izotope.Core.Mechanics;
+using Izotope.Core.Storage;
 
 namespace Izotope.Server.Features.Mechanics.Mining;
 
-/// <summary>Общая база механик добычи `mining.t1/t2/t3`: превью и часовой тик в трюм.</summary>
+/// <summary>Общая база механик добычи `mining.t1/t2/t3`: превью и часовой тик.</summary>
 public abstract class MiningMechanicBase : IAsyncTurnMechanic
 {
-    private const int NearbyLimit = 64;
-
     public const string Unit = "квант/ч";
 
     public abstract int Tier { get; }
@@ -35,19 +32,8 @@ public abstract class MiningMechanicBase : IAsyncTurnMechanic
         MechanicRuntimeContext runtime,
         CancellationToken ct = default)
     {
-        if (LastTickTurnOf(runtime.StateJson) >= runtime.Turn)
-            return [];
-
-        if (!runtime.AllProperties.Any(property => string.Equals(
-                PropertyRules.NormalizeKey(property.Reader),
-                CargoCapacity.Key,
-                StringComparison.Ordinal)))
-            return [];
-
-        var settings = MiningSettings.From(
-            Tier, runtime.Context.Parameters, runtime.Randomizer, runtime.Seed);
-        var amountPerHour = MiningMath.TransferAmount(settings, runtime.Context.Channel);
-        if (amountPerHour == UInt128.Zero)
+        var state = MiningStateJson.Parse(runtime.StateJson);
+        if (state.LastTickTurn >= runtime.Turn)
             return [];
 
         var activeProperty = runtime.AllProperties.FirstOrDefault(property => string.Equals(
@@ -57,107 +43,118 @@ public abstract class MiningMechanicBase : IAsyncTurnMechanic
         if (activeProperty == null)
             return [];
 
-        var shipId = checked((long)runtime.EntityId.Value);
-        var ship = await runtime.World.GetEntityAsync(shipId, ct);
-        if (ship == null)
-            return [];
-
+        var settings = MiningSettings.From(
+            Tier, runtime.Context.Parameters, runtime.Randomizer, runtime.Seed);
         var share = MiningMath.PowerSharePermille(settings, runtime.AllCells, activeProperty);
         var radiusUnits = MiningMath.StarRadiusUnits(settings, share);
-        var queryRadius = settings.Target == "planet" ? 0L : radiusUnits;
-        var candidates = await runtime.World.FindNearbyAsync(
-            ship.X, ship.Y, queryRadius, NearbyLimit, ct);
-
-        var shipBalances = await runtime.World.GetBalancesAsync(shipId, ct);
-        var installed = new Dictionary<LedgerId, UInt128>();
-        foreach (var cell in runtime.AllCells)
-            installed[cell.LedgerId] = installed.GetValueOrDefault(cell.LedgerId) + cell.Mass;
-
-        var capacity = CargoCapacity.Resolve(
-            runtime.AllProperties, runtime.Context.TotalMass, runtime.Randomizer, runtime.Seed).Capacity;
-        var tank = TankCapacity.Resolve(
-            runtime.AllProperties, runtime.Context.TotalMass, runtime.Randomizer, runtime.Seed).Capacity;
-        var freeProtium = CargoLedger.Free(
-            shipBalances.GetValueOrDefault(SubstanceLedgers.Protium),
-            installed.GetValueOrDefault(SubstanceLedgers.Protium));
-        var reserved = CargoLedger.ShipFuelReserve(freeProtium, tank);
-        var used = CargoLedger.FreeCargoMass(shipBalances, installed, reserved);
-        var free = capacity > used ? capacity - used : UInt128.Zero;
-        if (free == UInt128.Zero)
+        if (radiusUnits <= 0)
             return [];
 
-        foreach (var candidate in candidates)
+        var minerId = checked((long)runtime.EntityId.Value);
+        var miner = await runtime.World.GetEntityAsync(minerId, ct);
+        if (miner == null)
+            return [];
+
+        var destination = await MiningDestinationResolver.ResolveAsync(
+            runtime.World,
+            miner,
+            runtime.AllProperties,
+            runtime.AllCells,
+            runtime.Context.TotalMass,
+            runtime.Randomizer,
+            runtime.Seed,
+            ct);
+        if (destination.Kind == MiningDestination.NoneKind)
+            return [];
+
+        var limited = destination.Kind == MiningDestination.OwnCargo;
+        if (limited && destination.Free == UInt128.Zero)
+            return [];
+
+        var resolved = await MiningTargetResolver.ResolveAsync(
+            runtime.World, miner, settings, radiusUnits, ct);
+        if (resolved == null)
+            return [];
+
+        var target = resolved.Value;
+        if (target.DistanceFactorPermille <= 0)
+            return [];
+
+        var targetBalances = await runtime.World.GetBalancesAsync(target.Target.Id, ct);
+        if (targetBalances.Count > 0
+            && targetBalances.Values.All(value => value == UInt128.Zero))
         {
-            if (candidate.Id == ship.Id)
-                continue;
-            if (candidate.ControllerPlayerId is { } targetController
-                && targetController != ship.ControllerPlayerId)
-                continue;
-            if (ship.ControllerPlayerId == null
-                && !MiningMath.IsStar(candidate.TemplateName)
-                && !MiningMath.IsPlanet(candidate.TemplateName))
-                continue;
-            if (!MiningMath.TargetKindAllowed(settings.Target, candidate.TemplateName))
-                continue;
-            if (!MiningMath.InReach(
-                    candidate.TemplateName,
-                    ship.X,
-                    ship.Y,
-                    candidate.X,
-                    candidate.Y,
-                    radiusUnits))
-                continue;
-
-            var targetBalances = await runtime.World.GetBalancesAsync(candidate.Id, ct);
-            var picked = MiningMath.PickSubstance(Tier, targetBalances, settings.SubstancePick);
-            if (picked == null)
-                continue;
-
-            var available = targetBalances.GetValueOrDefault(picked.Value);
-            var amount = amountPerHour;
-            if (available < amount)
-                amount = available;
-            if (free < amount)
-                amount = free;
-            if (amount == UInt128.Zero)
-                continue;
+            if (!CanDeleteTarget(target.Target))
+                return [];
 
             return
             [
-                new TransferEffect(
-                    AccountId.From(new EntityId((ulong)candidate.Id), picked.Value),
-                    AccountId.From(runtime.EntityId, picked.Value),
-                    picked.Value,
-                    amount),
                 new SetStateEffect(
                     runtime.EntityId,
                     Key,
-                    "{\"lastTickTurn\":" + runtime.Turn.ToString(CultureInfo.InvariantCulture) + "}"),
+                    MiningStateJson.Serialize(runtime.Turn, state.Progress)),
+                new DeleteEntityEffect(new EntityId((ulong)target.Target.Id)),
             ];
         }
 
-        return [];
+        var picked = MiningMath.PickSubstance(Tier, targetBalances, settings.SubstancePick);
+        if (picked == null)
+            return [];
+
+        var available = targetBalances.GetValueOrDefault(picked.Value);
+        if (available == UInt128.Zero)
+            return [];
+
+        var numerator = MiningMath.EffectiveNumerator(
+            settings.RatePerHour,
+            runtime.Context.Channel.EfficiencyPermille,
+            target.DistanceFactorPermille);
+        if (numerator == UInt128.Zero)
+            return [];
+
+        var (planned, newProgress) = MiningMath.Accumulate(state.Progress, numerator);
+        var amount = planned;
+        if (limited && destination.Free < amount)
+            amount = destination.Free;
+        if (available < amount)
+            amount = available;
+
+        if (amount == UInt128.Zero)
+        {
+            return newProgress != state.Progress
+                ? [new SetStateEffect(
+                    runtime.EntityId,
+                    Key,
+                    MiningStateJson.Serialize(runtime.Turn, newProgress))]
+                : [];
+        }
+
+        var effects = new List<MechanicEffect>
+        {
+            new TransferEffect(
+                AccountId.From(new EntityId((ulong)target.Target.Id), picked.Value),
+                AccountId.From(new EntityId((ulong)destination.EntityId!.Value), picked.Value),
+                picked.Value,
+                amount),
+            new SetStateEffect(
+                runtime.EntityId,
+                Key,
+                MiningStateJson.Serialize(runtime.Turn, newProgress)),
+        };
+
+        if (available == amount
+            && targetBalances.All(pair =>
+                pair.Key == picked.Value || pair.Value == UInt128.Zero)
+            && CanDeleteTarget(target.Target))
+        {
+            effects.Add(new DeleteEntityEffect(new EntityId((ulong)target.Target.Id)));
+        }
+
+        return effects;
     }
 
-    private static long LastTickTurnOf(string? json)
-    {
-        if (string.IsNullOrWhiteSpace(json))
-            return -1;
-
-        try
-        {
-            using var document = JsonDocument.Parse(json);
-            if (document.RootElement.ValueKind == JsonValueKind.Object
-                && document.RootElement.TryGetProperty("lastTickTurn", out var value)
-                && value.TryGetInt64(out var turn))
-            {
-                return turn;
-            }
-        }
-        catch (JsonException)
-        {
-        }
-
-        return -1;
-    }
+    private static bool CanDeleteTarget(WorldEntityRecord target) =>
+        MiningMath.IsStar(target.TemplateName)
+        || MiningMath.IsPlanet(target.TemplateName)
+        || (target.ControllerPlayerId == null && target.Properties.Count == 0);
 }
