@@ -67,7 +67,7 @@
 ### `.gitea/workflows/deploy-prod.yml`
 - **Триггер:** `workflow_dispatch` (только вручную)
 - **Обязательные input:** `sha` (полный 40-hex), `confirm` (должно быть `DEPLOY`)
-- Шаги: проверка confirm → проверка что SHA == `/opt/izotope/test/deployed.sha` и healthcheck test зелёный → deploy prod → healthcheck prod
+- Шаги: проверка confirm → проверка что SHA == `/opt/izotope/test/deployed.sha` и healthcheck test зелёный → `scripts/ci/sync-test-to-prod.sh "$SHA"` (побайтовая копия test-релиза, без отдельной сборки prod) → healthcheck prod
 
 ### `.gitea/workflows/sync-prod.yml` и `scripts/ci/sync-test-to-prod.sh`
 - **Триггер:** `workflow_dispatch` (`confirm=SYNC`, `sha` опционален; пусто — взять `/opt/izotope/test/deployed.sha`).

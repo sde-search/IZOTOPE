@@ -53,8 +53,8 @@ jobs:
           }
           echo "test OK, выкатываем $SHA в prod"
 
-      - name: Deploy production окружения
-        run: bash scripts/ci/deploy.sh prod "${{ inputs.sha }}"
+      - name: Deploy production окружения (побайтовая копия test)
+        run: bash scripts/ci/sync-test-to-prod.sh "${{ inputs.sha }}"
 
       - name: Healthcheck production
         run: bash scripts/ci/healthcheck.sh prod
