@@ -426,7 +426,7 @@ public class CraftMechanicTests
             EntityTemplates.PlayerShip,
             100,
             200,
-            """{"fuel.tank":{"fill":"0"}}"""))
+            """{"fuel.tank":{"fill":"0","v":"2"}}"""))
             .WithBalances(10, (new LedgerId(101), new UInt128(0, 5000)));
         var runtime = Runtime(
             mechanic,

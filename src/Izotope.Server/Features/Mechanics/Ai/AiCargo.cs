@@ -41,11 +41,13 @@ internal static class AiCargo
         if (IsShip(entity.TemplateName))
         {
             var tank = TankCapacity.Resolve(properties, totalMass, randomizer, seed).Capacity;
-            // Issue #19: AiCargo резервирует бак из fill; установленная ячейка 101 не считается топливом.
+            // Issue #19: AiCargo резервирует бак из fill; в FreeCargoMass идёт только часть сверх установленной ячейки 101.
             reserve = FuelTankFill.Reserve(entity.State, balances, installed, tank);
         }
 
-        var used = CargoLedger.FreeCargoMass(balances, installed, reserve);
+        var freeTankReserve = FuelTankFill.FreeTankReserve(
+            reserve, installed.GetValueOrDefault(SubstanceLedgers.Protium));
+        var used = CargoLedger.FreeCargoMass(balances, installed, freeTankReserve);
         var free = capacity > used ? capacity - used : UInt128.Zero;
         return new Space(true, capacity, used, free);
     }

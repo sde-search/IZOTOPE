@@ -42,15 +42,13 @@ public class FuelTankPumpTests
         {
             [SubstanceLedgers.Protium] = 1000,
         };
-        var fill = FuelTankFill.Resolve("""{"fuel.tank":{"fill":"500"}}""", 4000, 2000);
-        var cargo = FuelTankFill.CargoProtium(4000, fill);
+        var fill = FuelTankFill.Resolve(
+            """{"fuel.tank":{"fill":"500","v":"2"}}""", 5000, 1000, 2000);
+        var cargo = FuelTankFill.CargoProtium(5000, fill);
         Assert.True(FuelTankPump.TryApply(
             FuelTankPump.ToTank, 200, fill, cargo, 2000, cargo, 10_000,
             out var next, out _));
-        Assert.Equal(new UInt128(0, 5000),
-            installed[SubstanceLedgers.Protium]
-            + next
-            + FuelTankFill.CargoProtium(4000, next));
+        Assert.Equal(new UInt128(0, 5000), next + FuelTankFill.CargoProtium(5000, next));
         Assert.Equal(new UInt128(0, 5000), balances[SubstanceLedgers.Protium]);
     }
 

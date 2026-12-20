@@ -30,11 +30,13 @@ internal static class MiningDestinationResolver
             {
                 var tank = TankCapacity.Resolve(
                     properties, totalMass, randomizer, seed).Capacity;
-                // Issue #19: резерв бака для добычи — fill; установленная ячейка 101 не освобождает место в трюме.
+                // Issue #19: резерв бака для добычи — fill; в FreeCargoMass идёт только часть сверх установленной ячейки 101.
                 reserve = FuelTankFill.Reserve(miner.State, balances, installed, tank);
             }
 
-            var used = CargoLedger.FreeCargoMass(balances, installed, reserve);
+            var freeTankReserve = FuelTankFill.FreeTankReserve(
+                reserve, installed.GetValueOrDefault(SubstanceLedgers.Protium));
+            var used = CargoLedger.FreeCargoMass(balances, installed, freeTankReserve);
             var free = capacity > used ? capacity - used : UInt128.Zero;
             return new MiningDestination(
                 MiningDestination.OwnCargo, miner.Id, true, capacity, used, free);

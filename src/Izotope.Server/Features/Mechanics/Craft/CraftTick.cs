@@ -59,7 +59,7 @@ internal static class CraftTick
             hull += cell.Mass;
         var tank = TankCapacity.Resolve(
             runtime.AllProperties, hull, runtime.Randomizer, runtime.Seed).Capacity;
-        // Issue #19: крафт жжёт FuelAvailable = fill; при 0 fill станок/корабль стоит, даже если 101 в ячейке.
+        // Issue #19: крафт жжёт FuelAvailable = fill (включая установленную ячейку 101).
         var fuelAvailable = CraftCargo.FuelAvailable(
             station.TemplateName,
             balances,

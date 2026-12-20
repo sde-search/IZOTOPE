@@ -223,7 +223,7 @@ function antennaLabel(mode) {
   return names[mode] || mode;
 }
 
-// Issue #19: показываем protium (fill) и cargoProtium; установленный 101 в этих полях не виден.
+// Issue #19: protium (fill) включает установленную ячейку 101, cargoProtium — остаток сверх бака.
 function fillResources() {
   var block = document.getElementById('resourcesBlock');
   if (!block) return;

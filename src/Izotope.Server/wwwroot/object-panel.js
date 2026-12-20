@@ -459,7 +459,7 @@ async function renderObjectCargo(body) {
     var fd = fuel.data || {};
     html += '<div class="object-panel-row"><span class="object-panel-k">Протий:</span> ' +
       opEscape(opFmtBig(fd.protium) || '0') + ' / ' + opEscape(opFmtBig(fd.tankCapacity) || '0') + '</div>';
-      // Issue #19: панель показывает только fill; установленный Protium 101 в ответе /api/ship/fuel не отображается.
+      // Issue #19: protium (fill) включает установленную ячейку 101.
     html += '<div class="object-panel-row"><span class="object-panel-k">Шлак:</span> ' +
       opEscape(opFmtBig(fd.slag) || '0') + '</div>';
     html += '<div class="object-panel-row"><span class="object-panel-k">Расход:</span> ' +

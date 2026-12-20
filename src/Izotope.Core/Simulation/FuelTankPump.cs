@@ -8,7 +8,7 @@ public static class FuelTankPump
     public const string ToTank = "to_tank";
     public const string ToCargo = "to_cargo";
 
-    // Issue #19: перекачка работает только между свободным трюмом и fill; установленная ячейка 101 недоступна.
+    // Issue #19: перекачка между свободным протием сверх fill и баком; установленная ячейка 101 входит в fill.
     public static bool TryApply(
         string action,
         UInt128 amount,

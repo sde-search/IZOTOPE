@@ -98,7 +98,7 @@ public sealed class ShipStatsProvider : IShipStatsProvider
                 totalMass += balance;
         }
 
-        // Issue #19: Reserve(null,...) считает бак только из свободного 101; установленная ячейка 101 не учитывается.
+        // Issue #19: Reserve(null,...) считает fill из всего баланса 101 (включая установленную ячейку).
         var fuel = FuelTankFill.Reserve(null, balances, materials, tankCapacity);
         var cargo = CargoBook.Used(CargoBook.Stacks(balances, materials, fuel));
         var settings = SpeedSettings.From(property.Parameters, Randomizer.Default, seed);

@@ -68,10 +68,9 @@ public static class FuelEndpoint
             var tankCap = stats.TankCapacity;
             shipRecord ??= await world.GetEntityWithSlotsAsync(shipId, ct);
             var installedProtium = InstalledProtium(shipRecord);
-            // Issue #19: protium = fill из свободного остатка; установленный 101 не виден в ответе и не входит в бак.
-            var freeProtium = CargoLedger.Free(protium, installedProtium);
-            var fill = FuelTankFill.Resolve(shipRecord?.State, freeProtium, tankCap);
-            var cargoProtium = FuelTankFill.CargoProtium(freeProtium, fill);
+            // Issue #19: protium = fill (весь бак, включая установленную ячейку 101); cargoProtium = остаток сверх fill.
+            var fill = FuelTankFill.Resolve(shipRecord?.State, protium, installedProtium, tankCap);
+            var cargoProtium = FuelTankFill.CargoProtium(protium, fill);
             var profile = await fuelProfile.GetAsync(shipId, ct);
             var settings = profile.Settings;
 

@@ -31,7 +31,7 @@ public static class BuildEntityPlanner
             transfers.Add(new BuildEntityTransfer(ledger, mass));
         }
 
-        // Issue #19: все компоненты 101 при постройке уходят в установленные ячейки; свободного топлива на корабле не остаётся.
+        // Issue #19: компоненты 101 при постройке уходят в установленную ячейку и считаются топливом бака.
         var node = EntityCellPlacement.Place(build.BlueprintId, build.Cells, massByLedger);
 
         return new BuildEntityPlan(

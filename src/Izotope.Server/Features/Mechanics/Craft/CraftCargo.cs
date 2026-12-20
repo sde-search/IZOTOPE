@@ -46,7 +46,9 @@ internal static class CraftCargo
         var installed = Installed(cells, out var hull);
         var reserved = ReservedProtium(
             templateName, properties, balances, installed, hull, randomizer, seed, entityState);
-        var used = CargoLedger.FreeCargoMass(balances, installed, reserved);
+        var freeTankReserve = FuelTankFill.FreeTankReserve(
+            reserved, installed.GetValueOrDefault(SubstanceLedgers.Protium));
+        var used = CargoLedger.FreeCargoMass(balances, installed, freeTankReserve);
         var capacity = CargoCapacity.Resolve(properties, hull, randomizer, seed).Capacity;
         return capacity > used ? capacity - used : UInt128.Zero;
     }
@@ -63,7 +65,7 @@ internal static class CraftCargo
         if (IsShip(templateName) && substance == SubstanceLedgers.Protium)
         {
             var installed = Installed(cells, out _);
-            // Issue #19: доступное топливо корабля = fill (свободный 101); установленная ячейка 101 не считается топливом.
+            // Issue #19: доступное топливо корабля = fill (включая установленную ячейку 101).
             return FuelTankFill.Reserve(entityState, balances, installed, tankCapacity);
         }
 
@@ -111,7 +113,7 @@ internal static class CraftCargo
             return UInt128.Zero;
 
         var tank = TankCapacity.Resolve(properties, hull, randomizer, seed).Capacity;
-        // Issue #19: резерв протия для трюма считается по fill; установленная ячейка 101 не резервируется.
+        // Issue #19: резерв протия для трюма — часть fill сверх установленной ячейки 101.
         return FuelTankFill.Reserve(entityState, balances, installed, tank);
     }
 }

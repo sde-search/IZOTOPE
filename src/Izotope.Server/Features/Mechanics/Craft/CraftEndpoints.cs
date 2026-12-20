@@ -141,7 +141,7 @@ public static class CraftEndpoints
                 hullPlan += cell.Mass;
             var tankPlan = TankCapacity.Resolve(
                 resolved.Attached, hullPlan, Randomizer.Default, (ulong)stationId).Capacity;
-            // Issue #19: план/статус крафта видят топливо только из fill; установленная ячейка 101 не учитывается.
+            // Issue #19: план/статус крафта видят топливо из fill (включая установленную ячейку 101).
             var fuelAvailable = CraftCargo.FuelAvailable(
                 entity.TemplateName,
                 balances,

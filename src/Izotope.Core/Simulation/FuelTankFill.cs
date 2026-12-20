@@ -5,16 +5,23 @@ using Izotope.Core.Constants;
 namespace Izotope.Core.Simulation;
 
 /// <summary>
-/// Явный объём Protium в баке. Счёт 101 один; fill — сколько из свободного остатка в баке.
-/// Нет ключа в state — как раньше: min(свободный 101, ёмкость).
+/// Явный объём Protium в баке. Счёт 101 один; fill — весь Protium в баке, включая
+/// установленную ячейку 101 чертежа. Версия 2 в state; старые записи без версии
+/// мигрируют добавлением установленной ячейки 101.
 /// </summary>
 public readonly record struct FuelTankFill(UInt128 Fill)
 {
     public const string StateKey = "fuel.tank";
+    public const int CurrentVersion = 2;
 
-    public static bool TryRead(string? fullStateJson, out UInt128 fill)
+    // Issue #19: установленная ячейка 101 входит в бак; старые state мигрируют (+ячейка), v2 — точный fill.
+    public static bool TryRead(string? fullStateJson, out UInt128 fill) =>
+        TryReadState(fullStateJson, out fill, out _);
+
+    public static bool TryReadState(string? fullStateJson, out UInt128 fill, out int version)
     {
         fill = UInt128.Zero;
+        version = 1;
         if (string.IsNullOrWhiteSpace(fullStateJson))
             return false;
 
@@ -26,6 +33,15 @@ public readonly record struct FuelTankFill(UInt128 Fill)
                 || tank.ValueKind != JsonValueKind.Object
                 || !tank.TryGetProperty("fill", out var raw))
                 return false;
+
+            if (tank.TryGetProperty("v", out var rawVersion))
+            {
+                if (rawVersion.ValueKind == JsonValueKind.Number && rawVersion.TryGetInt32(out var number))
+                    version = number;
+                else if (rawVersion.ValueKind == JsonValueKind.String
+                    && int.TryParse(rawVersion.GetString(), out var parsed))
+                    version = parsed;
+            }
 
             if (raw.ValueKind == JsonValueKind.String
                 && UInt128.TryParse(raw.GetString(), out fill))
@@ -45,21 +61,37 @@ public readonly record struct FuelTankFill(UInt128 Fill)
         return false;
     }
 
-    // Issue #19: установленная ячейка Protium (101) не входит в freeProtium и не попадает в fill — бак может быть 0 при 101 в корпусе.
-    public static UInt128 Resolve(string? fullStateJson, UInt128 freeProtium, UInt128 tankCapacity)
+    public static UInt128 Resolve(
+        string? fullStateJson,
+        UInt128 balanceProtium,
+        UInt128 installedProtium,
+        UInt128 tankCapacity)
     {
+        var total = balanceProtium;
         UInt128 fill;
-        if (!TryRead(fullStateJson, out fill))
-            fill = CargoLedger.ShipFuelReserve(freeProtium, tankCapacity);
+        if (!TryReadState(fullStateJson, out fill, out var version))
+        {
+            fill = CargoLedger.ShipFuelReserve(total, tankCapacity);
+        }
+        else if (version < CurrentVersion)
+        {
+            var cell = installedProtium < total ? installedProtium : total;
+            fill = fill > UInt128.MaxValue - cell ? UInt128.MaxValue : fill + cell;
+        }
+
         if (fill > tankCapacity)
             fill = tankCapacity;
-        if (fill > freeProtium)
-            fill = freeProtium;
+        if (fill > total)
+            fill = total;
         return fill;
     }
 
-    public static UInt128 CargoProtium(UInt128 freeProtium, UInt128 fill) =>
-        freeProtium > fill ? freeProtium - fill : UInt128.Zero;
+    public static UInt128 CargoProtium(UInt128 balanceProtium, UInt128 fill) =>
+        balanceProtium > fill ? balanceProtium - fill : UInt128.Zero;
+
+    /// <summary>Сколько свободного (не ячеечного) протия занято баком — для FreeCargoMass.</summary>
+    public static UInt128 FreeTankReserve(UInt128 fill, UInt128 installedProtium) =>
+        fill > installedProtium ? fill - installedProtium : UInt128.Zero;
 
     public static UInt128 Reserve(
         string? entityState,
@@ -67,12 +99,15 @@ public readonly record struct FuelTankFill(UInt128 Fill)
         IReadOnlyDictionary<LedgerId, UInt128> installed,
         UInt128 tankCapacity)
     {
-        var free = CargoLedger.Free(
-            balances.GetValueOrDefault(SubstanceLedgers.Protium),
-            installed.GetValueOrDefault(SubstanceLedgers.Protium));
-        return Resolve(entityState, free, tankCapacity);
+        var total = balances.GetValueOrDefault(SubstanceLedgers.Protium);
+        var installedProtium = installed.GetValueOrDefault(SubstanceLedgers.Protium);
+        return Resolve(entityState, total, installedProtium, tankCapacity);
     }
 
     public string ToJson() =>
-        JsonSerializer.Serialize(new Dictionary<string, string> { ["fill"] = Fill.ToString() });
+        JsonSerializer.Serialize(new Dictionary<string, string>
+        {
+            ["fill"] = Fill.ToString(),
+            ["v"] = CurrentVersion.ToString(),
+        });
 }

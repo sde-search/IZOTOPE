@@ -9,7 +9,7 @@ namespace Izotope.Core.Blueprints;
 /// </summary>
 public static class EntityCellPlacement
 {
-    // Issue #19: раскладка кладёт весь Protium 101 в ячейки чертежа (установленный запас), не оставляя свободный fill.
+    // Issue #19: Protium 101 кладётся в установленную ячейку чертежа и входит в fill бака.
     public static SlotNode Place(
         string blueprintId,
         IReadOnlyList<BlueprintCellRef> cells,

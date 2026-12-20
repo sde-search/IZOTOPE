@@ -20,7 +20,9 @@ public static class CargoBook
             var free = balance > locked ? balance - locked : UInt128.Zero;
             if (ledger == SubstanceLedgers.Protium)
             {
-                var fuel = free < fuelProtium ? free : fuelProtium;
+                // Issue #19: fill включает установленную ячейку 101; из свободного остатка занимает только часть сверх неё.
+                var fuelAboveLocked = fuelProtium > locked ? fuelProtium - locked : UInt128.Zero;
+                var fuel = free < fuelAboveLocked ? free : fuelAboveLocked;
                 free -= fuel;
             }
 
