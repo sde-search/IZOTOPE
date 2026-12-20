@@ -1,0 +1,422 @@
+using System.Text.Json;
+using Izotope.Core.Constants;
+using Izotope.Core.Simulation;
+using Izotope.Core.Storage;
+using Izotope.Infrastructure.Glyphs;
+using Izotope.Infrastructure.Postgres;
+using Izotope.Server.Features.Antenna;
+using Izotope.Server.Features.Glyphs;
+using Izotope.Server.Features.Radar;
+using Izotope.Server.Features.Scan;
+using Izotope.Server.Models;
+using Izotope.Server.Realtime;
+using Izotope.Server.Services;
+using Microsoft.AspNetCore.Http;
+
+namespace Izotope.Core.Tests;
+
+public class PolarRadarTests
+{
+    private static readonly JsonSerializerOptions Json = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+    };
+
+    private static readonly HashSet<string> ForbiddenCoordinateFields = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "x", "y", "originX", "originY", "currentX", "currentY", "targetX", "targetY",
+    };
+
+    private static readonly GlyphCodec Codec = new("polar-radar-test-secret");
+
+    private static readonly AuthenticatedPlayer Player = new()
+    {
+        PlayerId = 1001,
+        ShipEntityId = 10,
+        DisplayName = "Пилот",
+    };
+
+    [Theory]
+    [InlineData(100, 0, 0, 100)]
+    [InlineData(0, 100, 90, 100)]
+    [InlineData(-100, 0, 180, 100)]
+    [InlineData(0, -100, 270, 100)]
+    [InlineData(3, 4, 53.1, 5)]
+    public void PolarProjection_cardinal_angles_and_distance(
+        int targetX,
+        int targetY,
+        double bearing,
+        double distance)
+    {
+        var (actualBearing, actualDistance) = PolarProjection.Compute(0, 0, targetX, targetY);
+        Assert.Equal(bearing, actualBearing, 1);
+        Assert.Equal(distance, actualDistance, 3);
+    }
+
+    [Fact]
+    public void PolarProjection_zero_offset_is_zero_bearing_and_zero_distance()
+    {
+        var (bearing, distance) = PolarProjection.Compute(10, 20, 10, 20);
+        Assert.Equal(0.0, bearing);
+        Assert.Equal(0.0, distance);
+    }
+
+    [Fact]
+    public void PolarProjection_matches_DirectionTable_and_WaveGeometry_for_all_degrees()
+    {
+        for (var deg = 0; deg < 360; deg++)
+        {
+            var (cos, sin) = DirectionTable.GetVector(deg);
+            var targetX = cos;
+            var targetY = sin;
+            var (bearing, distance) = PolarProjection.Compute(0, 0, targetX, targetY);
+            var diff = Math.Abs(((bearing - deg + 540.0) % 360.0) - 180.0);
+            Assert.True(diff <= 0.1, $"deg={deg}, bearing={bearing}, diff={diff}");
+            Assert.InRange(distance, 9999.0, 10001.0);
+
+            Assert.Equal(deg, WaveGeometry.ApproximateBearingDeg(0, 0, targetX, targetY));
+            Assert.True(WaveGeometry.IsInSector(
+                0, 0, targetX, targetY, (deg + 355) % 360, (deg + 5) % 360));
+        }
+    }
+
+    [Fact]
+    public void PolarRadarSnapshot_and_radar_events_serialize_without_raw_coordinates()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var snapshot = new PolarRadarSnapshotDto
+        {
+            ServerUtc = now,
+            CurrentTurn = 5,
+            NextTickUtc = now.AddSeconds(1),
+            TickIntervalSeconds = 1,
+            PassiveRadius = 15000,
+            Observer = new PolarObserverDto
+            {
+                EntityId = "10",
+                CurrentGlyph = Codec.EncodeStable(0, 0),
+                InTransit = true,
+                CourseMode = "heading",
+                HeadingDeg = 90,
+                Speed = 42,
+                MaxSpeed = 42,
+                RemainingDistance = "420",
+                EstimatedArrivalUtc = now.AddHours(1),
+                Antenna = new PolarAntennaDto
+                {
+                    Mode = "receive",
+                    Online = true,
+                    OfflineUntilTurn = 0,
+                    Listening = true,
+                    Exposed = false,
+                },
+            },
+            Contacts =
+            [
+                new PolarContactDto
+                {
+                    Glyph = Codec.EncodeStable(100, 0),
+                    BearingDeg = 0,
+                    Distance = 100,
+                    Explored = true,
+                    Kind = "unknown",
+                },
+            ],
+            Waves =
+            [
+                Wave(),
+            ],
+            Echoes =
+            [
+                Echo(now),
+            ],
+        };
+
+        AssertNoRawCoordinates(JsonSerializer.SerializeToElement(snapshot, Json));
+
+        object[] events =
+        [
+            new WaveEmittedPayload
+            {
+                EntityId = "10",
+                WaveId = 1,
+                Kind = "scan_pulse",
+                OriginGlyph = Codec.EncodeStable(0, 0),
+                AngleStart = 0,
+                AngleEnd = 360,
+                SectorWidth = 360,
+                Speed = 46,
+                MaxRadius = 15000,
+                CurrentRadius = 0,
+                Turn = 5,
+            },
+            new EchoReceivedPayload
+            {
+                EntityId = "10",
+                PlayerId = "1001",
+                TargetEntityId = "20",
+                Glyph = Codec.EncodeStable(100, 0),
+                NewDiscovery = true,
+                Turn = 5,
+            },
+            new PolarAlertPayload
+            {
+                EntityId = "10",
+                BearingDeg = 90,
+                OriginGlyph = Codec.EncodeStable(100, 0),
+                DetectedAtUtc = now,
+            },
+            new CommsMessagePayload
+            {
+                EntityId = "10",
+                BearingDeg = 45,
+                SenderGlyph = Codec.EncodeStable(100, 0),
+                Message = "Привет",
+                ReceivedAtUtc = now,
+                Turn = 5,
+            },
+            new PolarWavesSyncedPayload
+            {
+                EntityId = "10",
+                ServerUtc = now,
+                AnchorUtc = now,
+                Waves = [Wave()],
+            },
+        ];
+
+        foreach (var payload in events)
+        {
+            var envelope = new RealtimeEventEnvelope
+            {
+                Stream = "entity:10",
+                Seq = 1,
+                Turn = 5,
+                ServerUtc = now,
+                Type = RealtimeEventTypes.RadarAlertReceived,
+                Payload = payload,
+            };
+            AssertNoRawCoordinates(JsonSerializer.SerializeToElement(envelope, Json));
+        }
+    }
+
+    [Fact]
+    public async Task PolarRadar_requires_authentication_and_reports_missing_postgres()
+    {
+        var anonymous = await PolarRadarEndpoint.HandleAsync(
+            new DefaultHttpContext(), null, null, null, null, null, null, null, null, null,
+            new RadarOptions(), new RadarTimingOptions(), Codec, null);
+        Assert.Equal(401, StatusOf(anonymous));
+
+        var context = new DefaultHttpContext();
+        context.Items["Player"] = Player;
+        var unavailable = await PolarRadarEndpoint.HandleAsync(
+            context, null, null, null, null, null, null, null, null, null,
+            new RadarOptions(), new RadarTimingOptions(), Codec, null);
+        Assert.Equal(503, StatusOf(unavailable));
+    }
+
+    [Fact]
+    public async Task PolarRadar_visibility_access_401_403_and_optional_entity_ids()
+    {
+        // Legacy requests without entityId still deserialize (entityId optional).
+        var antennaLegacy = JsonSerializer.Deserialize<AntennaModeRequest>(
+            "{\"mode\":\"receive\"}", Json);
+        Assert.NotNull(antennaLegacy);
+        Assert.Null(antennaLegacy!.EntityId);
+        Assert.Equal("receive", antennaLegacy.Mode);
+
+        var pulseLegacy = JsonSerializer.Deserialize<PulseRequest>(
+            "{\"angleStart\":0,\"angleEnd\":360}", Json);
+        Assert.NotNull(pulseLegacy);
+        Assert.Null(pulseLegacy!.EntityId);
+        Assert.Equal(360, pulseLegacy.AngleEnd);
+
+        var pulseWithEntity = JsonSerializer.Deserialize<PulseRequest>(
+            "{\"angleStart\":10,\"angleEnd\":20,\"entityId\":\"20\"}", Json);
+        Assert.Equal("20", pulseWithEntity!.EntityId);
+
+        var courseLegacy = JsonSerializer.Deserialize<GlyphCourseRequest>(
+            "{\"glyph\":\"⟨x⟩\"}", Json);
+        Assert.Null(courseLegacy!.EntityId);
+        var headingWithEntity = JsonSerializer.Deserialize<HeadingCourseRequest>(
+            "{\"headingDeg\":90,\"hours\":3,\"entityId\":\"20\"}", Json);
+        Assert.Equal("20", headingWithEntity!.EntityId);
+
+        await using var test = await PostgresLedgerTestContext.TryCreateAsync();
+        if (test is null) return;
+
+        var world = new WorldRepository(test.ConnectionString);
+        await world.BulkInsertAsync(
+        [
+            Entity(10, EntityTemplates.PlayerShip, 0, 0, controller: 1001),
+            Entity(20, EntityTemplates.PlayerShip, 100, 0, controller: 1002),
+            Entity(30, EntityTemplates.Base, 50, 0, controller: 1001),
+        ]);
+
+        var antenna = new AntennaRepository(test.ConnectionString);
+        await antenna.SetWithUtcAsync(10, "silence", 0, null);
+        var waves = new SignalWaveRepository(test.ConnectionString);
+        var ownWaveId = await waves.CreateWaveAsync(WaveRecord(10, 0, 0));
+        var foreignWaveId = await waves.CreateWaveAsync(WaveRecord(20, 100, 0));
+        var echoes = new RadarEchoRepository(test.ConnectionString);
+        var now = DateTimeOffset.UtcNow;
+        await echoes.AddAsync(new RadarEchoRecord
+        {
+            ObserverEntityId = 10,
+            ObserverPlayerId = 1001,
+            WaveId = ownWaveId,
+            TargetEntityId = 30,
+            TargetGlyph = Codec.EncodeStable(200, 0),
+            TargetX = 200,
+            TargetY = 0,
+            SignatureClass = "Star",
+            SignalStrengthPermille = 750,
+            DetectedAtUtc = now,
+            ExpiresAtUtc = now.AddMinutes(10),
+        });
+
+        var options = new RadarOptions { PassiveRadius = 15000, MaxContacts = 24, CandidateCap = 2000 };
+        var timing = new RadarTimingOptions { TickIntervalSeconds = 1 };
+        var query = new RadarContactQuery(test.ConnectionString);
+        var nav = new NavigationRepository(test.ConnectionString);
+        var turnRepo = new TurnStateRepository(test.ConnectionString);
+
+        var http = new DefaultHttpContext();
+        http.Items["Player"] = Player;
+
+        // Listening=false: contacts empty, foreign wave hidden, own wave + own echoes kept.
+        var silentResult = await PolarRadarEndpoint.HandleAsync(
+            http, null, world, query, nav, antenna, waves, echoes, null, turnRepo,
+            options, timing, Codec, null);
+        var silent = Snapshot(silentResult);
+        Assert.Empty(silent.Contacts);
+        var silentWave = Assert.Single(silent.Waves);
+        Assert.Equal(ownWaveId, silentWave.WaveId);
+        Assert.True(silentWave.IsOwn);
+        Assert.DoesNotContain(silent.Waves, wave => wave.WaveId == foreignWaveId);
+        Assert.Single(silent.Echoes);
+        Assert.Equal(0.75, silent.Echoes[0].SignalStrength, 3);
+
+        // Listening=true: both waves and both nearby contacts become visible.
+        await antenna.SetWithUtcAsync(10, "receive", 0, null);
+        var listening = Snapshot(await PolarRadarEndpoint.HandleAsync(
+            http, null, world, query, nav, antenna, waves, echoes, null, turnRepo,
+            options, timing, Codec, null));
+        Assert.Equal(2, listening.Contacts.Count);
+        Assert.Contains(listening.Waves, wave => wave.WaveId == ownWaveId);
+        Assert.Contains(listening.Waves, wave => wave.WaveId == foreignWaveId);
+        Assert.All(listening.Waves, wave => Assert.NotNull(wave.OriginGlyph));
+
+        // Foreign entityId -> 403; missing -> 404; own base -> 200 with that observer.
+        Assert.Equal(403, StatusOf(await PolarRadarEndpoint.HandleAsync(
+            http, "20", world, query, nav, antenna, waves, echoes, null, turnRepo,
+            options, timing, Codec, null)));
+        Assert.Equal(404, StatusOf(await PolarRadarEndpoint.HandleAsync(
+            http, "999", world, query, nav, antenna, waves, echoes, null, turnRepo,
+            options, timing, Codec, null)));
+        var owned = Snapshot(await PolarRadarEndpoint.HandleAsync(
+            http, "30", world, query, nav, antenna, waves, echoes, null, turnRepo,
+            options, timing, Codec, null));
+        Assert.Equal("30", owned.Observer.EntityId);
+        Assert.Equal(Codec.EncodeStable(50, 0), owned.Observer.CurrentGlyph);
+
+        // Access check with foreign entity directly.
+        var denied = OwnedEntityRules.ResolveAsync("20", Player, world, CancellationToken.None);
+        var (_, error) = await denied;
+        Assert.Equal(403, StatusOf(error));
+    }
+
+    private static PolarWaveDto Wave() => new()
+    {
+        WaveId = 1,
+        Kind = "scan_pulse",
+        IsOwn = true,
+        OriginGlyph = Codec.EncodeStable(0, 0),
+        OriginBearingDeg = 0,
+        OriginDistance = 0,
+        AngleStart = 0,
+        AngleEnd = 360,
+        CurrentRadius = 100,
+        MaxRadius = 15000,
+        SpeedPerTick = 46,
+        WaveSpeedUnitsPerSec = 46,
+        EmittedAtUtc = DateTimeOffset.UtcNow,
+        AnchorUtc = DateTimeOffset.UtcNow,
+        ExpiresAtUtc = DateTimeOffset.UtcNow.AddHours(1),
+    };
+
+    private static PolarEchoDto Echo(DateTimeOffset now) => new()
+    {
+        EchoId = 1,
+        WaveId = 1,
+        Glyph = Codec.EncodeStable(100, 0),
+        BearingDeg = 0,
+        Distance = 100,
+        SignalStrength = 0.8,
+        SignatureClass = "Star",
+        DetectedAtUtc = now,
+        ExpiresAtUtc = now.AddMinutes(10),
+    };
+
+    private static SignalWaveRecord WaveRecord(long sender, long x, long y) => new()
+    {
+        SenderShipId = sender,
+        SenderPlayerId = sender == 10 ? 1001 : 1002,
+        Kind = "scan_pulse",
+        OriginX = x,
+        OriginY = y,
+        AngleStart = 0,
+        AngleEnd = 360,
+        Speed = 46,
+        MaxRadius = 15000,
+        CurrentRadius = 100,
+        Payload = "",
+        CreatedTurn = 0,
+        EmittedAtUtc = DateTimeOffset.UtcNow,
+    };
+
+    private static WorldEntityRecord Entity(
+        long id,
+        string template,
+        long x,
+        long y,
+        long? controller) => new()
+        {
+            Id = id,
+            TemplateName = template,
+            DisplayName = $"Entity {id}",
+            X = x,
+            Y = y,
+            SlotsJson = "{}",
+            ControllerPlayerId = controller,
+        };
+
+    private static int StatusOf(IResult? result) =>
+        result is IStatusCodeHttpResult status ? status.StatusCode ?? 200 : 200;
+
+    private static PolarRadarSnapshotDto Snapshot(IResult result)
+    {
+        Assert.Equal(200, StatusOf(result));
+        return Assert.IsType<PolarRadarSnapshotDto>(
+            Assert.IsAssignableFrom<IValueHttpResult>(result).Value);
+    }
+
+    private static void AssertNoRawCoordinates(JsonElement element)
+    {
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var property in element.EnumerateObject())
+            {
+                Assert.False(
+                    ForbiddenCoordinateFields.Contains(property.Name),
+                    $"Raw coordinate field leaked: {property.Name}");
+                AssertNoRawCoordinates(property.Value);
+            }
+        }
+        else if (element.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in element.EnumerateArray())
+                AssertNoRawCoordinates(item);
+        }
+    }
+}

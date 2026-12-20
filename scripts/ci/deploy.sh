@@ -126,6 +126,19 @@ COMMIT_COUNT=$(git -C "$SRC_DIR" rev-list --count "$SHA" 2>/dev/null || echo 0)
 VERSION="0.0.$COMMIT_COUNT"
 echo "[deploy] Версия: $VERSION (commit $SHA)"
 mkdir -p "$NEW_REL"
+
+if [[ -f "$SRC_DIR/src/Izotope.WebClient/package.json" ]]; then
+    echo "[deploy] Сборка WebClient (Vite/TS) -> src/Izotope.Server/wwwroot/app ..."
+    if ! (cd "$SRC_DIR/src/Izotope.WebClient" && npm ci --no-audit --no-fund && npm run build); then
+        echo "[deploy] Ошибка: сборка WebClient (src/Izotope.WebClient) не удалась." >&2
+        exit 1
+    fi
+    if [[ ! -f "$SRC_DIR/src/Izotope.Server/wwwroot/app/index.html" ]]; then
+        echo "[deploy] Ошибка: после сборки WebClient нет src/Izotope.Server/wwwroot/app/index.html." >&2
+        exit 1
+    fi
+fi
+
 echo "[deploy] dotnet publish (linux-x64, self-contained=false, Release)..."
 
 echo "[deploy]   Izotope.Server -> $NEW_REL/src/Izotope.Server"

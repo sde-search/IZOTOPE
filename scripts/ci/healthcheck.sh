@@ -71,7 +71,21 @@ check_constructor() {
     return 0
 }
 
+check_app() {
+    local url="$1" port="$2"
+    local code
+    code=$(curl -s -o /dev/null --max-time 10 -w '%{http_code}' "$url/app/index.html")
+    if [[ "$code" != "200" ]]; then
+        echo "[health] ${ENV_NAME}: server ($port) /app/index.html -> HTTP $code (expected 200)" >&2
+        FAILED=1
+        return 1
+    fi
+    echo "[health] ${ENV_NAME}: server ($port) OK — /app/index.html -> 200"
+    return 0
+}
+
 check_overview  "$SERVER_BASE" "$SERVER_PORT"
+check_app       "$SERVER_BASE" "$SERVER_PORT"
 check_constructor "$CTOR_BASE" "$CTOR_PORT"
 
 if [[ $FAILED -ne 0 ]]; then

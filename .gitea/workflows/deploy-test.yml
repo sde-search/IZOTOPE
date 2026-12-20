@@ -29,6 +29,17 @@ jobs:
           IZOTOPE_CONNECTION_STRING: "Host=127.0.0.1;Port=5432;Database=izotope_test;Username=izotope;Password=izotope_dev"
         run: dotnet test -c Release --logger "console;verbosity=normal"
 
+      - name: WebClient (Vitest + Vite build)
+        run: |
+          if [ -d src/Izotope.WebClient ] && [ -f src/Izotope.WebClient/package.json ]; then
+            cd src/Izotope.WebClient
+            npm ci
+            npm test
+            npm run build
+          else
+            echo "src/Izotope.WebClient отсутствует — шаг пропущен"
+          fi
+
       - name: UI-тесты (constructors)
         run: |
           if [ -d tests/ui ] && [ -f tests/ui/package.json ]; then
