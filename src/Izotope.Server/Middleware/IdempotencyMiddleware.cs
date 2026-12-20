@@ -4,7 +4,7 @@ namespace Izotope.Server.Middleware;
 
 /// <summary>
 /// Персистентный Idempotency Middleware (PostgreSQL idempotency_keys).
-/// Перехватывает любые мутирующие запросы (POST/PUT/PATCH) с заголовком Idempotency-Key,
+/// Перехватывает любые мутирующие запросы (POST/PUT/PATCH/DELETE) с заголовком Idempotency-Key,
 /// возвращает кэшированный ответ при повторе и переживает перезапуск сервера.
 /// </summary>
 public sealed class IdempotencyMiddleware
@@ -95,5 +95,6 @@ public sealed class IdempotencyMiddleware
     }
 
     private static bool IsMutating(string method) =>
-        HttpMethods.IsPost(method) || HttpMethods.IsPut(method) || HttpMethods.IsPatch(method);
+        HttpMethods.IsPost(method) || HttpMethods.IsPut(method)
+        || HttpMethods.IsPatch(method) || HttpMethods.IsDelete(method);
 }

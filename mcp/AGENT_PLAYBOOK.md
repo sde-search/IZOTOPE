@@ -96,3 +96,14 @@
 4. **Файлы:** инструменты пишут в `src/Izotope.Server/Data/` (`game_properties.json`, `lab_blueprints.json`). Не коммить эти файлы без явного указания оператора. Инструментов записи рецептов, осей, имён веществ и `POST /api/blueprints/install` нет.
 5. **Постройка в мире** остаётся игровыми инструментами (`izotope_construction_plan`, `izotope_construction_status`, `izotope_execute_mechanic`) и только если оператор явно просил потратить трюм. Конструктор кванты не двигает и леджер не трогает.
 
+---
+
+## 7. Автоматизация ИИ (механика ai) — `[Добавлено 2026-12-20]`
+
+1. **Проверь свойство `ai`:** у объекта (корабля/станции) должно быть свойство с ключом `ai` (механика `ai` есть в коде). Свойство создаётся в конструкторе свойств (`izotope_lab_save_property`, `reader: "ai"`) и ставится на чертёж. `izotope_ai_status(entityId)` → поле `hasAiProperty`; `false` — программу не запустить.
+2. **Отметь свойства добычи:** у свойств `mining.t1`/`mining.t2`/`mining.t3` в `/property-lab.html` включи «Доступно для ИИ» (`automatable`). Только такие свойства разрешено указывать в шаге `mine`; `automatableProperties` в `izotope_ai_status` покажет, что доступно.
+3. **Задай программу:** `izotope_ai_set_program(entityId?, name?, repeat?, steps, enabled?)`. Шаги: `{type:"fly_to", x, y}`, `{type:"mine", property:"mining.t1"}`, `{type:"wait", hours:24}`. 1..20 шагов (`name` ≤ 80, `hours` 1..720). `enabled: true` сразу запускает; без `entityId` — корабль агента.
+4. **Проверь статус:** `izotope_ai_status(entityId?)` → `status` (`idle/flying/mining/waiting/completed/blocked/paused`), `message` (например, `cargo_full`), `stepIndex`, `stepsTotal`, `currentStep`, `lastTickTurn`, список автоматизируемых свойств.
+5. **Управляй:** `izotope_ai_control(action: "pause"|"resume"|"restart", entityId?)`; `izotope_ai_clear_program(entityId?)` удаляет программу.
+6. **Порядок для бурового бота:** `izotope_ai_status` → убедиться в `hasAiProperty` и наличии `mining.tN` среди `automatableProperties` → `izotope_ai_set_program` с шагами `[{type:"fly_to",x:...,y:...},{type:"mine",property:"mining.t1"}]` (и `repeat: true` при обходе) → следить за `izotope_ai_status`. Полный трюм — `blocked` с причиной `cargo_full`; топливо/скорость — `blocked` в `fly_to`.
+

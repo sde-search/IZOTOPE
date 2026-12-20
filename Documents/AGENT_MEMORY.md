@@ -323,6 +323,18 @@
 - `map.js`: `KIND_BUILT = 4`, подпись «Постройка игрока», отрисовка kind 4 иконками с треугольным фолбэком, подписи, счётчик «Построек: N»; `map.html`/`map.css`: легенда `dot-built`, `?v=20261220-built`.
 - Тесты: `EntityIconRecipeTests` (+1), `WorldEntityPropertiesTests`, `tests/ui/map-built.test.js` (2); ядро 642/642, UI 131/131. План: `Documents/plans/2026-12-20_11-02_map_built_objects_triangle_icon.md`.
 
+## Автоматизация ИИ (`[Добавлено 2026-12-20]`)
+
+- Гибрид: серверная механика `ai` + визуальный конструктор `/ai.html` + Python/MCP `izotope_ai_*`. Пользовательский код в тике не исполняется; программа — JSON в `world_entities.state["ai"]`.
+- `GameProperty.Automatable` (JSON `automatable`) + чекбокс «Доступно для ИИ» в `/property-lab.html`; `PropertyFileStore`/`PropertyCatalogFile`/`PropertyEndpoint` читают/пишут; старые свойства → `false`.
+- Core `Izotope.Core/Mechanics/Ai/`: `AiStep`, `AiProgram`, `AiProgramRules` (1..20 шагов; `fly_to` x/y, `mine` property `mining.*`, `wait` 1..720 ч), `AiState`, `AiStateJson`, `SetCourseEffect`.
+- `SetCourseEffectHandler` + `EffectContext.Navigation`; `AiMechanic` (ключ `ai`, `Title = "Искусственный интеллект"`, `IStatefulMechanic`+`IAsyncTurnMechanic`, без параметров): guard `lastTickTurn`, `fly_to` (застревание 2 тика → `blocked`), `mine` (требует `Automatable`, полный трюм → `blocked:cargo_full`, иначе `mining`), `wait`; `repeat`/`completed`; статусы `idle/flying/mining/waiting/completed/blocked/paused`.
+- API: `GET /api/mechanics/ai/status?entityId`, `PUT /api/mechanics/ai/program` (+Idempotency-Key, `{entityId?,program,enabled?}`), `POST /api/mechanics/ai/control` (`pause|resume|restart`), `DELETE /api/mechanics/ai/program`. Доступ: свой корабль или `ControllerPlayerId == player_id`.
+- UI: `/ai.html`/`ai.js`/`ai.css` — статус, автоматизируемые свойства, шаги, кнопки запуска/паузы/возобновления/перезапуска/очистки; ссылки «ИИ» на карте/мостике/конструкторах и в карточке цели карты. Python/MCP: 32 инструмента (+4 `izotope_ai_*`), методы в `mcp/izotope_client.py`; docs `docs/ai_automation.md`, `mcp/README.md`, `mcp/AGENT_PLAYBOOK.md` §7.
+- Ограничение MVP: шаг `mine` только для `mining.*`; стройка/крафт в программах пока не поддержаны.
+- Правки после ревью: `AiEndpoints.cs` (200 строк) разделён на `AiEndpoints`/`AiEndpointRules`/`AiStatusDescriber`; `EntityCommandGate` в `AiEndpoints` и `MechanicTurnPhase`; `IdempotencyMiddleware` перехватывает `DELETE`; `INavigationRepository` + тесты `SetCourseEffectHandlerTests`; `AiEndpointTests` (16); чекбокс «Включена» в `/ai.html` передаёт `enabled`; MCP проверяет префикс `mining.`.
+- Тесты: ядро 685/685, UI 142/142, Python 40/40. План: `Documents/plans/2026-12-20_11-35_ai_automation_hybrid.md`.
+
 ## Проверки
 
 ```

@@ -44,6 +44,13 @@ OLD_TOOL_NAMES = {
     "izotope_execute_mechanic",
 }
 
+AI_TOOL_NAMES = {
+    "izotope_ai_status",
+    "izotope_ai_set_program",
+    "izotope_ai_control",
+    "izotope_ai_clear_program",
+}
+
 LAB_TOOL_NAMES = {
     "izotope_lab_mechanics",
     "izotope_lab_materials",
@@ -140,11 +147,12 @@ class LabToolsTestBase(unittest.TestCase):
 
 
 class SchemaAndDispatchTests(LabToolsTestBase):
-    def test_tools_list_has_28_tools_and_closed_schemas(self) -> None:
+    def test_tools_list_has_32_tools_and_closed_schemas(self) -> None:
         tools = server.TOOLS
         names = {tool["name"] for tool in tools}
-        self.assertEqual(len(tools), 28)
+        self.assertEqual(len(tools), 32)
         self.assertTrue(OLD_TOOL_NAMES.issubset(names))
+        self.assertTrue(AI_TOOL_NAMES.issubset(names))
         self.assertTrue(LAB_TOOL_NAMES.issubset(names))
         for tool in tools:
             self.assertIs(tool["inputSchema"].get("additionalProperties"), False, tool["name"])

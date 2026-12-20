@@ -236,6 +236,68 @@ class IzotopeClient:
         """GET /api/world/entity/{id} — чертёж, свойства и состав сущности. id строкой."""
         return self._raw_request("GET", f"/api/world/entity/{urllib.parse.quote(str(entity_id), safe='')}", auth=False)
 
+    # --- Автоматизация ИИ (механика ai) ---
+
+    def ai_status(self, entity_id: str | None = None) -> Any:
+        """GET /api/mechanics/ai/status — статус программы ИИ и автоматизируемые свойства."""
+        path = "/api/mechanics/ai/status"
+        if entity_id:
+            path += "?" + urllib.parse.urlencode({"entityId": str(entity_id)})
+        return self.request("GET", path)
+
+    def ai_set_program(
+        self,
+        program: dict[str, Any],
+        entity_id: str | None = None,
+        enabled: bool | None = None,
+        idempotency_key: str | None = None,
+    ) -> Any:
+        """PUT /api/mechanics/ai/program — сохранить (и при желании запустить) программу ИИ."""
+        body: dict[str, Any] = {"program": program}
+        if entity_id:
+            body["entityId"] = str(entity_id)
+        if enabled is not None:
+            body["enabled"] = bool(enabled)
+        return self.request(
+            "PUT",
+            "/api/mechanics/ai/program",
+            body=body,
+            idempotent=True,
+            idempotency_key=idempotency_key,
+        )
+
+    def ai_control(
+        self,
+        action: str,
+        entity_id: str | None = None,
+        idempotency_key: str | None = None,
+    ) -> Any:
+        """POST /api/mechanics/ai/control — pause/resume/restart программы ИИ."""
+        if action not in ("pause", "resume", "restart"):
+            raise ValueError(f"Неизвестное действие ИИ: {action!r} (ожидается pause, resume или restart)")
+        body: dict[str, Any] = {"action": action}
+        if entity_id:
+            body["entityId"] = str(entity_id)
+        return self.request(
+            "POST",
+            "/api/mechanics/ai/control",
+            body=body,
+            idempotent=True,
+            idempotency_key=idempotency_key,
+        )
+
+    def ai_clear_program(self, entity_id: str | None = None, idempotency_key: str | None = None) -> Any:
+        """DELETE /api/mechanics/ai/program — очистить программу ИИ."""
+        path = "/api/mechanics/ai/program"
+        if entity_id:
+            path += "?" + urllib.parse.urlencode({"entityId": str(entity_id)})
+        return self.request(
+            "DELETE",
+            path,
+            idempotent=True,
+            idempotency_key=idempotency_key,
+        )
+
     def execute_mechanic(
         self,
         key: str,

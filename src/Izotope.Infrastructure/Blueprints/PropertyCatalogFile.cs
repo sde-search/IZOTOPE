@@ -54,6 +54,7 @@ public static class PropertyCatalogFile
             Reader = PropertyRules.NormalizeKey(row.Reader),
             Parameters = PropertyRules.NormalizeParameters(row.Params),
             Description = row.Description ?? "",
+            Automatable = row.Automatable,
         };
     }
 
@@ -79,6 +80,7 @@ public static class PropertyCatalogFile
         public string Title { get; set; } = "";
         public string? Reader { get; set; }
         public string? Description { get; set; }
+        public bool Automatable { get; set; }
         public Dictionary<string, string>? Params { get; set; }
         public List<JsonElement>? Substances { get; set; }
     }

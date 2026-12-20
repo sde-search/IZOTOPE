@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -245,6 +246,75 @@ TOOLS: list[dict[str, Any]] = [
             "additionalProperties": False,
         },
     },
+    # --- Автоматизация ИИ (механика ai) ---
+    {
+        "name": "izotope_ai_status",
+        "description": "Статус программы ИИ на объекте: включена ли, текущий шаг, статус/сообщение, список автоматизируемых свойств. Сначала проверь наличие свойства ai у объекта.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "entityId": {"type": "string", "description": "Id сущности строкой. Пусто — корабль агента."},
+            },
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "izotope_ai_set_program",
+        "description": "Сохранить (и при желании запустить) программу ИИ на объекте со свойством ai. Шаги: fly_to {x,y}, mine {property}, wait {hours}. 1..20 шагов, name до 80 символов. У объекта должно быть свойство с ключом из списка автоматизируемых (automatable) для шага mine.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "entityId": {"type": "string", "description": "Id сущности строкой. Пусто — корабль агента."},
+                "name": {"type": "string", "maxLength": 80, "description": "Название программы (до 80 символов)."},
+                "repeat": {"type": "boolean", "description": "Повторять программу по завершении."},
+                "steps": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 20,
+                    "description": "Шаги программы: fly_to (x, y), mine (property), wait (hours).",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "type": {"type": "string", "enum": ["fly_to", "mine", "wait"]},
+                            "x": {"type": "integer", "description": "Цель полёта, X (для fly_to)."},
+                            "y": {"type": "integer", "description": "Цель полёта, Y (для fly_to)."},
+                            "hours": {"type": "integer", "minimum": 1, "maximum": 720, "description": "Часов ожидания (для wait)."},
+                            "property": {"type": "string", "description": "Ключ свойства добычи, например mining.t1 (для mine)."},
+                        },
+                        "required": ["type"],
+                        "additionalProperties": False,
+                    },
+                },
+                "enabled": {"type": "boolean", "description": "Запустить программу (true) или оставить на паузе (false)."},
+            },
+            "required": ["steps"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "izotope_ai_control",
+        "description": "Управление программой ИИ: pause (пауза), resume (продолжить), restart (перезапустить с первого шага).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": ["pause", "resume", "restart"]},
+                "entityId": {"type": "string", "description": "Id сущности строкой. Пусто — корабль агента."},
+            },
+            "required": ["action"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "izotope_ai_clear_program",
+        "description": "Очистить программу ИИ на объекте (удалить шаги).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "entityId": {"type": "string", "description": "Id сущности строкой. Пусто — корабль агента."},
+            },
+            "additionalProperties": False,
+        },
+    },
     # --- Инструменты конструктора (лаборатория, порт 5180) ---
     {
         "name": "izotope_lab_mechanics",
@@ -407,6 +477,91 @@ LAB_TOOL_NAMES = frozenset(
 )
 
 
+AI_STEP_TYPES = ("fly_to", "mine", "wait")
+AI_PROPERTY_KEY_RE = re.compile(r"^[a-z0-9_.-]{1,40}$")
+
+
+def _ai_entity_id(args: dict[str, Any]) -> str | None:
+    value = args.get("entityId", args.get("entity_id"))
+    if value is None:
+        return None
+    text = str(value).strip()
+    return text or None
+
+
+def _is_int(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def build_ai_program(args: dict[str, Any]) -> tuple[dict[str, Any], bool | None]:
+    """Проверяет шаги программы ИИ и собирает тело для ai_set_program."""
+    name = args.get("name", "")
+    if name is None:
+        name = ""
+    if not isinstance(name, str):
+        raise ValueError("name программы должен быть строкой")
+    name = name.strip()
+    if len(name) > 80:
+        raise ValueError("name программы: не длиннее 80 символов")
+
+    repeat = args.get("repeat", False)
+    if not isinstance(repeat, bool):
+        raise ValueError("repeat должен быть true или false")
+
+    enabled = args.get("enabled")
+    if enabled is not None and not isinstance(enabled, bool):
+        raise ValueError("enabled должен быть true или false")
+
+    steps_raw = args.get("steps")
+    if not isinstance(steps_raw, list) or not (1 <= len(steps_raw) <= 20):
+        raise ValueError("steps: нужен массив из 1..20 шагов")
+
+    steps: list[dict[str, Any]] = []
+    for index, raw in enumerate(steps_raw, 1):
+        if not isinstance(raw, dict):
+            raise ValueError(f"шаг {index}: нужен объект")
+        step_type = raw.get("type")
+        if step_type not in AI_STEP_TYPES:
+            raise ValueError(f"шаг {index}: type должен быть fly_to, mine или wait")
+        if step_type == "fly_to":
+            x, y = raw.get("x"), raw.get("y")
+            if not _is_int(x) or not _is_int(y):
+                raise ValueError(f"шаг {index} (fly_to): x и y должны быть целыми числами")
+            extra = set(raw) - {"type", "x", "y"}
+            if extra:
+                raise ValueError(f"шаг {index} (fly_to): лишние поля {', '.join(sorted(extra))}")
+            steps.append({"type": "fly_to", "x": x, "y": y})
+        elif step_type == "mine":
+            prop = raw.get("property")
+            if not isinstance(prop, str):
+                raise ValueError(
+                    f"шаг {index} (mine): property должен быть ключом свойства добычи mining.*, например mining.t1"
+                )
+            prop = prop.strip()
+            if not prop.startswith("mining.") or len(prop) <= len("mining."):
+                raise ValueError(
+                    f"шаг {index} (mine): property должен начинаться с «mining.» и иметь непустой хвост, например mining.t1"
+                )
+            if not AI_PROPERTY_KEY_RE.match(prop):
+                raise ValueError(
+                    f"шаг {index} (mine): property должен быть ключом свойства добычи mining.*, например mining.t1"
+                )
+            extra = set(raw) - {"type", "property"}
+            if extra:
+                raise ValueError(f"шаг {index} (mine): лишние поля {', '.join(sorted(extra))}")
+            steps.append({"type": "mine", "property": prop})
+        else:
+            hours = raw.get("hours")
+            if not _is_int(hours) or not (1 <= hours <= 720):
+                raise ValueError(f"шаг {index} (wait): hours должен быть целым числом 1..720")
+            extra = set(raw) - {"type", "hours"}
+            if extra:
+                raise ValueError(f"шаг {index} (wait): лишние поля {', '.join(sorted(extra))}")
+            steps.append({"type": "wait", "hours": hours})
+
+    return {"name": name, "repeat": bool(repeat), "steps": steps}, enabled
+
+
 def _existing_blueprint_for_update(lab: Any, args: dict[str, Any]) -> Any:
     """Читает существующий чертёж, если при обновлении не хватает category/roles."""
     if not needs_blueprint_inheritance(args):
@@ -514,6 +669,15 @@ def call_tool(
                 args.get("entity_id"),
                 args.get("idempotency_key"),
             )
+        elif name == "izotope_ai_status":
+            result = client.ai_status(_ai_entity_id(args))
+        elif name == "izotope_ai_set_program":
+            program, enabled = build_ai_program(args)
+            result = client.ai_set_program(program, _ai_entity_id(args), enabled)
+        elif name == "izotope_ai_control":
+            result = client.ai_control(str(args["action"]), _ai_entity_id(args))
+        elif name == "izotope_ai_clear_program":
+            result = client.ai_clear_program(_ai_entity_id(args))
         else:
             msg = f"Неизвестный инструмент: {name}"
             append_audit_log(name, args, True, msg)

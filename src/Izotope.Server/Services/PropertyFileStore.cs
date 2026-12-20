@@ -55,7 +55,8 @@ public sealed class PropertyFileStore
         IReadOnlyList<LedgerId> substances,
         string reader,
         IReadOnlyDictionary<string, string>? parameters,
-        string? description = null)
+        string? description = null,
+        bool automatable = false)
     {
         var property = new GameProperty
         {
@@ -65,6 +66,7 @@ public sealed class PropertyFileStore
             Reader = PropertyRules.NormalizeKey(reader),
             Parameters = PropertyRules.NormalizeParameters(parameters),
             Description = (description ?? "").Trim(),
+            Automatable = automatable,
         };
         lock (_gate)
         {
@@ -83,7 +85,8 @@ public sealed class PropertyFileStore
         IReadOnlyList<LedgerId> substances,
         string reader,
         IReadOnlyDictionary<string, string>? parameters,
-        string? description = null)
+        string? description = null,
+        bool? automatable = null)
     {
         lock (_gate)
         {
@@ -97,7 +100,8 @@ public sealed class PropertyFileStore
                 : PropertyRules.NormalizeParameters(parameters);
             var updated = _properties[index].With(
                 title, substances, reader, nextParameters,
-                description ?? _properties[index].Description);
+                description ?? _properties[index].Description,
+                automatable);
             _properties[index] = updated;
             Write();
             return updated;
@@ -215,6 +219,7 @@ public sealed class PropertyFileStore
             Reader = p.Reader,
             Params = p.Parameters.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal),
             Description = p.Description,
+            Automatable = p.Automatable,
             Substances = p.Substances.ToList(),
         }).ToList();
         Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
@@ -228,6 +233,7 @@ public sealed class PropertyFileStore
         public string Title { get; set; } = "";
         public string Reader { get; set; } = "";
         public string Description { get; set; } = "";
+        public bool Automatable { get; set; }
         public Dictionary<string, string> Params { get; set; } = new(StringComparer.Ordinal);
         public List<LedgerId> Substances { get; set; } = [];
     }

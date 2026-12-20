@@ -441,7 +441,7 @@ describe('конструктор свойств: канал и свободны�
     assert.ok(document.getElementById('cardFormula').textContent.includes('T1_compound00'));
     await window.saveDraft();
 
-    assert.deepEqual(sentRequest.body, { title: 'Скорость', reader: 'speed', description: '', params: { base: '42', min: '1', max: '420' }, substances: [101] });
+    assert.deepEqual(sentRequest.body, { title: 'Скорость', reader: 'speed', description: '', automatable: false, params: { base: '42', min: '1', max: '420' }, substances: [101] });
   });
 
   test('кнопка «Добавить» кладёт вещество в формулу и в чипы', async () => {
@@ -597,7 +597,7 @@ describe('конструктор свойств: канал и свободны�
 
     assert.equal(sentRequest.method, 'POST');
     assert.equal(sentRequest.url, '/api/dev/properties');
-    assert.deepEqual(sentRequest.body, { title: 'Моё свойство', reader: 'my_key', description: '', params: {}, substances: [101] });
+    assert.deepEqual(sentRequest.body, { title: 'Моё свойство', reader: 'my_key', description: '', automatable: false, params: {}, substances: [101] });
   });
 
   test('правка существующего свойства: PUT с ключом', async () => {
@@ -619,7 +619,7 @@ describe('конструктор свойств: канал и свободны�
 
     assert.equal(sentRequest.method, 'PUT');
     assert.equal(sentRequest.url, '/api/dev/properties/speed');
-    assert.deepEqual(sentRequest.body, { title: 'Скорость', reader: 'speed', description: '', params: { base: '42', min: '1', max: '420' }, substances: [101, 5] });
+    assert.deepEqual(sentRequest.body, { title: 'Скорость', reader: 'speed', description: '', automatable: false, params: { base: '42', min: '1', max: '420' }, substances: [101, 5] });
   });
 
   test('«Загрузить примеры» шлёт POST и перечитывает список', async () => {
@@ -851,5 +851,63 @@ describe('конструктор свойств: HTTP-контекст без cr
     assert.ok(document.getElementById('listPane').textContent.includes('Свойство без UUID'),
       'свойство появилось в списке после сохранения');
     assert.ok(!document.getElementById('status').textContent.includes('Ошибка сети'));
+  });
+});
+
+describe('конструктор свойств: «Доступно для ИИ»', () => {
+  test('свойство с automatable: true открывается с отмеченным чекбоксом и меткой в списке', async () => {
+    const property = Object.assign(speedProperty(), { automatable: true });
+    const { window, document } = await createLab({
+      properties: [property],
+      mechanics: mechanics(),
+      materials: materialCatalogue()
+    });
+
+    assert.ok(document.getElementById('listPane').textContent.includes('· ИИ'));
+    window.selectDraft('speed');
+    assert.equal(document.getElementById('propAutomatable').checked, true);
+  });
+
+  test('новое свойство сохраняет automatable: true', async () => {
+    let sent = null;
+    const { window, document } = await createLab({
+      properties: [],
+      mechanics: mechanics(),
+      materials: materialCatalogue(),
+      onRequest: (url, opts, method) => {
+        sent = { method, body: JSON.parse(opts.body) };
+        return { id: 'prop_n_ai', title: 'Добыча T1', reader: 'mining.t1', automatable: true, substances: ['101'] };
+      }
+    });
+
+    window.selectDraft('');
+    document.getElementById('propTitle').value = 'Добыча T1';
+    addSubstance(window, document, 101);
+    document.getElementById('propAutomatable').checked = true;
+    await window.saveDraft();
+
+    assert.equal(sent.method, 'POST');
+    assert.equal(sent.body.automatable, true);
+  });
+
+  test('существующее свойство сохраняет automatable: true через PUT', async () => {
+    let sent = null;
+    const property = Object.assign(speedProperty(), { automatable: true });
+    const { window, document } = await createLab({
+      properties: [property],
+      mechanics: mechanics(),
+      materials: materialCatalogue(),
+      onRequest: (url, opts, method) => {
+        sent = { method, body: JSON.parse(opts.body) };
+        return property;
+      }
+    });
+
+    window.selectDraft('speed');
+    assert.equal(document.getElementById('propAutomatable').checked, true);
+    await window.saveDraft();
+
+    assert.equal(sent.method, 'PUT');
+    assert.equal(sent.body.automatable, true);
   });
 });

@@ -19,11 +19,13 @@ public sealed class MechanicTurnPhase : IServerTurnPhase
     private readonly WorldEventRepository? _events;
     private readonly PlayerRepository? _players;
     private readonly ILedgerService? _ledger;
+    private readonly NavigationRepository? _navigation;
     private readonly PropertyFileStore? _properties;
     private readonly IWorldView? _worldView;
     private readonly BlueprintCatalogProvider? _blueprints;
     private readonly MechanicRegistry _registry;
     private readonly EffectExecutor _effects;
+    private readonly EntityCommandGate? _commandGate;
 
     public MechanicTurnPhase(
         MechanicRegistry registry,
@@ -35,7 +37,9 @@ public sealed class MechanicTurnPhase : IServerTurnPhase
         ILedgerService? ledger = null,
         PropertyFileStore? properties = null,
         IWorldView? worldView = null,
-        BlueprintCatalogProvider? blueprints = null)
+        BlueprintCatalogProvider? blueprints = null,
+        NavigationRepository? navigation = null,
+        EntityCommandGate? commandGate = null)
     {
         _registry = registry;
         _effects = effects;
@@ -44,9 +48,11 @@ public sealed class MechanicTurnPhase : IServerTurnPhase
         _events = events;
         _players = players;
         _ledger = ledger;
+        _navigation = navigation;
         _properties = properties;
         _worldView = worldView;
         _blueprints = blueprints;
+        _commandGate = commandGate;
     }
 
     public int Order => 400;
@@ -63,8 +69,21 @@ public sealed class MechanicTurnPhase : IServerTurnPhase
             ? EmptyBlueprintView.Instance
             : await _blueprints.LoadAsync(ct);
 
-        foreach (var entity in entities)
+        foreach (var listed in entities)
         {
+            // Один gate на сущность: команда игрока и тик не перезаписывают состояние друг друга.
+            using var lease = _commandGate == null
+                ? null
+                : await _commandGate.AcquireAsync(listed.Id, ct);
+            var entity = listed;
+            if (_world != null)
+            {
+                var fresh = await _world.GetEntityWithSlotsAsync(entity.Id, ct);
+                if (fresh == null)
+                    continue;
+                entity = fresh;
+            }
+
             var properties = entity.Properties
                 .Select(id => catalog.GetValueOrDefault(id))
                 .Where(property => property != null)
@@ -136,6 +155,7 @@ public sealed class MechanicTurnPhase : IServerTurnPhase
                         Events = _events,
                         Players = _players,
                         Ledger = _ledger,
+                        Navigation = _navigation,
                     }, ct);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)

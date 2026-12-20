@@ -12,6 +12,7 @@ public sealed class EffectContext
     public WorldEventRepository? Events { get; init; }
     public PlayerRepository? Players { get; init; }
     public ILedgerService? Ledger { get; init; }
+    public Izotope.Infrastructure.Postgres.INavigationRepository? Navigation { get; init; }
 
     /// <summary>Ключи, созданные CreatePlayerEffect, для вывода игроку.</summary>
     public List<(long PlayerId, string ApiKey)> CreatedPlayerKeys { get; init; } = [];
@@ -34,4 +35,7 @@ public sealed class EffectContext
     /// <summary>Id прямых переводов TransferEffect/TransferBatchEffect/BuildEntityEffect, для стабильного отката.</summary>
     public Dictionary<Izotope.Core.Mechanics.MechanicEffect, List<UInt128>> AppliedTransferIds { get; } =
         new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>Id кораблей, которым SetCourseEffectHandler создал курс, для отката.</summary>
+    public HashSet<long> AppliedCourses { get; } = [];
 }

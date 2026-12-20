@@ -22,6 +22,9 @@ public sealed class GameProperty
     /// <summary>Описание механики (напоминание автору, 0–1000 символов).</summary>
     public string Description { get; init; } = "";
 
+    /// <summary>Признак «Доступно для ИИ»: свойство можно использовать в программе механики ai.</summary>
+    public bool Automatable { get; init; }
+
     public bool IsDraft => string.IsNullOrWhiteSpace(Reader);
 
     public GameProperty With(
@@ -29,7 +32,8 @@ public sealed class GameProperty
         IReadOnlyList<LedgerId> substances,
         string reader,
         IReadOnlyDictionary<string, string>? parameters = null,
-        string? description = null) =>
+        string? description = null,
+        bool? automatable = null) =>
         new()
         {
             Id = Id,
@@ -38,5 +42,6 @@ public sealed class GameProperty
             Reader = PropertyRules.NormalizeKey(reader),
             Parameters = parameters ?? Parameters,
             Description = description ?? Description,
+            Automatable = automatable ?? Automatable,
         };
 }

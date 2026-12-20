@@ -46,6 +46,7 @@ public static class PropertyEndpoint
                 Reader = PropertyRules.NormalizeKey(req.Reader),
                 Parameters = parameters,
                 Substances = substances,
+                Automatable = req.Automatable ?? false,
             };
             var channelErrors = PropertyRules.ValidateChannelParameters(
                 store.List().Where(property => property.Id != candidate.Id).Append(candidate),
@@ -53,7 +54,9 @@ public static class PropertyEndpoint
             if (channelErrors.Count > 0)
                 return Results.BadRequest(new { error = channelErrors[0], errors = channelErrors });
 
-            return Results.Ok(Describe(store.Add(req.Title, substances, req.Reader ?? "", parameters, req.Description)));
+            return Results.Ok(Describe(store.Add(
+                req.Title, substances, req.Reader ?? "", parameters, req.Description,
+                req.Automatable ?? false)));
         });
 
         app.MapPut("/api/dev/properties/{id}", (
@@ -87,6 +90,7 @@ public static class PropertyEndpoint
                 Reader = PropertyRules.NormalizeKey(req.Reader),
                 Parameters = parameters,
                 Substances = substances,
+                Automatable = req.Automatable ?? current.Automatable,
             };
             var channelErrors = PropertyRules.ValidateChannelParameters(
                 store.List().Where(property => property.Id != id).Append(candidate),
@@ -94,7 +98,9 @@ public static class PropertyEndpoint
             if (channelErrors.Count > 0)
                 return Results.BadRequest(new { error = channelErrors[0], errors = channelErrors });
 
-            var saved = store.Update(id, req.Title, substances, req.Reader ?? "", req.Parameters, req.Description);
+            var saved = store.Update(
+                id, req.Title, substances, req.Reader ?? "", req.Parameters, req.Description,
+                req.Automatable ?? current.Automatable);
             return saved == null
                 ? Results.NotFound(new { error = "Свойство не найдено" })
                 : Results.Ok(Describe(saved));
@@ -158,6 +164,7 @@ public static class PropertyEndpoint
         draft = property.IsDraft,
         reader = property.Reader,
         description = property.Description,
+        automatable = property.Automatable,
         @params = property.Parameters,
         substances = property.Substances,
     };

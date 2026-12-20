@@ -4,9 +4,9 @@
 
 Подробные правила игры для агента — в **`mcp/AGENT_PLAYBOOK.md`**.
 
-`[Добавлено 2026-12-17]` В тот же сервер добавлены 7 инструментов конструктора `izotope_lab_*` для слабой модели. Они ходят на конструктор — отдельный порт `5180`, база из `IZOTOPE_CONSTRUCTORS_URL` (по умолчанию `http://127.0.0.1:5180`). Игровой порт не меняется: 21 игровой инструмент ниже по-прежнему ходит на `IZOTOPE_BASE_URL` (по умолчанию `http://127.0.0.1:7777`). Второго MCP-процесса нет. Спека — `Documents/plans/2026-12-17_12-42_mcp_constructor_for_small_llm.md`.
+`[Изменено 2026-12-20]` Всего в сервере **32 инструмента**: 25 игровых (включая 4 инструмента автоматизации ИИ `izotope_ai_*`) и 7 инструментов конструктора `izotope_lab_*`. Инструменты конструктора ходят на отдельный порт `5180` (`IZOTOPE_CONSTRUCTORS_URL`, по умолчанию `http://127.0.0.1:5180`). Игровые инструменты ходят на `IZOTOPE_BASE_URL` (по умолчанию `http://127.0.0.1:7777`). Второго MCP-процесса нет. Спека — `Documents/plans/2026-12-17_12-42_mcp_constructor_for_small_llm.md`, автоматизация ИИ — `Documents/plans/2026-12-20_11-35_ai_automation_hybrid.md`.
 
-## Инструменты игрока (21) — `[Изменено 2026-12-14]`
+## Инструменты игрока (25) — `[Изменено 2026-12-20]`
 
 Скорость, бак и расход читаются из свойств. Шлак — отход, не материал. Стройка тратит трюм и вызывает ту же раскладку ячеек, что и рождение мира.
 
@@ -33,6 +33,30 @@
 | `izotope_construction_status` | Очередь заказов | `GET /api/mechanics/construction/status` |
 | `izotope_entity` | Карточка сущности: чертёж и состав | `GET /api/world/entity/{id}` |
 | `izotope_execute_mechanic` | Команда механики (`construction`, `cargo`, …), нужен `Idempotency-Key` | `POST /api/mechanics/{key}/execute` |
+| `izotope_ai_status` | Статус программы ИИ на объекте и список автоматизируемых свойств | `GET /api/mechanics/ai/status` |
+| `izotope_ai_set_program` | Сохранить/запустить программу ИИ (`fly_to`, `mine`, `wait`), нужен `Idempotency-Key` | `PUT /api/mechanics/ai/program` |
+| `izotope_ai_control` | `pause` / `resume` / `restart` программы ИИ, нужен `Idempotency-Key` | `POST /api/mechanics/ai/control` |
+| `izotope_ai_clear_program` | Очистить программу ИИ, нужен `Idempotency-Key` | `DELETE /api/mechanics/ai/program` |
+
+### Автоматизация ИИ (`izotope_ai_*`) — `[Добавлено 2026-12-20]`
+
+Механика `ai` исполняет программу на часовом тике. У объекта должно быть свойство с `reader: "ai"`, а свойства, которые вызывает шаг `mine`, должны быть отмечены «Доступно для ИИ» (`automatable`) в конструкторе свойств. Шаги: `{type:"fly_to", x, y}` (целые координаты), `{type:"mine", property:"mining.t1"}` (ключ свойства), `{type:"wait", hours:N}` (1..720). Программа: `name` ≤ 80, `repeat` bool, 1..20 шагов. `Idempotency-Key` для мутаций генерирует Python.
+
+Пример программы бурового бота:
+
+```json
+{
+  "name": "Буровой бот",
+  "repeat": true,
+  "steps": [
+    {"type": "fly_to", "x": -120, "y": 340},
+    {"type": "mine", "property": "mining.t1"}
+  ],
+  "enabled": true
+}
+```
+
+Вызов инструмента: `izotope_ai_set_program(name="Буровой бот", repeat=true, steps=[{type:"fly_to",x:-120,y:340},{type:"mine",property:"mining.t1"}], enabled=true)`. Затем `izotope_ai_status` показывает `status`, `stepIndex`, `currentStep` и `automatableProperties`.
 
 ## Инструменты конструктора (7) — `[Добавлено 2026-12-17]`
 

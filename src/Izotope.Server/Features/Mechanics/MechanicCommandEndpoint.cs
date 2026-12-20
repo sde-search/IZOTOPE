@@ -34,6 +34,7 @@ public static class MechanicCommandEndpoint
             PlayerRepository? players,
             TurnStateRepository? turns,
             ILedgerService? ledger,
+            NavigationRepository? navigation,
             EffectExecutor effects,
             EntityCommandGate gate,
             CancellationToken ct) =>
@@ -121,6 +122,7 @@ public static class MechanicCommandEndpoint
                 Events = events,
                 Players = players,
                 Ledger = ledger,
+                Navigation = navigation,
             };
 
             IReadOnlyList<MechanicEffect> list;

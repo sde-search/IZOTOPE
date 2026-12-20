@@ -1,0 +1,133 @@
+using System.Globalization;
+using Izotope.Core.Blueprints;
+using Izotope.Core.Mechanics.Ai;
+using Izotope.Core.Storage;
+using Izotope.Infrastructure.Postgres;
+using Izotope.Server.Models;
+using Izotope.Server.Services;
+using Microsoft.AspNetCore.Http;
+
+namespace Izotope.Server.Features.Mechanics.Ai;
+
+/// <summary>Проверки и правила API механики ai, вынесенные для юнит-тестов.</summary>
+public static class AiEndpointRules
+{
+    public const string MechanicKey = "ai";
+
+    public static bool TryGetPlayer(HttpContext http, out AuthenticatedPlayer player)
+    {
+        if (http.Items["Player"] is AuthenticatedPlayer found)
+        {
+            player = found;
+            return true;
+        }
+
+        player = null!;
+        return false;
+    }
+
+    public static bool HasIdempotencyKey(HttpContext http) =>
+        !string.IsNullOrWhiteSpace(http.Request.Headers["Idempotency-Key"]);
+
+    public static IResult ServicesUnavailable() =>
+        Results.Json(new { error = "PostgreSQL не подключён" }, statusCode: StatusCodes.Status503ServiceUnavailable);
+
+    public static bool TryParseEntityId(string? rawEntityId, out long entityId)
+    {
+        entityId = 0;
+        if (string.IsNullOrWhiteSpace(rawEntityId))
+            return false;
+
+        if (!ulong.TryParse(rawEntityId.Trim(), out var requested)
+            || requested == 0
+            || requested > (ulong)long.MaxValue)
+        {
+            return false;
+        }
+
+        entityId = (long)requested;
+        return true;
+    }
+
+    public static IResult? CheckEntityAccess(
+        WorldEntityRecord? entity,
+        long entityId,
+        AuthenticatedPlayer player)
+    {
+        if (entity == null)
+            return Results.NotFound(new { error = "Сущность не найдена." });
+        if (entityId != player.ShipEntityId && entity.ControllerPlayerId != player.PlayerId)
+        {
+            return Results.Json(
+                new { error = "Нет доступа к сущности." },
+                statusCode: StatusCodes.Status403Forbidden);
+        }
+
+        return null;
+    }
+
+    public static async Task<(WorldEntityRecord? Entity, IResult? Error)> ResolveEntityAsync(
+        string? rawEntityId,
+        AuthenticatedPlayer player,
+        WorldRepository world,
+        CancellationToken ct)
+    {
+        var entityId = player.ShipEntityId;
+        if (!string.IsNullOrWhiteSpace(rawEntityId))
+        {
+            if (!TryParseEntityId(rawEntityId, out entityId))
+                return (null, Results.BadRequest(new { error = "entityId: нужен EntityId строкой." }));
+        }
+
+        var entity = await world.GetEntityWithSlotsAsync(entityId, ct);
+        var error = CheckEntityAccess(entity, entityId, player);
+        return (error == null ? entity : null, error);
+    }
+
+    public static List<GameProperty> Attached(
+        WorldEntityRecord entity,
+        IReadOnlyDictionary<string, GameProperty> catalog)
+    {
+        var result = new List<GameProperty>();
+        foreach (var id in entity.Properties)
+        {
+            if (catalog.TryGetValue(id, out var property))
+                result.Add(property);
+        }
+
+        return result;
+    }
+
+    public static bool HasAiProperty(IReadOnlyList<GameProperty> properties) =>
+        properties.Any(property => string.Equals(
+            PropertyRules.NormalizeKey(property.Reader),
+            MechanicKey,
+            StringComparison.Ordinal));
+
+    public static AiState LoadState(WorldEntityRecord entity) =>
+        AiStateJson.Parse(MechanicContextBuilder.ReadState(entity.State, MechanicKey));
+
+    public static IEnumerable<string> ValidateMineSteps(
+        IReadOnlyList<AiStep> steps,
+        IReadOnlyList<GameProperty> attached)
+    {
+        for (var i = 0; i < steps.Count; i++)
+        {
+            var step = steps[i];
+            if (!string.Equals(step.Type, "mine", StringComparison.Ordinal))
+                continue;
+
+            var property = attached.FirstOrDefault(candidate => string.Equals(
+                PropertyRules.NormalizeKey(candidate.Reader),
+                step.Property,
+                StringComparison.Ordinal));
+            if (property == null)
+                yield return $"Шаг {i + 1} (mine): у сущности нет свойства «{step.Property}».";
+            else if (!property.Automatable)
+                yield return $"Шаг {i + 1} (mine): свойство «{step.Property}» не отмечено как «Доступно для ИИ».";
+        }
+    }
+
+    public static string EntityIdString(long entityId) =>
+        entityId.ToString(CultureInfo.InvariantCulture);
+}

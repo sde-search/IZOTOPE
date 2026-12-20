@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>IZOTOPE — Искусственный интеллект</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Jura:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/ai.css?v=20261220-ai">
+  <link rel="icon" href="data:,">
+</head>
+<body class="ai-page">
+  <header class="ai-header">
+    <div class="ai-brand">
+      <h1>Искусственный интеллект</h1>
+      <nav class="ai-nav">
+        <a href="/">Мостик</a>
+        <a href="/map.html">Карта</a>
+        <a href="/property-lab.html">Свойства</a>
+        <a href="/constructors.html">Конструкторы</a>
+      </nav>
+    </div>
+    <div class="ai-entity-picker">
+      <label for="aiEntityId">Сущность (ID)</label>
+      <input id="aiEntityId" type="text" value="" placeholder="33720">
+      <button type="button" class="primary" id="aiLoadBtn" onclick="loadAiFromInput()">Загрузить</button>
+    </div>
+  </header>
+
+  <main class="ai-main">
+    <div id="aiMsg" class="ai-msg info" role="status"></div>
+
+    <section class="ai-panel">
+      <h2>Статус</h2>
+      <div id="aiStatus" class="ai-status">Загрузка...</div>
+    </section>
+
+    <section class="ai-panel">
+      <h2>Автоматизируемые свойства</h2>
+      <div id="aiAutomatable" class="ai-automatable"></div>
+    </section>
+
+    <section class="ai-panel">
+      <h2>Программа</h2>
+      <div class="ai-field-row">
+        <label class="ai-field" for="aiName">
+          <span>Название программы</span>
+          <input id="aiName" type="text" maxlength="80" value="Программа" placeholder="Буровая программа">
+        </label>
+        <label class="ai-check"><input id="aiRepeat" type="checkbox"> Повторять</label>
+        <label class="ai-check"><input id="aiEnabled" type="checkbox" checked> Включена</label>
+      </div>
+
+      <div class="ai-steps-head">
+        <span>Шаги программы</span>
+        <span class="ai-hint">1..20 шагов: полёт к координатам, добыча, ожидание.</span>
+      </div>
+      <div id="aiSteps" class="ai-steps"></div>
+
+      <div class="ai-add-row">
+        <button type="button" id="aiAddFly" onclick="addAiStep('fly_to')">+ Полёт к координатам</button>
+        <button type="button" id="aiAddMine" onclick="addAiStep('mine')">+ Добыча</button>
+        <button type="button" id="aiAddWait" onclick="addAiStep('wait')">+ Ожидание</button>
+      </div>
+
+      <div class="ai-hint">
+        Чтобы шаг «Добыча» использовал свойство, отметьте его галочкой «Доступно для ИИ» в
+        <a href="/property-lab.html">конструкторе свойств</a>.
+        Свойство с ключом <code>ai</code> («Искусственный интеллект») добавляется на чертёж в
+        <a href="/blueprint-lab.html">лаборатории чертежей</a>.
+      </div>
+
+      <div class="ai-buttons">
+        <button type="button" class="primary" id="aiSaveBtn" onclick="saveAiProgram()">Сохранить и запустить</button>
+        <button type="button" id="aiPauseBtn" onclick="controlAi('pause')">Пауза</button>
+        <button type="button" id="aiResumeBtn" onclick="controlAi('resume')">Продолжить</button>
+        <button type="button" id="aiRestartBtn" onclick="controlAi('restart')">Перезапустить</button>
+        <button type="button" class="danger" id="aiClearBtn" onclick="clearAiProgram()">Очистить программу</button>
+      </div>
+    </section>
+  </main>
+
+  <script src="/idempotency.js?v=20261218-idem"></script>
+  <script src="/ai.js?v=20261220-ai"></script>
+  <script src="/version.js?v=20261219-version"></script>
+</body>
+</html>

@@ -76,6 +76,30 @@ function jsonResponse(ok, body) {
   };
 }
 
+function defaultAiStatus() {
+  return {
+    entityId: '',
+    hasAiProperty: false,
+    program: null,
+    enabled: false,
+    status: 'idle',
+    message: '',
+    stepIndex: 0,
+    stepsTotal: 0,
+    currentStep: null,
+    lastTickTurn: null,
+    automatableProperties: [],
+    availableActions: []
+  };
+}
+
+function statusError(answer) {
+  if (answer && typeof answer.status === 'number' && answer.status >= 400) {
+    return { ok: false, status: answer.status, json: async () => answer };
+  }
+  return null;
+}
+
 // Канонический порядок осей вещества — как в `/api/dev/trait-axes`.
 const AXIS_KEYS = [
   'density', 'conductivity', 'thermalResistance', 'shielding',
@@ -102,6 +126,8 @@ function defaultTraitAxes() {
 //   POST/PUT/DELETE                     → onRequest(url, opts, method), ответ с id
 //   GET    /api/mechanics/construction/plan|status, craft/blueprints|plan|status
 //   POST   /api/mechanics/construction/execute, /api/mechanics/craft.{tier}/execute
+//   GET    /api/mechanics/ai/status, PUT|DELETE /api/mechanics/ai/program,
+//   POST   /api/mechanics/ai/control → aiStatus/aiProgram/aiClear/aiControl
 //   GET    /api/events                  → events
 //   GET    /api/auth/me                 → authMe (по умолчанию 400 Unauthorized)
 //   GET    /api/dev/trait-axes          → traitAxes (массив или функция) — имена восьми осей
@@ -111,6 +137,7 @@ function installFetch(window, {
   properties, mechanics, materials, blueprints, blueprintDetails, preview, onRequest,
   authMe, catalog, constructionPlan, constructionStatus, onConstructionExecute, speedCalc, events,
   craftBlueprints, craftPlan, craftStatus, onCraftExecute,
+  aiStatus, aiProgram, aiControl, aiClear,
   shipCargo, shipFuel, serverClock,
   blueprintSamples, worldMap, worldEntity, traitAxes, versionInfo
 }) {
@@ -236,6 +263,40 @@ function installFetch(window, {
       return jsonResponse(true, answer || { applied: 1 });
     }
 
+    if (target.includes('/api/mechanics/ai/status') && method === 'GET') {
+      const answer = typeof aiStatus === 'function' ? await aiStatus(target) : aiStatus;
+      const error = statusError(answer);
+      if (error) return error;
+      return jsonResponse(true, answer || defaultAiStatus());
+    }
+
+    if (target.includes('/api/mechanics/ai/program')) {
+      if (method === 'PUT') {
+        const answer = typeof aiProgram === 'function'
+          ? await aiProgram(target, opts, body)
+          : aiProgram;
+        const error = statusError(answer);
+        if (error) return error;
+        return jsonResponse(true, answer || defaultAiStatus());
+      }
+      if (method === 'DELETE') {
+        const answer = typeof aiClear === 'function' ? await aiClear(target, opts) : aiClear;
+        const error = statusError(answer);
+        if (error) return error;
+        return jsonResponse(true, answer || { entityId: '', cleared: true });
+      }
+      return jsonResponse(true, defaultAiStatus());
+    }
+
+    if (target.includes('/api/mechanics/ai/control') && method === 'POST') {
+      const answer = typeof aiControl === 'function'
+        ? await aiControl(target, opts, body)
+        : aiControl;
+      const error = statusError(answer);
+      if (error) return error;
+      return jsonResponse(true, answer || defaultAiStatus());
+    }
+
     if (target.includes('/api/dev/mechanics/speed/calc')) {
       if (typeof speedCalc === 'function') return jsonResponse(true, await speedCalc(body));
       return jsonResponse(true, speedCalc || { speed: 0 });
@@ -345,6 +406,10 @@ async function createLab(options = {}) {
     craftPlan = null,
     craftStatus = null,
     onCraftExecute = null,
+    aiStatus = null,
+    aiProgram = null,
+    aiControl = null,
+    aiClear = null,
     shipCargo = null,
     shipFuel = null,
     serverClock = null,
@@ -376,6 +441,7 @@ async function createLab(options = {}) {
     properties, mechanics, materials, blueprints, blueprintDetails, preview, onRequest,
     authMe, catalog, constructionPlan, constructionStatus, onConstructionExecute, speedCalc, events,
     craftBlueprints, craftPlan, craftStatus, onCraftExecute,
+    aiStatus, aiProgram, aiControl, aiClear,
     shipCargo, shipFuel, serverClock,
     blueprintSamples, worldMap, worldEntity, traitAxes, versionInfo
   });

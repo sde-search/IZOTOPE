@@ -670,6 +670,7 @@ function renderSelection() {
   if (!state.selected) {
     info.textContent = 'Кликните по звезде, планете или постройке на карте.';
     actions.style.display = 'none';
+    btn.style.display = '';
     return;
   }
 
@@ -685,10 +686,14 @@ function renderSelection() {
     '<div id="selectionComposition" class="composition-slot composition-pending">Состав: загрузка…</div>';
   renderSelectionComposition(p);
 
+  var aiLink = document.getElementById('aiSelectionLink');
+  if (aiLink) aiLink.href = '/ai.html?entityId=' + encodeURIComponent(String(p[0]));
+
+  actions.style.display = 'block';
   if (p[1] === KIND_SHIP) {
-    actions.style.display = 'none';
+    btn.style.display = 'none';
   } else {
-    actions.style.display = 'block';
+    btn.style.display = '';
     btn.disabled = !!(state.ship && state.ship.isInTransit);
     btn.textContent = (state.ship && state.ship.isInTransit) ? 'Корабль уже в пути' : 'Проложить курс';
   }

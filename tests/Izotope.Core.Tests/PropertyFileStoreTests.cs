@@ -133,6 +133,62 @@ public class PropertyFileStoreTests
     }
 
     [Fact]
+    public void Automatable_round_trips_and_update_without_value_keeps_existing()
+    {
+        var path = TempPath();
+        try
+        {
+            var store = new PropertyFileStore(path);
+            var saved = store.Add(
+                "Добыча T1", [new LedgerId(107)], "mining.t1",
+                new Dictionary<string, string> { ["rate"] = "10" },
+                "Описание", automatable: true);
+
+            Assert.True(saved.Automatable);
+            var reopened = new PropertyFileStore(path);
+            Assert.True(reopened.Catalog()[saved.Id].Automatable);
+            Assert.Contains("\"automatable\": true", File.ReadAllText(path), StringComparison.Ordinal);
+
+            var kept = reopened.Update(saved.Id, "Добыча T1", [new LedgerId(107)], "mining.t1", null);
+            Assert.True(kept!.Automatable);
+
+            var disabled = reopened.Update(
+                saved.Id, "Добыча T1", [new LedgerId(107)], "mining.t1", null, automatable: false);
+            Assert.False(disabled!.Automatable);
+            Assert.False(new PropertyFileStore(path).Catalog()[saved.Id].Automatable);
+        }
+        finally
+        {
+            Cleanup(path);
+        }
+    }
+
+    [Fact]
+    public void Legacy_rows_without_automatable_default_to_false()
+    {
+        var path = TempPath();
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path,
+                """
+                [{"id":"mining","title":"Добыча","reader":"mining.t1","substances":[107]}]
+                """);
+
+            var store = new PropertyFileStore(path);
+            Assert.False(store.Catalog()["mining"].Automatable);
+
+            var property = new GameProperty { Id = "x", Title = "X", Automatable = true };
+            Assert.True(property.With("X2", [new LedgerId(101)], "speed").Automatable);
+            Assert.False(property.With("X2", [new LedgerId(101)], "speed", automatable: false).Automatable);
+        }
+        finally
+        {
+            Cleanup(path);
+        }
+    }
+
+    [Fact]
     public void Update_without_params_keeps_existing()
     {
         var path = TempPath();

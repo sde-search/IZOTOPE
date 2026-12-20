@@ -43,7 +43,7 @@ function renderList() {
     properties.map(function (p) {
       var hint = p.description ? ' · ' + p.description.slice(0, 40) : '';
       return '<button type="button" class="mat-item' + (p.id === selectedId ? ' active' : '') + '" onclick="selectDraft(\'' + jsArg(p.id) + '\')">' +
-        escapeHtml(p.title) + (p.reader ? ' · ' + escapeHtml(p.reader) : ' · без ключа') + escapeHtml(hint) + '</button>';
+        escapeHtml(p.title) + (p.reader ? ' · ' + escapeHtml(p.reader) : ' · без ключа') + (p.automatable ? ' · ИИ' : '') + escapeHtml(hint) + '</button>';
     }).join('');
 }
 function showDetail() {
@@ -179,6 +179,7 @@ function renderForm() {
   titleInput.value = (!isNew && prop) ? prop.title : '';
   document.getElementById('propKey').value = (!isNew && prop) ? (prop.reader || '') : '';
   document.getElementById('propDescription').value = (!isNew && prop) ? (prop.description || '') : '';
+  document.getElementById('propAutomatable').checked = (!isNew && prop) ? prop.automatable === true : false;
   parameterValues = (!isNew && prop && prop.params) ? Object.assign({}, prop.params) : {};
   selectedSubstances = (!isNew && prop)
     ? (prop.substances || []).map(Number)
@@ -225,6 +226,7 @@ async function saveDraft() {
     title: title,
     reader: reader,
     description: document.getElementById('propDescription').value.trim(),
+    automatable: !!document.getElementById('propAutomatable').checked,
     params: schemaParams(),
     substances: selectedSubstances.slice()
   };
