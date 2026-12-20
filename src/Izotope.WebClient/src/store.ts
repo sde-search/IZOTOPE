@@ -1,0 +1,766 @@
+import { create } from 'zustand';
+import { api } from './api/endpoints';
+import { AuthError, loginWithKey, resolveSession, setApiKey } from './api/client';
+import { ApiError, type AiProgram, type AntennaStatus, type CargoState, type EntityDetails, type FuelState, type OwnedObject, type PlayerMe, type PolarSnapshot, type TurnClock, type WorldOverview } from './api/types';
+import { PendingTable, type PendingCommand } from './api/pending';
+import { generateIdempotencyKey } from './realtime/idempotency';
+import type { ConnectionStatus, RealtimeEnvelope, TickBundleEnvelope } from './realtime/signalr';
+import { parseBigInt } from './realtime/bigint';
+
+export const pendingTable = new PendingTable();
+
+export interface LogLine {
+  id: string;
+  turn: number;
+  kind: string;
+  message: string;
+  createdAt: string;
+  live?: boolean;
+}
+
+export interface AudioCue {
+  id: number;
+  kind: 'wave' | 'echo' | 'comms' | 'alert' | 'ui' | 'danger';
+  strength?: number;
+}
+
+export interface AppState {
+  sessionMe: PlayerMe | null;
+  sessionLoading: boolean;
+  sessionError: string | null;
+  requiresKey: boolean;
+  connectionStatus: ConnectionStatus;
+  connectionDetail: string;
+  rttMs: number;
+  timeOffsetMs: number;
+  clock: TurnClock | null;
+  overview: WorldOverview | null;
+  objects: OwnedObject[];
+  selectedEntityId: string | null;
+  radar: PolarSnapshot | null;
+  fuel: FuelState | null;
+  cargo: CargoState | null;
+  antenna: AntennaStatus | null;
+  entityDetails: EntityDetails | null;
+  events: LogLine[];
+  liveLines: LogLine[];
+  highlightGlyph: string | null;
+  glyphDraft: string;
+  pending: PendingCommand[];
+  overlay: 'bridge' | 'blueprints' | 'ai';
+  mechanicVersion: number;
+  audioCue: AudioCue | null;
+  soundMuted: boolean;
+  soundVolume: number;
+  soundStarted: boolean;
+  lastSyncAt: number;
+
+  initSession: () => Promise<void>;
+  login: (key: string) => Promise<void>;
+  logout: () => void;
+  setConnection: (status: ConnectionStatus, detail?: string) => void;
+  setTimeSync: (offsetMs: number, rttMs: number) => void;
+  refreshAll: () => Promise<void>;
+  refreshClock: () => Promise<void>;
+  refreshOverview: () => Promise<void>;
+  refreshObjects: () => Promise<void>;
+  refreshRadar: () => Promise<void>;
+  refreshFuel: () => Promise<void>;
+  refreshCargo: () => Promise<void>;
+  refreshAntenna: () => Promise<void>;
+  refreshEntityDetails: () => Promise<void>;
+  loadEvents: () => Promise<void>;
+  selectEntity: (id: string) => Promise<void>;
+  pushLive: (kind: string, message: string, live?: boolean) => void;
+  setHighlightGlyph: (glyph: string | null) => void;
+  setGlyphDraft: (glyph: string) => void;
+  setOverlay: (overlay: 'bridge' | 'blueprints' | 'ai') => void;
+  syncPending: () => void;
+  setAudioCue: (kind: AudioCue['kind'], strength?: number) => void;
+  setSoundMuted: (muted: boolean) => void;
+  setSoundVolume: (volume: number) => void;
+  markSoundStarted: () => void;
+  executeCommand: <T>(label: string, fn: (key: string) => Promise<T>, rollback?: () => void) => Promise<T | null>;
+  setAntennaMode: (entityId: string, mode: string) => Promise<void>;
+  pumpTank: (entityId: string, direction: 'to_tank' | 'to_cargo', amount: string) => Promise<void>;
+  setCourse: (glyph: string, entityId?: string) => Promise<void>;
+  setHeading: (headingDeg: number, hours: number, entityId?: string) => Promise<void>;
+  sendPulse: (angleStart: number, angleEnd: number, entityId?: string) => Promise<void>;
+  sendChat: (message: string, angleStart: number, angleEnd: number, entityId?: string) => Promise<void>;
+  saveMiningSettings: (
+    body: { entityId: string; enabled?: boolean; substance?: number | null; key?: string },
+  ) => Promise<boolean>;
+  buildOrder: (entityId: string, blueprintId: string, components: Record<string, string>) => Promise<boolean>;
+  craftOrder: (entityId: string, mechanicKey: string, blueprintId: string) => Promise<boolean>;
+  saveAiProgram: (entityId: string, program: AiProgram, enabled?: boolean) => Promise<boolean>;
+  aiControl: (entityId: string, action: 'pause' | 'resume' | 'restart') => Promise<boolean>;
+  aiDelete: (entityId: string) => Promise<boolean>;
+  handleEnvelope: (envelope: RealtimeEnvelope) => void;
+  handleTickBundle: (bundle: TickBundleEnvelope) => void;
+}
+
+function errorText(error: unknown): string {
+  if (error instanceof ApiError) return error.displayMessage;
+  if (error instanceof AuthError) return error.message;
+  return error instanceof Error ? error.message : String(error);
+}
+
+function payloadString(payload: Record<string, unknown>, key: string): string | null {
+  const value = payload[key];
+  return typeof value === 'string' ? value : value == null ? null : String(value);
+}
+
+let liveCounter = 0;
+
+export const useAppStore = create<AppState>()((set, get) => {
+  const pushLive = (kind: string, message: string, live = true) => {
+    const line: LogLine = {
+      id: `live-${Date.now()}-${++liveCounter}`,
+      turn: get().clock?.currentTurn ?? 0,
+      kind,
+      message,
+      createdAt: new Date().toISOString(),
+      live,
+    };
+    set((state) => ({ liveLines: [line, ...state.liveLines].slice(0, 200) }));
+  };
+
+  const runCommand = async <T,>(
+    label: string,
+    fn: (key: string) => Promise<T>,
+    rollback?: () => void,
+  ): Promise<T | null> => {
+    const key = generateIdempotencyKey();
+    pendingTable.begin({ causationId: key, label, rollback });
+    set({ pending: pendingTable.list() });
+    try {
+      return await fn(key);
+    } catch (error) {
+      pendingTable.fail(key, error);
+      set({ pending: pendingTable.list() });
+      pushLive('error', `${label}: ${errorText(error)}`);
+      return null;
+    }
+  };
+
+  const triggerOsc = (kind: AudioCue['kind'], strength = 1) => {
+    set({
+      audioCue: { id: Date.now() + Math.random(), kind, strength },
+    });
+  };
+
+  const state: AppState = {
+    sessionMe: null,
+    sessionLoading: true,
+    sessionError: null,
+    requiresKey: false,
+    connectionStatus: 'offline',
+    connectionDetail: '',
+    rttMs: 0,
+    timeOffsetMs: 0,
+    clock: null,
+    overview: null,
+    objects: [],
+    selectedEntityId: null,
+    radar: null,
+    fuel: null,
+    cargo: null,
+    antenna: null,
+    entityDetails: null,
+    events: [],
+    liveLines: [],
+    highlightGlyph: null,
+    glyphDraft: '',
+    pending: [],
+    overlay: 'bridge',
+    mechanicVersion: 0,
+    audioCue: null,
+    soundMuted: (() => {
+      try { return localStorage.getItem('izo_sound_muted') === '1'; } catch { return false; }
+    })(),
+    soundVolume: (() => {
+      try {
+        const raw = Number(localStorage.getItem('izo_sound_volume'));
+        return Number.isFinite(raw) && raw >= 0 && raw <= 1 ? raw : 0.45;
+      } catch { return 0.45; }
+    })(),
+    soundStarted: false,
+    lastSyncAt: 0,
+
+    initSession: async () => {
+      set({ sessionLoading: true, sessionError: null });
+      try {
+        const me = await resolveSession();
+        set({ sessionMe: me, sessionLoading: false, requiresKey: false, sessionError: null });
+      } catch (error) {
+        if (error instanceof AuthError) {
+          set({ sessionMe: null, sessionLoading: false, requiresKey: true, sessionError: error.message });
+        } else {
+          set({
+            sessionMe: null,
+            sessionLoading: false,
+            requiresKey: true,
+            sessionError: `Не удалось подключиться: ${errorText(error)}`,
+          });
+        }
+      }
+    },
+
+    login: async (key: string) => {
+      set({ sessionLoading: true, sessionError: null });
+      try {
+        const me = await loginWithKey(key);
+        set({ sessionMe: me, sessionLoading: false, requiresKey: false, sessionError: null });
+      } catch (error) {
+        set({ sessionLoading: false, requiresKey: true, sessionError: errorText(error) });
+      }
+    },
+
+    logout: () => {
+      setApiKey('');
+      set({
+        sessionMe: null,
+        requiresKey: true,
+        sessionError: 'Введите API-ключ игрока.',
+        connectionStatus: 'offline',
+        radar: null, fuel: null, cargo: null, antenna: null, objects: [], events: [], liveLines: [],
+      });
+    },
+
+    setConnection: (status, detail = '') => set({ connectionStatus: status, connectionDetail: detail }),
+    setTimeSync: (offsetMs, rttMs) => set({ timeOffsetMs: offsetMs, rttMs }),
+
+    refreshAll: async () => {
+      await Promise.allSettled([
+        get().refreshClock(),
+        get().refreshOverview(),
+        get().refreshObjects(),
+        get().loadEvents(),
+      ]);
+      const id = get().selectedEntityId;
+      if (id) {
+        await Promise.allSettled([
+          get().refreshRadar(),
+          get().refreshFuel(),
+          get().refreshCargo(),
+          get().refreshAntenna(),
+          get().refreshEntityDetails(),
+        ]);
+      }
+      set({ lastSyncAt: Date.now() });
+    },
+
+    refreshClock: async () => {
+      try {
+        const clock = await api.clock();
+        set({ clock });
+      } catch {
+        // clock polling must not spam log
+      }
+    },
+
+    refreshOverview: async () => {
+      try {
+        set({ overview: await api.overview() });
+      } catch {
+        // ignore background failure
+      }
+    },
+
+    refreshObjects: async () => {
+      try {
+        const { objects } = await api.objects();
+        const selected = get().selectedEntityId;
+        let nextSelected = selected;
+        if (!nextSelected || !objects.some((item) => item.id === nextSelected)) {
+          const me = get().sessionMe;
+          nextSelected = objects.find((item) => item.id === me?.shipEntityId)?.id
+            ?? objects.find((item) => item.isShip)?.id
+            ?? objects[0]?.id
+            ?? null;
+        }
+        set({ objects, selectedEntityId: nextSelected });
+        if (nextSelected && nextSelected !== selected) {
+          await get().selectEntity(nextSelected);
+        }
+      } catch {
+        // ignore
+      }
+    },
+
+    refreshRadar: async () => {
+      const id = get().selectedEntityId;
+      if (!id) return;
+      try {
+        const radar = await api.radar(id);
+        if (get().selectedEntityId === id) set({ radar });
+      } catch {
+        // ignore
+      }
+    },
+
+    refreshFuel: async () => {
+      const id = get().selectedEntityId;
+      if (!id) return;
+      try {
+        const fuel = await api.fuel(id);
+        if (get().selectedEntityId === id) set({ fuel });
+      } catch {
+        // ignore
+      }
+    },
+
+    refreshCargo: async () => {
+      const id = get().selectedEntityId;
+      if (!id) return;
+      try {
+        const cargo = await api.cargo(id);
+        if (get().selectedEntityId === id) set({ cargo });
+      } catch {
+        // ignore
+      }
+    },
+
+    refreshAntenna: async () => {
+      const id = get().selectedEntityId;
+      if (!id) return;
+      try {
+        const antenna = await api.antenna(id);
+        if (get().selectedEntityId === id) set({ antenna });
+      } catch {
+        // ignore
+      }
+    },
+
+    refreshEntityDetails: async () => {
+      const id = get().selectedEntityId;
+      if (!id) return;
+      try {
+        const entityDetails = await api.entity(id);
+        if (get().selectedEntityId === id) set({ entityDetails });
+      } catch {
+        // ignore
+      }
+    },
+
+    loadEvents: async () => {
+      try {
+        const rows = await api.events(200);
+        set({
+          events: rows.map((row) => ({
+            id: `srv-${row.id}`,
+            turn: row.turn,
+            kind: row.kind,
+            message: row.message,
+            createdAt: row.createdAt,
+          })),
+        });
+      } catch {
+        // ignore
+      }
+    },
+
+    selectEntity: async (id) => {
+      set({
+        selectedEntityId: id,
+        radar: null, fuel: null, cargo: null, antenna: null, entityDetails: null,
+        highlightGlyph: null,
+      });
+      await Promise.allSettled([
+        get().refreshRadar(),
+        get().refreshFuel(),
+        get().refreshCargo(),
+        get().refreshAntenna(),
+        get().refreshEntityDetails(),
+      ]);
+    },
+
+    pushLive,
+    setHighlightGlyph: (glyph) => set({ highlightGlyph: glyph }),
+    setGlyphDraft: (glyph) => set({ glyphDraft: glyph }),
+    setOverlay: (overlay) => set({ overlay }),
+    syncPending: () => set({ pending: pendingTable.list() }),
+    setAudioCue: (kind, strength) => triggerOsc(kind, strength),
+
+    setSoundMuted: (muted) => {
+      try { localStorage.setItem('izo_sound_muted', muted ? '1' : '0'); } catch { /* ignore */ }
+      set({ soundMuted: muted });
+    },
+    setSoundVolume: (volume) => {
+      const clamped = Math.max(0, Math.min(1, volume));
+      try { localStorage.setItem('izo_sound_volume', String(clamped)); } catch { /* ignore */ }
+      set({ soundVolume: clamped });
+    },
+    markSoundStarted: () => set({ soundStarted: true }),
+
+    executeCommand: runCommand,
+
+    setAntennaMode: async (entityId, mode) => {
+      const previous = get().antenna;
+      const rollback = () => set({ antenna: previous });
+      set({
+        antenna: previous
+          ? {
+              ...previous,
+              mode,
+              online: false,
+              offlineUntilUtc: new Date(Date.now() + get().timeOffsetMs + 30_000).toISOString(),
+            }
+          : previous,
+      });
+      await runCommand(`Антенна → ${mode}`, async (key) => {
+        const status = await api.setAntenna(entityId, mode, key);
+        if (get().selectedEntityId === entityId) set({ antenna: status });
+        pushLive('antenna', `Антенна переключена в режим «${mode}»`);
+        triggerOsc('ui');
+        void get().refreshRadar();
+        return status;
+      }, rollback);
+    },
+
+    pumpTank: async (entityId, direction, amount) => {
+      let quantity: bigint;
+      try {
+        quantity = parseBigInt(amount);
+      } catch {
+        quantity = 0n;
+      }
+      if (quantity <= 0n) {
+        pushLive('error', 'Перекачка: количество должно быть больше нуля.');
+        return;
+      }
+      const previous = get().fuel;
+      const rollback = () => set({ fuel: previous });
+      if (previous) {
+        const fill = parseBigInt(previous.protium);
+        const cargoProtium = parseBigInt(previous.cargoProtium);
+        const cap = parseBigInt(previous.tankCapacity);
+        let nextFill = fill;
+        let nextCargo = cargoProtium;
+        if (direction === 'to_tank') {
+          const moved = quantity < cargoProtium ? quantity : cargoProtium;
+          const room = cap > fill ? cap - fill : 0n;
+          const actual = moved < room ? moved : room;
+          nextFill = fill + actual;
+          nextCargo = cargoProtium - actual;
+        } else {
+          const actual = quantity < fill ? quantity : fill;
+          nextFill = fill - actual;
+          nextCargo = cargoProtium + actual;
+        }
+        set({
+          fuel: {
+            ...previous,
+            protium: nextFill.toString(),
+            cargoProtium: nextCargo.toString(),
+          },
+        });
+      }
+      await runCommand(
+        direction === 'to_tank' ? 'Перекачка в бак' : 'Перекачка в трюм',
+        async (key) => {
+          const result = await api.tank(entityId, direction, quantity.toString(), key);
+          pushLive('tank', `Protium ${direction === 'to_tank' ? '→ бак' : '→ трюм'}: ${quantity}`);
+          triggerOsc('ui');
+          void get().refreshFuel();
+          return result;
+        },
+        rollback,
+      );
+    },
+
+    setCourse: async (glyph, entityId) => {
+      const id = entityId ?? get().selectedEntityId;
+      if (!id) return;
+      await runCommand('Курс по глифу', async (key) => {
+        const result = await api.course(id, glyph, key);
+        set({ highlightGlyph: glyph, glyphDraft: glyph });
+        pushLive('course', `Курс проложен к ${glyph}`);
+        triggerOsc('ui');
+        void get().refreshRadar();
+        void get().refreshFuel();
+        return result;
+      });
+    },
+
+    setHeading: async (headingDeg, hours, entityId) => {
+      const id = entityId ?? get().selectedEntityId;
+      if (!id) return;
+      await runCommand('Курс по азимуту', async (key) => {
+        const result = await api.heading(id, headingDeg, hours, key);
+        pushLive('course', `Азимут ${headingDeg}° на ${hours} ч принят`);
+        triggerOsc('ui');
+        void get().refreshRadar();
+        void get().refreshFuel();
+        return result;
+      });
+    },
+
+    sendPulse: async (angleStart, angleEnd, entityId) => {
+      const id = entityId ?? get().selectedEntityId;
+      if (!id) return;
+      await runCommand('Импульс сканера', async (key) => {
+        const result = await api.pulse(id, angleStart, angleEnd, key);
+        pushLive('scan_pulse', `Импульс ${angleStart}°–${angleEnd}° (дальность ${result.maxRadius})`);
+        triggerOsc('wave');
+        void get().refreshRadar();
+        return result;
+      });
+    },
+
+    sendChat: async (message, angleStart, angleEnd, entityId) => {
+      const id = entityId ?? get().selectedEntityId;
+      if (!id) return;
+      await runCommand('Сообщение в эфир', async (key) => {
+        const result = await api.chat(id, angleStart, angleEnd, message, key);
+        pushLive('chat_message', `Передано в эфир ${angleStart}°–${angleEnd}°: «${message}»`);
+        triggerOsc('comms');
+        void get().refreshRadar();
+        return result;
+      });
+    },
+
+    saveMiningSettings: async (body) => {
+      const result = await runCommand('Настройки добычи', (key) =>
+        api.miningSettings(body, key),
+      );
+      if (result) {
+        pushLive('mining', `Добыча обновлена: ${result.enabled ? 'вкл' : 'выкл'}`);
+        triggerOsc('ui');
+        set((s) => ({ mechanicVersion: s.mechanicVersion + 1 }));
+        return true;
+      }
+      return false;
+    },
+
+    buildOrder: async (entityId, blueprintId, components) => {
+      const result = await runCommand('Заказ постройки', (key) =>
+        api.executeMechanic('construction', entityId, { blueprintId, components }, key),
+      );
+      if (result) {
+        pushLive('construction', `Заказ постройки ${blueprintId} принят`);
+        triggerOsc('ui');
+        set((s) => ({ mechanicVersion: s.mechanicVersion + 1 }));
+        return true;
+      }
+      return false;
+    },
+
+    craftOrder: async (entityId, mechanicKey, blueprintId) => {
+      const result = await runCommand('Запуск производства', (key) =>
+        api.executeMechanic(mechanicKey, entityId, { blueprintId }, key),
+      );
+      if (result) {
+        pushLive('craft', `Производство ${blueprintId} запущено (${mechanicKey})`);
+        triggerOsc('ui');
+        set((s) => ({ mechanicVersion: s.mechanicVersion + 1 }));
+        return true;
+      }
+      return false;
+    },
+
+    saveAiProgram: async (entityId, program, enabled) => {
+      const result = await runCommand('Сохранение программы ИИ', (key) =>
+        api.aiSetProgram(entityId, program, enabled, key),
+      );
+      if (result) {
+        pushLive('ai', `Программа ИИ сохранена (${result.status})`);
+        triggerOsc('ui');
+        return true;
+      }
+      return false;
+    },
+
+    aiControl: async (entityId, action) => {
+      const result = await runCommand(`ИИ: ${action}`, (key) =>
+        api.aiControl(entityId, action, key),
+      );
+      if (result) {
+        pushLive('ai', `ИИ: ${action} → ${result.status}`);
+        triggerOsc('ui');
+        return true;
+      }
+      return false;
+    },
+
+    aiDelete: async (entityId) => {
+      const result = await runCommand('Очистка программы ИИ', (key) =>
+        api.aiDeleteProgram(entityId, key),
+      );
+      if (result) {
+        pushLive('ai', 'Программа ИИ удалена');
+        triggerOsc('ui');
+        return true;
+      }
+      return false;
+    },
+
+    handleEnvelope: (envelope) => {
+      if (envelope.causationId) {
+        pendingTable.resolve(envelope.causationId);
+        set({ pending: pendingTable.list() });
+      }
+      const payload = envelope.payload ?? {};
+      const selected = get().selectedEntityId;
+      const entityId = payloadString(payload, 'entityId');
+      const forSelected = !entityId || entityId === selected;
+
+      switch (envelope.type) {
+        case 'clock.tick': {
+          const currentTurn = Number(payload.turn ?? envelope.turn);
+          const nextTickUtc = (payload.nextTickUtc as string | null | undefined) ?? get().clock?.nextTickUtc ?? null;
+          const tickDurationMs = Number(payload.tickDurationMs ?? 0);
+          const clock = get().clock;
+          const conservation = payload.conservationBalanced;
+          if (clock) {
+            set({
+              clock: {
+                ...clock,
+                currentTurn,
+                nextTickUtc,
+                secondsUntilNextTick: nextTickUtc
+                  ? Math.max(0, Math.round((Date.parse(nextTickUtc) - (Date.now() + get().timeOffsetMs)) / 1000))
+                  : clock.secondsUntilNextTick,
+                metrics: clock.metrics
+                  ? { ...clock.metrics, lastTickMs: tickDurationMs }
+                  : clock.metrics,
+              },
+            });
+          }
+          if (typeof conservation === 'boolean' && get().overview?.conservationSummary) {
+            const overview = get().overview!;
+            set({ overview: { ...overview, conservationSummary: { ...overview.conservationSummary, isBalanced: conservation } } });
+          }
+          break;
+        }
+        case 'entity.fuel.updated':
+          if (forSelected) {
+            void get().refreshFuel();
+            void get().refreshCargo();
+          }
+          break;
+        case 'entity.cargo.delta':
+          if (forSelected) {
+            void get().refreshCargo();
+            void get().refreshFuel();
+            pushLive('cargo', 'Трюм обновлён');
+          }
+          break;
+        case 'entity.nav.updated':
+          if (forSelected) {
+            void get().refreshRadar();
+            pushLive('nav', 'Навигация обновлена');
+          }
+          break;
+        case 'entity.antenna.updated':
+          if (forSelected) {
+            const mode = payloadString(payload, 'mode');
+            const online = Boolean(payload.online);
+            const offlineUntilTurn = Number(payload.offlineUntilTurn ?? 0);
+            const current = get().antenna;
+            if (mode) {
+              set({
+                antenna: {
+                  mode,
+                  online,
+                  offlineUntilTurn,
+                  offlineUntilUtc: online
+                    ? null
+                    : current?.offlineUntilUtc ?? new Date(Date.now() + get().timeOffsetMs + 30_000).toISOString(),
+                  currentTurn: Number(payload.currentTurn ?? get().clock?.currentTurn ?? 0),
+                  range: current?.range ?? 0,
+                  beam: current?.beam ?? 0,
+                  sketch: current?.sketch ?? true,
+                },
+              });
+            }
+            void get().refreshRadar();
+          }
+          break;
+        case 'entity.mechanic.updated': {
+          const key = payloadString(payload, 'mechanicKey') ?? 'mechanic';
+          const status = payloadString(payload, 'status') ?? '';
+          if (forSelected) {
+            pushLive(key, `Механика ${key}: ${status || 'обновлено'}`);
+            set((s) => ({ mechanicVersion: s.mechanicVersion + 1 }));
+          }
+          break;
+        }
+        case 'entity.lifecycle': {
+          const action = payloadString(payload, 'action') ?? '';
+          const name = payloadString(payload, 'displayName') ?? entityId ?? '';
+          pushLive('lifecycle', `Сущность ${name}: ${action === 'created' ? 'создана' : action === 'deleted' ? 'удалена' : action}`);
+          void get().refreshObjects();
+          void get().refreshRadar();
+          break;
+        }
+        case 'radar.wave.emitted': {
+          const kind = payloadString(payload, 'kind') ?? 'pulse';
+          const waveId = payload.waveId ?? '';
+          pushLive('wave', `Волна #${waveId} (${kind}) запущена`);
+          triggerOsc('wave', 1);
+          void get().refreshRadar();
+          break;
+        }
+        case 'radar.echo.received': {
+          const glyph = payloadString(payload, 'glyph') ?? '';
+          pushLive('echo', `Эхо: контакт ${glyph}${payload.newDiscovery ? ' · новое открытие' : ''}`);
+          triggerOsc('echo', 0.8);
+          void get().refreshRadar();
+          break;
+        }
+        case 'radar.alert.received': {
+          const origin = payloadString(payload, 'originGlyph') ?? '';
+          const bearing = payload.bearingDeg ?? '?';
+          pushLive('alert', `Чужой импульс с пеленга ${bearing}° ${origin}`);
+          triggerOsc('alert', 1);
+          break;
+        }
+        case 'radar.waves.synced': {
+          const waves = Array.isArray(payload.waves) ? payload.waves : [];
+          const current = get().radar;
+          if (current && waves.length >= 0) {
+            set({ radar: { ...current, waves: waves as PolarSnapshot['waves'] } });
+          }
+          break;
+        }
+        case 'comms.message.received': {
+          const message = payloadString(payload, 'message') ?? '';
+          const glyph = payloadString(payload, 'senderGlyph') ?? payloadString(payload, 'originGlyph') ?? '';
+          pushLive('comms', `Эфир ${glyph}: «${message}»`);
+          triggerOsc('comms', 1);
+          break;
+        }
+        default:
+          break;
+      }
+    },
+
+    handleTickBundle: (bundle) => {
+      const clock = get().clock;
+      if (clock) {
+        set({
+          clock: {
+            ...clock,
+            currentTurn: bundle.turn,
+            nextTickUtc: bundle.nextTickUtc ?? clock.nextTickUtc,
+            metrics: clock.metrics
+              ? { ...clock.metrics, lastTickMs: bundle.tickDurationMs }
+              : clock.metrics,
+          },
+        });
+      }
+      if (typeof bundle.conservationBalanced === 'boolean' && get().overview?.conservationSummary) {
+        const overview = get().overview!;
+        set({
+          overview: {
+            ...overview,
+            conservationSummary: { ...overview.conservationSummary, isBalanced: bundle.conservationBalanced },
+          },
+        });
+      }
+    },
+  };
+
+  return state;
+});
