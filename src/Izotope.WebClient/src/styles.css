@@ -1,0 +1,3 @@
+:root { color-scheme: dark; }
+body { margin: 0; background: #07090c; color: #cdd6de; font-family: system-ui, sans-serif; }
+.boot-screen { display: grid; place-items: center; height: 100vh; letter-spacing: 0.2em; color: #4fa8a0; }

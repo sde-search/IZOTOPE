@@ -45,3 +45,8 @@ mcp/logs/
 
 # Локальный конфиг OpenCode (разрешения инструментов)
 opencode.json
+
+# Real-Time WebClient
+src/Izotope.WebClient/node_modules/
+src/Izotope.Server/wwwroot/app/
+!src/Izotope.WebClient/package-lock.json

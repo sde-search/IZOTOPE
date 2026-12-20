@@ -1,0 +1,157 @@
+import { request } from './client';
+import type {
+  AiProgram, AiStatus, AntennaStatus, BlueprintCatalogItem, BlueprintMaterialRow,
+  CargoState, ConstructionPlan, ConstructionStatus, CraftPlan, CraftStatus,
+  CraftStatus as CraftStatusType, EntityDetails, EventRow, FuelState, MechanicsSchema,
+  MiningStatus, OwnedObject, PlayerMe, PolarSnapshot, PropertyCatalogItem, ShipBlueprintNode,
+  SubstanceRow, TurnClock, WorldOverview,
+} from './types';
+
+export const api = {
+  me: () => request<PlayerMe>('/api/auth/me'),
+  objects: () => request<{ objects: OwnedObject[] }>('/api/mechanics/objects'),
+  radar: (entityId: string) =>
+    request<PolarSnapshot>(`/api/radar/polar?entityId=${encodeURIComponent(entityId)}`),
+  fuel: (entityId: string) =>
+    request<FuelState>(`/api/ship/fuel?entityId=${encodeURIComponent(entityId)}`),
+  cargo: (entityId: string) =>
+    request<CargoState>(`/api/ship/cargo?entityId=${encodeURIComponent(entityId)}`),
+  antenna: (entityId: string) =>
+    request<AntennaStatus>(`/api/antenna/status?entityId=${encodeURIComponent(entityId)}`),
+  setAntenna: (entityId: string, mode: string, idempotencyKey: string) =>
+    request<AntennaStatus>('/api/antenna/mode', {
+      method: 'POST',
+      idempotencyKey,
+      body: { entityId, mode },
+    }),
+  clock: () => request<TurnClock>('/api/turns/clock'),
+  overview: () => request<WorldOverview>('/api/world/overview'),
+  events: (limit = 200) => request<EventRow[]>(`/api/events?limit=${limit}`),
+  entity: (id: string) => request<EntityDetails>(`/api/world/entity/${encodeURIComponent(id)}`),
+  substances: () => request<{ substances: SubstanceRow[] }>('/api/world/substances'),
+  mechanics: () => request<MechanicsSchema[]>('/api/mechanics'),
+  blueprintCatalog: () => request<BlueprintCatalogItem[]>('/api/blueprints'),
+  shipBlueprint: () => request<ShipBlueprintNode>('/api/ship/blueprint'),
+  properties: () => request<{ properties: PropertyCatalogItem[] }>('/api/dev/properties'),
+  blueprintMaterials: () => request<BlueprintMaterialRow[]>('/api/dev/blueprint-materials'),
+  constructionPlan: (entityId: string, blueprintId: string) =>
+    request<ConstructionPlan>(
+      `/api/mechanics/construction/plan?entityId=${encodeURIComponent(entityId)}&blueprintId=${encodeURIComponent(blueprintId)}`,
+    ),
+  constructionStatus: (entityId: string) =>
+    request<ConstructionStatus>(
+      `/api/mechanics/construction/status?entityId=${encodeURIComponent(entityId)}`,
+    ),
+  miningStatus: (entityId: string) =>
+    request<MiningStatus>(
+      `/api/mechanics/mining/status?entityId=${encodeURIComponent(entityId)}`,
+    ),
+  miningSettings: (
+    body: { entityId: string; enabled?: boolean; substance?: number | null; key?: string },
+    idempotencyKey: string,
+  ) =>
+    request<{
+      entityId: string;
+      enabled: boolean;
+      keys: string[];
+      substances: Record<string, number | null>;
+    }>('/api/mechanics/mining/settings', {
+      method: 'PUT',
+      idempotencyKey,
+      body,
+    }),
+  craftBlueprints: () =>
+    request<{ blueprints: Array<{ blueprintId: string; name: string; category: string }> }>(
+      '/api/mechanics/craft/blueprints',
+    ),
+  craftPlan: (entityId: string, blueprintId: string) =>
+    request<CraftPlan>(
+      `/api/mechanics/craft/plan?entityId=${encodeURIComponent(entityId)}&blueprintId=${encodeURIComponent(blueprintId)}`,
+    ),
+  craftStatus: (entityId: string) =>
+    request<CraftStatusType>(
+      `/api/mechanics/craft/status?entityId=${encodeURIComponent(entityId)}`,
+    ),
+  executeMechanic: (
+    mechanicKey: string,
+    entityId: string,
+    fields: Record<string, unknown>,
+    idempotencyKey: string,
+  ) =>
+    request<{ mechanic: string; entityId: string; applied: number }>(
+      `/api/mechanics/${encodeURIComponent(mechanicKey)}/execute`,
+      {
+        method: 'POST',
+        idempotencyKey,
+        body: { entityId, fields },
+      },
+    ),
+  tank: (
+    entityId: string,
+    direction: 'to_tank' | 'to_cargo',
+    amount: string,
+    idempotencyKey: string,
+  ) =>
+    api.executeMechanic('tank', entityId, { direction, amount }, idempotencyKey),
+  course: (entityId: string, glyph: string, idempotencyKey: string) =>
+    request<{ message: string; glyph: string; speed: number }>('/api/glyphs/course', {
+      method: 'POST',
+      idempotencyKey,
+      body: { entityId, glyph },
+    }),
+  heading: (entityId: string, headingDeg: number, hours: number, idempotencyKey: string) =>
+    request<{ message: string; headingDeg: number; hours: number; speed: number }>(
+      '/api/glyphs/heading',
+      {
+        method: 'POST',
+        idempotencyKey,
+        body: { entityId, headingDeg, hours },
+      },
+    ),
+  pulse: (entityId: string, angleStart: number, angleEnd: number, idempotencyKey: string) =>
+    request<{ waveId: number; kind: string; maxRadius: number; speed: number }>('/api/scan/pulse', {
+      method: 'POST',
+      idempotencyKey,
+      body: { entityId, angleStart, angleEnd },
+    }),
+  chat: (
+    entityId: string,
+    angleStart: number,
+    angleEnd: number,
+    message: string,
+    idempotencyKey: string,
+  ) =>
+    request<{ waveId: number; kind: string; maxRadius: number; speed: number }>('/api/scan/chat', {
+      method: 'POST',
+      idempotencyKey,
+      body: { entityId, angleStart, angleEnd, message },
+    }),
+  aiStatus: (entityId: string) =>
+    request<AiStatus>(`/api/mechanics/ai/status?entityId=${encodeURIComponent(entityId)}`),
+  aiSetProgram: (
+    entityId: string,
+    program: AiProgram,
+    enabled: boolean | undefined,
+    idempotencyKey: string,
+  ) =>
+    request<AiStatus>('/api/mechanics/ai/program', {
+      method: 'PUT',
+      idempotencyKey,
+      body: { entityId, program, enabled },
+    }),
+  aiControl: (
+    entityId: string,
+    action: 'pause' | 'resume' | 'restart',
+    idempotencyKey: string,
+  ) =>
+    request<AiStatus>('/api/mechanics/ai/control', {
+      method: 'POST',
+      idempotencyKey,
+      body: { entityId, action },
+    }),
+  aiDeleteProgram: (entityId: string, idempotencyKey: string) =>
+    request<{ entityId: string; cleared: boolean }>(
+      `/api/mechanics/ai/program?entityId=${encodeURIComponent(entityId)}`,
+      { method: 'DELETE', idempotencyKey },
+    ),
+};

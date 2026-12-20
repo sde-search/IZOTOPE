@@ -211,4 +211,17 @@ app.MapDiscoveredEndpoints(EndpointHost.Game);
 app.MapAdminEndpoints(allowAutoKey: false);
 app.MapHub<GameHub>("/hubs/game");
 
+// SPA fallback нового Real-Time клиента (/app/): статика отдаётся UseStaticFiles,
+// глубокие ссылки и корень /app/ получают index.html. Только игровой сервер.
+app.MapGet("/app/{*path}", (IWebHostEnvironment env) =>
+{
+    var webRoot = string.IsNullOrWhiteSpace(env.WebRootPath)
+        ? Path.Combine(env.ContentRootPath, "wwwroot")
+        : env.WebRootPath;
+    var index = Path.Combine(webRoot, "app", "index.html");
+    if (!File.Exists(index))
+        return Results.NotFound(new { error = "WebClient не собран: нет wwwroot/app/index.html" });
+    return Results.File(index, "text/html; charset=utf-8");
+});
+
 app.Run();
