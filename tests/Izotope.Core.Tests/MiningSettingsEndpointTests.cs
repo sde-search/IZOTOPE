@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Izotope.Core.Blueprints;
 using Izotope.Core.Constants;
 using Izotope.Core.Storage;
@@ -27,13 +28,60 @@ public class MiningSettingsEndpointTests
     }
 
     [Fact]
-    public void ValidateEnabled_rejects_missing_value()
+    public void ValidateRequest_requires_enabled_or_substance()
     {
-        var missing = MiningSettingsEndpoint.ValidateEnabled(null);
+        var missing = MiningSettingsEndpoint.ValidateRequest(null, hasSubstance: false);
         Assert.NotNull(missing);
         Assert.Equal(400, Assert.IsAssignableFrom<IStatusCodeHttpResult>(missing).StatusCode);
-        Assert.Null(MiningSettingsEndpoint.ValidateEnabled(true));
-        Assert.Null(MiningSettingsEndpoint.ValidateEnabled(false));
+        Assert.Null(MiningSettingsEndpoint.ValidateRequest(true, hasSubstance: false));
+        Assert.Null(MiningSettingsEndpoint.ValidateRequest(false, hasSubstance: false));
+        Assert.Null(MiningSettingsEndpoint.ValidateRequest(null, hasSubstance: true));
+        Assert.Null(MiningSettingsEndpoint.ValidateRequest(true, hasSubstance: true));
+    }
+
+    [Fact]
+    public void TryReadSubstance_accepts_number_string_null_and_rejects_bad_values()
+    {
+        Assert.True(MiningSettingsEndpoint.TryReadSubstance(JsonDocument.Parse("101").RootElement, out var number, out _));
+        Assert.Equal(101u, number);
+        Assert.True(MiningSettingsEndpoint.TryReadSubstance(JsonDocument.Parse("\"206\"").RootElement, out var text, out _));
+        Assert.Equal(206u, text);
+        Assert.True(MiningSettingsEndpoint.TryReadSubstance(JsonDocument.Parse("null").RootElement, out var cleared, out _));
+        Assert.Null(cleared);
+        Assert.True(MiningSettingsEndpoint.TryReadSubstance(JsonDocument.Parse("\"\"").RootElement, out var blank, out _));
+        Assert.Null(blank);
+
+        foreach (var bad in new[] { "0", "-1", "\"abc\"", "true" })
+        {
+            Assert.False(MiningSettingsEndpoint.TryReadSubstance(
+                JsonDocument.Parse(bad).RootElement, out _, out var error));
+            Assert.Contains("substance", error);
+        }
+    }
+
+    [Fact]
+    public void ValidateSubstance_enforces_strict_tier_slag_and_presence_of_channel()
+    {
+        Assert.Null(MiningSettingsEndpoint.ValidateSubstance(101, ["mining.t1"], out var key));
+        Assert.Equal("mining.t1", key);
+
+        var slag = MiningSettingsEndpoint.ValidateSubstance(216, ["mining.t2"], out _);
+        Assert.Equal(400, StatusOf(slag));
+        var slagError = ErrorText(slag);
+        Assert.Contains("шлак", slagError);
+
+        var tierZero = MiningSettingsEndpoint.ValidateSubstance(1, ["mining.t1"], out _);
+        Assert.Equal(400, StatusOf(tierZero));
+
+        var unknown = MiningSettingsEndpoint.ValidateSubstance(999, ["mining.t1"], out _);
+        Assert.Equal(400, StatusOf(unknown));
+
+        var missingChannel = MiningSettingsEndpoint.ValidateSubstance(206, ["mining.t1"], out _);
+        Assert.Equal(400, StatusOf(missingChannel));
+        Assert.Contains("mining.t2", ErrorText(missingChannel));
+
+        var foreignTier = MiningSettingsEndpoint.ValidateSubstance(206, ["mining.t1"], out _);
+        Assert.Equal(400, StatusOf(foreignTier));
     }
 
     [Fact]
@@ -55,20 +103,21 @@ public class MiningSettingsEndpointTests
     }
 
     [Fact]
-    public void BuildEnabledStates_disables_and_reenables_preserving_progress()
+    public void BuildEnabledStates_disables_and_reenables_preserving_progress_and_substance()
     {
         var entity = new WorldEntityRecord
         {
             Id = 20,
-            State = "{\"mining.t1\":{\"lastTickTurn\":4,\"progress\":\"250000\"}}",
+            State = "{\"mining.t1\":{\"lastTickTurn\":4,\"progress\":\"250000\",\"selectedSubstance\":101}}",
         };
 
         var disabled = MiningSettingsEndpoint.BuildEnabledStates(entity, ["mining.t1"], false);
         var (key, json) = Assert.Single(disabled);
         Assert.Equal("mining.t1", key);
         Assert.Contains("\"enabled\":false", json);
+        Assert.Contains("\"selectedSubstance\":101", json);
         Assert.Equal(
-            new MiningState(4, new UInt128(0, 250000), false),
+            new MiningState(4, new UInt128(0, 250000), false, 101),
             MiningStateJson.Parse(json));
 
         var afterDisable = new WorldEntityRecord
@@ -80,9 +129,52 @@ public class MiningSettingsEndpointTests
             afterDisable, ["mining.t1"], true);
         var (_, enabledJson) = Assert.Single(reenabled);
         Assert.DoesNotContain("enabled", enabledJson);
+        Assert.Contains("\"selectedSubstance\":101", enabledJson);
         Assert.Equal(
-            new MiningState(4, new UInt128(0, 250000), true),
+            new MiningState(4, new UInt128(0, 250000), true, 101),
             MiningStateJson.Parse(enabledJson));
+    }
+
+    [Fact]
+    public void BuildStates_sets_substance_only_on_matching_tier_channel()
+    {
+        var entity = new WorldEntityRecord
+        {
+            Id = 20,
+            State = "{\"mining.t1\":{\"lastTickTurn\":2,\"progress\":\"10\",\"selectedSubstance\":101},\"mining.t2\":{\"lastTickTurn\":3,\"progress\":\"20\"}}",
+        };
+
+        var states = MiningSettingsEndpoint.BuildStates(
+            entity, ["mining.t1", "mining.t2"], enabled: null, hasSubstance: true,
+            substance: 206, targetKey: "mining.t2");
+        var byKey = states.ToDictionary(pair => pair.Key, pair => MiningStateJson.Parse(pair.Json));
+
+        Assert.Equal(101u, byKey["mining.t1"].SelectedSubstance);
+        Assert.Equal(206u, byKey["mining.t2"].SelectedSubstance);
+        Assert.Equal(3, byKey["mining.t2"].LastTickTurn);
+        Assert.Equal(new UInt128(0, 20), byKey["mining.t2"].Progress);
+    }
+
+    [Fact]
+    public void BuildStates_clears_substance_on_all_channels_when_null()
+    {
+        var entity = new WorldEntityRecord
+        {
+            Id = 20,
+            State = "{\"mining.t1\":{\"selectedSubstance\":101,\"enabled\":false},\"mining.t2\":{\"selectedSubstance\":206}}",
+        };
+
+        var states = MiningSettingsEndpoint.BuildStates(
+            entity, ["mining.t1", "mining.t2"], enabled: null, hasSubstance: true,
+            substance: null, targetKey: null);
+
+        foreach (var (_, json) in states)
+        {
+            var parsed = MiningStateJson.Parse(json);
+            Assert.Null(parsed.SelectedSubstance);
+        }
+
+        Assert.False(MiningStateJson.Parse(states.Single(pair => pair.Key == "mining.t1").Json).Enabled);
     }
 
     [Fact]
@@ -111,6 +203,11 @@ public class MiningSettingsEndpointTests
 
     private static int StatusOf(IResult? result) =>
         result is IStatusCodeHttpResult status ? status.StatusCode ?? 0 : 0;
+
+    private static string ErrorText(IResult? result) =>
+        result is IValueHttpResult { Value: { } value }
+            ? value.GetType().GetProperty("error")?.GetValue(value) as string ?? ""
+            : "";
 
     private static GameProperty Property(string id, string reader) => new()
     {

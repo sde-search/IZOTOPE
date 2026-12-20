@@ -141,16 +141,57 @@ public class MiningSettingsTests
     }
 
     [Fact]
-    public void From_sets_max_radius_to_min_when_max_is_smaller()
+    public void From_falls_back_to_default_radius_when_values_are_invalid()
     {
-        var settings = MiningSettings.From(1, new Dictionary<string, string>(StringComparer.Ordinal)
+        var reversed = MiningSettings.From(1, new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["min_radius_days"] = "5",
             ["max_radius_days"] = "2",
         });
+        Assert.Equal(5, reversed.MinRadiusDays);
+        Assert.Equal(5, reversed.MaxRadiusDays);
 
-        Assert.Equal(5, settings.MinRadiusDays);
-        Assert.Equal(5, settings.MaxRadiusDays);
+        var zeroMinTier2 = MiningSettings.From(2, new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["min_radius_days"] = "0",
+            ["max_radius_days"] = "2",
+        });
+        Assert.Equal(1, zeroMinTier2.MinRadiusDays);
+        Assert.Equal(2, zeroMinTier2.MaxRadiusDays);
+
+        var zeroMaxTier3 = MiningSettings.From(3, new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["min_radius_days"] = "2",
+            ["max_radius_days"] = "0",
+        });
+        Assert.Equal(2, zeroMaxTier3.MinRadiusDays);
+        Assert.Equal(10, zeroMaxTier3.MaxRadiusDays);
+
+        var bothZeroTier3 = MiningSettings.From(3, new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["min_radius_days"] = "0",
+            ["max_radius_days"] = "0",
+        });
+        Assert.Equal(1, bothZeroTier3.MinRadiusDays);
+        Assert.Equal(10, bothZeroTier3.MaxRadiusDays);
+    }
+
+    [Fact]
+    public void Validate_rejects_zero_min_radius()
+    {
+        var errors = MiningSettings.Validate(1, new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["min_radius_days"] = "0",
+        });
+        Assert.Contains(errors, error =>
+            error.Contains("Мин. радиус добычи") && error.Contains("не меньше 1"));
+    }
+
+    [Fact]
+    public void Schema_marks_substance_pick_as_deprecated()
+    {
+        var pick = MiningSettings.SchemaFor(1).Single(parameter => parameter.Name == "substance_pick");
+        Assert.Contains("Устаревший", pick.Description);
     }
 
     [Fact]

@@ -305,7 +305,7 @@
 - Тесты: `WorldSettingsTests` (проверка `^0\.0\.\d+$`, `!= "1"`), новый `VersionTests` (4: формат `Number`, `CommitShort` 7 hex/пусто, `Commit` 40 hex/пусто, префикс); `tests/ui/harness.js` — опция `versionInfo` и маршрут `/api/version` (default `0.0.42`/`abcdef1`), `admin.test.js` — `#adminVersion` `0.0.42 · abcdef1`, бейдж `v0.0.42 · abcdef1 · админка`, панель окружений с хэшем. Документы: `docs/admin.md`, `docs/ci_cd.md`, `AGENTS.md`. План: `Documents/plans/2026-12-19_20-13_versioning_auto.md`.
 - Live `2f93fd5` (коммит с `[v0.0.224]`): Deploy test OK, все 4 сервиса active; `/api/version` test 7778/5181 — `version 0.0.224`, `commitShort 2f93fd5`, `assemblyVersion 0.0.224.0`; overview test — `0.0.224 · 2f93fd5`, prod не деплоился (`1`, ожидаемо); `/` и `/admin.html` отдают `version.js?v=20261219-version` / `admin.js?v=20261219-version`; следующий коммит (docs) получил `[v0.0.225]` и версия растёт автоматически.
 
-## Добыча `mining.t1/t2/t3` — ближайшее тело, дистанция, прогресс, статус (`[Добавлено 2026-12-19]`)
+## Добыча `mining.t1/t2/t3` — ближайшее тело, дистанция, прогресс, статус (`[Добавлено 2026-12-19]`, `[Устарело 2026-12-20]`) — заменено разделом «Добыча: выбор вещества и fallback цели» ниже.
 
 - Ключи/7 параметров свойств прежние; дефолты `rate` 10/50/100 квант/ч, `min_radius_days=1`, `max_radius_days` 1/5/10 (Вариант A: T3 100%, T2 50%, T1 10%; 1 день = `units_per_day=1000` ед.). Радиус = `min+(max−min)×PowerSharePermille/1000`; максимум при 1000‰ доли `power_substance` (110/206/321), при 0 — минимальный радиус 1 дн. Шлак 216 не выбирается `PickSubstance` и не разрешён как `power_substance`.
 - Цель — только одна ближайшая разрешённая: `MiningMath.IsAllowedTarget` (корабли нельзя; чужие не-небесные постройки нельзя; звёзды/планеты любого контроллера, свои постройки и нейтральные можно; фильтр `target`); выбор `WorldRepository.FindNearestAllowedTargetAsync` (SQL-фильтр до `LIMIT 1`, порядок `d², id`), в `IWorldView` есть дефолтная реализация для фейков.
@@ -339,7 +339,7 @@
 
 - План: `Documents/plans/2026-12-20_12-51_object_panel_and_ai_objects.md`.
 - `GET /api/mechanics/objects` (Bearer) — `Features/Mechanics/Objects/ObjectsEndpoint.cs`, `WorldRepository.GetOwnedEntitiesAsync(playerId, shipId)`; возвращает корабль + сущности с `controller_player_id == player_id`: `id` строкой, `name/displayName/templateName/blueprintId/x/y/isShip/hasAi/hasMining/hasCargo/mechanics[]`.
-- `PUT /api/mechanics/mining/settings` (`MiningSettingsEndpoint.cs`, Bearer, `Idempotency-Key`, `{entityId?, enabled}`) — доступ как в статусе (400/401/403/404/503), `EntityCommandGate`, меняет `enabled` у всех `mining.t1/t2/t3` сущности, сохраняя `lastTickTurn/progress`.
+- `PUT /api/mechanics/mining/settings` (`MiningSettingsEndpoint.cs`, Bearer, `Idempotency-Key`, `{entityId?, enabled}`) — доступ как в статусе (400/401/403/404/503), `EntityCommandGate`, меняет `enabled` у всех `mining.t1/t2/t3` сущности, сохраняя `lastTickTurn/progress`. `[Изменено 2026-12-20]` Принимает также `substance` (`{entityId?, enabled?, substance?}`, хотя бы одно из `enabled`/`substance`); см. «Добыча: выбор вещества и fallback цели» ниже.
 - `MiningState.Enabled = true`; `MiningStateJson` понимает `enabled` (false → false, отсутствие → true), сериализует `enabled:false` только при выключении; `MiningMechanicBase` при `enabled=false` возвращает `[]` без списания/прогресса; `MiningChannelStatus.Enabled` в `GET /api/mechanics/mining/status`, при выключении в `blockedReasons` — `disabled`. Состояние всех ключей `mining.tN` пишется одной SQL-операцией `WorldRepository.UpdateMechanicStatesAsync` (COALESCE || patch); gate захватывается после проверки доступа.
 - `GET /api/ship/cargo?entityId=` и `GET /api/ship/fuel?entityId=` — `CargoEndpoint`/`FuelEndpoint` проверяют владельца (400/403/404), без параметра работают для корабля игрока.
 - UI `/ai.html`: секция «Мои объекты с ИИ» (`#aiObjects`), фильтр `hasAi === true`, выбор объекта грузит статус; `?embed=1` скрывает шапку (`body.ai-embed`).
@@ -360,6 +360,16 @@
 - Проверки: `dotnet build` — 0 ошибок; `dotnet test` — **732/732**; `cd tests/ui && npm test` — **151/151**; Python — **40/40**. Живой запуск конструктора: `GET /api/dev/mechanics` → 200.
 - Задачи по доработке механики добычи и управлению построенными кораблями заведены issue в Gitea (enot/IZOTOPE): #1 выбор вещества/1 майнер = 1 вещество, #2 fallback выбора цели, #3 управление построенными кораблями (`ai`/`speed`), #4–#7 баги и техдолг добычи, #8 остатки по координатам-глифам.
 
+## Добыча: выбор вещества и fallback цели (`[Добавлено 2026-12-20]`)
+
+- Issue Gitea: #1 (выбор вещества), #2 (fallback), #4 (`CanDeleteTarget`), #5 (`InReach`/радиус), #6 (краевые случаи/статус), #7 (тесты/рефакторинг).
+- 1 майнер = 1 вещество своего тира: `state["mining.tN"].selectedSubstance` (старые состояния → `no_substance`), `PUT /api/mechanics/mining/settings {entityId?, enabled?, substance?}` (t1 101..112, t2 201..215 без 216, t3 301..322; 216/чужой/неизвестный → 400), ответ `{entityId, enabled, keys, substances}`; `GET /api/mechanics/mining/status` → `selectedSubstance`, `selectedSubstanceName`, `allowedSubstances[{ledgerId,name}]`, `effectiveRateMilliPerHour` (0 при простое), причина `no_substance`; `substance_pick` устарел, `MiningMath.PickSubstance` удалён.
+- Fallback: `IWorldView.FindNearestAllowedTargetAsync(..., LedgerId? substance)` + SQL по `ledger_accounts` (`credits > debits`), сортировка `d²,id`; нет подходящей — `<nearby> target_no_substance`; пустая ближайшая цель удаляется, тик идёт к следующей.
+- Удаление цели: `Properties.Count == 0` для всех шаблонов + нет детей (`IWorldView.HasChildrenAsync`/`parent_entity_id`).
+- `MiningMath.InReach` удалён (радиус действует на все цели); `MiningSettings.Validate` требует радиус ≥ 1 дня, `From` откатывается к дефолтам; `SubstanceComposition.FeedSharePermille(cell, 216) == 0`; потеря `planned − amount` — намеренная с комментарием/тестом.
+- `MiningSettings` → `MiningSettings.cs`/`.Schema.cs`/`.Validation.cs`, `MiningSubstances`; `MiningSettingsEndpoint` (+`.Rules`), `MiningMechanicBase` (+`MiningTargetCleanup`), `MiningChannelAnalyzer`, `MiningSubstanceOption`; UI `object-panel.js` — select вещества + PUT; `docs/ai_automation.md`, `docs/substances.md`.
+- Проверки: ядро **747/747** (`MiningSubstancesTests`, `MiningTargetSqlTests` на PostgreSQL), UI **151/151**, Python **40/40**; живой `/opt/izotope/data` и `Data/*.json` не менялись — старые объекты покажут `no_substance` до выбора вещества в панели/API.
+
 ## Проверки
 
 ```
@@ -372,6 +382,8 @@ cd tests/ui && npm test     # 101 на момент записи
 # 2026-12-20: dotnet test — 720 (панель объекта/объекты ИИ/тумблер добычи); UI 148
 # 2026-12-20: dotnet test — 730 (координаты только глифами); UI 151; Python 40
 # 2026-12-20: dotnet test — 732 (после GlyphCodec в конструкторе и WorldMapAuthTests); UI 151; Python 40
+# 2026-12-20: dotnet test — 746 (добыча: выбор вещества, fallback, безопасное удаление); UI 151; Python 40
+# 2026-12-20: dotnet test — 747 (поправки ревью: TryTierOf, From, IsEmpty); UI 151; Python 40
 ```
 
 Индекс символов: `grep -P '^Имя\t' .tags`; пересборка:

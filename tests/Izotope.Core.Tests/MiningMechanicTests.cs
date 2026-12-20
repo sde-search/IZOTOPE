@@ -135,6 +135,17 @@ public class MiningMechanicTests
         Assert.Equal("{\"lastTickTurn\":3,\"progress\":\"7\"}", enabledJson);
         Assert.DoesNotContain("enabled", enabledJson);
         Assert.True(MiningStateJson.Parse("{\"lastTickTurn\":2}").Enabled);
+        Assert.Null(MiningStateJson.Parse("{\"lastTickTurn\":2}").SelectedSubstance);
+
+        var selected = MiningStateJson.Parse(
+            "{\"lastTickTurn\":4,\"progress\":\"5\",\"selectedSubstance\":101}");
+        Assert.Equal(new MiningState(4, new UInt128(0, 5), true, 101), selected);
+        Assert.Equal(
+            206u,
+            MiningStateJson.Parse("{\"selectedSubstance\":\"206\"}").SelectedSubstance);
+        var selectedJson = MiningStateJson.Serialize(selected);
+        Assert.Contains("\"selectedSubstance\":101", selectedJson);
+        Assert.Equal(selected, MiningStateJson.Parse(selectedJson));
     }
 
     [Fact]
@@ -495,7 +506,7 @@ public class MiningMechanicTests
     }
 
     [Fact]
-    public async Task Tick_substance_pick_chooses_lowest_highest_or_richest()
+    public async Task Tick_mines_selected_substance_and_ignores_substance_pick()
     {
         var cells = new[] { new MaterialFill(Tier1Substance, new UInt128(0, 1000)) };
         var target = Balances(
@@ -503,41 +514,94 @@ public class MiningMechanicTests
             (new LedgerId(102), 500),
             (Tier1Substance, 500));
 
-        var lowestWorld = World(
-            [Planet(20, 100, 200)],
-            targetBalances: Targets((20, target)));
-        var lowest = Runtime(
-            WithCargo(MiningProp(1, ("rate", "100"), ("substance_pick", "lowest"))),
-            cells,
-            lowestWorld);
-        var lowestTransfer = TransferOf(
-            await new MiningT1Mechanic().OnTickAsync(lowest));
-        Assert.Equal(new LedgerId(101), lowestTransfer.Asset);
-        Assert.Equal(new UInt128(0, 10), lowestTransfer.Amount);
+        foreach (var pick in new[] { "lowest", "highest", "richest" })
+        {
+            var world = World(
+                [Planet(20, 100, 200)],
+                targetBalances: Targets((20, target)));
+            var runtime = Runtime(
+                WithCargo(MiningProp(1, ("rate", "100"), ("substance_pick", pick))),
+                cells,
+                world,
+                selectedSubstance: 102);
 
-        var highestWorld = World(
-            [Planet(20, 100, 200)],
-            targetBalances: Targets((20, target)));
-        var highest = Runtime(
-            WithCargo(MiningProp(1, ("rate", "100"), ("substance_pick", "highest"))),
-            cells,
-            highestWorld);
-        var highestTransfer = TransferOf(
-            await new MiningT1Mechanic().OnTickAsync(highest));
-        Assert.Equal(Tier1Substance, highestTransfer.Asset);
-        Assert.Equal(new UInt128(0, 100), highestTransfer.Amount);
+            var transfer = TransferOf(await new MiningT1Mechanic().OnTickAsync(runtime));
+            Assert.Equal(new LedgerId(102), transfer.Asset);
+            Assert.Equal(new UInt128(0, 100), transfer.Amount);
+        }
 
-        var richestWorld = World(
+        var noSelectionWorld = World(
             [Planet(20, 100, 200)],
             targetBalances: Targets((20, target)));
-        var richest = Runtime(
-            WithCargo(MiningProp(1, ("rate", "100"), ("substance_pick", "richest"))),
+        var noSelection = Runtime(
+            WithCargo(MiningProp(1, ("rate", "100"))),
             cells,
-            richestWorld);
-        var richestTransfer = TransferOf(
-            await new MiningT1Mechanic().OnTickAsync(richest));
-        Assert.Equal(new LedgerId(102), richestTransfer.Asset);
-        Assert.Equal(new UInt128(0, 100), richestTransfer.Amount);
+            noSelectionWorld,
+            withSelection: false);
+        Assert.Empty(await new MiningT1Mechanic().OnTickAsync(noSelection));
+
+        var foreignWorld = World(
+            [Planet(20, 100, 200)],
+            targetBalances: Targets((20, target)));
+        var foreign = Runtime(
+            WithCargo(MiningProp(1, ("rate", "100"))),
+            cells,
+            foreignWorld,
+            selectedSubstance: 206);
+        Assert.Empty(await new MiningT1Mechanic().OnTickAsync(foreign));
+
+        var slagWorld = World(
+            [Planet(20, 100, 200)],
+            targetBalances: Targets((20, Balances((SubstanceLedgers.Slag, 1000)))));
+        var slag = Runtime(
+            WithCargo(MiningProp(2, ("rate", "100"))),
+            [new MaterialFill(new LedgerId(206), new UInt128(0, 1000))],
+            slagWorld,
+            selectedSubstance: 216);
+        Assert.Empty(await new MiningT2Mechanic().OnTickAsync(slag));
+    }
+
+    [Fact]
+    public async Task Tick_two_miners_mine_same_target_independently()
+    {
+        var target = Planet(20, 100, 300);
+        var targetBalances = Balances((OtherTier1, 1000), (new LedgerId(206), 1000));
+        var shipA = Ship(10, 100, 200, controller: 1001);
+        var shipB = Ship(11, 100, 200, controller: 1002);
+        var worldA = new FakeWorld(
+            shipA,
+            [shipA, target],
+            new Dictionary<long, IReadOnlyDictionary<LedgerId, UInt128>>
+            {
+                [10] = Balances(),
+                [20] = targetBalances,
+            });
+        var worldB = new FakeWorld(
+            shipB,
+            [shipB, target],
+            new Dictionary<long, IReadOnlyDictionary<LedgerId, UInt128>>
+            {
+                [11] = Balances(),
+                [20] = targetBalances,
+            });
+
+        var effectsA = await new MiningT1Mechanic().OnTickAsync(Runtime(
+            WithCargo(MiningProp(1, ("rate", "100"))),
+            [new MaterialFill(Tier1Substance, new UInt128(0, 1000))],
+            worldA,
+            selectedSubstance: 101));
+        var effectsB = await new MiningT2Mechanic().OnTickAsync(Runtime(
+            WithCargo(MiningProp(2, ("rate", "50"))),
+            [new MaterialFill(new LedgerId(206), new UInt128(0, 1000))],
+            worldB,
+            selectedSubstance: 206));
+
+        var transferA = TransferOf(effectsA);
+        Assert.Equal(AccountId.From(new EntityId(20), OtherTier1), transferA.From);
+        Assert.Equal(AccountId.From(new EntityId(10), OtherTier1), transferA.To);
+        var transferB = TransferOf(effectsB);
+        Assert.Equal(AccountId.From(new EntityId(20), new LedgerId(206)), transferB.From);
+        Assert.Equal(AccountId.From(new EntityId(11), new LedgerId(206)), transferB.To);
     }
 
     [Fact]
@@ -807,17 +871,17 @@ public class MiningMechanicTests
     }
 
     [Fact]
-    public async Task Tick_takes_only_nearest_target_and_does_not_fall_through()
+    public async Task Tick_falls_through_to_next_target_with_selected_substance()
     {
-        var near = Planet(20, 100, 300);
-        var far = Planet(21, 100, 500);
+        var nearStar = Star(30, 100, 300);
+        var farPlanet = Planet(21, 100, 600);
         var world = new FakeWorld(
             Ship(10, 100, 200),
-            [far, near],
+            [farPlanet, nearStar],
             new Dictionary<long, IReadOnlyDictionary<LedgerId, UInt128>>
             {
                 [10] = Balances(),
-                [20] = Balances((new LedgerId(206), 1000)),
+                [30] = Balances((SubstanceLedgers.Anchor, 1000)),
                 [21] = Balances((OtherTier1, 1000)),
             });
         var runtime = Runtime(
@@ -825,7 +889,51 @@ public class MiningMechanicTests
             [new MaterialFill(Tier1Substance, new UInt128(0, 1000))],
             world);
 
-        // Ближайшая цель 20 без вещества яруса 1 → пусто, к дальней 21 не переходим.
+        // Ближайшая звезда без T1 пропущена: добываем с дальней планеты (d=400 → factor 600).
+        var transfer = TransferOf(await new MiningT1Mechanic().OnTickAsync(runtime));
+        Assert.Equal(AccountId.From(new EntityId(21), OtherTier1), transfer.From);
+        Assert.Equal(new UInt128(0, 60), transfer.Amount);
+    }
+
+    [Fact]
+    public async Task Tick_deletes_empty_nearest_target_and_mines_next()
+    {
+        var near = Planet(20, 100, 300);
+        var far = Planet(21, 100, 600);
+        var world = new FakeWorld(
+            Ship(10, 100, 200),
+            [far, near],
+            new Dictionary<long, IReadOnlyDictionary<LedgerId, UInt128>>
+            {
+                [10] = Balances(),
+                [20] = Balances((OtherTier1, 0)),
+                [21] = Balances((OtherTier1, 1000)),
+            });
+        var runtime = Runtime(
+            WithCargo(MiningProp(1, ("rate", "100"))),
+            [new MaterialFill(Tier1Substance, new UInt128(0, 1000))],
+            world);
+
+        var effects = await new MiningT1Mechanic().OnTickAsync(runtime);
+
+        var transfer = TransferOf(effects);
+        Assert.Equal(AccountId.From(new EntityId(21), OtherTier1), transfer.From);
+        Assert.Equal(new UInt128(0, 60), transfer.Amount);
+        var delete = Assert.IsType<DeleteEntityEffect>(effects[^1]);
+        Assert.Equal(new EntityId(20), delete.Entity);
+    }
+
+    [Fact]
+    public async Task Tick_returns_empty_when_no_target_has_selected_substance()
+    {
+        var world = World(
+            [Planet(20, 100, 300)],
+            targetBalances: Targets((20, Balances((new LedgerId(206), 1000)))));
+        var runtime = Runtime(
+            WithCargo(MiningProp(1, ("rate", "100"))),
+            [new MaterialFill(Tier1Substance, new UInt128(0, 1000))],
+            world);
+
         Assert.Empty(await new MiningT1Mechanic().OnTickAsync(runtime));
     }
 
@@ -1063,6 +1171,69 @@ public class MiningMechanicTests
     }
 
     [Fact]
+    public async Task Tick_does_not_delete_star_or_planet_with_properties_or_children()
+    {
+        var planetWithProps = new WorldEntityRecord
+        {
+            Id = 20,
+            TemplateName = EntityTemplates.RockyPlanet,
+            DisplayName = "Планета 20",
+            X = 100,
+            Y = 200,
+            Properties = ["prop_any"],
+        };
+        var planetWorld = new FakeWorld(
+            Ship(10, 100, 200, controller: 1001),
+            [planetWithProps],
+            new Dictionary<long, IReadOnlyDictionary<LedgerId, UInt128>>
+            {
+                [10] = Balances(),
+                [20] = Balances(),
+            });
+        Assert.Empty(await new MiningT1Mechanic().OnTickAsync(Runtime(
+            WithCargo(MiningProp(1, ("rate", "100"))),
+            [new MaterialFill(Tier1Substance, new UInt128(0, 1000))],
+            planetWorld)));
+
+        var starWithProps = new WorldEntityRecord
+        {
+            Id = 30,
+            TemplateName = EntityTemplates.Star,
+            DisplayName = "Звезда 30",
+            X = 100,
+            Y = 200,
+            Properties = ["prop_any"],
+        };
+        var starWorld = new FakeWorld(
+            Ship(10, 100, 200, controller: 1001),
+            [starWithProps],
+            new Dictionary<long, IReadOnlyDictionary<LedgerId, UInt128>>
+            {
+                [10] = Balances(),
+                [30] = Balances(),
+            });
+        Assert.Empty(await new MiningT1Mechanic().OnTickAsync(Runtime(
+            WithCargo(MiningProp(1, ("rate", "100"))),
+            [new MaterialFill(Tier1Substance, new UInt128(0, 1000))],
+            starWorld)));
+
+        var planetWithChild = Planet(20, 100, 200);
+        var childWorld = new FakeWorld(
+            Ship(10, 100, 200, controller: 1001),
+            [planetWithChild],
+            new Dictionary<long, IReadOnlyDictionary<LedgerId, UInt128>>
+            {
+                [10] = Balances(),
+                [20] = Balances(),
+            });
+        childWorld.Children.Add(20);
+        Assert.Empty(await new MiningT1Mechanic().OnTickAsync(Runtime(
+            WithCargo(MiningProp(1, ("rate", "100"))),
+            [new MaterialFill(Tier1Substance, new UInt128(0, 1000))],
+            childWorld)));
+    }
+
+    [Fact]
     public async Task Tick_deletes_target_when_full_58_balances_are_exhausted()
     {
         var balances = SubstanceLedgers.AllSubstances.ToDictionary(
@@ -1170,6 +1341,8 @@ public class MiningMechanicTests
             turn: 3,
             state: "{\"lastTickTurn\":2,\"progress\":\"500000\"}");
 
+        // planned=100, но свободно в трюме 50: обрезаем до 50, недополученные 50 не возвращаются
+        // в прогресс (намеренная «несостоявшаяся добыча»); остаток округления 500000 сохранён.
         var effects = await new MiningT1Mechanic().OnTickAsync(runtime);
 
         Assert.Equal(new UInt128(0, 50), TransferOf(effects).Amount);
@@ -1313,7 +1486,7 @@ public class MiningMechanicTests
         {
             Context = context,
             EntityId = new EntityId(10),
-            StateJson = "{}",
+            StateJson = "{\"selectedSubstance\":101}",
             Turn = 0,
             World = world,
             AllProperties = MechanicContextBuilder.ResolveProperties(entity, mining, catalog),
@@ -1463,8 +1636,16 @@ public class MiningMechanicTests
         FakeWorld world,
         PropertyChannel? channel = null,
         long turn = 0,
-        string state = "{}")
+        string state = "{}",
+        uint? selectedSubstance = null,
+        bool withSelection = true)
     {
+        if (withSelection)
+        {
+            var selection = selectedSubstance ?? DefaultSubstance(properties);
+            state = WithSelected(state, selection);
+        }
+
         var active = properties.FirstOrDefault(property =>
             PropertyRules.NormalizeKey(property.Reader).StartsWith("mining.", StringComparison.Ordinal));
         var context = new MechanicContext
@@ -1495,6 +1676,29 @@ public class MiningMechanicTests
             Randomizer = Randomizer.Default,
             Seed = 0,
         };
+    }
+
+    private static uint DefaultSubstance(IReadOnlyList<GameProperty> properties)
+    {
+        var active = properties.FirstOrDefault(property =>
+            PropertyRules.NormalizeKey(property.Reader).StartsWith("mining.", StringComparison.Ordinal));
+        var key = PropertyRules.NormalizeKey(active?.Reader);
+        if (string.Equals(key, MiningSettings.KeyForTier(2), StringComparison.Ordinal))
+            return 206;
+        if (string.Equals(key, MiningSettings.KeyForTier(3), StringComparison.Ordinal))
+            return 321;
+        return 101;
+    }
+
+    private static string WithSelected(string state, uint selected)
+    {
+        if (state.Contains("\"selectedSubstance\"", StringComparison.Ordinal))
+            return state;
+        var trimmed = state.Trim();
+        var injection = "\"selectedSubstance\":" + selected.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (trimmed.Length <= 2)
+            return "{" + injection + "}";
+        return "{" + injection + "," + trimmed.TrimStart('{');
     }
 
     private sealed class DefaultTargetWorld : IWorldView
@@ -1544,6 +1748,7 @@ public class MiningMechanicTests
         public WorldEntityRecord Ship { get; }
         public IReadOnlyList<WorldEntityRecord> Nearby { get; }
         public IReadOnlyDictionary<long, IReadOnlyDictionary<LedgerId, UInt128>> Balances { get; }
+        public HashSet<long> Children { get; } = [];
         public long? LastRadius { get; private set; }
 
         public Task<WorldEntityRecord?> GetEntityAsync(long entityId, CancellationToken ct = default)
@@ -1578,6 +1783,7 @@ public class MiningMechanicTests
             long radius,
             string targetFilter,
             long? minerControllerId,
+            LedgerId? substance = null,
             CancellationToken ct = default)
         {
             LastRadius = radius;
@@ -1589,6 +1795,9 @@ public class MiningMechanicTests
                     entity.ControllerPlayerId,
                     minerControllerId))
                 .Where(entity => radius <= 0 || InBox(entity, x, y, radius))
+                .Where(entity => substance == null
+                    || (Balances.TryGetValue(entity.Id, out var balances)
+                        && balances.GetValueOrDefault(substance.Value) > UInt128.Zero))
                 .OrderBy(entity => MiningMath.DistanceSquared(x, y, entity.X, entity.Y))
                 .ThenBy(entity => entity.Id)
                 .FirstOrDefault();
@@ -1628,5 +1837,8 @@ public class MiningMechanicTests
                 _playerShips.TryGetValue(controllerPlayerId, out var shipId)
                     ? shipId
                     : (long?)null);
+
+        public Task<bool> HasChildrenAsync(long entityId, CancellationToken ct = default) =>
+            Task.FromResult(Children.Contains(entityId));
     }
 }

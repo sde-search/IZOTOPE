@@ -40,9 +40,13 @@ public sealed class WorldView : IWorldView
         long radius,
         string targetFilter,
         long? minerControllerId,
+        LedgerId? substance = null,
         CancellationToken ct = default) =>
         _world.FindNearestAllowedTargetAsync(
-            minerId, x, y, radius, targetFilter, minerControllerId, ct);
+            minerId, x, y, radius, targetFilter, minerControllerId, substance, ct);
+
+    public Task<bool> HasChildrenAsync(long entityId, CancellationToken ct = default) =>
+        _world.HasChildrenAsync(entityId, ct);
 
     public async Task<IReadOnlyDictionary<LedgerId, UInt128>> GetBalancesAsync(
         long entityId,

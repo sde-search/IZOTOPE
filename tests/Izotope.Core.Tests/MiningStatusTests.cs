@@ -48,8 +48,13 @@ public class MiningStatusTests
         Assert.Equal(500, channel.PowerSharePermille);
         Assert.Equal(3, channel.RadiusDays);
         Assert.Equal(3000, channel.RadiusUnits);
+        Assert.Equal(110u, channel.SelectedSubstance);
+        Assert.Equal(SubstanceNames.GetName(PowerTier1), channel.SelectedSubstanceName);
+        Assert.Equal(12, channel.AllowedSubstances.Count);
+        Assert.Contains(channel.AllowedSubstances, option => option.LedgerId == 110 && !string.IsNullOrWhiteSpace(option.Name));
         Assert.Equal("50", channel.NominalRatePerHour);
         Assert.Equal("25000000", channel.EffectiveNumeratorPerHour);
+        Assert.Equal("25000", channel.EffectiveRateMilliPerHour);
         Assert.Equal("250000", channel.Progress.Value);
         Assert.Equal(MiningMath.AccumulatorScale, channel.Progress.Scale);
         Assert.Equal(250, channel.Progress.Permille);
@@ -133,7 +138,7 @@ public class MiningStatusTests
     {
         var miner = Miner(slots: Slots((PowerTier1, 500), (OtherTier1, 500)));
         var target = Planet(20, 100, 3500);
-        var world = WorldWithMinerAndTarget(miner, target, (new LedgerId(206), 1000));
+        var world = WorldWithMinerAndTarget(miner, target, (PowerTier1, 1000));
         var attached = new GameProperty[]
         {
             CargoProp(),
@@ -156,7 +161,7 @@ public class MiningStatusTests
         var miner = Miner(slots: Slots((PowerTier1, 500), (OtherTier1, 500)));
         // share=500, min=1, max=100 → 50 дней = 50000 ед.; d=49999 → factor=0, но d<R.
         var target = Planet(20, 100, 50199);
-        var world = WorldWithMinerAndTarget(miner, target, (new LedgerId(206), 1000));
+        var world = WorldWithMinerAndTarget(miner, target, (PowerTier1, 1000));
         var attached = new GameProperty[]
         {
             CargoProp(),
@@ -192,7 +197,67 @@ public class MiningStatusTests
             (await new MiningStatusService(world, Codec).BuildAsync(miner, attached)).Channels);
 
         Assert.NotNull(channel.Target);
+        Assert.Equal("20", channel.Target.Id);
         Assert.Equal(["target_no_substance"], channel.BlockedReasons);
+        Assert.Equal("0", channel.EffectiveNumeratorPerHour);
+        Assert.Equal("0", channel.EffectiveRateMilliPerHour);
+    }
+
+    [Fact]
+    public async Task Status_reports_no_substance_when_selection_is_missing()
+    {
+        var miner = Miner(
+            slots: Slots((PowerTier1, 500), (OtherTier1, 500)),
+            selectedSubstance: 0);
+        var target = Planet(20, 100, 700);
+        var world = WorldWithMinerAndTarget(miner, target, (PowerTier1, 1000));
+        var attached = new GameProperty[]
+        {
+            CargoProp(),
+            MiningProp(1, ("rate", "50"), ("min_radius_days", "1"), ("max_radius_days", "5")),
+        };
+
+        var channel = Assert.Single(
+            (await new MiningStatusService(world, Codec).BuildAsync(miner, attached)).Channels);
+
+        Assert.Null(channel.SelectedSubstance);
+        Assert.Null(channel.SelectedSubstanceName);
+        Assert.Contains("no_substance", channel.BlockedReasons);
+        Assert.DoesNotContain("target_no_substance", channel.BlockedReasons);
+        Assert.Equal("0", channel.EffectiveNumeratorPerHour);
+        Assert.Equal("0", channel.EffectiveRateMilliPerHour);
+    }
+
+    [Fact]
+    public async Task Status_falls_back_to_nearest_target_with_selected_substance()
+    {
+        var miner = Miner(slots: Slots((PowerTier1, 500), (OtherTier1, 500)));
+        var near = Planet(20, 100, 300);
+        var far = Planet(21, 100, 600);
+        var world = new FakeStatusWorld(
+            [miner, near, far],
+            new Dictionary<long, IReadOnlyDictionary<LedgerId, UInt128>>
+            {
+                [10] = Balances(),
+                [20] = Balances((new LedgerId(206), 1000)),
+                [21] = Balances((PowerTier1, 1000)),
+            });
+        var attached = new GameProperty[]
+        {
+            CargoProp(),
+            MiningProp(1, ("rate", "50"), ("min_radius_days", "1"), ("max_radius_days", "5")),
+        };
+
+        var channel = Assert.Single(
+            (await new MiningStatusService(world, Codec).BuildAsync(miner, attached)).Channels);
+
+        Assert.NotNull(channel.Target);
+        Assert.Equal("21", channel.Target.Id);
+        Assert.True(channel.Target.InRange);
+        Assert.Equal(866, channel.Target.DistanceFactorPermille);
+        Assert.DoesNotContain("target_no_substance", channel.BlockedReasons);
+        Assert.Empty(channel.BlockedReasons);
+        Assert.Equal("43300", channel.EffectiveRateMilliPerHour);
     }
 
     [Fact]
@@ -289,6 +354,8 @@ public class MiningStatusTests
         Assert.False(channel.Enabled);
         Assert.Equal("250000", channel.Progress.Value);
         Assert.Contains("disabled", channel.BlockedReasons);
+        Assert.Equal("0", channel.EffectiveNumeratorPerHour);
+        Assert.Equal("0", channel.EffectiveRateMilliPerHour);
     }
 
     [Fact]
@@ -362,7 +429,8 @@ public class MiningStatusTests
         long y = 200,
         long? controller = 1001,
         string slots = "",
-        string state = "{}") =>
+        string state = "{}",
+        uint selectedSubstance = 110) =>
         new()
         {
             Id = id,
@@ -371,9 +439,28 @@ public class MiningStatusTests
             X = x,
             Y = y,
             SlotsJson = slots,
-            State = state,
+            State = WithSelected(state, selectedSubstance),
             ControllerPlayerId = controller,
         };
+
+    private static string WithSelected(string state, uint selected)
+    {
+        if (selected == 0)
+            return state;
+        var injection = "\"selectedSubstance\":" + selected.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var trimmed = state.Trim();
+        if (trimmed.Length <= 2)
+            return "{\"mining.t1\":{" + injection + "}}";
+        const string needle = "\"mining.t1\":{";
+        var index = trimmed.IndexOf(needle, StringComparison.Ordinal);
+        if (index < 0)
+            return state;
+        var insertAt = index + needle.Length;
+        var rest = trimmed[insertAt..];
+        if (rest.Contains("\"selectedSubstance\"", StringComparison.Ordinal))
+            return trimmed;
+        return trimmed[..insertAt] + injection + "," + rest;
+    }
 
     private static WorldEntityRecord Planet(long id, long x, long y, long? controller = null) =>
         new()
@@ -430,6 +517,7 @@ public class MiningStatusTests
             long radius,
             string targetFilter,
             long? minerControllerId,
+            LedgerId? substance = null,
             CancellationToken ct = default)
         {
             var best = Nearby
@@ -440,6 +528,9 @@ public class MiningStatusTests
                     entity.ControllerPlayerId,
                     minerControllerId))
                 .Where(entity => radius <= 0 || InBox(entity, x, y, radius))
+                .Where(entity => substance == null
+                    || (Balances.TryGetValue(entity.Id, out var balances)
+                        && balances.GetValueOrDefault(substance.Value) > UInt128.Zero))
                 .OrderBy(entity => MiningMath.DistanceSquared(x, y, entity.X, entity.Y))
                 .ThenBy(entity => entity.Id)
                 .FirstOrDefault();

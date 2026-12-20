@@ -182,6 +182,16 @@
   cursor: pointer;
 }
 
+.object-panel-channel select {
+  max-width: 100%;
+  background: #111b2d;
+  color: #d6e3f5;
+  border: 1px solid #2b4163;
+  font-family: var(--font-mono, monospace);
+  font-size: 0.72rem;
+  padding: 0.1rem 0.25rem;
+}
+
 .object-panel-channel {
   border: 1px solid #22344f;
   background: #0b1424;

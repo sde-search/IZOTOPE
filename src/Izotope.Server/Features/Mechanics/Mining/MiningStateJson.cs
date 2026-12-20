@@ -12,6 +12,7 @@ public static class MiningStateJson
         var turn = -1L;
         var progress = UInt128.Zero;
         var enabled = true;
+        uint? selected = null;
         if (!string.IsNullOrWhiteSpace(json))
         {
             try
@@ -30,6 +31,13 @@ public static class MiningStateJson
                     if (document.RootElement.TryGetProperty("enabled", out var enabledElement)
                         && enabledElement.ValueKind == JsonValueKind.False)
                         enabled = false;
+
+                    if (document.RootElement.TryGetProperty("selectedSubstance", out var selectedElement)
+                        || document.RootElement.TryGetProperty("substance", out selectedElement))
+                    {
+                        if (TryReadUInt32(selectedElement, out var parsedSelected) && parsedSelected > 0)
+                            selected = parsedSelected;
+                    }
                 }
             }
             catch (JsonException)
@@ -37,13 +45,15 @@ public static class MiningStateJson
                 turn = -1L;
                 progress = UInt128.Zero;
                 enabled = true;
+                selected = null;
             }
         }
 
         return new MiningState(
             turn,
             progress % (UInt128)MiningMath.AccumulatorScale,
-            enabled);
+            enabled,
+            selected);
     }
 
     public static string Serialize(long lastTickTurn, UInt128 progress) =>
@@ -55,6 +65,9 @@ public static class MiningStateJson
     public static string Serialize(MiningState state) =>
         "{\"lastTickTurn\":" + state.LastTickTurn.ToString(CultureInfo.InvariantCulture)
         + ",\"progress\":\"" + state.Progress.ToString(CultureInfo.InvariantCulture) + "\""
+        + (state.SelectedSubstance is uint selected
+            ? ",\"selectedSubstance\":" + selected.ToString(CultureInfo.InvariantCulture)
+            : "")
         + (state.Enabled ? "" : ",\"enabled\":false") + "}";
 
     private static bool TryReadInt64(JsonElement element, out long value)
@@ -64,6 +77,21 @@ public static class MiningStateJson
         {
             JsonValueKind.Number => element.TryGetInt64(out value),
             JsonValueKind.String => long.TryParse(
+                element.GetString(),
+                NumberStyles.Integer,
+                CultureInfo.InvariantCulture,
+                out value),
+            _ => false,
+        };
+    }
+
+    private static bool TryReadUInt32(JsonElement element, out uint value)
+    {
+        value = 0;
+        return element.ValueKind switch
+        {
+            JsonValueKind.Number => element.TryGetUInt32(out value),
+            JsonValueKind.String => uint.TryParse(
                 element.GetString(),
                 NumberStyles.Integer,
                 CultureInfo.InvariantCulture,

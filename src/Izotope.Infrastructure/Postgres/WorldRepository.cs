@@ -598,7 +598,10 @@ public sealed class WorldRepository : IWorldRepository, IMechanicEntityStore
             : throw new InvalidOperationException("world_state.next_entity_id не настроен.");
     }
 
-    /// <summary>Ближайшая разрешённая цель добычи в радиусе (0 — без ограничения радиуса).</summary>
+    /// <summary>
+    /// Ближайшая разрешённая цель добычи в радиусе (0 — без ограничения радиуса).
+    /// При заданном веществе цель должна иметь положительный баланс этого вещества.
+    /// </summary>
     public async Task<WorldEntityRecord?> FindNearestAllowedTargetAsync(
         long minerId,
         long x,
@@ -606,6 +609,7 @@ public sealed class WorldRepository : IWorldRepository, IMechanicEntityStore
         long radius,
         string targetFilter,
         long? minerControllerId,
+        LedgerId? substance = null,
         CancellationToken ct = default)
     {
         await using var conn = new NpgsqlConnection(_connectionString);
@@ -621,6 +625,15 @@ public sealed class WorldRepository : IWorldRepository, IMechanicEntityStore
         var radiusSql = radius > 0
             ? "AND x BETWEEN @minX AND @maxX AND y BETWEEN @minY AND @maxY"
             : "";
+        var substanceSql = substance.HasValue
+            ? """
+              AND EXISTS (
+                SELECT 1 FROM ledger_accounts la
+                WHERE la.entity_id = world_entities.id
+                  AND la.ledger_id = @substance
+                  AND la.credits > la.debits)
+              """
+            : "";
 
         var sql = $"""
             SELECT id, template_name, display_name, x, y, slots::text, blueprint_id, properties::text, state::text, controller_player_id
@@ -634,6 +647,7 @@ public sealed class WorldRepository : IWorldRepository, IMechanicEntityStore
                 OR (@minerController IS NOT NULL AND controller_player_id = @minerController)
               )
               {radiusSql}
+              {substanceSql}
             ORDER BY ((x::numeric - @x) * (x::numeric - @x) + (y::numeric - @y) * (y::numeric - @y)) ASC, id ASC
             LIMIT 1
             """;
@@ -646,6 +660,13 @@ public sealed class WorldRepository : IWorldRepository, IMechanicEntityStore
         {
             Value = minerControllerId.HasValue ? minerControllerId.Value : DBNull.Value,
         });
+        if (substance.HasValue)
+        {
+            cmd.Parameters.Add(new NpgsqlParameter("substance", NpgsqlTypes.NpgsqlDbType.Integer)
+            {
+                Value = checked((int)substance.Value.Value),
+            });
+        }
         if (radius > 0)
         {
             cmd.Parameters.AddWithValue("minX", ClampToLong((Int128)x - radius));
@@ -671,6 +692,22 @@ public sealed class WorldRepository : IWorldRepository, IMechanicEntityStore
             State = reader.GetString(8),
             ControllerPlayerId = reader.IsDBNull(9) ? null : reader.GetInt64(9),
         };
+    }
+
+    /// <summary>Есть ли сущности с parent_entity_id = entityId.</summary>
+    public async Task<bool> HasChildrenAsync(long entityId, CancellationToken ct = default)
+    {
+        await using var conn = new NpgsqlConnection(_connectionString);
+        await conn.OpenAsync(ct);
+
+        const string sql = """
+            SELECT EXISTS (
+                SELECT 1 FROM world_entities WHERE parent_entity_id = @id)
+            """;
+
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("id", entityId);
+        return await cmd.ExecuteScalarAsync(ct) is true;
     }
 
     private static long ClampToLong(Int128 value) =>

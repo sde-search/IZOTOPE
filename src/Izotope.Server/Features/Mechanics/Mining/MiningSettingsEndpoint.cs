@@ -1,5 +1,7 @@
 using System.Globalization;
+using System.Text.Json;
 using Izotope.Core.Blueprints;
+using Izotope.Core.Constants;
 using Izotope.Core.Mechanics;
 using Izotope.Core.Storage;
 using Izotope.Infrastructure.Postgres;
@@ -10,8 +12,8 @@ using Microsoft.AspNetCore.Routing;
 
 namespace Izotope.Server.Features.Mechanics.Mining;
 
-/// <summary>Тумблер добычи экземпляра: PUT /api/mechanics/mining/settings.</summary>
-public static class MiningSettingsEndpoint
+/// <summary>Настройки добычи экземпляра: PUT /api/mechanics/mining/settings.</summary>
+public static partial class MiningSettingsEndpoint
 {
     public static IEndpointRouteBuilder MapMiningSettingsEndpoints(this IEndpointRouteBuilder app)
     {
@@ -30,10 +32,15 @@ public static class MiningSettingsEndpoint
                 return Results.Json(new { error = "PostgreSQL не подключён" }, statusCode: 503);
             if (!HasIdempotencyKey(http))
                 return Results.BadRequest(new { error = "Нужен заголовок Idempotency-Key" });
-            var enabledError = ValidateEnabled(req.Enabled);
-            if (enabledError != null)
-                return enabledError;
-            var enabled = req.Enabled!.Value;
+
+            var hasSubstance = req.Substance.ValueKind != JsonValueKind.Undefined;
+            var requestError = ValidateRequest(req.Enabled, hasSubstance);
+            if (requestError != null)
+                return requestError;
+
+            uint? requestedSubstance = null;
+            if (hasSubstance && !TryReadSubstance(req.Substance, out requestedSubstance, out var subError))
+                return Results.BadRequest(new { error = subError });
             if (!MiningEndpoints.TryResolveEntityId(req.EntityId, player.ShipEntityId, out var entityId))
                 return Results.BadRequest(new { error = "entityId: нужен EntityId строкой." });
 
@@ -53,77 +60,37 @@ public static class MiningSettingsEndpoint
             if (keys.Count == 0)
                 return Results.BadRequest(new { error = "У сущности нет свойства механики 'mining'" });
 
-            var states = BuildEnabledStates(entity!, keys, enabled)
-                .ToDictionary(entry => entry.Key, entry => entry.Json, StringComparer.Ordinal);
-            await world.UpdateMechanicStatesAsync(entity!.Id, states, ct);
+            string? targetKey = null;
+            if (requestedSubstance is uint substance)
+            {
+                var substanceError = ValidateSubstance(substance, keys, out targetKey);
+                if (substanceError != null)
+                    return substanceError;
+            }
 
+            var states = BuildStates(
+                entity!, keys, req.Enabled, hasSubstance, requestedSubstance, targetKey);
+            await world.UpdateMechanicStatesAsync(
+                entity!.Id,
+                states.ToDictionary(entry => entry.Key, entry => entry.Json, StringComparer.Ordinal),
+                ct);
+
+            var parsed = states.ToDictionary(
+                entry => entry.Key,
+                entry => MiningStateJson.Parse(entry.Json),
+                StringComparer.Ordinal);
             return Results.Ok(new
             {
-                entityId = entity!.Id.ToString(CultureInfo.InvariantCulture),
-                enabled,
+                entityId = entity.Id.ToString(CultureInfo.InvariantCulture),
+                enabled = parsed.Values.All(state => state.Enabled),
                 keys,
+                substances = parsed.ToDictionary(
+                    pair => pair.Key,
+                    pair => pair.Value.SelectedSubstance,
+                    StringComparer.Ordinal),
             });
         });
 
         return app;
-    }
-
-    public static bool HasIdempotencyKey(HttpContext http) =>
-        !string.IsNullOrWhiteSpace(http.Request.Headers["Idempotency-Key"]);
-
-    public static IResult? ValidateEnabled(bool? enabled) =>
-        enabled is null
-            ? Results.BadRequest(new { error = "enabled: нужно true или false" })
-            : null;
-
-    public static List<GameProperty> Attached(
-        WorldEntityRecord entity,
-        IReadOnlyDictionary<string, GameProperty> catalog)
-    {
-        var result = new List<GameProperty>();
-        foreach (var id in entity.Properties)
-        {
-            if (catalog.TryGetValue(id, out var property))
-                result.Add(property);
-        }
-
-        return result;
-    }
-
-    public static IReadOnlyList<string> MiningKeys(IReadOnlyList<GameProperty> attached)
-    {
-        var keys = new List<string>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var property in attached)
-        {
-            var normalized = PropertyRules.NormalizeKey(property.Reader);
-            for (var tier = 1; tier <= 3; tier++)
-            {
-                var key = MiningSettings.KeyForTier(tier);
-                if (!string.Equals(normalized, key, StringComparison.Ordinal))
-                    continue;
-                if (seen.Add(key))
-                    keys.Add(key);
-                break;
-            }
-        }
-
-        return keys;
-    }
-
-    public static IReadOnlyList<(string Key, string Json)> BuildEnabledStates(
-        WorldEntityRecord entity,
-        IReadOnlyList<string> keys,
-        bool enabled)
-    {
-        var result = new List<(string Key, string Json)>(keys.Count);
-        foreach (var key in keys)
-        {
-            var state = MiningStateJson.Parse(MechanicContextBuilder.ReadState(entity.State, key));
-            var updated = state with { Enabled = enabled };
-            result.Add((key, MiningStateJson.Serialize(updated)));
-        }
-
-        return result;
     }
 }

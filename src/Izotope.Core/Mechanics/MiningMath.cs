@@ -115,66 +115,6 @@ public static partial class MiningMath
         };
     }
 
-    public static bool InReach(
-        string templateName,
-        long shipX,
-        long shipY,
-        long targetX,
-        long targetY,
-        long radiusUnits)
-    {
-        if (!IsStar(templateName))
-            return shipX == targetX && shipY == targetY;
-
-        var dx = (Int128)targetX - shipX;
-        var dy = (Int128)targetY - shipY;
-        var squared = dx * dx + dy * dy;
-        var limit = radiusUnits > 0 ? (Int128)radiusUnits : Int128.Zero;
-        return squared <= limit * limit;
-    }
-
-    public static LedgerId? PickSubstance(
-        int tier,
-        IReadOnlyDictionary<LedgerId, UInt128> balances,
-        string pick)
-    {
-        LedgerId? lowest = null;
-        LedgerId? highest = null;
-        LedgerId? richest = null;
-        var richestAmount = UInt128.Zero;
-
-        foreach (var (ledger, amount) in balances)
-        {
-            if (amount == UInt128.Zero)
-                continue;
-            if (!SubstanceLedgers.AllSubstances.Contains(ledger))
-                continue;
-            if (ledger == SubstanceLedgers.Slag)
-                continue;
-            if (SubstanceLedgers.GetTier(ledger) != tier)
-                continue;
-
-            if (lowest == null || ledger.Value < lowest.Value.Value)
-                lowest = ledger;
-            if (highest == null || ledger.Value > highest.Value.Value)
-                highest = ledger;
-            if (richest == null
-                || amount > richestAmount
-                || (amount == richestAmount && ledger.Value < richest.Value.Value))
-            {
-                richest = ledger;
-                richestAmount = amount;
-            }
-        }
-
-        return (pick ?? "").Trim() switch
-        {
-            "highest" => highest,
-            "richest" => richest,
-            _ => lowest,
-        };
-    }
-
     private static bool FeedsProperty(LedgerId cell, GameProperty activeProperty)
     {
         foreach (var substance in activeProperty.Substances)

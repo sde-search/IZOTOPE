@@ -12,8 +12,12 @@ public sealed class MiningChannelStatus
     public int PowerSharePermille { get; init; }
     public long RadiusDays { get; init; }
     public long RadiusUnits { get; init; }
+    public uint? SelectedSubstance { get; init; }
+    public string? SelectedSubstanceName { get; init; }
+    public IReadOnlyList<MiningSubstanceOption> AllowedSubstances { get; init; } = [];
     public string NominalRatePerHour { get; init; } = "0";
     public string EffectiveNumeratorPerHour { get; init; } = "0";
+    public string EffectiveRateMilliPerHour { get; init; } = "0";
     public MiningProgressStatus Progress { get; init; } = new();
     public MiningTargetStatus? Target { get; init; }
     public MiningDestinationStatus Destination { get; init; } = new();

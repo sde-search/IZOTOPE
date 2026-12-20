@@ -30,9 +30,14 @@ public static class SubstanceComposition
     public static bool IsSpendableMaterial(LedgerId substance) =>
         substance != SubstanceLedgers.Slag;
 
-    /// <summary>Доля для канала свойства. У шлака всегда 0, рецепт при этом не затирается.</summary>
+    /// <summary>
+    /// Доля для канала свойства. У шлака всегда 0, рецепт при этом не затирается.
+    /// Шлак (216) не может быть целью свойства ни через какое вещество-ячейку.
+    /// </summary>
     public static int FeedSharePermille(LedgerId cell, LedgerId target) =>
-        IsSpendableMaterial(cell) ? SharePermille(cell, target) : 0;
+        IsSpendableMaterial(cell) && target != SubstanceLedgers.Slag
+            ? SharePermille(cell, target)
+            : 0;
 
     /// <summary>Ячейка кормит цель, если это не шлак и доля не меньше 1%.</summary>
     public static bool Feeds(LedgerId cell, LedgerId target) =>

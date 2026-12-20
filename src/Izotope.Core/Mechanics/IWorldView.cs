@@ -22,7 +22,10 @@ public interface IWorldView
         CancellationToken ct = default) =>
         FindNearbyAsync(x, y, 0, int.MaxValue, ct);
 
-    /// <summary>Ближайшая разрешённая цель в радиусе (0 — без ограничения радиуса).</summary>
+    /// <summary>
+    /// Ближайшая разрешённая цель добычи в радиусе (0 — без ограничения радиуса).
+    /// Если задано вещество, берётся только цель с положительным балансом этого вещества.
+    /// </summary>
     async Task<WorldEntityRecord?> FindNearestAllowedTargetAsync(
         long minerId,
         long x,
@@ -30,6 +33,7 @@ public interface IWorldView
         long radius,
         string targetFilter,
         long? minerControllerId,
+        LedgerId? substance = null,
         CancellationToken ct = default)
     {
         var candidates = await FindNearbyAsync(
@@ -51,6 +55,12 @@ public interface IWorldView
                     candidate.ControllerPlayerId,
                     minerControllerId))
                 continue;
+            if (substance is { } needed)
+            {
+                var balances = await GetBalancesAsync(candidate.Id, ct);
+                if (balances.GetValueOrDefault(needed) == UInt128.Zero)
+                    continue;
+            }
 
             var distance = MiningMath.DistanceSquared(x, y, candidate.X, candidate.Y);
             if (best == null
@@ -65,7 +75,7 @@ public interface IWorldView
         return best;
     }
 
-    /// <summary>Балансы всех 58 веществ сущности в TigerBeetle.</summary>
+    /// <summary>Балансы всех 58 веществ сущности в леджере.</summary>
     Task<IReadOnlyDictionary<LedgerId, UInt128>> GetBalancesAsync(
         long entityId,
         CancellationToken ct = default);
@@ -73,4 +83,8 @@ public interface IWorldView
     /// <summary>ID основного корабля активного игрока-владельца; null, если игрока нет.</summary>
     Task<long?> FindPlayerShipIdAsync(long controllerPlayerId, CancellationToken ct = default) =>
         Task.FromResult<long?>(null);
+
+    /// <summary>Есть ли сущности, ссылающиеся на эту как на родителя (parent_entity_id).</summary>
+    Task<bool> HasChildrenAsync(long entityId, CancellationToken ct = default) =>
+        Task.FromResult(false);
 }

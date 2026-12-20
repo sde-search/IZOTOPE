@@ -118,8 +118,15 @@ describe('панель объекта на карте', () => {
             efficiencyPermille: 800,
             radiusDays: 1,
             radiusUnits: 1000,
+            selectedSubstance: 107,
+            selectedSubstanceName: 'T1_compound06',
+            allowedSubstances: [
+              { ledgerId: 107, name: 'T1_compound06' },
+              { ledgerId: 110, name: 'T1_Catalyst' }
+            ],
             nominalRatePerHour: '10',
-            effectiveNumeratorPerHour: '8000000',
+            effectiveNumeratorPerHour: '7940000',
+            effectiveRateMilliPerHour: '7940',
             progress: { value: '0', scale: 1000000, permille: 0 },
             target: {
               id: '101', name: 'Планета', templateName: 'Planet',
@@ -201,6 +208,11 @@ describe('панель объекта на карте', () => {
     assert.equal(calls.miningStatus[0].opts.headers.Authorization, 'Bearer izo_test');
     const toggle = document.getElementById('miningEnabledToggle');
     assert.equal(toggle.checked, true);
+    assert.ok(body.textContent.includes('Ставка (сейчас): 7.940 квант/ч'));
+    const substanceSelect = document.querySelector('.mining-substance-select');
+    assert.ok(substanceSelect, 'выбор вещества в панели добычи');
+    assert.equal(substanceSelect.value, '107');
+    assert.equal(substanceSelect.options.length, 3);
 
     toggle.checked = false;
     toggle.dispatchEvent(new window.Event('change', { bubbles: true }));
@@ -215,6 +227,16 @@ describe('панель объекта на карте', () => {
     assert.deepEqual(put.body, { entityId: String(BUILT_ID), enabled: false });
     const reloadedToggle = document.getElementById('miningEnabledToggle');
     assert.equal(reloadedToggle.checked, false, 'после сохранения чекбокс выключен');
+
+    const selectAfterReload = document.querySelector('.mining-substance-select');
+    selectAfterReload.value = '110';
+    selectAfterReload.dispatchEvent(new window.Event('change', { bubbles: true }));
+    await settle(60);
+    assert.equal(calls.miningSettings.length, 2);
+    const substancePut = calls.miningSettings[1];
+    assert.equal(substancePut.opts.method, 'PUT');
+    assert.match(substancePut.opts.headers['Idempotency-Key'] || '', /^[0-9a-f-]{36}$/);
+    assert.deepEqual(substancePut.body, { entityId: String(BUILT_ID), substance: 110 });
 
     document.querySelector('[data-obj-tab="cargo"]').click();
     await settle(60);

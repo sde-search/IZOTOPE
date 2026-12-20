@@ -33,15 +33,11 @@ public abstract class MiningMechanicBase : IAsyncTurnMechanic
         CancellationToken ct = default)
     {
         var state = MiningStateJson.Parse(runtime.StateJson);
-        if (!state.Enabled)
-            return [];
-        if (state.LastTickTurn >= runtime.Turn)
+        if (!state.Enabled || state.LastTickTurn >= runtime.Turn)
             return [];
 
         var activeProperty = runtime.AllProperties.FirstOrDefault(property => string.Equals(
-            PropertyRules.NormalizeKey(property.Reader),
-            Key,
-            StringComparison.Ordinal));
+            PropertyRules.NormalizeKey(property.Reader), Key, StringComparison.Ordinal));
         if (activeProperty == null)
             return [];
 
@@ -73,37 +69,32 @@ public abstract class MiningMechanicBase : IAsyncTurnMechanic
         if (limited && destination.Free == UInt128.Zero)
             return [];
 
-        var resolved = await MiningTargetResolver.ResolveAsync(
-            runtime.World, miner, settings, radiusUnits, ct);
-        if (resolved == null)
+        var selected = MiningSubstances.ResolveSelected(Tier, state.SelectedSubstance);
+        if (selected == null)
             return [];
+
+        var resolved = await MiningTargetResolver.ResolveAsync(
+            runtime.World, miner, settings, radiusUnits, selected, ct);
+        if (resolved == null)
+        {
+            return await MiningTargetCleanup.EmptyTargetCleanupAsync(
+                runtime.World,
+                runtime.EntityId,
+                Key,
+                miner,
+                settings,
+                radiusUnits,
+                state,
+                runtime.Turn,
+                ct);
+        }
 
         var target = resolved.Value;
         if (target.DistanceFactorPermille <= 0)
             return [];
 
         var targetBalances = await runtime.World.GetBalancesAsync(target.Target.Id, ct);
-        if (targetBalances.Count > 0
-            && targetBalances.Values.All(value => value == UInt128.Zero))
-        {
-            if (!CanDeleteTarget(target.Target))
-                return [];
-
-            return
-            [
-                new SetStateEffect(
-                    runtime.EntityId,
-                    Key,
-                    MiningStateJson.Serialize(new MiningState(runtime.Turn, state.Progress, state.Enabled))),
-                new DeleteEntityEffect(new EntityId((ulong)target.Target.Id)),
-            ];
-        }
-
-        var picked = MiningMath.PickSubstance(Tier, targetBalances, settings.SubstancePick);
-        if (picked == null)
-            return [];
-
-        var available = targetBalances.GetValueOrDefault(picked.Value);
+        var available = targetBalances.GetValueOrDefault(selected.Value);
         if (available == UInt128.Zero)
             return [];
 
@@ -115,6 +106,8 @@ public abstract class MiningMechanicBase : IAsyncTurnMechanic
             return [];
 
         var (planned, newProgress) = MiningMath.Accumulate(state.Progress, numerator);
+        // Обрезка planned по свободному трюму или остатку цели намеренная:
+        // недополученные целые кванты — «несостоявшаяся добыча», в прогресс не возвращаются.
         var amount = planned;
         if (limited && destination.Free < amount)
             amount = destination.Free;
@@ -124,39 +117,40 @@ public abstract class MiningMechanicBase : IAsyncTurnMechanic
         if (amount == UInt128.Zero)
         {
             return newProgress != state.Progress
-                ? [new SetStateEffect(
-                    runtime.EntityId,
-                    Key,
-                    MiningStateJson.Serialize(new MiningState(runtime.Turn, newProgress, state.Enabled)))]
+                ? [StateEffect(runtime, state, newProgress)]
                 : [];
         }
 
         var effects = new List<MechanicEffect>
         {
             new TransferEffect(
-                AccountId.From(new EntityId((ulong)target.Target.Id), picked.Value),
-                AccountId.From(new EntityId((ulong)destination.EntityId!.Value), picked.Value),
-                picked.Value,
+                AccountId.From(new EntityId((ulong)target.Target.Id), selected.Value),
+                AccountId.From(new EntityId((ulong)destination.EntityId!.Value), selected.Value),
+                selected.Value,
                 amount),
-            new SetStateEffect(
-                runtime.EntityId,
-                Key,
-                MiningStateJson.Serialize(new MiningState(runtime.Turn, newProgress, state.Enabled))),
+            StateEffect(runtime, state, newProgress),
         };
 
         if (available == amount
             && targetBalances.All(pair =>
-                pair.Key == picked.Value || pair.Value == UInt128.Zero)
-            && CanDeleteTarget(target.Target))
+                pair.Key == selected.Value || pair.Value == UInt128.Zero)
+            && await MiningTargetCleanup.CanDeleteTargetAsync(runtime.World, target.Target, ct))
         {
             effects.Add(new DeleteEntityEffect(new EntityId((ulong)target.Target.Id)));
         }
 
+        await MiningTargetCleanup.AppendEmptyNearestDeletionAsync(
+            runtime.World, miner, settings, radiusUnits, target.Target.Id, effects, ct);
         return effects;
     }
 
-    private static bool CanDeleteTarget(WorldEntityRecord target) =>
-        MiningMath.IsStar(target.TemplateName)
-        || MiningMath.IsPlanet(target.TemplateName)
-        || (target.ControllerPlayerId == null && target.Properties.Count == 0);
+    private SetStateEffect StateEffect(
+        MechanicRuntimeContext runtime,
+        MiningState state,
+        UInt128 progress) =>
+        new(
+            runtime.EntityId,
+            Key,
+            MiningStateJson.Serialize(new MiningState(
+                runtime.Turn, progress, state.Enabled, state.SelectedSubstance)));
 }

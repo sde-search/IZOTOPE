@@ -1,3 +1,4 @@
+using Izotope.Core.Constants;
 using Izotope.Core.Mechanics;
 using Izotope.Core.Storage;
 
@@ -11,6 +12,7 @@ internal static class MiningTargetResolver
         WorldEntityRecord miner,
         MiningSettings settings,
         long radiusUnits,
+        LedgerId? substance,
         CancellationToken ct,
         bool ignoreRadius = false)
     {
@@ -22,6 +24,7 @@ internal static class MiningTargetResolver
             queryRadius,
             settings.Target,
             miner.ControllerPlayerId,
+            substance,
             ct);
         if (nearest == null)
             return null;

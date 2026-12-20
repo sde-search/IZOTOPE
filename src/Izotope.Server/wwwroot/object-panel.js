@@ -25,6 +25,17 @@ function opFmtBig(value) {
   return value === null || value === undefined ? '' : String(value).trim();
 }
 
+function opFormatMilli(value) {
+  var raw = String(value === null || value === undefined ? '0' : value).trim();
+  if (!/^-?\d+$/.test(raw)) return raw || '0';
+  var negative = raw.charAt(0) === '-';
+  if (negative) raw = raw.slice(1);
+  while (raw.length < 4) raw = '0' + raw;
+  var whole = raw.slice(0, raw.length - 3);
+  var frac = raw.slice(-3);
+  return (negative ? '-' : '') + whole + '.' + frac;
+}
+
 function opState() {
   return (typeof window !== 'undefined' && window.state) ? window.state : {};
 }
@@ -65,6 +76,7 @@ function opReasonText(code) {
     no_target: 'нет цели',
     out_of_range: 'вне радиуса',
     zero_distance_factor: 'нулевой фактор дистанции',
+    no_substance: 'вещество не выбрано',
     target_no_substance: 'в цели нет вещества',
     cargo_full: 'трюм полон',
     no_destination: 'нет назначения'
@@ -221,8 +233,28 @@ function opChannelHtml(c) {
     (c.covered ? 'есть' : 'нет') + ', КПД ' + opEscape(c.efficiencyPermille) + '‰</div>');
   parts.push('<div class="object-panel-row"><span class="object-panel-k">Радиус:</span> ' +
     opEscape(c.radiusDays) + ' дн. (' + opEscape(c.radiusUnits) + ' ед.)</div>');
-  parts.push('<div class="object-panel-row"><span class="object-panel-k">Ставка:</span> ' +
+
+  var allowed = Array.isArray(c.allowedSubstances) ? c.allowedSubstances : [];
+  var selectedValue = (c.selectedSubstance === null || c.selectedSubstance === undefined)
+    ? '' : String(c.selectedSubstance);
+  var options = '<option value="">— не выбрано —</option>' + allowed.map(function (s) {
+    s = s || {};
+    var id = (s.ledgerId === null || s.ledgerId === undefined) ? '' : String(s.ledgerId);
+    var name = s.name ? String(s.name) : ('#' + id);
+    return '<option value="' + opEscape(id) + '"' +
+      (id !== '' && id === selectedValue ? ' selected' : '') + '>' +
+      opEscape(id + ' · ' + name) + '</option>';
+  }).join('');
+  parts.push('<div class="object-panel-row"><span class="object-panel-k">Вещество:</span> ' +
+    '<select class="mining-substance-select" data-mining-key="' + opEscape(key) +
+    '" data-selected="' + opEscape(selectedValue) + '">' + options + '</select></div>');
+
+  parts.push('<div class="object-panel-row"><span class="object-panel-k">Ставка (номинал):</span> ' +
     opEscape(c.nominalRatePerHour) + ' квант/ч</div>');
+  var effMilli = (c.effectiveRateMilliPerHour !== undefined && c.effectiveRateMilliPerHour !== null)
+    ? c.effectiveRateMilliPerHour : '0';
+  parts.push('<div class="object-panel-row"><span class="object-panel-k">Ставка (сейчас):</span> ' +
+    opEscape(opFormatMilli(effMilli)) + ' квант/ч</div>');
   var prog = c.progress || {};
   parts.push('<div class="object-panel-row"><span class="object-panel-k">Прогресс:</span> ' +
     opEscape(prog.permille !== undefined && prog.permille !== null ? prog.permille : 0) + '‰</div>');
@@ -298,6 +330,15 @@ async function renderObjectMining(body) {
       objectPanelSetMining(next, !next);
     });
   }
+  var selects = document.querySelectorAll('.mining-substance-select');
+  for (var i = 0; i < selects.length; i++) {
+    (function (sel) {
+      var previous = sel.getAttribute('data-selected') || '';
+      sel.addEventListener('change', function () {
+        objectPanelSetMiningSubstance(sel, previous || null);
+      });
+    })(selects[i]);
+  }
 }
 
 function opMiningSettingError(msg, text, previous, enabled) {
@@ -309,13 +350,13 @@ function opMiningSettingError(msg, text, previous, enabled) {
   if (chk) chk.checked = typeof previous === 'boolean' ? previous : !enabled;
 }
 
-async function objectPanelSetMining(enabled, previous) {
+async function objectPanelPutMining(payload, fallbackText, onError) {
   var id = ObjectPanel.entityId;
   if (!id) return;
   var msg = document.getElementById('objectPanelMsg');
   var key = opApiKey();
   if (!key) {
-    opMiningSettingError(msg, 'Нужен API-ключ.', previous, enabled);
+    onError(msg, 'Нужен API-ключ.');
     return;
   }
   var idem = '';
@@ -325,6 +366,7 @@ async function objectPanelSetMining(enabled, previous) {
     idem = '';
   }
 
+  var body = Object.assign({ entityId: String(id) }, payload);
   var res;
   try {
     res = await fetch('/api/mechanics/mining/settings', {
@@ -334,21 +376,44 @@ async function objectPanelSetMining(enabled, previous) {
         'Content-Type': 'application/json',
         'Idempotency-Key': idem
       },
-      body: JSON.stringify({ entityId: String(id), enabled: !!enabled })
+      body: JSON.stringify(body)
     });
   } catch (err) {
-    opMiningSettingError(msg, 'Нет связи: ' + (err && err.message ? err.message : err), previous, enabled);
+    onError(msg, 'Нет связи: ' + (err && err.message ? err.message : err));
     return;
   }
   var data = null;
   try { data = await res.json(); } catch (e) { data = null; }
   if (!res.ok) {
-    opMiningSettingError(msg, opErrorText(res.status, data, 'Не удалось изменить настройку добычи.'), previous, enabled);
+    onError(msg, opErrorText(res.status, data, fallbackText));
     return;
   }
   if (ObjectPanel.tab === 'mining' && ObjectPanel.entityId === id) {
     objectPanelSelectTab('mining');
   }
+}
+
+async function objectPanelSetMining(enabled, previous) {
+  await objectPanelPutMining(
+    { enabled: !!enabled },
+    'Не удалось изменить настройку добычи.',
+    function (msg, text) { opMiningSettingError(msg, text, previous, enabled); });
+}
+
+async function objectPanelSetMiningSubstance(select, previous) {
+  var value = select ? String(select.value || '') : '';
+  var substance = value === '' ? null : Number(value);
+  if (value !== '' && (!isFinite(substance) || substance <= 0)) return;
+  await objectPanelPutMining(
+    { substance: substance },
+    'Не удалось сохранить вещество добычи.',
+    function (msg, text) {
+      if (msg) {
+        msg.className = 'object-panel-msg err';
+        msg.textContent = text;
+      }
+      if (select) select.value = previous === null || previous === undefined ? '' : String(previous);
+    });
 }
 
 async function renderObjectCargo(body) {
