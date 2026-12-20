@@ -73,6 +73,7 @@ if (!string.IsNullOrWhiteSpace(pgConnectionString))
     builder.Services.AddSingleton(new PlayerEventRepository(pgConnectionString));
     builder.Services.AddSingleton(new WorldEventRepository(pgConnectionString));
     builder.Services.AddSingleton(new SignalWaveRepository(pgConnectionString));
+    builder.Services.AddSingleton(new RadarEchoRepository(pgConnectionString));
     builder.Services.AddSingleton(new WorldMetadataRepository(pgConnectionString));
     builder.Services.AddSingleton(new IdempotencyRepository(pgConnectionString));
     builder.Services.AddSingleton(new WorldRepository(pgConnectionString));
@@ -105,6 +106,11 @@ builder.Services.AddSingleton(new RadarOptions
     PassiveRadius = builder.Configuration.GetValue("Radar:PassiveRadius", 15_000L), // [STUB] временная заглушка дальности
     MaxContacts = builder.Configuration.GetValue("Radar:MaxContacts", 24),
     CandidateCap = builder.Configuration.GetValue("Radar:CandidateCap", 2_000),
+});
+builder.Services.AddSingleton(new RadarTimingOptions
+{
+    TickIntervalSeconds = builder.Configuration.GetValue("Simulation:TickIntervalSeconds", 3600),
+    EchoTtlTicks = builder.Configuration.GetValue("Radar:EchoTtlTicks", 6),
 });
 builder.Services.AddSingleton<GlyphIdempotencyMemory>();
 builder.Services.AddSingleton<AntennaIdempotencyMemory>();

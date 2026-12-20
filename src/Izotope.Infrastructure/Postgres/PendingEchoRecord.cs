@@ -14,4 +14,5 @@ public sealed class PendingEchoRecord
     public string TargetTemplate { get; init; } = string.Empty;
     public long HitTurn { get; init; }
     public long ArrivalTurn { get; init; }
+    public long WaveId { get; init; }
 }

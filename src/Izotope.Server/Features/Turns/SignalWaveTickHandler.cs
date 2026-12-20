@@ -20,6 +20,8 @@ public sealed class SignalWaveTickHandler : IServerTurnPhase
     private readonly ExploredSectorRepository? _exploredRepo;
     private readonly PlayerEventRepository? _eventsRepo;
     private readonly GlyphCodec? _codec;
+    private readonly RadarEchoRepository? _echoRepo;
+    private readonly RadarTimingOptions? _timing;
 
     public SignalWaveTickHandler(
         SignalWaveRepository? waveRepo = null,
@@ -27,7 +29,9 @@ public sealed class SignalWaveTickHandler : IServerTurnPhase
         AntennaRepository? antennaRepo = null,
         ExploredSectorRepository? exploredRepo = null,
         PlayerEventRepository? eventsRepo = null,
-        GlyphCodec? codec = null)
+        GlyphCodec? codec = null,
+        RadarEchoRepository? echoRepo = null,
+        RadarTimingOptions? timing = null)
     {
         _waveRepo = waveRepo;
         _contactQuery = contactQuery;
@@ -35,6 +39,8 @@ public sealed class SignalWaveTickHandler : IServerTurnPhase
         _exploredRepo = exploredRepo;
         _eventsRepo = eventsRepo;
         _codec = codec;
+        _echoRepo = echoRepo;
+        _timing = timing;
     }
 
     public Task ExecuteAsync(TurnTickContext context, CancellationToken ct = default) =>
@@ -101,6 +107,7 @@ public sealed class SignalWaveTickHandler : IServerTurnPhase
             TargetTemplate = target.TemplateName,
             HitTurn = currentTurn,
             ArrivalTurn = arrivalTurn,
+            WaveId = wave.Id,
         }, ct);
 
         // Если импульс задел чужой корабль с включённым приёмом — цель узнаёт раньше возврата эха!
@@ -172,6 +179,26 @@ public sealed class SignalWaveTickHandler : IServerTurnPhase
             var glyph = _codec?.EncodeStable(echo.TargetX, echo.TargetY);
             if (glyph != null)
             {
+                if (_echoRepo != null)
+                {
+                    var detected = DateTimeOffset.UtcNow;
+                    var ttl = (_timing ?? new RadarTimingOptions()).EchoTtl();
+                    await _echoRepo.AddAsync(new RadarEchoRecord
+                    {
+                        ObserverEntityId = echo.SenderShipId,
+                        ObserverPlayerId = echo.SenderPlayerId,
+                        WaveId = echo.WaveId,
+                        TargetEntityId = echo.TargetEntityId,
+                        TargetGlyph = glyph,
+                        TargetX = echo.TargetX,
+                        TargetY = echo.TargetY,
+                        SignatureClass = "unknown_mass",
+                        SignalStrengthPermille = 1000,
+                        DetectedAtUtc = detected,
+                        ExpiresAtUtc = detected + ttl,
+                    }, ct);
+                }
+
                 if (realtime != null)
                 {
                     realtime.Enqueue(
@@ -201,6 +228,9 @@ public sealed class SignalWaveTickHandler : IServerTurnPhase
                 }
             }
         }
+
+        if (_echoRepo != null)
+            await _echoRepo.DeleteExpiredAsync(ct);
     }
 
     private async Task<bool> IsShipReceivingAsync(long shipId, long currentTurn, CancellationToken ct)

@@ -18,4 +18,5 @@ public sealed class SignalWaveRecord
     public long CurrentRadius { get; init; }
     public string Payload { get; init; } = string.Empty;
     public long CreatedTurn { get; init; }
+    public DateTimeOffset EmittedAtUtc { get; init; } = DateTimeOffset.UtcNow;
 }

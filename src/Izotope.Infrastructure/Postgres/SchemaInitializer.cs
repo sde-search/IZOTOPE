@@ -124,8 +124,12 @@ public sealed class SchemaInitializer
                 max_radius       BIGINT    NOT NULL,
                 current_radius   BIGINT    NOT NULL DEFAULT 0,
                 payload          TEXT      NOT NULL DEFAULT '',
-                created_turn     BIGINT    NOT NULL
+                created_turn     BIGINT    NOT NULL,
+                emitted_at_utc   TIMESTAMPTZ NOT NULL DEFAULT NOW()
             );
+
+            ALTER TABLE signal_waves
+                ADD COLUMN IF NOT EXISTS emitted_at_utc TIMESTAMPTZ NOT NULL DEFAULT NOW();
 
             CREATE TABLE IF NOT EXISTS pending_echoes (
                 id                BIGSERIAL PRIMARY KEY,
@@ -136,11 +140,33 @@ public sealed class SchemaInitializer
                 target_y          BIGINT    NOT NULL,
                 target_template   TEXT      NOT NULL,
                 hit_turn          BIGINT    NOT NULL,
-                arrival_turn      BIGINT    NOT NULL
+                arrival_turn      BIGINT    NOT NULL,
+                wave_id           BIGINT    NOT NULL DEFAULT 0
             );
+
+            ALTER TABLE pending_echoes
+                ADD COLUMN IF NOT EXISTS wave_id BIGINT NOT NULL DEFAULT 0;
 
             CREATE INDEX IF NOT EXISTS idx_pending_echoes_arrival
                 ON pending_echoes (arrival_turn);
+
+            CREATE TABLE IF NOT EXISTS radar_echoes (
+                id                       BIGSERIAL PRIMARY KEY,
+                observer_entity_id       BIGINT      NOT NULL,
+                observer_player_id       BIGINT      NOT NULL,
+                wave_id                  BIGINT      NOT NULL,
+                target_entity_id         BIGINT      NULL,
+                target_glyph             TEXT        NOT NULL,
+                target_x                 BIGINT      NOT NULL,
+                target_y                 BIGINT      NOT NULL,
+                signature_class          TEXT        NOT NULL DEFAULT 'unknown_mass',
+                signal_strength_permille INT         NOT NULL DEFAULT 1000,
+                detected_at_utc          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                expires_at_utc           TIMESTAMPTZ NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_radar_echoes_observer_expires
+                ON radar_echoes (observer_entity_id, expires_at_utc);
 
             CREATE TABLE IF NOT EXISTS world_metadata (
                 key         TEXT        PRIMARY KEY,

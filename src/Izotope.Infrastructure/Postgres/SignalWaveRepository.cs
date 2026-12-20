@@ -23,9 +23,11 @@ public sealed class SignalWaveRepository
         const string sql = """
             INSERT INTO signal_waves
                 (sender_ship_id, sender_player_id, kind, origin_x, origin_y,
-                 angle_start, angle_end, speed, max_radius, current_radius, payload, created_turn)
+                 angle_start, angle_end, speed, max_radius, current_radius, payload,
+                 created_turn, emitted_at_utc)
             VALUES
-                (@ship, @player, @kind, @ox, @oy, @a1, @a2, @sp, @maxR, 0, @payload, @turn)
+                (@ship, @player, @kind, @ox, @oy, @a1, @a2, @sp, @maxR, 0, @payload,
+                 @turn, @emitted)
             RETURNING id
             """;
 
@@ -41,6 +43,7 @@ public sealed class SignalWaveRepository
         cmd.Parameters.AddWithValue("maxR", wave.MaxRadius);
         cmd.Parameters.AddWithValue("payload", wave.Payload);
         cmd.Parameters.AddWithValue("turn", wave.CreatedTurn);
+        cmd.Parameters.AddWithValue("emitted", wave.EmittedAtUtc.UtcDateTime);
 
         var res = await cmd.ExecuteScalarAsync(ct);
         return res is long id ? id : 0;
@@ -53,7 +56,8 @@ public sealed class SignalWaveRepository
 
         const string sql = """
             SELECT id, sender_ship_id, sender_player_id, kind, origin_x, origin_y,
-                   angle_start, angle_end, speed, max_radius, current_radius, payload, created_turn
+                   angle_start, angle_end, speed, max_radius, current_radius, payload,
+                   created_turn, emitted_at_utc
             FROM signal_waves
             ORDER BY id
             """;
@@ -78,6 +82,7 @@ public sealed class SignalWaveRepository
                 CurrentRadius = reader.GetInt64(10),
                 Payload = reader.GetString(11),
                 CreatedTurn = reader.GetInt64(12),
+                EmittedAtUtc = reader.GetFieldValue<DateTimeOffset>(13),
             });
         }
         return list;
@@ -112,9 +117,9 @@ public sealed class SignalWaveRepository
         const string sql = """
             INSERT INTO pending_echoes
                 (sender_player_id, sender_ship_id, target_entity_id, target_x, target_y,
-                 target_template, hit_turn, arrival_turn)
+                 target_template, hit_turn, arrival_turn, wave_id)
             VALUES
-                (@pid, @sid, @tid, @tx, @ty, @tpl, @hit, @arr)
+                (@pid, @sid, @tid, @tx, @ty, @tpl, @hit, @arr, @wid)
             """;
 
         await using var cmd = new NpgsqlCommand(sql, conn);
@@ -126,6 +131,7 @@ public sealed class SignalWaveRepository
         cmd.Parameters.AddWithValue("tpl", echo.TargetTemplate);
         cmd.Parameters.AddWithValue("hit", echo.HitTurn);
         cmd.Parameters.AddWithValue("arr", echo.ArrivalTurn);
+        cmd.Parameters.AddWithValue("wid", echo.WaveId);
         await cmd.ExecuteNonQueryAsync(ct);
     }
 
@@ -139,7 +145,7 @@ public sealed class SignalWaveRepository
             DELETE FROM pending_echoes
             WHERE arrival_turn <= @turn
             RETURNING id, sender_player_id, sender_ship_id, target_entity_id,
-                      target_x, target_y, target_template, hit_turn, arrival_turn
+                      target_x, target_y, target_template, hit_turn, arrival_turn, wave_id
             """;
 
         await using var cmd = new NpgsqlCommand(sql, conn);
@@ -160,6 +166,7 @@ public sealed class SignalWaveRepository
                 TargetTemplate = reader.GetString(6),
                 HitTurn = reader.GetInt64(7),
                 ArrivalTurn = reader.GetInt64(8),
+                WaveId = reader.GetInt64(9),
             });
         }
         return list;
