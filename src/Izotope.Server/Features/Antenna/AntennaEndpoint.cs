@@ -2,6 +2,7 @@ using System.Text.Json;
 using Izotope.Core.Simulation;
 using Izotope.Infrastructure.Postgres;
 using Izotope.Server.Models;
+using Izotope.Server.Realtime;
 using Izotope.Server.Services;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -46,7 +47,8 @@ public static class AntennaEndpoint
             TurnStateRepository turns,
             PlayerEventRepository eventsRepo,
             AntennaIdempotencyMemory memory,
-            EntityCommandGate gate) =>
+            EntityCommandGate gate,
+            IRealtimeBuffer realtime) =>
         {
             if (http.Items["Player"] is not AuthenticatedPlayer player)
                 return Results.Unauthorized();
@@ -79,6 +81,12 @@ public static class AntennaEndpoint
                 turn,
                 "antenna",
                 $"Антенна переключена в режим «{req.Mode}» (перестройка до хода #{until})");
+            realtime.Enqueue(
+                RealtimeStreams.Entity(player.ShipEntityId),
+                turn,
+                RealtimeEventTypes.AntennaUpdated,
+                RealtimePayloadBuilder.BuildAntennaUpdated(
+                    player.ShipEntityId, req.Mode, until, turn));
             return Remember(memory, idem, 200, Status(req.Mode, until, turn));
         });
 

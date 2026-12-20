@@ -2,6 +2,7 @@ using Izotope.Core.Mechanics.Ai;
 using Izotope.Infrastructure.Glyphs;
 using Izotope.Infrastructure.Postgres;
 using Izotope.Server.Models;
+using Izotope.Server.Realtime;
 using Izotope.Server.Services;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -44,6 +45,8 @@ public static class AiEndpoints
             EntityCommandGate gate,
             MechanicRegistry mechanics,
             GlyphCodec codec,
+            IRealtimeBuffer realtime,
+            TurnStateRepository? turns,
             CancellationToken ct) =>
         {
             if (!AiEndpointRules.TryGetPlayer(http, out var player))
@@ -92,6 +95,7 @@ public static class AiEndpoints
             state.LastTickTurn = 0;
             await world.UpdateMechanicStateAsync(
                 entity!.Id, AiEndpointRules.MechanicKey, AiStateJson.Serialize(state), ct);
+            await EnqueueMechanicUpdatedAsync(realtime, turns, entity.Id, state, ct);
 
             return Results.Ok(AiStatusDescriber.DescribeStatus(entity.Id, attached, state));
         });
@@ -103,6 +107,8 @@ public static class AiEndpoints
             PropertyFileStore? properties,
             EntityCommandGate gate,
             GlyphCodec codec,
+            IRealtimeBuffer realtime,
+            TurnStateRepository? turns,
             CancellationToken ct) =>
         {
             if (!AiEndpointRules.TryGetPlayer(http, out var player))
@@ -164,6 +170,7 @@ public static class AiEndpoints
 
             await world.UpdateMechanicStateAsync(
                 entity!.Id, AiEndpointRules.MechanicKey, AiStateJson.Serialize(state), ct);
+            await EnqueueMechanicUpdatedAsync(realtime, turns, entity.Id, state, ct);
             return Results.Ok(AiStatusDescriber.DescribeStatus(entity.Id, attached, state));
         });
 
@@ -173,6 +180,8 @@ public static class AiEndpoints
             WorldRepository? world,
             PropertyFileStore? properties,
             EntityCommandGate gate,
+            IRealtimeBuffer realtime,
+            TurnStateRepository? turns,
             CancellationToken ct) =>
         {
             if (!AiEndpointRules.TryGetPlayer(http, out var player))
@@ -199,6 +208,17 @@ public static class AiEndpoints
 
             await world.UpdateMechanicStateAsync(
                 entity!.Id, AiEndpointRules.MechanicKey, AiStateJson.Empty, ct);
+            var turn = turns != null ? await turns.GetCurrentTurnAsync(ct) : 0;
+            realtime.Enqueue(RealtimeStreams.Entity(entity.Id), turn,
+                RealtimeEventTypes.MechanicUpdated,
+                new MechanicUpdatedPayload
+                {
+                    EntityId = entity.Id.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    MechanicKey = AiEndpointRules.MechanicKey,
+                    Turn = turn,
+                    Status = "cleared",
+                    Enabled = false,
+                });
             return Results.Ok(new
             {
                 entityId = AiEndpointRules.EntityIdString(entity.Id),
@@ -207,5 +227,25 @@ public static class AiEndpoints
         });
 
         return app;
+    }
+
+    private static async Task EnqueueMechanicUpdatedAsync(
+        IRealtimeBuffer realtime,
+        TurnStateRepository? turns,
+        long entityId,
+        AiState state,
+        CancellationToken ct)
+    {
+        var turn = turns != null ? await turns.GetCurrentTurnAsync(ct) : 0;
+        realtime.Enqueue(RealtimeStreams.Entity(entityId), turn,
+            RealtimeEventTypes.MechanicUpdated,
+            new MechanicUpdatedPayload
+            {
+                EntityId = entityId.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                MechanicKey = AiEndpointRules.MechanicKey,
+                Turn = turn,
+                Status = state.Status,
+                Enabled = state.Enabled,
+            });
     }
 }

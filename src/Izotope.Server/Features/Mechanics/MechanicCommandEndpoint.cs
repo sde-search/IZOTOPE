@@ -6,6 +6,7 @@ using Izotope.Core.Mechanics;
 using Izotope.Infrastructure.Mechanics;
 using Izotope.Infrastructure.Postgres;
 using Izotope.Server.Models;
+using Izotope.Server.Realtime;
 using Izotope.Server.Services;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -35,8 +36,12 @@ public static class MechanicCommandEndpoint
             TurnStateRepository? turns,
             ILedgerService? ledger,
             NavigationRepository? navigation,
+            AntennaRepository? antennaRepo,
+            ShipStatsProvider? shipStats,
+            ShipFuelProfile? fuelProfile,
             EffectExecutor effects,
             EntityCommandGate gate,
+            IRealtimeBuffer realtime,
             CancellationToken ct) =>
         {
             if (http.Items["Player"] is not AuthenticatedPlayer player)
@@ -142,6 +147,9 @@ public static class MechanicCommandEndpoint
             }
 
             await effects.ExecuteAsync(list, effectContext, ct);
+            await EmitRealtimeAsync(
+                key, mechanic.Key, builderId, turn, list, effectContext, realtime,
+                world, ledger, properties, shipStats, fuelProfile, navigation, antennaRepo, ct);
 
             return Results.Ok(new
             {
@@ -153,5 +161,90 @@ public static class MechanicCommandEndpoint
         });
 
         return app;
+    }
+
+    private static async Task EmitRealtimeAsync(
+        string commandKey,
+        string mechanicKey,
+        long builderId,
+        long turn,
+        IReadOnlyList<MechanicEffect> effects,
+        EffectContext effectContext,
+        IRealtimeBuffer realtime,
+        WorldRepository world,
+        ILedgerService? ledger,
+        PropertyFileStore properties,
+        ShipStatsProvider? shipStats,
+        ShipFuelProfile? fuelProfile,
+        NavigationRepository? navigation,
+        AntennaRepository? antennaRepo,
+        CancellationToken ct)
+    {
+        var stream = RealtimeStreams.Entity(builderId);
+        var entityId = builderId.ToString(CultureInfo.InvariantCulture);
+        if (string.Equals(commandKey, "tank", StringComparison.Ordinal))
+        {
+            var fuel = await RealtimePayloadBuilder.BuildFuelUpdatedAsync(
+                builderId, world, ledger, properties, shipStats, fuelProfile,
+                navigation, antennaRepo, ct);
+            if (fuel != null)
+                realtime.Enqueue(stream, turn, RealtimeEventTypes.FuelUpdated, fuel);
+        }
+
+        var isCargo = string.Equals(commandKey, "cargo", StringComparison.Ordinal);
+        var isCraft = commandKey.StartsWith("craft.", StringComparison.Ordinal);
+        var isConstruction = string.Equals(commandKey, "construction", StringComparison.Ordinal);
+        if (isCargo || isCraft || isConstruction)
+        {
+            var cargo = await RealtimeCargoPayloadBuilder.BuildAsync(
+                builderId, world, properties, ledger, shipStats, effects, mechanicKey, ct);
+            if (cargo != null)
+                realtime.Enqueue(stream, turn, RealtimeEventTypes.CargoDelta, cargo);
+        }
+
+        if (isCraft || isConstruction)
+        {
+            realtime.Enqueue(stream, turn, RealtimeEventTypes.MechanicUpdated,
+                new MechanicUpdatedPayload
+                {
+                    EntityId = entityId,
+                    MechanicKey = mechanicKey,
+                    Turn = turn,
+                    AppliedEffects = effects.Count,
+                    Status = "updated",
+                });
+        }
+
+        foreach (var effect in effects)
+        {
+            if (effect is BuildEntityEffect build
+                && effectContext.CreatedEntities.TryGetValue(effect, out var createdId))
+            {
+                realtime.Enqueue(RealtimeStreams.Entity(createdId), turn,
+                    RealtimeEventTypes.EntityLifecycle,
+                    new LifecyclePayload
+                    {
+                        EntityId = createdId.ToString(CultureInfo.InvariantCulture),
+                        Action = "created",
+                        Turn = turn,
+                        BlueprintId = build.BlueprintId,
+                        Category = build.Category,
+                        DisplayName = build.DisplayName,
+                        ParentEntityId = build.Parent?.Value.ToString(CultureInfo.InvariantCulture),
+                        ControllerPlayerId = build.ControllerPlayerId?.ToString(CultureInfo.InvariantCulture),
+                    });
+            }
+            else if (effect is DeleteEntityEffect deleted)
+            {
+                realtime.Enqueue(RealtimeStreams.Entity(checked((long)deleted.Entity.Value)),
+                    turn, RealtimeEventTypes.EntityLifecycle,
+                    new LifecyclePayload
+                    {
+                        EntityId = deleted.Entity.Value.ToString(CultureInfo.InvariantCulture),
+                        Action = "deleted",
+                        Turn = turn,
+                    });
+            }
+        }
     }
 }

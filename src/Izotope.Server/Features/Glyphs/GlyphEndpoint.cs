@@ -108,6 +108,7 @@ public static class GlyphEndpoint
             PropertyFileStore properties,
             MechanicRegistry mechanics,
             INotificationService notifications,
+            IRealtimeBuffer realtime,
             CancellationToken ct) =>
         {
             if (http.Items["Player"] is not AuthenticatedPlayer player)
@@ -146,7 +147,8 @@ public static class GlyphEndpoint
 
             var turn = await turnRepo.GetCurrentTurnAsync();
             var (antMode, _) = await antennaRepo.GetAsync(shipId);
-            if (FuelPhysics.IsDuplexMode(antMode))
+            var antennaChanged = FuelPhysics.IsDuplexMode(antMode);
+            if (antennaChanged)
                 await antennaRepo.SetAsync(shipId, "receive", turn + 1);
 
             var fromGlyph = codec.EncodeStable(statusRow.X, statusRow.Y);
@@ -158,6 +160,17 @@ public static class GlyphEndpoint
                 $"Курс по глифу: из {fromGlyph} → в {toGlyph} (скорость {speed} ед/ч)");
             _ = notifications.NotifyAsync(
                 $"🚀 Корабль отправлен в путь: курс по глифу {toGlyph}, скорость {speed} ед/ч (игрок {player.DisplayName}).");
+            var stream = RealtimeStreams.Entity(shipId);
+            realtime.Enqueue(stream, turn, RealtimeEventTypes.NavUpdated,
+                RealtimePayloadBuilder.BuildNavUpdated(
+                    shipId, codec, statusRow.X, statusRow.Y, goalX, goalY,
+                    "target", null, null, speed, courseStats.MaxSpeed));
+            if (antennaChanged)
+            {
+                realtime.Enqueue(stream, turn, RealtimeEventTypes.AntennaUpdated,
+                    RealtimePayloadBuilder.BuildAntennaUpdated(
+                        shipId, "receive", turn + 1, turn));
+            }
 
             return Remember(memory, idem, 200, new { message = "Курс проложен", glyph = toGlyph, speed });
         });
@@ -177,6 +190,7 @@ public static class GlyphEndpoint
             PropertyFileStore properties,
             MechanicRegistry mechanics,
             INotificationService notifications,
+            IRealtimeBuffer realtime,
             CancellationToken ct) =>
         {
             if (http.Items["Player"] is not AuthenticatedPlayer player)
@@ -215,7 +229,8 @@ public static class GlyphEndpoint
 
             var turn = await turnRepo.GetCurrentTurnAsync();
             var (antMode, _) = await antennaRepo.GetAsync(shipId);
-            if (FuelPhysics.IsDuplexMode(antMode))
+            var antennaChanged = FuelPhysics.IsDuplexMode(antMode);
+            if (antennaChanged)
                 await antennaRepo.SetAsync(shipId, "receive", turn + 1);
 
             var fromGlyph = codec.EncodeStable(statusRow.X, statusRow.Y);
@@ -226,6 +241,17 @@ public static class GlyphEndpoint
                 $"Курс по азимуту {req.HeadingDeg}° на {req.Hours} ч из {fromGlyph} (скорость {speed} ед/ч)");
             _ = notifications.NotifyAsync(
                 $"🚀 Корабль отправлен в путь: азимут {req.HeadingDeg}° на {req.Hours} ч, скорость {speed} ед/ч (игрок {player.DisplayName}).");
+            var stream = RealtimeStreams.Entity(shipId);
+            realtime.Enqueue(stream, turn, RealtimeEventTypes.NavUpdated,
+                RealtimePayloadBuilder.BuildNavUpdated(
+                    shipId, codec, statusRow.X, statusRow.Y, null, null,
+                    "heading", req.HeadingDeg, req.Hours, speed, headingStats.MaxSpeed));
+            if (antennaChanged)
+            {
+                realtime.Enqueue(stream, turn, RealtimeEventTypes.AntennaUpdated,
+                    RealtimePayloadBuilder.BuildAntennaUpdated(
+                        shipId, "receive", turn + 1, turn));
+            }
 
             return Remember(memory, idem, 200, new
             {

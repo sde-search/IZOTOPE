@@ -3,6 +3,7 @@ using Izotope.Core.Constants;
 using Izotope.Core.Simulation;
 using Izotope.Infrastructure.Glyphs;
 using Izotope.Infrastructure.Postgres;
+using Izotope.Server.Realtime;
 using Izotope.Server.Services;
 using Izotope.Server.Models;
 using Microsoft.AspNetCore.Builder;
@@ -32,12 +33,17 @@ public static class SignalEndpoint
             RadarOptions options,
             ShipStatsProvider shipStats,
             ShipFuelProfile fuelProfile,
+            WorldRepository? world,
+            PropertyFileStore properties,
+            GlyphCodec codec,
             EntityCommandGate gate,
+            IRealtimeBuffer realtime,
             CancellationToken ct) =>
         {
             return await LaunchWaveAsync(
                 http, req, "scan_pulse",
-                navRepo, antennaRepo, turns, waves, eventsRepo, options, shipStats, fuelProfile, gate, ct);
+                navRepo, antennaRepo, turns, waves, eventsRepo, options, shipStats, fuelProfile,
+                world, properties, codec, gate, realtime, ct);
         });
 
         app.MapPost("/api/scan/chat", async (
@@ -51,7 +57,11 @@ public static class SignalEndpoint
             RadarOptions options,
             ShipStatsProvider shipStats,
             ShipFuelProfile fuelProfile,
+            WorldRepository? world,
+            PropertyFileStore properties,
+            GlyphCodec codec,
             EntityCommandGate gate,
+            IRealtimeBuffer realtime,
             CancellationToken ct) =>
         {
             if (string.IsNullOrWhiteSpace(req.Message))
@@ -61,7 +71,8 @@ public static class SignalEndpoint
 
             return await LaunchWaveAsync(
                 http, req, "chat_message",
-                navRepo, antennaRepo, turns, waves, eventsRepo, options, shipStats, fuelProfile, gate, ct);
+                navRepo, antennaRepo, turns, waves, eventsRepo, options, shipStats, fuelProfile,
+                world, properties, codec, gate, realtime, ct);
         });
 
         app.MapGet("/api/scan/waves", async (
@@ -90,7 +101,11 @@ public static class SignalEndpoint
         RadarOptions options,
         ShipStatsProvider shipStats,
         ShipFuelProfile fuelProfile,
+        WorldRepository? world,
+        PropertyFileStore properties,
+        GlyphCodec codec,
         EntityCommandGate gate,
+        IRealtimeBuffer realtime,
         CancellationToken ct)
     {
         if (http.Items["Player"] is not AuthenticatedPlayer player)
@@ -163,6 +178,30 @@ public static class SignalEndpoint
             ? $"Отправлено сообщение в сектор {sectorLabel} (дальность {maxRange}, скорость {speed} ед/ч): «{req.Message.Trim()}»"
             : $"Запущен импульс сканера в сектор {sectorLabel} (дальность {maxRange}, скорость {speed} ед/ч, эхо вернётся по мере отражения)";
         await eventsRepo.AppendAsync(player.PlayerId, turn, kind, logText);
+        var stream = RealtimeStreams.Entity(player.ShipEntityId);
+        realtime.Enqueue(stream, turn, RealtimeEventTypes.WaveEmitted,
+            new WaveEmittedPayload
+            {
+                EntityId = player.ShipEntityId.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                WaveId = waveId,
+                Kind = kind,
+                OriginGlyph = codec.EncodeStable(x, y),
+                AngleStart = req.AngleStart,
+                AngleEnd = req.AngleEnd,
+                SectorWidth = width,
+                Speed = speed,
+                MaxRadius = maxRange,
+                CurrentRadius = 0,
+                Turn = turn,
+            });
+        if (ledger != null && energyCost > UInt128.Zero)
+        {
+            var fuel = await RealtimePayloadBuilder.BuildFuelUpdatedAsync(
+                player.ShipEntityId, world, ledger, properties, shipStats, fuelProfile,
+                navRepo, antennaRepo, ct);
+            if (fuel != null)
+                realtime.Enqueue(stream, turn, RealtimeEventTypes.FuelUpdated, fuel);
+        }
 
         return Results.Ok(new
         {

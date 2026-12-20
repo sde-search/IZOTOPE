@@ -6,6 +6,7 @@ using Izotope.Core.Mechanics;
 using Izotope.Core.Storage;
 using Izotope.Infrastructure.Postgres;
 using Izotope.Server.DI;
+using Izotope.Server.Realtime;
 using Izotope.Server.Services;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -26,6 +27,8 @@ public static partial class MiningSettingsEndpoint
             PropertyFileStore? properties,
             IWorldView? worldView,
             EntityCommandGate gate,
+            IRealtimeBuffer realtime,
+            TurnStateRepository? turns,
             CancellationToken ct) =>
         {
             if (!MiningEndpoints.TryGetPlayer(http, out var player))
@@ -82,10 +85,29 @@ public static partial class MiningSettingsEndpoint
                 entry => entry.Key,
                 entry => MiningStateJson.Parse(entry.Json),
                 StringComparer.Ordinal);
+            var turn = turns != null ? await turns.GetCurrentTurnAsync(ct) : 0;
+            var enabled = parsed.Values.All(state => state.Enabled);
+            realtime.Enqueue(
+                RealtimeStreams.Entity(entity!.Id),
+                turn,
+                RealtimeEventTypes.MechanicUpdated,
+                new MechanicUpdatedPayload
+                {
+                    EntityId = entity.Id.ToString(CultureInfo.InvariantCulture),
+                    MechanicKey = "mining",
+                    Turn = turn,
+                    Status = "updated",
+                    Enabled = enabled,
+                    Keys = keys,
+                    Substances = parsed.ToDictionary(
+                        pair => pair.Key,
+                        pair => pair.Value.SelectedSubstance,
+                        StringComparer.Ordinal),
+                });
             return Results.Ok(new
             {
                 entityId = entity.Id.ToString(CultureInfo.InvariantCulture),
-                enabled = parsed.Values.All(state => state.Enabled),
+                enabled = enabled,
                 keys,
                 substances = parsed.ToDictionary(
                     pair => pair.Key,
