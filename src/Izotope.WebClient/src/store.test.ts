@@ -1,0 +1,115 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { useAppStore } from './store';
+import type { PolarSnapshot, PolarWave } from './api/types';
+
+function wave(id: number, isOwn: boolean): PolarWave {
+  return {
+    waveId: id,
+    kind: 'scan_pulse',
+    isOwn,
+    originGlyph: `g-${id}`,
+    originBearingDeg: 0,
+    originDistance: 0,
+    angleStart: 0,
+    angleEnd: 360,
+    currentRadius: 100,
+    maxRadius: 15000,
+    speedPerTick: 46,
+    waveSpeedUnitsPerSec: 46,
+    emittedAtUtc: '2026-01-01T00:00:00Z',
+    anchorUtc: '2026-01-01T00:00:00Z',
+    expiresAtUtc: '2026-01-01T01:00:00Z',
+  };
+}
+
+function snapshot(): PolarSnapshot {
+  return {
+    serverUtc: '2026-01-01T00:00:00Z',
+    currentTurn: 1,
+    nextTickUtc: '2026-01-01T00:00:01Z',
+    tickIntervalSeconds: 1,
+    passiveRadius: 15000,
+    observer: {
+      entityId: '33720',
+      currentGlyph: 'g-self',
+      inTransit: false,
+      courseMode: 'idle',
+      speed: 42,
+      maxSpeed: 42,
+      speedUnit: 'ед./ч',
+      remainingDistance: '0',
+      antenna: { mode: 'receive', online: true, offlineUntilTurn: 0, listening: true, exposed: false },
+    },
+    contacts: [],
+    waves: [wave(1, true), wave(2, false)],
+    echoes: [],
+  };
+}
+
+describe('store radar/comms SignalR handling', () => {
+  beforeEach(() => {
+    useAppStore.setState({
+      selectedEntityId: '33720',
+      radar: snapshot(),
+      liveLines: [],
+      highlightGlyph: null,
+      clock: null,
+    });
+  });
+
+  it('merges radar.waves.synced own waves and keeps foreign waves', () => {
+    useAppStore.getState().handleEnvelope({
+      schemaVersion: 1,
+      stream: 'entity:33720',
+      seq: 5,
+      turn: 1,
+      serverUtc: '2026-01-01T00:00:00Z',
+      type: 'radar.waves.synced',
+      payload: { entityId: '33720', waves: [wave(3, true)] },
+    });
+    const waves = useAppStore.getState().radar?.waves ?? [];
+    expect(waves.map((item) => [item.waveId, item.isOwn])).toEqual([
+      [3, true],
+      [2, false],
+    ]);
+  });
+
+  it('ignores radar events for another entity', () => {
+    useAppStore.getState().handleEnvelope({
+      schemaVersion: 1,
+      stream: 'entity:34062',
+      seq: 6,
+      turn: 1,
+      serverUtc: '2026-01-01T00:00:00Z',
+      type: 'radar.waves.synced',
+      payload: { entityId: '34062', waves: [wave(9, true)] },
+    });
+    const waves = useAppStore.getState().radar?.waves ?? [];
+    expect(waves.map((item) => item.waveId)).toEqual([1, 2]);
+  });
+
+  it('deduplicates comms delivered to both entity and player streams', () => {
+    const payload = {
+      entityId: '33720',
+      bearingDeg: 45,
+      senderGlyph: 'g-sender',
+      message: 'test',
+      receivedAtUtc: '2026-01-01T00:00:00Z',
+      turn: 1,
+    };
+    const envelope = {
+      schemaVersion: 1,
+      stream: 'entity:33720',
+      seq: 1,
+      turn: 1,
+      serverUtc: '2026-01-01T00:00:00Z',
+      type: 'comms.message.received',
+      payload,
+    };
+    useAppStore.getState().handleEnvelope(envelope);
+    useAppStore.getState().handleEnvelope({ ...envelope, stream: 'player:1001', seq: 2 });
+    const lines = useAppStore.getState().liveLines;
+    expect(lines.filter((line) => line.kind === 'comms')).toHaveLength(1);
+    expect(useAppStore.getState().highlightGlyph).toBe('g-sender');
+  });
+});

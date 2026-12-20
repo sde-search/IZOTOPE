@@ -449,7 +449,7 @@ export interface PropertyCatalogItem {
   description: string;
   automatable: boolean;
   params: Record<string, string>;
-  substances: number[];
+  substances: Array<number | string>;
 }
 
 export interface BlueprintMaterialRow {

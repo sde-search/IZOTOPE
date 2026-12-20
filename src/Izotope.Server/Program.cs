@@ -19,7 +19,30 @@ using Izotope.Core.Blueprints;
 using Izotope.Core.Simulation;
 using System.Text.Json;
 
-var builder = WebApplication.CreateBuilder(args);
+// ContentRoot по умолчанию — текущий каталог (systemd задаёт WorkingDirectory релиза).
+// При запуске опубликованного dll из чужого cwd без wwwroot/Data откатываемся
+// на каталог сборки, а при dotnet run из корня репозитория — на src/Izotope.Server.
+static bool HasServerContent(string path) =>
+    Directory.Exists(Path.Combine(path, "wwwroot"))
+    || Directory.Exists(Path.Combine(path, "Data"));
+
+var contentRoot = Directory.GetCurrentDirectory();
+if (!HasServerContent(contentRoot))
+{
+    if (HasServerContent(AppContext.BaseDirectory))
+        contentRoot = AppContext.BaseDirectory;
+    else
+    {
+        var projectRoot = Path.Combine(contentRoot, "src", "Izotope.Server");
+        if (HasServerContent(projectRoot))
+            contentRoot = projectRoot;
+    }
+}
+var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+{
+    Args = args,
+    ContentRootPath = contentRoot,
+});
 
 // Строка подключения к PostgreSQL
 var pgConnectionString = builder.Configuration.GetConnectionString("Izotope")
@@ -212,16 +235,7 @@ app.MapAdminEndpoints(allowAutoKey: false);
 app.MapHub<GameHub>("/hubs/game");
 
 // SPA fallback нового Real-Time клиента (/app/): статика отдаётся UseStaticFiles,
-// глубокие ссылки и корень /app/ получают index.html. Только игровой сервер.
-app.MapGet("/app/{*path}", (IWebHostEnvironment env) =>
-{
-    var webRoot = string.IsNullOrWhiteSpace(env.WebRootPath)
-        ? Path.Combine(env.ContentRootPath, "wwwroot")
-        : env.WebRootPath;
-    var index = Path.Combine(webRoot, "app", "index.html");
-    if (!File.Exists(index))
-        return Results.NotFound(new { error = "WebClient не собран: нет wwwroot/app/index.html" });
-    return Results.File(index, "text/html; charset=utf-8");
-});
+// fallback только для путей без расширения (assets/*.js никогда не подменяются HTML).
+app.MapWebClientSpa();
 
 app.Run();

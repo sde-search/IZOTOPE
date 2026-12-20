@@ -98,7 +98,16 @@ export class RealtimeManager {
   }
 
   async subscribeEntity(entityId: string): Promise<SubscribeResult | null> {
+    const previous = this.entityId;
     this.entityId = entityId;
+    if (previous && previous !== entityId
+      && this.connection && this.connection.state === signalR.HubConnectionState.Connected) {
+      try {
+        await this.connection.invoke('UnsubscribeEntityAsync', previous);
+      } catch {
+        // unsubscribe is best-effort; server access check still protects data
+      }
+    }
     return this.subscribeCurrent();
   }
 

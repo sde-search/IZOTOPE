@@ -87,13 +87,12 @@ public sealed class HourlyTurnService : BackgroundService
 
     private async Task<DateTimeOffset> ResolveInitialNextTickAsync(TimeSpan interval, CancellationToken ct)
     {
+        DateTimeOffset? saved = null;
         if (_turnRepo != null)
         {
             try
             {
-                var saved = await _turnRepo.GetNextTickUtcAsync(ct);
-                if (saved.HasValue)
-                    return saved.Value;
+                saved = await _turnRepo.GetNextTickUtcAsync(ct);
             }
             catch (Exception ex)
             {
@@ -101,9 +100,18 @@ public sealed class HourlyTurnService : BackgroundService
             }
         }
 
-        var fresh = DateTimeOffset.UtcNow.Add(interval);
-        await SaveNextTickSafeAsync(fresh);
-        return fresh;
+        var now = DateTimeOffset.UtcNow;
+        var resolved = TurnSchedule.ResolveInitial(saved, now, interval);
+        if (resolved.ResetStaleFuture)
+        {
+            _logger.LogWarning(
+                "Stored next_tick_utc={Saved:O} is beyond interval {IntervalSeconds}s; resetting to {Next:O}.",
+                saved, interval.TotalSeconds, resolved.NextUtc);
+        }
+
+        if (!saved.HasValue || resolved.NextUtc != saved.Value)
+            await SaveNextTickSafeAsync(resolved.NextUtc);
+        return resolved.NextUtc;
     }
 
     private async Task SaveNextTickSafeAsync(DateTimeOffset nextTickUtc)

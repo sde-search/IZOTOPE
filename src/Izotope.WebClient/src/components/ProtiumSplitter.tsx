@@ -55,7 +55,8 @@ export function ProtiumSplitter() {
 
   const fillAnim = useAnimatedBigInt(fillReal);
   const cargoAnim = useAnimatedBigInt(cargoProtiumReal);
-  const freeTankAnim = maxBig(fillAnim - installed, 0n);
+  const installedSegment = installed < fillAnim ? installed : fillAnim;
+  const freeTankAnim = fillAnim > installedSegment ? fillAnim - installedSegment : 0n;
   const accountAnim = fillAnim + cargoAnim;
   const barTotal = maxBig(accountAnim, 1n);
 
@@ -71,7 +72,7 @@ export function ProtiumSplitter() {
   const fillPercent = capacity > 0n
     ? Number((fillAnim * 1000n) / capacity) / 10
     : 0;
-  const installedPercent = Number((installed * 1000n) / barTotal) / 10;
+  const installedPercent = Number((installedSegment * 1000n) / barTotal) / 10;
   const freeTankPercent = Number((freeTankAnim * 1000n) / barTotal) / 10;
   const cargoPercent = Number((cargoAnim * 1000n) / barTotal) / 10;
 
@@ -123,7 +124,7 @@ export function ProtiumSplitter() {
           <div className="seg cargo" style={{ width: `${cargoPercent}%` }} title={`Трюм 101: ${formatExact(cargoAnim)}`} />
         </div>
         <div className="splitter-legend">
-          <span><i className="swatch installed" />ячейка 101 <b>{formatUInt128(installed)}</b></span>
+          <span><i className="swatch installed" />ячейка 101 <b title={`в баке ${formatExact(installedSegment)} · по чертежу ${formatExact(installed)}`}>{formatUInt128(installedSegment)}</b></span>
           <span><i className="swatch tank" />бак <b title={formatExact(fillAnim)}>{formatUInt128(fillAnim)}</b></span>
           <span><i className="swatch cargo" />трюм <b>{formatUInt128(cargoAnim)}</b></span>
         </div>

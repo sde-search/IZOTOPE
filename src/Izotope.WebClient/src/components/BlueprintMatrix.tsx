@@ -202,7 +202,7 @@ export function BlueprintMatrix({ entityId, isShip }: { entityId: string; isShip
           <div className="matrix-detail-head">
             <b>{activeProperty.title}</b>
             <span className="mono">{activeProperty.reader || 'draft'}</span>
-            <span className="hint">{activeProperty.substances.map((id) => nameByLedger.get(id) ?? `#${id}`).join(' · ')}</span>
+            <span className="hint">{activeProperty.substances.map((id) => nameByLedger.get(Number(id)) ?? `#${id}`).join(' · ')}</span>
             <button className="icon-btn" onClick={() => setPinned(null)}>×</button>
           </div>
           {activeProperty.description && <p className="hint">{activeProperty.description}</p>}

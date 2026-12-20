@@ -73,14 +73,66 @@ check_constructor() {
 
 check_app() {
     local url="$1" port="$2"
-    local code
-    code=$(curl -s -o /dev/null --max-time 10 -w '%{http_code}' "$url/app/index.html")
+    local resp="$url/app/index.html"
+    local html code
+    local body_and_code
+    body_and_code=$(curl -sS --max-time 10 -w $'\n%{http_code}' "$url/app/index.html" 2>/dev/null) || body_and_code=""
+    if [[ -z "$body_and_code" ]]; then
+        echo "[health] ${ENV_NAME}: server ($port) NO response from /app/index.html" >&2
+        FAILED=1
+        return 1
+    fi
+    code="${body_and_code##*$'\n'}"
+    html="${body_and_code%$'\n'*}"
     if [[ "$code" != "200" ]]; then
         echo "[health] ${ENV_NAME}: server ($port) /app/index.html -> HTTP $code (expected 200)" >&2
         FAILED=1
         return 1
     fi
-    echo "[health] ${ENV_NAME}: server ($port) OK — /app/index.html -> 200"
+    if [[ -z "$html" ]]; then
+        echo "[health] ${ENV_NAME}: server ($port) /app/index.html is empty" >&2
+        FAILED=1
+        return 1
+    fi
+
+    local script_path
+    script_path=$(grep -oE '<script[^>]*>' <<<"$html" \
+        | grep -E 'type="module"' \
+        | grep -oE 'src="[^"]+"' \
+        | head -1 \
+        | sed -E 's/^src="//;s/"$//')
+    if [[ -z "$script_path" ]]; then
+        echo "[health] ${ENV_NAME}: server ($port) /app/index.html has no <script type=module src=...>" >&2
+        FAILED=1
+        return 1
+    fi
+    if [[ "$script_path" != /* ]]; then
+        script_path="/$script_path"
+    fi
+
+    local asset_probe asset_code asset_ct
+    asset_probe=$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}|%{content_type}' "$url$script_path" 2>/dev/null) || asset_probe="000|"
+    asset_code="${asset_probe%%|*}"
+    asset_ct="${asset_probe#*|}"
+    if [[ "$asset_code" != "200" ]]; then
+        echo "[health] ${ENV_NAME}: server ($port) $script_path -> HTTP $asset_code (expected 200)" >&2
+        FAILED=1
+        return 1
+    fi
+    if [[ "${asset_ct,,}" != *javascript* ]]; then
+        echo "[health] ${ENV_NAME}: server ($port) $script_path -> Content-Type '$asset_ct' (expected javascript)" >&2
+        FAILED=1
+        return 1
+    fi
+
+    local missing_code
+    missing_code=$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$url/app/assets/__healthcheck_missing__.js" 2>/dev/null) || missing_code="000"
+    if [[ "$missing_code" != "404" ]]; then
+        echo "[health] ${ENV_NAME}: server ($port) missing /app/assets/*.js -> HTTP $missing_code (expected 404, not HTML fallback)" >&2
+        FAILED=1
+        return 1
+    fi
+    echo "[health] ${ENV_NAME}: server ($port) OK — /app/index.html + module JS ($asset_ct) + missing asset 404"
     return 0
 }
 

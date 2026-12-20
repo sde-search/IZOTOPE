@@ -137,6 +137,10 @@ if [[ -f "$SRC_DIR/src/Izotope.WebClient/package.json" ]]; then
         echo "[deploy] Ошибка: после сборки WebClient нет src/Izotope.Server/wwwroot/app/index.html." >&2
         exit 1
     fi
+    if ! compgen -G "$SRC_DIR/src/Izotope.Server/wwwroot/app/assets/*.js" >/dev/null; then
+        echo "[deploy] Ошибка: после сборки WebClient нет JS-ассетов в wwwroot/app/assets." >&2
+        exit 1
+    fi
 fi
 
 echo "[deploy] dotnet publish (linux-x64, self-contained=false, Release)..."
@@ -152,6 +156,11 @@ dotnet publish "$SRC_DIR/src/Izotope.Server/Izotope.Server.csproj" \
     -o "$NEW_REL/src/Izotope.Server"
 if [[ $? -ne 0 ]]; then
     echo "[deploy] Ошибка: publish Izotope.Server." >&2
+    exit 1
+fi
+if [[ ! -f "$NEW_REL/src/Izotope.Server/wwwroot/app/index.html" ]] \
+    || ! compgen -G "$NEW_REL/src/Izotope.Server/wwwroot/app/assets/*.js" >/dev/null; then
+    echo "[deploy] Ошибка: publish Izotope.Server не включил wwwroot/app/index.html и assets/*.js." >&2
     exit 1
 fi
 

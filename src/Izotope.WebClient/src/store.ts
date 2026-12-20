@@ -6,6 +6,7 @@ import { PendingTable, type PendingCommand } from './api/pending';
 import { generateIdempotencyKey } from './realtime/idempotency';
 import type { ConnectionStatus, RealtimeEnvelope, TickBundleEnvelope } from './realtime/signalr';
 import { parseBigInt } from './realtime/bigint';
+import { mergeSyncedWaves } from './realtime/radarSync';
 
 export const pendingTable = new PendingTable();
 
@@ -111,6 +112,26 @@ function payloadString(payload: Record<string, unknown>, key: string): string | 
 }
 
 let liveCounter = 0;
+const recentComms = new Map<string, number>();
+
+function isDuplicateComms(payload: Record<string, unknown>): boolean {
+  const key = [
+    payloadString(payload, 'entityId') ?? '',
+    payloadString(payload, 'senderGlyph') ?? payloadString(payload, 'originGlyph') ?? '',
+    payloadString(payload, 'receivedAtUtc') ?? '',
+    payloadString(payload, 'message') ?? '',
+  ].join('|');
+  const now = Date.now();
+  const seen = recentComms.get(key);
+  if (seen != null && now - seen < 3000) return true;
+  recentComms.set(key, now);
+  if (recentComms.size > 100) {
+    for (const [entry, at] of recentComms) {
+      if (now - at > 3000) recentComms.delete(entry);
+    }
+  }
+  return false;
+}
 
 export const useAppStore = create<AppState>()((set, get) => {
   const pushLive = (kind: string, message: string, live = true) => {
@@ -695,6 +716,7 @@ export const useAppStore = create<AppState>()((set, get) => {
           break;
         }
         case 'radar.wave.emitted': {
+          if (!forSelected) break;
           const kind = payloadString(payload, 'kind') ?? 'pulse';
           const waveId = payload.waveId ?? '';
           pushLive('wave', `Волна #${waveId} (${kind}) запущена`);
@@ -703,6 +725,7 @@ export const useAppStore = create<AppState>()((set, get) => {
           break;
         }
         case 'radar.echo.received': {
+          if (!forSelected) break;
           const glyph = payloadString(payload, 'glyph') ?? '';
           pushLive('echo', `Эхо: контакт ${glyph}${payload.newDiscovery ? ' · новое открытие' : ''}`);
           triggerOsc('echo', 0.8);
@@ -710,23 +733,29 @@ export const useAppStore = create<AppState>()((set, get) => {
           break;
         }
         case 'radar.alert.received': {
+          if (!forSelected) break;
           const origin = payloadString(payload, 'originGlyph') ?? '';
           const bearing = payload.bearingDeg ?? '?';
+          if (origin) set({ highlightGlyph: origin });
           pushLive('alert', `Чужой импульс с пеленга ${bearing}° ${origin}`);
           triggerOsc('alert', 1);
           break;
         }
         case 'radar.waves.synced': {
+          if (!forSelected) break;
           const waves = Array.isArray(payload.waves) ? payload.waves : [];
           const current = get().radar;
-          if (current && waves.length >= 0) {
-            set({ radar: { ...current, waves: waves as PolarSnapshot['waves'] } });
+          if (current && current.observer.entityId === (entityId ?? current.observer.entityId)) {
+            set({ radar: { ...current, waves: mergeSyncedWaves(current.waves, waves as PolarSnapshot['waves']) } });
           }
           break;
         }
         case 'comms.message.received': {
+          if (!forSelected) break;
+          if (isDuplicateComms(payload)) break;
           const message = payloadString(payload, 'message') ?? '';
           const glyph = payloadString(payload, 'senderGlyph') ?? payloadString(payload, 'originGlyph') ?? '';
+          if (glyph) set({ highlightGlyph: glyph });
           pushLive('comms', `Эфир ${glyph}: «${message}»`);
           triggerOsc('comms', 1);
           break;
