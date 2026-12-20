@@ -8,6 +8,37 @@ export function normalizeDeg(deg: number): number {
   return value < 0 ? value + 360 : value;
 }
 
+/**
+ * Proportional scanner beam budget (mirrors server ScannerPowerMath):
+ * beamRange = baseRange360 * 360 * scannerPowerPercent / (sectorWidth * 100), floor, optional cap.
+ */
+export function beamRange(
+  baseRange360: number,
+  sectorWidthDeg: number,
+  scannerPowerPercent: number,
+  maxBeamRange: number,
+): number {
+  const base = Math.max(1, Math.trunc(Number.isFinite(baseRange360) ? baseRange360 : 1));
+  const width = Math.max(1, Math.min(360, Math.trunc(Number.isFinite(sectorWidthDeg) ? sectorWidthDeg : 360)));
+  const power = Math.max(0, Math.trunc(Number.isFinite(scannerPowerPercent) ? scannerPowerPercent : 100));
+  if (power === 0) return 0;
+  const raw = (BigInt(base) * 360n * BigInt(power)) / (BigInt(width) * 100n);
+  const cap = Math.max(0, Math.trunc(Number.isFinite(maxBeamRange) ? maxBeamRange : 0));
+  if (cap > 0 && raw > BigInt(cap)) return cap;
+  return Number(raw);
+}
+
+/** Sector [start,end] centered on aim bearing with given width; 360° → [0,360]. */
+export function sectorFromAim(aimDeg: number, widthDeg: number): { start: number; end: number } {
+  const width = Math.max(1, Math.min(360, Math.round(widthDeg)));
+  if (width >= 360) return { start: 0, end: 360 };
+  const aim = normalizeDeg(Math.round(aimDeg));
+  const half = width / 2;
+  const start = normalizeDeg(Math.round(aim - half));
+  const end = normalizeDeg(Math.round(aim + half));
+  return { start, end };
+}
+
 /** Mirrors server WaveGeometry.SectorWidth: positive clockwise width 1..360. */
 export function sectorWidth(startDeg: number, endDeg: number): number {
   if (Math.round(endDeg - startDeg) >= 360) return 360;

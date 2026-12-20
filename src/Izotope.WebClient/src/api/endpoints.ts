@@ -3,7 +3,7 @@ import type {
   AiProgram, AiStatus, AntennaStatus, BlueprintCatalogItem, BlueprintMaterialRow,
   CargoState, ConstructionPlan, ConstructionStatus, CraftPlan, CraftStatus,
   CraftStatus as CraftStatusType, EntityDetails, EventRow, FuelState, MechanicsSchema,
-  MiningStatus, OwnedObject, PlayerMe, PolarSnapshot, PropertyCatalogItem, ShipBlueprintNode,
+  MiningStatus, OwnedObject, PlayerMe, PolarContact, PolarEcho, PolarSnapshot, PolarWave, PropertyCatalogItem, RadarContactDetails, ShipBlueprintNode,
   SubstanceRow, TurnClock, WorldOverview,
 } from './types';
 
@@ -12,6 +12,10 @@ export const api = {
   objects: () => request<{ objects: OwnedObject[] }>('/api/mechanics/objects'),
   radar: (entityId: string) =>
     request<PolarSnapshot>(`/api/radar/polar?entityId=${encodeURIComponent(entityId)}`),
+  radarContact: (targetEntityId: string, observerEntityId?: string) =>
+    request<RadarContactDetails>(
+      `/api/radar/contact/${encodeURIComponent(targetEntityId)}?observerEntityId=${encodeURIComponent(observerEntityId ?? '')}`,
+    ),
   fuel: (entityId: string) =>
     request<FuelState>(`/api/ship/fuel?entityId=${encodeURIComponent(entityId)}`),
   cargo: (entityId: string) =>

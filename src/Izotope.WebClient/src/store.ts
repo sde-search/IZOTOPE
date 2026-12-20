@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { api } from './api/endpoints';
 import { AuthError, loginWithKey, resolveSession, setApiKey } from './api/client';
-import { ApiError, type AiProgram, type AntennaStatus, type CargoState, type EntityDetails, type FuelState, type OwnedObject, type PlayerMe, type PolarSnapshot, type TurnClock, type WorldOverview } from './api/types';
+import { ApiError, type AiProgram, type AntennaStatus, type CargoState, type EntityDetails, type FuelState, type OwnedObject, type PlayerMe, type PolarContact, type PolarEcho, type PolarSnapshot, type PolarWave, type TurnClock, type WorldOverview } from './api/types';
 import { PendingTable, type PendingCommand } from './api/pending';
 import { generateIdempotencyKey } from './realtime/idempotency';
 import type { ConnectionStatus, RealtimeEnvelope, TickBundleEnvelope } from './realtime/signalr';
@@ -599,6 +599,7 @@ export const useAppStore = create<AppState>()((set, get) => {
       if (result) {
         pushLive('ai', `ИИ: ${action} → ${result.status}`);
         triggerOsc('ui');
+        set((s) => ({ mechanicVersion: s.mechanicVersion + 1 }));
         return true;
       }
       return false;
@@ -611,6 +612,7 @@ export const useAppStore = create<AppState>()((set, get) => {
       if (result) {
         pushLive('ai', 'Программа ИИ удалена');
         triggerOsc('ui');
+        set((s) => ({ mechanicVersion: s.mechanicVersion + 1 }));
         return true;
       }
       return false;
@@ -624,7 +626,11 @@ export const useAppStore = create<AppState>()((set, get) => {
       const payload = envelope.payload ?? {};
       const selected = get().selectedEntityId;
       const entityId = payloadString(payload, 'entityId');
-      const forSelected = !entityId || entityId === selected;
+      const streamEntityId = envelope.stream?.startsWith('entity:')
+        ? envelope.stream.slice('entity:'.length)
+        : null;
+      const contextEntityId = streamEntityId ?? entityId;
+      const forSelected = !contextEntityId || contextEntityId === selected;
 
       switch (envelope.type) {
         case 'clock.tick': {
@@ -719,6 +725,19 @@ export const useAppStore = create<AppState>()((set, get) => {
           if (!forSelected) break;
           const kind = payloadString(payload, 'kind') ?? 'pulse';
           const waveId = payload.waveId ?? '';
+          const wave = payload as unknown as PolarWave;
+          if (typeof wave.waveId === 'number' && typeof wave.angleStart === 'number'
+            && typeof wave.angleEnd === 'number' && typeof wave.anchorUtc === 'string') {
+            const current = get().radar;
+            if (current) {
+              set({
+                radar: {
+                  ...current,
+                  waves: [...current.waves.filter((item) => item.waveId !== wave.waveId), wave],
+                },
+              });
+            }
+          }
           pushLive('wave', `Волна #${waveId} (${kind}) запущена`);
           triggerOsc('wave', 1);
           void get().refreshRadar();
@@ -727,8 +746,30 @@ export const useAppStore = create<AppState>()((set, get) => {
         case 'radar.echo.received': {
           if (!forSelected) break;
           const glyph = payloadString(payload, 'glyph') ?? '';
-          pushLive('echo', `Эхо: контакт ${glyph}${payload.newDiscovery ? ' · новое открытие' : ''}`);
+          pushLive('echo', `Эхо: контакт ${glyph}${payload.charted ? ' · закреплено на карте' : ''}`);
           triggerOsc('echo', 0.8);
+          const current = get().radar;
+          if (current && typeof payload.echoId === 'number'
+            && typeof payload.bearingDeg === 'number' && typeof payload.distance === 'number') {
+            const echo = payload as unknown as PolarEcho;
+            const echoes = [...current.echoes.filter((item) => item.echoId !== echo.echoId), echo];
+            let contacts = current.contacts;
+            if (echo.charted && echo.entityId && !contacts.some((item) => item.entityId === echo.entityId)) {
+              const chartedContact: PolarContact = {
+                entityId: echo.entityId,
+                glyph: echo.glyph,
+                bearingDeg: echo.bearingDeg,
+                distance: echo.distance,
+                explored: true,
+                kind: echo.signatureClass && echo.signatureClass !== 'unknown_mass'
+                  ? echo.signatureClass
+                  : 'unknown',
+                source: 'charted',
+              };
+              contacts = [...contacts, chartedContact];
+            }
+            set({ radar: { ...current, echoes, contacts } });
+          }
           void get().refreshRadar();
           break;
         }

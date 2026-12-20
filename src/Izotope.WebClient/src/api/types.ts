@@ -70,11 +70,47 @@ export interface PolarAntenna {
 }
 
 export interface PolarContact {
+  entityId?: string;
   glyph: string;
   bearingDeg: number;
   distance: number;
   explored: boolean;
   kind: string;
+  source?: 'charted' | 'own' | 'passive' | string;
+}
+
+export interface PolarScanner {
+  nearPassiveRadius: number;
+  baseRange360: number;
+  maxBeamRange: number;
+  minSectorDeg: number;
+  scannerPowerPercent: number;
+  pulseFuelCost: number;
+}
+
+export interface RadarContactSubstance {
+  substanceId: string;
+  name: string;
+  tier: number;
+  amount: string;
+  sharePermille: number;
+}
+
+export interface RadarContactDetails {
+  entityId: string;
+  glyph: string;
+  kind: string;
+  name: string;
+  source: string;
+  discoveredAtUtc?: string | null;
+  bearingDeg: number;
+  distance: number;
+  totalMass: string;
+  blueprintCode?: string | null;
+  extractable: boolean;
+  tiers: number[];
+  composition: RadarContactSubstance[];
+  properties: string[];
 }
 
 export interface PolarWave {
@@ -98,7 +134,9 @@ export interface PolarWave {
 export interface PolarEcho {
   echoId: number;
   waveId: number;
+  entityId?: string;
   glyph: string;
+  charted?: boolean;
   bearingDeg: number;
   distance: number;
   signalStrength: number;
@@ -114,6 +152,7 @@ export interface PolarSnapshot {
   tickIntervalSeconds: number;
   observer: PolarObserver;
   passiveRadius: number;
+  scanner?: PolarScanner;
   contacts: PolarContact[];
   waves: PolarWave[];
   echoes: PolarEcho[];

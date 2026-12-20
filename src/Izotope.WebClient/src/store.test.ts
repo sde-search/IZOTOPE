@@ -112,4 +112,63 @@ describe('store radar/comms SignalR handling', () => {
     expect(lines.filter((line) => line.kind === 'comms')).toHaveLength(1);
     expect(useAppStore.getState().highlightGlyph).toBe('g-sender');
   });
+
+  it('adds radar.wave.emitted to radar waves immediately', () => {
+    useAppStore.getState().handleEnvelope({
+      schemaVersion: 1,
+      stream: 'entity:33720',
+      seq: 7,
+      turn: 1,
+      serverUtc: '2026-01-01T00:00:00Z',
+      type: 'radar.wave.emitted',
+      payload: {
+        waveId: 5,
+        kind: 'scan_pulse',
+        isOwn: true,
+        originGlyph: 'g-self',
+        originBearingDeg: 0,
+        originDistance: 0,
+        angleStart: 350,
+        angleEnd: 20,
+        currentRadius: 0,
+        maxRadius: 24000,
+        speedPerTick: 46,
+        waveSpeedUnitsPerSec: 46,
+        emittedAtUtc: '2026-01-01T00:00:00Z',
+        anchorUtc: '2026-01-01T00:00:00Z',
+        expiresAtUtc: '2026-01-01T01:00:00Z',
+      },
+    });
+    const waves = useAppStore.getState().radar?.waves ?? [];
+    expect(waves.some((item) => item.waveId === 5 && item.angleStart === 350)).toBe(true);
+  });
+
+  it('keeps charted echo target on radar despite target entityId not equal to observer', () => {
+    useAppStore.getState().handleEnvelope({
+      schemaVersion: 1,
+      stream: 'entity:33720',
+      seq: 8,
+      turn: 1,
+      serverUtc: '2026-01-01T00:00:00Z',
+      type: 'radar.echo.received',
+      payload: {
+        echoId: 11,
+        waveId: 5,
+        entityId: '40040',
+        charted: true,
+        glyph: 'g-planet',
+        bearingDeg: 42,
+        distance: 5000,
+        signalStrength: 1,
+        signatureClass: 'RockyPlanet',
+        detectedAtUtc: '2026-01-01T00:00:00Z',
+        expiresAtUtc: '2026-01-01T00:10:00Z',
+      },
+    });
+    const state = useAppStore.getState();
+    expect(state.radar?.contacts.find((c) => c.entityId === '40040')).toMatchObject({
+      glyph: 'g-planet', source: 'charted', kind: 'RockyPlanet',
+    });
+    expect(state.radar?.echoes.some((e) => e.echoId === 11)).toBe(true);
+  });
 });
