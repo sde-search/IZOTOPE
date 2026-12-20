@@ -118,13 +118,24 @@ public static class SignalEndpoint
         if (string.IsNullOrWhiteSpace(idem))
             return Results.BadRequest(new { error = "Нужен заголовок Idempotency-Key" });
 
-        using var lease = await gate.AcquireAsync(player.ShipEntityId, ct);
-        var status = await navRepo.GetStatusAsync(player.ShipEntityId);
+        var targetId = player.ShipEntityId;
+        if (!string.IsNullOrWhiteSpace(req.EntityId))
+        {
+            if (world == null)
+                return Results.Json(new { error = "PostgreSQL не подключён" }, statusCode: 503);
+            var (entity, error) = await OwnedEntityRules.ResolveAsync(req.EntityId, player, world, ct);
+            if (error != null)
+                return error;
+            targetId = entity!.Id;
+        }
+
+        using var lease = await gate.AcquireAsync(targetId, ct);
+        var status = await navRepo.GetStatusAsync(targetId);
         if (status == null)
             return Results.NotFound(new { error = "Корабль не найден" });
 
         var (x, y, _, _, _) = status.Value;
-        var (mode, until) = await antennaRepo.GetAsync(player.ShipEntityId);
+        var (mode, until) = await antennaRepo.GetAsync(targetId);
         var turn = await turns.GetCurrentTurnAsync();
         if (turn < until)
             return Results.Conflict(new { error = $"Антенна на перестройке до хода #{until}" });
@@ -133,12 +144,12 @@ public static class SignalEndpoint
             return Results.Conflict(new { error = "Для передачи нужен режим антенны «Передача» или «Импульс»" });
 
         var width = WaveGeometry.SectorWidth(req.AngleStart, req.AngleEnd);
-        var stats = await shipStats.GetShipStatsAsync(player.ShipEntityId, ct);
+        var stats = await shipStats.GetShipStatsAsync(targetId, ct);
         var spec = stats.ScannerSpec;
         var baseShipSpeed = stats.MaxSpeed;
         var speed = ScannerPhysics.ComputeSignalSpeed(baseShipSpeed, spec);
         var maxRange = ScannerPhysics.ComputeBeamRange(spec, width, options.PassiveRadius);
-        var profile = await fuelProfile.GetAsync(player.ShipEntityId, ct);
+        var profile = await fuelProfile.GetAsync(targetId, ct);
         var settings = profile.Settings;
         var energyCost = ScannerPhysics.ComputePulseEnergyCost(spec, FuelMath.PulseCost(settings));
         var burnLedger = new LedgerId(settings.BurnSubstance);
@@ -147,7 +158,7 @@ public static class SignalEndpoint
         var ledger = http.RequestServices.GetService<ILedgerService>();
         if (ledger != null && energyCost > UInt128.Zero)
         {
-            var shipEid = new EntityId((ulong)player.ShipEntityId);
+            var shipEid = new EntityId((ulong)targetId);
             var balance = await ledger.GetBalanceAsync(AccountId.From(shipEid, burnLedger));
             if (balance.Value < energyCost)
                 return Results.Conflict(new { error = $"Недостаточно топлива (нужно {energyCost}, в баке {balance.Value})" });
@@ -164,7 +175,7 @@ public static class SignalEndpoint
         var emittedAt = DateTimeOffset.UtcNow;
         var wave = new SignalWaveRecord
         {
-            SenderShipId = player.ShipEntityId,
+            SenderShipId = targetId,
             SenderPlayerId = player.PlayerId,
             Kind = kind,
             OriginX = x,
@@ -184,7 +195,7 @@ public static class SignalEndpoint
             ? $"Отправлено сообщение в сектор {sectorLabel} (дальность {maxRange}, скорость {speed} ед/ч): «{req.Message.Trim()}»"
             : $"Запущен импульс сканера в сектор {sectorLabel} (дальность {maxRange}, скорость {speed} ед/ч, эхо вернётся по мере отражения)";
         await eventsRepo.AppendAsync(player.PlayerId, turn, kind, logText);
-        var stream = RealtimeStreams.Entity(player.ShipEntityId);
+        var stream = RealtimeStreams.Entity(targetId);
         var emittedWave = new SignalWaveRecord
         {
             Id = waveId,
@@ -204,12 +215,12 @@ public static class SignalEndpoint
         };
         realtime.Enqueue(stream, turn, RealtimeEventTypes.WaveEmitted,
             PolarRadarMapper.ToWaveDto(
-                emittedWave, player.ShipEntityId, x, y, codec,
+                emittedWave, targetId, x, y, codec,
                 timing.TickIntervalSeconds, emittedAt));
         if (ledger != null && energyCost > UInt128.Zero)
         {
             var fuel = await RealtimePayloadBuilder.BuildFuelUpdatedAsync(
-                player.ShipEntityId, world, ledger, properties, shipStats, fuelProfile,
+                targetId, world, ledger, properties, shipStats, fuelProfile,
                 navRepo, antennaRepo, ct);
             if (fuel != null)
                 realtime.Enqueue(stream, turn, RealtimeEventTypes.FuelUpdated, fuel);

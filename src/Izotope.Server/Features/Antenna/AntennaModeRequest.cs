@@ -4,4 +4,5 @@ namespace Izotope.Server.Features.Antenna;
 public sealed class AntennaModeRequest
 {
     public string Mode { get; init; } = "";
+    public string? EntityId { get; init; }
 }

@@ -9,4 +9,5 @@ public sealed class PulseRequest
     public int AngleStart { get; init; } = 0;
     public int AngleEnd { get; init; } = 360;
     public string Message { get; init; } = string.Empty;
+    public string? EntityId { get; init; }
 }

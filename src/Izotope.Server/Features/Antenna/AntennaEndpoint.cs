@@ -29,12 +29,28 @@ public static class AntennaEndpoint
     public static IEndpointRouteBuilder MapAntennaEndpoints(this IEndpointRouteBuilder app)
     {
         app.MapGet("/api/antenna/status", async (
-            HttpContext http, AntennaRepository repo, TurnStateRepository turns) =>
+            HttpContext http,
+            string? entityId,
+            AntennaRepository repo,
+            TurnStateRepository turns,
+            WorldRepository? world,
+            CancellationToken ct) =>
         {
             if (http.Items["Player"] is not AuthenticatedPlayer player)
                 return Results.Unauthorized();
 
-            var (mode, until) = await repo.GetAsync(player.ShipEntityId);
+            var targetId = player.ShipEntityId;
+            if (!string.IsNullOrWhiteSpace(entityId))
+            {
+                if (world == null)
+                    return Results.Json(new { error = "PostgreSQL не подключён" }, statusCode: 503);
+                var (entity, error) = await OwnedEntityRules.ResolveAsync(entityId, player, world, ct);
+                if (error != null)
+                    return error;
+                targetId = entity!.Id;
+            }
+
+            var (mode, until) = await repo.GetAsync(targetId);
             var turn = await turns.GetCurrentTurnAsync();
             return Results.Ok(Status(mode, until, turn));
         });
@@ -48,7 +64,9 @@ public static class AntennaEndpoint
             PlayerEventRepository eventsRepo,
             AntennaIdempotencyMemory memory,
             EntityCommandGate gate,
-            IRealtimeBuffer realtime) =>
+            WorldRepository? world,
+            IRealtimeBuffer realtime,
+            CancellationToken ct) =>
         {
             if (http.Items["Player"] is not AuthenticatedPlayer player)
                 return Results.Unauthorized();
@@ -63,8 +81,19 @@ public static class AntennaEndpoint
             if (!Modes.Contains(req.Mode))
                 return Remember(memory, idem, 400, new { error = "Неизвестный режим" });
 
-            using var lease = await gate.AcquireAsync(player.ShipEntityId);
-            var nav = await navRepo.GetFullStatusAsync(player.ShipEntityId);
+            var targetId = player.ShipEntityId;
+            if (!string.IsNullOrWhiteSpace(req.EntityId))
+            {
+                if (world == null)
+                    return Results.Json(new { error = "PostgreSQL не подключён" }, statusCode: 503);
+                var (entity, error) = await OwnedEntityRules.ResolveAsync(req.EntityId, player, world, ct);
+                if (error != null)
+                    return error;
+                targetId = entity!.Id;
+            }
+
+            using var lease = await gate.AcquireAsync(targetId, ct);
+            var nav = await navRepo.GetFullStatusAsync(targetId);
             if (nav != null && nav.Mode != "idle" && FuelPhysics.IsDuplexMode(req.Mode))
             {
                 return Remember(memory, idem, 409, new
@@ -75,18 +104,18 @@ public static class AntennaEndpoint
 
             var turn = await turns.GetCurrentTurnAsync();
             var until = turn + 1;
-            await repo.SetAsync(player.ShipEntityId, req.Mode, until);
+            await repo.SetAsync(targetId, req.Mode, until);
             await eventsRepo.AppendAsync(
                 player.PlayerId,
                 turn,
                 "antenna",
                 $"Антенна переключена в режим «{req.Mode}» (перестройка до хода #{until})");
             realtime.Enqueue(
-                RealtimeStreams.Entity(player.ShipEntityId),
+                RealtimeStreams.Entity(targetId),
                 turn,
                 RealtimeEventTypes.AntennaUpdated,
                 RealtimePayloadBuilder.BuildAntennaUpdated(
-                    player.ShipEntityId, req.Mode, until, turn));
+                    targetId, req.Mode, until, turn));
             return Remember(memory, idem, 200, Status(req.Mode, until, turn));
         });
 
