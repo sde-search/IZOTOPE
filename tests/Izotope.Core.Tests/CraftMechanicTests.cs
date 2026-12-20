@@ -388,13 +388,13 @@ public class CraftMechanicTests
     }
 
     [Fact]
-    public async Task Tick_ship_burns_protium_from_installed_tank_cell()
+    public async Task Tick_ship_burns_protium_from_tank_fill_not_installed_cells()
     {
         var mechanic = new CraftT1Mechanic();
         var property = CraftProperty(rate: "100", fuel: "4", coeff: "500");
         var cells = new[] { new MaterialFill(new LedgerId(101), new UInt128(0, 40650)) };
         var world = new FakeWorld(Entity(10, EntityTemplates.PlayerShip, 100, 200))
-            .WithBalances(10, (new LedgerId(101), new UInt128(0, 40650)));
+            .WithBalances(10, (new LedgerId(101), new UInt128(0, 40654)));
         var runtime = Runtime(
             mechanic,
             property,
@@ -413,6 +413,33 @@ public class CraftMechanicTests
         Assert.Equal(new LedgerId(216), convert.To);
         Assert.Equal(new UInt128(0, 4), convert.Amount);
         Assert.NotEmpty(effects.OfType<SetStateEffect>());
+    }
+
+    [Fact]
+    public async Task Tick_ship_does_not_burn_when_tank_fill_is_empty()
+    {
+        var mechanic = new CraftT1Mechanic();
+        var property = CraftProperty(rate: "100", fuel: "4", coeff: "500");
+        var cells = new[] { new MaterialFill(new LedgerId(101), new UInt128(0, 1000)) };
+        var world = new FakeWorld(Entity(
+            10,
+            EntityTemplates.PlayerShip,
+            100,
+            200,
+            """{"fuel.tank":{"fill":"0"}}"""))
+            .WithBalances(10, (new LedgerId(101), new UInt128(0, 5000)));
+        var runtime = Runtime(
+            mechanic,
+            property,
+            StateWithOrder(Order(totalMass: "1000")),
+            turn: 1,
+            allProperties: [property, CargoProperty(), TankProperty(50000)],
+            cells: cells,
+            world: world,
+            channel: new PropertyChannel(new UInt128(0, 1000), new UInt128(0, 1000), 1000));
+
+        var effects = await mechanic.OnTickAsync(runtime);
+        Assert.Empty(effects.OfType<ConvertSubstanceEffect>());
     }
 
     [Fact]
@@ -1015,13 +1042,15 @@ public class CraftMechanicTests
             NextOrderNumber = nextOrderNumber,
         });
 
-    private static WorldEntityRecord Entity(long id, string template, long x, long y) => new()
+    private static WorldEntityRecord Entity(
+        long id, string template, long x, long y, string state = "{}") => new()
     {
         Id = id,
         TemplateName = template,
         DisplayName = template + id,
         X = x,
         Y = y,
+        State = state,
     };
 
     private sealed class FakeBlueprints : IBlueprintView

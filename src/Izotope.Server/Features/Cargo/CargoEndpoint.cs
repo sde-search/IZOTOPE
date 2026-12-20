@@ -1,6 +1,7 @@
 using Izotope.Core.Storage;
 using Izotope.Core.Blueprints;
 using Izotope.Core.Constants;
+using Izotope.Core.Simulation;
 using Izotope.Infrastructure.Blueprints;
 using Izotope.Infrastructure.Postgres;
 using Izotope.Server.Models;
@@ -82,8 +83,8 @@ public static class CargoEndpoint
             }
 
             var stats = await shipStats.GetShipStatsAsync(shipId, ct);
-            var protium = balances.GetValueOrDefault(SubstanceLedgers.Protium);
-            var fuel = protium < stats.TankCapacity ? protium : stats.TankCapacity;
+            var fuel = FuelTankFill.Reserve(
+                record?.State, balances, installed, stats.TankCapacity);
             var stacks = CargoBook.Stacks(balances, installed, fuel);
             var used = CargoBook.Used(stacks);
 

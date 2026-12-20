@@ -91,9 +91,7 @@ public sealed class ShipFuelProfile
         var hull = EntityStatsCalculator.Default.Calculate(node);
         var tank = TankCapacity.Resolve(
             properties, hull.TankCapacity, Randomizer.Default, (ulong)shipId).Capacity;
-        var fuel = balances.GetValueOrDefault(SubstanceLedgers.Protium);
-        if (fuel > tank)
-            fuel = tank;
+        var fuel = FuelTankFill.Reserve(record.State, balances, materials, tank);
 
         var cargoMass = CargoBook.Used(CargoBook.Stacks(balances, materials, fuel));
         settings = settings.WithDryMass(slotsMass);

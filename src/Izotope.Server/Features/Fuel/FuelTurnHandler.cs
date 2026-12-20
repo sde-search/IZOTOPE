@@ -1,7 +1,9 @@
 using Izotope.Core.Mechanics;
 using Izotope.Core.Storage;
+using Izotope.Core.Blueprints;
 using Izotope.Core.Constants;
 using Izotope.Core.Simulation;
+using Izotope.Infrastructure.Blueprints;
 using Izotope.Infrastructure.Postgres;
 using Izotope.Server.Services;
 
@@ -64,9 +66,18 @@ public sealed class FuelTurnHandler : IFlightFuelBurner, IIdleFuelHarvester
             profile.CargoMass);
         var burnLedger = new LedgerId(profile.Settings.BurnSubstance);
         var balance = await _ledger.GetBalanceAsync(AccountId.From(shipEid, burnLedger));
+        var tankCapacity = _shipStats != null
+            ? (await _shipStats.GetShipStatsAsync(shipId, ct)).TankCapacity
+            : new UInt128(0, FuelPhysics.DefaultTankCapacity);
+        var record = _worldRepo != null
+            ? await _worldRepo.GetEntityWithSlotsAsync(shipId, ct)
+            : null;
+        var installed = InstalledProtium(record);
+        var freeProtium = CargoLedger.Free(balance.Value, installed);
+        var fill = FuelTankFill.Resolve(record?.State ?? profile.StateJson, freeProtium, tankCapacity);
         var remainder = FuelEntropyRemainder.FromStateJson(profile.StateJson);
         var (nextRemainder, dust) = remainder.Accrue(plan.EntropyRemainder, currentTurn);
-        if (balance.Value < plan.FuelToBurn)
+        if (fill < plan.FuelToBurn)
         {
             if (_eventsRepo != null)
             {
@@ -80,7 +91,7 @@ public sealed class FuelTurnHandler : IFlightFuelBurner, IIdleFuelHarvester
             return false;
         }
 
-        if (balance.Value < plan.FuelToBurn + dust)
+        if (fill < plan.FuelToBurn + dust)
         {
             dust = UInt128.Zero;
             nextRemainder = remainder;
@@ -104,11 +115,16 @@ public sealed class FuelTurnHandler : IFlightFuelBurner, IIdleFuelHarvester
         }
 
         var remaining = await _ledger.GetBalanceAsync(AccountId.From(shipEid, burnLedger));
+        var spent = plan.FuelToBurn + dust;
+        var nextFill = fill > spent ? fill - spent : UInt128.Zero;
+        if (_worldRepo != null)
+        {
+            await _worldRepo.UpdateMechanicStateAsync(
+                shipId, FuelTankFill.StateKey, new FuelTankFill(nextFill).ToJson(), ct);
+        }
+
         if (remaining.Value < balance.Value)
         {
-            var tankCapacity = _shipStats != null
-                ? (await _shipStats.GetShipStatsAsync(shipId, ct)).TankCapacity
-                : new UInt128(0, FuelPhysics.DefaultTankCapacity);
             if (tankCapacity > UInt128.Zero)
             {
                 var bucketBefore = FuelNotificationMath.ConsumedBucket(balance.Value, tankCapacity);
@@ -156,7 +172,11 @@ public sealed class FuelTurnHandler : IFlightFuelBurner, IIdleFuelHarvester
                 ? (await _shipStats.GetShipStatsAsync(shipId, ct)).TankCapacity
                 : new UInt128(0, FuelPhysics.DefaultTankCapacity);
 
-            var harvest = FuelMath.ComputeIdleHarvest(settings, balance.Value, tankCap, mode);
+            var record = await _worldRepo.GetEntityWithSlotsAsync(shipId, ct);
+            var installed = InstalledProtium(record);
+            var freeProtium = CargoLedger.Free(balance.Value, installed);
+            var fill = FuelTankFill.Resolve(record?.State, freeProtium, tankCap);
+            var harvest = FuelMath.ComputeIdleHarvest(settings, fill, tankCap, mode);
             if (harvest == UInt128.Zero) continue;
 
             long starId;
@@ -188,7 +208,22 @@ public sealed class FuelTurnHandler : IFlightFuelBurner, IIdleFuelHarvester
                 creditLedger: burnLedger,
                 amount: new QuantumMass(actual),
                 idempotencyKey: opKey);
+
+            var nextFill = fill + actual;
+            if (nextFill > tankCap)
+                nextFill = tankCap;
+            await _worldRepo.UpdateMechanicStateAsync(
+                shipId, FuelTankFill.StateKey, new FuelTankFill(nextFill).ToJson(), ct);
         }
+    }
+
+    private static UInt128 InstalledProtium(WorldEntityRecord? entity)
+    {
+        var node = BlueprintSerializer.Deserialize(entity?.SlotsJson);
+        if (node == null)
+            return UInt128.Zero;
+        return BlueprintValidator.FlattenTotalMaterials(node)
+            .GetValueOrDefault(SubstanceLedgers.Protium);
     }
 
     private Task<ShipFuelProfileData> ProfileAsync(long shipId, CancellationToken ct) =>

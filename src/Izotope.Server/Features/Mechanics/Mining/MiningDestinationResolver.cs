@@ -1,6 +1,7 @@
 using Izotope.Core.Blueprints;
 using Izotope.Core.Constants;
 using Izotope.Core.Mechanics;
+using Izotope.Core.Simulation;
 using Izotope.Core.Storage;
 
 namespace Izotope.Server.Features.Mechanics.Mining;
@@ -27,12 +28,9 @@ internal static class MiningDestinationResolver
             var reserve = UInt128.Zero;
             if (MiningMath.IsPlayerShip(miner.TemplateName))
             {
-                var freeProtium = CargoLedger.Free(
-                    balances.GetValueOrDefault(SubstanceLedgers.Protium),
-                    installed.GetValueOrDefault(SubstanceLedgers.Protium));
                 var tank = TankCapacity.Resolve(
                     properties, totalMass, randomizer, seed).Capacity;
-                reserve = CargoLedger.ShipFuelReserve(freeProtium, tank);
+                reserve = FuelTankFill.Reserve(miner.State, balances, installed, tank);
             }
 
             var used = CargoLedger.FreeCargoMass(balances, installed, reserve);

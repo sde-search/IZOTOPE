@@ -98,9 +98,7 @@ public sealed class ShipStatsProvider : IShipStatsProvider
                 totalMass += balance;
         }
 
-        var fuel = balances.GetValueOrDefault(SubstanceLedgers.Protium);
-        if (fuel > tankCapacity)
-            fuel = tankCapacity;
+        var fuel = FuelTankFill.Reserve(null, balances, materials, tankCapacity);
         var cargo = CargoBook.Used(CargoBook.Stacks(balances, materials, fuel));
         var settings = SpeedSettings.From(property.Parameters, Randomizer.Default, seed);
         var mass = settings.MassMode switch

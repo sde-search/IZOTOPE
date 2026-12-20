@@ -54,11 +54,18 @@ internal static class CraftTick
 
         var settings = CraftSettings.From(tier, runtime.Context.Parameters, runtime.Randomizer, runtime.Seed);
         var balances = await runtime.World.GetBalancesAsync(stationId, ct);
+        var hull = UInt128.Zero;
+        foreach (var cell in runtime.AllCells)
+            hull += cell.Mass;
+        var tank = TankCapacity.Resolve(
+            runtime.AllProperties, hull, runtime.Randomizer, runtime.Seed).Capacity;
         var fuelAvailable = CraftCargo.FuelAvailable(
             station.TemplateName,
             balances,
             runtime.AllCells,
-            settings.FuelSubstance);
+            settings.FuelSubstance,
+            station.State,
+            tank);
         if (!CraftMath.CanBurnFuel(fuelAvailable, settings.FuelPerHour))
             return [];
 
@@ -87,7 +94,8 @@ internal static class CraftTick
                 balances,
                 runtime.AllCells,
                 runtime.Randomizer,
-                runtime.Seed);
+                runtime.Seed,
+                station.State);
             var fuelFromCargo = !CraftCargo.IsShip(station.TemplateName)
                 || new LedgerId(settings.FuelSubstance) != SubstanceLedgers.Protium;
             var space = fuelFromCargo

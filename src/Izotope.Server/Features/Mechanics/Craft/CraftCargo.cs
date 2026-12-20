@@ -1,6 +1,7 @@
 using Izotope.Core.Blueprints;
 using Izotope.Core.Constants;
 using Izotope.Core.Mechanics;
+using Izotope.Core.Simulation;
 
 namespace Izotope.Server.Features.Mechanics.Craft;
 
@@ -39,10 +40,12 @@ internal static class CraftCargo
         IReadOnlyDictionary<LedgerId, UInt128> balances,
         IReadOnlyList<MaterialFill> cells,
         IRandomizer randomizer,
-        ulong seed)
+        ulong seed,
+        string? entityState = null)
     {
         var installed = Installed(cells, out var hull);
-        var reserved = ReservedProtium(templateName, properties, balances, installed, hull, randomizer, seed);
+        var reserved = ReservedProtium(
+            templateName, properties, balances, installed, hull, randomizer, seed, entityState);
         var used = CargoLedger.FreeCargoMass(balances, installed, reserved);
         var capacity = CargoCapacity.Resolve(properties, hull, randomizer, seed).Capacity;
         return capacity > used ? capacity - used : UInt128.Zero;
@@ -52,15 +55,19 @@ internal static class CraftCargo
         string templateName,
         IReadOnlyDictionary<LedgerId, UInt128> balances,
         IReadOnlyList<MaterialFill> cells,
-        uint fuelSubstance)
+        uint fuelSubstance,
+        string? entityState = null,
+        UInt128 tankCapacity = default)
     {
         var substance = new LedgerId(fuelSubstance);
-        if (IsShip(templateName))
+        if (IsShip(templateName) && substance == SubstanceLedgers.Protium)
         {
-            // Корабль жжёт топливо из общего баланса счёта (включая установленную ячейку бака),
-            // как FuelTurnHandler и GET /api/ship/fuel; установленные ячейки не вычитаем.
-            return balances.GetValueOrDefault(substance);
+            var installed = Installed(cells, out _);
+            return FuelTankFill.Reserve(entityState, balances, installed, tankCapacity);
         }
+
+        if (IsShip(templateName))
+            return balances.GetValueOrDefault(substance);
 
         return FreeCargo(balances, cells).GetValueOrDefault(substance);
     }
@@ -96,15 +103,13 @@ internal static class CraftCargo
         IReadOnlyDictionary<LedgerId, UInt128> installed,
         UInt128 hull,
         IRandomizer randomizer,
-        ulong seed)
+        ulong seed,
+        string? entityState)
     {
         if (!IsShip(templateName))
             return UInt128.Zero;
 
-        var freeProtium = CargoLedger.Free(
-            balances.GetValueOrDefault(SubstanceLedgers.Protium),
-            installed.GetValueOrDefault(SubstanceLedgers.Protium));
         var tank = TankCapacity.Resolve(properties, hull, randomizer, seed).Capacity;
-        return CargoLedger.ShipFuelReserve(freeProtium, tank);
+        return FuelTankFill.Reserve(entityState, balances, installed, tank);
     }
 }

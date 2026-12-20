@@ -1,6 +1,8 @@
 using Izotope.Core.Storage;
+using Izotope.Core.Blueprints;
 using Izotope.Core.Constants;
 using Izotope.Core.Simulation;
+using Izotope.Infrastructure.Blueprints;
 using Izotope.Infrastructure.Postgres;
 using Izotope.Server.Services;
 using Izotope.Server.Models;
@@ -33,12 +35,13 @@ public static class FuelEndpoint
                 return Results.Unauthorized();
 
             var shipId = player.ShipEntityId;
+            WorldEntityRecord? shipRecord = null;
             if (!string.IsNullOrWhiteSpace(entityId))
             {
                 if (!TryResolveEntityId(entityId, out var requestedId))
                     return Results.BadRequest(new { error = "entityId: нужен EntityId строкой." });
-                var entity = await world.GetEntityWithSlotsAsync(requestedId, ct);
-                var denied = CheckEntityAccess(requestedId, player, entity);
+                shipRecord = await world.GetEntityWithSlotsAsync(requestedId, ct);
+                var denied = CheckEntityAccess(requestedId, player, shipRecord);
                 if (denied != null)
                     return denied;
                 shipId = requestedId;
@@ -63,6 +66,11 @@ public static class FuelEndpoint
             var (antennaMode, _) = await antennaRepo.GetAsync(shipId, ct);
             var stats = await shipStats.GetShipStatsAsync(shipId, ct);
             var tankCap = stats.TankCapacity;
+            shipRecord ??= await world.GetEntityWithSlotsAsync(shipId, ct);
+            var installedProtium = InstalledProtium(shipRecord);
+            var freeProtium = CargoLedger.Free(protium, installedProtium);
+            var fill = FuelTankFill.Resolve(shipRecord?.State, freeProtium, tankCap);
+            var cargoProtium = FuelTankFill.CargoProtium(freeProtium, fill);
             var profile = await fuelProfile.GetAsync(shipId, ct);
             var settings = profile.Settings;
 
@@ -77,12 +85,13 @@ public static class FuelEndpoint
                 : UInt128.Zero;
             var harvestPerHour = inTransit
                 ? UInt128.Zero
-                : FuelMath.ComputeIdleHarvest(settings, protium, tankCap, antennaMode);
+                : FuelMath.ComputeIdleHarvest(settings, fill, tankCap, antennaMode);
 
             return Results.Ok(new
             {
-                protium = protium.ToString(),
+                protium = fill.ToString(),
                 tankCapacity = tankCap.ToString(),
+                cargoProtium = cargoProtium.ToString(),
                 slag = slag.ToString(),
                 inTransit,
                 antennaMode,
@@ -101,6 +110,15 @@ public static class FuelEndpoint
         });
 
         return app;
+    }
+
+    private static UInt128 InstalledProtium(WorldEntityRecord? entity)
+    {
+        var node = BlueprintSerializer.Deserialize(entity?.SlotsJson);
+        if (node == null)
+            return UInt128.Zero;
+        var materials = BlueprintValidator.FlattenTotalMaterials(node);
+        return materials.GetValueOrDefault(SubstanceLedgers.Protium);
     }
 
     public static bool TryResolveEntityId(string? raw, out long entityId)

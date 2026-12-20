@@ -136,11 +136,18 @@ public static class CraftEndpoints
             var total = BlueprintRecipeMath.TotalMass(components);
             var estimatedTicks = CraftMath.EstimatedTicks(total, step);
 
+            var hullPlan = UInt128.Zero;
+            foreach (var cell in cells)
+                hullPlan += cell.Mass;
+            var tankPlan = TankCapacity.Resolve(
+                resolved.Attached, hullPlan, Randomizer.Default, (ulong)stationId).Capacity;
             var fuelAvailable = CraftCargo.FuelAvailable(
                 entity.TemplateName,
                 balances,
                 cells,
-                settings.FuelSubstance);
+                settings.FuelSubstance,
+                entity.State,
+                tankPlan);
             var fuelEnough = CraftMath.CanBurnFuel(fuelAvailable, settings.FuelPerHour);
 
             return Results.Ok(new
@@ -206,11 +213,18 @@ public static class CraftEndpoints
                 settings.SpeedSubstance, built.Cells, property);
             var step = CraftMath.ProgressStep(settings, built.Channel, share);
             var effectiveRate = CraftMath.EffectiveRatePerHour(settings, built.Channel, share);
+            var hullStatus = UInt128.Zero;
+            foreach (var cell in cells)
+                hullStatus += cell.Mass;
+            var tankStatus = TankCapacity.Resolve(
+                resolved.Attached, hullStatus, Randomizer.Default, (ulong)stationId).Capacity;
             var fuelAvailable = CraftCargo.FuelAvailable(
                 entity.TemplateName,
                 balances,
                 cells,
-                settings.FuelSubstance);
+                settings.FuelSubstance,
+                entity.State,
+                tankStatus);
             var fuelEnough = CraftMath.CanBurnFuel(fuelAvailable, settings.FuelPerHour);
 
             var total = CraftStateJson.MassOf(order.TotalMass);
