@@ -13,4 +13,6 @@ public static class RealtimeEventTypes
     public const string WaveEmitted = "radar.wave.emitted";
     public const string EchoReceived = "radar.echo.received";
     public const string CommsMessageReceived = "comms.message.received";
+    public const string RadarAlertReceived = "radar.alert.received";
+    public const string RadarWavesSynced = "radar.waves.synced";
 }

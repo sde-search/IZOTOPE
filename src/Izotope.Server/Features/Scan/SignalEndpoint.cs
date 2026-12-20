@@ -31,6 +31,7 @@ public static class SignalEndpoint
             SignalWaveRepository waves,
             PlayerEventRepository eventsRepo,
             RadarOptions options,
+            RadarTimingOptions timing,
             ShipStatsProvider shipStats,
             ShipFuelProfile fuelProfile,
             WorldRepository? world,
@@ -42,8 +43,8 @@ public static class SignalEndpoint
         {
             return await LaunchWaveAsync(
                 http, req, "scan_pulse",
-                navRepo, antennaRepo, turns, waves, eventsRepo, options, shipStats, fuelProfile,
-                world, properties, codec, gate, realtime, ct);
+                navRepo, antennaRepo, turns, waves, eventsRepo, options, timing,
+                shipStats, fuelProfile, world, properties, codec, gate, realtime, ct);
         });
 
         app.MapPost("/api/scan/chat", async (
@@ -55,6 +56,7 @@ public static class SignalEndpoint
             SignalWaveRepository waves,
             PlayerEventRepository eventsRepo,
             RadarOptions options,
+            RadarTimingOptions timing,
             ShipStatsProvider shipStats,
             ShipFuelProfile fuelProfile,
             WorldRepository? world,
@@ -71,8 +73,8 @@ public static class SignalEndpoint
 
             return await LaunchWaveAsync(
                 http, req, "chat_message",
-                navRepo, antennaRepo, turns, waves, eventsRepo, options, shipStats, fuelProfile,
-                world, properties, codec, gate, realtime, ct);
+                navRepo, antennaRepo, turns, waves, eventsRepo, options, timing,
+                shipStats, fuelProfile, world, properties, codec, gate, realtime, ct);
         });
 
         app.MapGet("/api/scan/waves", async (
@@ -99,6 +101,7 @@ public static class SignalEndpoint
         SignalWaveRepository waves,
         PlayerEventRepository eventsRepo,
         RadarOptions options,
+        RadarTimingOptions timing,
         ShipStatsProvider shipStats,
         ShipFuelProfile fuelProfile,
         WorldRepository? world,
@@ -158,7 +161,8 @@ public static class SignalEndpoint
                 idempotencyKey: $"signal:{kind}:{player.PlayerId}:{idem.Trim()}");
         }
 
-        var waveId = await waves.CreateWaveAsync(new SignalWaveRecord
+        var emittedAt = DateTimeOffset.UtcNow;
+        var wave = new SignalWaveRecord
         {
             SenderShipId = player.ShipEntityId,
             SenderPlayerId = player.PlayerId,
@@ -171,7 +175,9 @@ public static class SignalEndpoint
             MaxRadius = maxRange,
             Payload = kind == "chat_message" ? req.Message.Trim() : string.Empty,
             CreatedTurn = turn,
-        });
+            EmittedAtUtc = emittedAt,
+        };
+        var waveId = await waves.CreateWaveAsync(wave);
 
         var sectorLabel = width >= 360 ? "360° (круг)" : $"{req.AngleStart}°–{req.AngleEnd}° (ширина {width}°)";
         var logText = kind == "chat_message"
@@ -179,21 +185,27 @@ public static class SignalEndpoint
             : $"Запущен импульс сканера в сектор {sectorLabel} (дальность {maxRange}, скорость {speed} ед/ч, эхо вернётся по мере отражения)";
         await eventsRepo.AppendAsync(player.PlayerId, turn, kind, logText);
         var stream = RealtimeStreams.Entity(player.ShipEntityId);
+        var emittedWave = new SignalWaveRecord
+        {
+            Id = waveId,
+            SenderShipId = wave.SenderShipId,
+            SenderPlayerId = wave.SenderPlayerId,
+            Kind = wave.Kind,
+            OriginX = wave.OriginX,
+            OriginY = wave.OriginY,
+            AngleStart = wave.AngleStart,
+            AngleEnd = wave.AngleEnd,
+            Speed = wave.Speed,
+            MaxRadius = wave.MaxRadius,
+            CurrentRadius = 0,
+            Payload = wave.Payload,
+            CreatedTurn = wave.CreatedTurn,
+            EmittedAtUtc = wave.EmittedAtUtc,
+        };
         realtime.Enqueue(stream, turn, RealtimeEventTypes.WaveEmitted,
-            new WaveEmittedPayload
-            {
-                EntityId = player.ShipEntityId.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                WaveId = waveId,
-                Kind = kind,
-                OriginGlyph = codec.EncodeStable(x, y),
-                AngleStart = req.AngleStart,
-                AngleEnd = req.AngleEnd,
-                SectorWidth = width,
-                Speed = speed,
-                MaxRadius = maxRange,
-                CurrentRadius = 0,
-                Turn = turn,
-            });
+            PolarRadarMapper.ToWaveDto(
+                emittedWave, player.ShipEntityId, x, y, codec,
+                timing.TickIntervalSeconds, emittedAt));
         if (ledger != null && energyCost > UInt128.Zero)
         {
             var fuel = await RealtimePayloadBuilder.BuildFuelUpdatedAsync(
