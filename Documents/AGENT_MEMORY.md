@@ -5,6 +5,12 @@
 
 ## Задачи — GitHub Issues (`[Добавлено 2026-12-20]`)
 
+## Правило деплоя prod (`[Добавлено 2026-12-20]`)
+
+- Prod обновляется **только** `bash scripts/ci/sync-test-to-prod.sh` (или workflow `Deploy production` / `Sync test to production`, `confirm=DEPLOY|SYNC`). `deploy.sh prod` для отдельной сборки запрещён — только побайтовая копия `test/current` (`src`+`scripts`) с проверкой sha256-манифеста до/после.
+- После каждого `Deploy test` prod отстаёт по SHA; перед отчётом «прод актуален» синхронизировать и проверить: `cat /opt/izotope/test/deployed.sha` == `cat /opt/izotope/prod/deployed.sha`, `diff -rq /opt/izotope/test/current/src /opt/izotope/prod/current/src` пусто, healthcheck prod/test OK.
+- Браузерный кэш UI: статика `.html/.js/.css/.json` с `Cache-Control: no-cache, must-revalidate` (`StaticFileCachePolicy`); при правках UI поднимать `?v=...` в HTML.
+
 План, очередь и пометка в коде — только https://github.com/sde-search/IZOTOPE/issues (`sde-search/IZOTOPE`). OpenCode читает это из `AGENTS.md` (подключён в `opencode.jsonc` → `instructions`) и из промпта субагента `reviewer`. Новый файл в `Documents/plans/` не создавать. В коде: `// Issue #N: <суть>`. Старые планы не удалять. Агент, закончивший шаг, сам закрывает issue командой `gh issue close N --repo sde-search/IZOTOPE` после зелёных build/test. `Fixes #N` не закрывает: коммиты не попадают в `main`. `[Добавлено 2026-12-20]` Удалены 15 веток-предков на origin и local. Живые: `feature/cursor-postgres-ledger` и `main`.
 
 ## Явный бак Protium (`[Добавлено 2026-12-20]`)

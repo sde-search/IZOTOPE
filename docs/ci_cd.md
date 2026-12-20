@@ -1,5 +1,7 @@
 # IZOTOPE — CI/CD схема
 
+> **Правило:** prod выкатывается только побайтовой синхронизацией с test (`scripts/ci/sync-test-to-prod.sh` / workflows `Deploy production`, `Sync test to production`). Отдельная сборка `deploy.sh prod` запрещена — она даёт другие байты. После `Deploy test` синхронизировать prod и проверять пустой `diff -rq /opt/izotope/test/current/src /opt/izotope/prod/current/src`.
+
 ## Порты и окружения
 
 | Окружение | Сервер (Izotope.Server) | Конструктор (Izotope.Constructors) |
