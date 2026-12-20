@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'vitest';
+import type { PolarEcho, PolarWave } from '../api/types';
+import {
+  bearingFromCenter,
+  computeWaveRadius,
+  echoAlpha,
+  hoursFromDrag,
+  normalizeDeg,
+  sectorWidth,
+  worldToScreen,
+} from './radarMath';
+
+describe('radarMath', () => {
+  it('maps cardinals to screen with 0°=+X and 90°=+Y', () => {
+    expect(worldToScreen(100, 100, 1, 0, 50)).toEqual({ x: 150, y: 100 });
+    const south = worldToScreen(100, 100, 1, 90, 50);
+    expect(south.x).toBeCloseTo(100);
+    expect(south.y).toBeCloseTo(150);
+    expect(bearingFromCenter(100, 0)).toBe(0);
+    expect(bearingFromCenter(0, 100)).toBe(90);
+    expect(bearingFromCenter(-100, 0)).toBe(180);
+    expect(bearingFromCenter(0, -100)).toBe(270);
+  });
+
+  it('normalizes degrees and matches server sector width', () => {
+    expect(normalizeDeg(-10)).toBe(350);
+    expect(sectorWidth(350, 10)).toBe(20);
+    expect(sectorWidth(0, 360)).toBe(360);
+    expect(sectorWidth(90, 90)).toBe(360);
+    expect(sectorWidth(10, 200)).toBe(190);
+  });
+
+  it('advances wave radius from anchor UTC', () => {
+    const wave: PolarWave = {
+      waveId: 1, kind: 'scan_pulse', isOwn: true, originGlyph: 'g',
+      originBearingDeg: 0, originDistance: 0, angleStart: 0, angleEnd: 360,
+      currentRadius: 1000, maxRadius: 5000, speedPerTick: 46,
+      waveSpeedUnitsPerSec: 46, emittedAtUtc: '2026-01-01T00:00:00Z',
+      anchorUtc: '2026-01-01T00:00:00Z', expiresAtUtc: '2026-01-01T01:27:00Z',
+    };
+    const now = Date.parse('2026-01-01T00:00:10Z');
+    expect(computeWaveRadius(wave, now)).toBe(1460);
+    expect(computeWaveRadius(wave, Date.parse('2026-02-01T00:00:00Z'))).toBe(5000);
+  });
+
+  it('gives echo alpha power 1.5 and zero after expiry', () => {
+    const echo: PolarEcho = {
+      echoId: 1, waveId: 1, glyph: 'g', bearingDeg: 0, distance: 10,
+      signalStrength: 1, signatureClass: 'Star',
+      detectedAtUtc: '2026-01-01T00:00:00Z', expiresAtUtc: '2026-01-01T00:10:00Z',
+    };
+    const half = echoAlpha(echo, Date.parse('2026-01-01T00:05:00Z'));
+    expect(half).toBeCloseTo(Math.pow(0.5, 1.5));
+    expect(echoAlpha(echo, Date.parse('2026-01-01T00:11:00Z'))).toBe(0);
+  });
+
+  it('maps drag distance to hours clamped 1..720', () => {
+    expect(hoursFromDrag(42 * 10, 42)).toBe(10);
+    expect(hoursFromDrag(0, 42)).toBe(1);
+    expect(hoursFromDrag(1e9, 42)).toBe(720);
+    expect(hoursFromDrag(500, 0)).toBe(1);
+  });
+});
