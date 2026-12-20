@@ -12,6 +12,7 @@ import { Oscilloscope } from './components/Oscilloscope';
 import { LoginScreen } from './components/LoginScreen';
 import { BlueprintOverlay } from './components/BlueprintOverlay';
 import { AiOverlay } from './components/AiOverlay';
+import { SoundEngine } from './audio/SoundEngine';
 
 export function App() {
   const sessionMe = useAppStore((s) => s.sessionMe);
@@ -24,11 +25,44 @@ export function App() {
   const overlay = useAppStore((s) => s.overlay);
   const audioCue = useAppStore((s) => s.audioCue);
   const managerRef = useRef<RealtimeManager | null>(null);
+  const soundRef = useRef<SoundEngine | null>(null);
 
   const serverNow = useCallback(() => Date.now() + useAppStore.getState().timeOffsetMs, []);
 
   useEffect(() => {
     void useAppStore.getState().initSession();
+  }, []);
+
+  useEffect(() => {
+    const engine = new SoundEngine();
+    soundRef.current = engine;
+    const initial = useAppStore.getState();
+    engine.setMuted(initial.soundMuted);
+    engine.setVolume(initial.soundVolume);
+
+    const startAudio = () => {
+      engine.start();
+      window.removeEventListener('pointerdown', startAudio);
+      window.removeEventListener('keydown', startAudio);
+    };
+    window.addEventListener('pointerdown', startAudio);
+    window.addEventListener('keydown', startAudio);
+
+    const unsubscribe = useAppStore.subscribe((state, prev) => {
+      if (state.soundMuted !== prev.soundMuted) engine.setMuted(state.soundMuted);
+      if (state.soundVolume !== prev.soundVolume) engine.setVolume(state.soundVolume);
+      if (state.audioCue && state.audioCue !== prev.audioCue) {
+        engine.trigger(state.audioCue.kind, state.audioCue.strength ?? 1);
+      }
+    });
+
+    return () => {
+      window.removeEventListener('pointerdown', startAudio);
+      window.removeEventListener('keydown', startAudio);
+      unsubscribe();
+      engine.dispose();
+      soundRef.current = null;
+    };
   }, []);
 
   useEffect(() => {

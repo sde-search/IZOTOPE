@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAppStore } from '../store';
 import { useAnimatedBigInt } from '../hooks/useAnimatedBigInt';
 import { formatDuration, formatExact, formatUInt128, parseBigInt } from '../realtime/bigint';
@@ -24,6 +24,8 @@ export function ProtiumSplitter() {
   const pending = useAppStore((s) => s.pending);
   const pumpTank = useAppStore((s) => s.pumpTank);
   const refreshFuel = useAppStore((s) => s.refreshFuel);
+  const setAudioCue = useAppStore((s) => s.setAudioCue);
+  const lastDangerCueRef = useRef(0);
   const [direction, setDirection] = useState<'to_tank' | 'to_cargo'>('to_tank');
   const [percent, setPercent] = useState(100);
   const [now, setNow] = useState(() => Date.now());
@@ -80,6 +82,15 @@ export function ProtiumSplitter() {
     ? ((capacity - fillReal) * 3600n) / harvest
     : null;
   const totalMass = fuel?.totalMass ?? entityDetails?.totalMass ?? '0';
+
+  useEffect(() => {
+    if (!fuel?.inTransit || burn <= 0n || fillReal <= 0n) return;
+    const driftSeconds = (fillReal * 3600n) / burn;
+    if (driftSeconds <= 7200n && Date.now() - lastDangerCueRef.current > 3500) {
+      lastDangerCueRef.current = Date.now();
+      setAudioCue('danger', 0.6);
+    }
+  }, [fuel?.inTransit, burn, fillReal, setAudioCue]);
 
   const submit = () => {
     if (!entityId || amount <= 0n) return;
