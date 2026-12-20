@@ -3,6 +3,14 @@
 **Обновлено:** 2026-12-20. Ветка `feature/cursor-realtime-ui` (от `feature/cursor-postgres-ledger`).
 **Назначение:** короткая карта, чтобы не перечитывать проект. Подробности — в `AGENTS.md`, `docs/`, открытых GitHub Issues. `Documents/plans/` — архив до 2026-12-20.
 
+## Real-Time этап 3 (`[Добавлено 2026-12-20]`, issues #34–#40)
+
+- `IntegerRateAccumulator`/`AccumulatorStep` в Core и dt-перегрузки движения/топлива/добычи/крафта/стройки/волн; `NoFloatDoubleDecimalTests` зелёный.
+- `ActiveEntityTracker`, `SimulationAccumulatorStore` (+`sim_accumulators`), `SpatialGrid` (+warmup), `AntennaTiming`, `TickMetrics` в Realtime.
+- `HourlyTurnService`/`TurnProcessor` 1 Гц (`TickIntervalSeconds=1`, `DtSeconds=1`, `MaxCatchupDtSeconds=60`), `SimulationMode=realtime`; `GET /api/turns/clock` дополнен `simulationMode`, `dtSeconds`, `metrics`; SignalR-тик-бандлы только dirty, `clock.tick` ≤ 1 раза в 5 с; ручной тик принимает `dtSeconds`.
+- Фазы 100/200/300/400 используют `dtSeconds`, Active Set/SpatialGrid и накопители; `aging` ленивый (`AgingIntervalSeconds=60`); антенна по `offline_until_utc` (30 с).
+- Тесты этапа 3 добавлены по требованиям задачи: ядро 825/825, UI 163/163, MCP 44/44; бенчмарк 500 сущностей за тик ≈25.6 ms (фазы 100/200/300/400: 0.627/0.257/24.574/0.163 ms). Push/деплой не выполнялись.
+
 ## Real-Time этап 2 (`[Добавлено 2026-12-20]`, issues #27–#33)
 
 - `PolarProjection` (0°=+X, 90°=+Y), `PolarRadarDtos.cs`, `RadarTimingOptions`, `PolarRadarMapper` в `Realtime`.
