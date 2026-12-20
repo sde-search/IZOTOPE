@@ -1,13 +1,16 @@
 using System.Text.Json;
+using Izotope.Core.Blueprints;
 using Izotope.Core.Constants;
 using Izotope.Core.Simulation;
 using Izotope.Core.Storage;
+using Izotope.Infrastructure.Blueprints;
 using Izotope.Infrastructure.Glyphs;
 using Izotope.Infrastructure.Postgres;
 using Izotope.Server.Features.Antenna;
 using Izotope.Server.Features.Glyphs;
 using Izotope.Server.Features.Radar;
 using Izotope.Server.Features.Scan;
+using Izotope.Server.Features.Turns;
 using Izotope.Server.Models;
 using Izotope.Server.Realtime;
 using Izotope.Server.Services;
@@ -284,12 +287,14 @@ public class PolarRadarTests
         var http = new DefaultHttpContext();
         http.Items["Player"] = Player;
 
-        // Listening=false: contacts empty, foreign wave hidden, own wave + own echoes kept.
+        // Listening=false: только свои объекты (Base 30), чужие корабли скрыты; волны и эхо свои.
         var silentResult = await PolarRadarEndpoint.HandleAsync(
             http, null, world, query, nav, antenna, waves, echoes, null, turnRepo,
             options, timing, Codec, null);
         var silent = Snapshot(silentResult);
-        Assert.Empty(silent.Contacts);
+        var silentOwn = Assert.Single(silent.Contacts);
+        Assert.Equal("30", silentOwn.EntityId);
+        Assert.Equal("own", silentOwn.Source);
         var silentWave = Assert.Single(silent.Waves);
         Assert.Equal(ownWaveId, silentWave.WaveId);
         Assert.True(silentWave.IsOwn);
@@ -297,12 +302,20 @@ public class PolarRadarTests
         Assert.Single(silent.Echoes);
         Assert.Equal(0.75, silent.Echoes[0].SignalStrength, 3);
 
-        // Listening=true: both waves and both nearby contacts become visible.
+        // Listening=true: свои + пассивный контакт вплотную (чужой корабль на 100 ед. <= NearPassiveRadius 300).
         await antenna.SetWithUtcAsync(10, "receive", 0, null);
         var listening = Snapshot(await PolarRadarEndpoint.HandleAsync(
             http, null, world, query, nav, antenna, waves, echoes, null, turnRepo,
             options, timing, Codec, null));
         Assert.Equal(2, listening.Contacts.Count);
+        Assert.Contains(listening.Contacts, c => c.EntityId == "30" && c.Source == "own");
+        Assert.Contains(listening.Contacts, c => c.EntityId == "20" && c.Source == "passive");
+        Assert.Equal(300, listening.Scanner.NearPassiveRadius);
+        Assert.Equal(1000, listening.Scanner.BaseRange360);
+        Assert.Equal(36000, listening.Scanner.MaxBeamRange);
+        Assert.Equal(10, listening.Scanner.MinSectorDeg);
+        Assert.Equal(100, listening.Scanner.ScannerPowerPercent);
+        Assert.Equal(100, listening.Scanner.PulseFuelCost);
         Assert.Contains(listening.Waves, wave => wave.WaveId == ownWaveId);
         Assert.Contains(listening.Waves, wave => wave.WaveId == foreignWaveId);
         Assert.All(listening.Waves, wave => Assert.NotNull(wave.OriginGlyph));
@@ -324,6 +337,204 @@ public class PolarRadarTests
         var denied = OwnedEntityRules.ResolveAsync("20", Player, world, CancellationToken.None);
         var (_, error) = await denied;
         Assert.Equal(403, StatusOf(error));
+    }
+
+    [Fact]
+    public async Task Strict_fog_of_war_hides_unscanned_body_and_persists_charted_contact_with_composition()
+    {
+        await using var test = await PostgresLedgerTestContext.TryCreateAsync();
+        if (test is null) return;
+
+        var world = new WorldRepository(test.ConnectionString);
+        var node = new SlotNode
+        {
+            BlueprintId = "bp_planet_40",
+            Materials = new Dictionary<string, MaterialFill>(StringComparer.Ordinal)
+            {
+                ["n1"] = new(SubstanceLedgers.Protium, new UInt128(0, 600)),
+                ["n2"] = new(new LedgerId(206), new UInt128(0, 400)),
+            },
+        };
+        await world.BulkInsertAsync(
+        [
+            Entity(10, EntityTemplates.PlayerShip, 0, 0, controller: 1001),
+            Entity(40, EntityTemplates.RockyPlanet, 5000, 0, controller: null,
+                slots: BlueprintSerializer.Serialize(node), name: "Планета-40",
+                blueprintId: "bp_planet_40"),
+            Entity(41, EntityTemplates.PlayerShip, 5000, 1000, controller: 1002),
+        ]);
+
+        var antenna = new AntennaRepository(test.ConnectionString);
+        await antenna.SetWithUtcAsync(10, "receive", 0, null);
+        var waves = new SignalWaveRepository(test.ConnectionString);
+        var echoes = new RadarEchoRepository(test.ConnectionString);
+        var discovery = new PlayerDiscoveryRepository(test.ConnectionString);
+        var query = new RadarContactQuery(test.ConnectionString);
+        var nav = new NavigationRepository(test.ConnectionString);
+        var turnRepo = new TurnStateRepository(test.ConnectionString);
+        var options = new RadarOptions();
+        var timing = new RadarTimingOptions { TickIntervalSeconds = 1 };
+        var http = new DefaultHttpContext();
+        http.Items["Player"] = Player;
+
+        // 1. Неразведанная планета на 5000 ед. отсутствует в контактах и закрыта в карточке (403).
+        var before = Snapshot(await PolarRadarEndpoint.HandleAsync(
+            http, null, world, query, nav, antenna, waves, echoes, null, turnRepo,
+            options, timing, Codec, null, discovery));
+        Assert.DoesNotContain(before.Contacts, c => c.EntityId == "40");
+        Assert.DoesNotContain(before.Contacts, c => c.EntityId == "41");
+        var denied = await RadarContactEndpoint.HandleAsync(
+            http, "40", null, world, discovery, nav, options, Codec);
+        Assert.Equal(403, StatusOf(denied));
+
+        // 2. Возврат эха через фазу 300 закрепляет статическую планету, но не чужой корабль.
+        var now = DateTimeOffset.UtcNow;
+        await waves.AddPendingEchoAsync(new PendingEchoRecord
+        {
+            SenderPlayerId = 1001,
+            SenderShipId = 10,
+            TargetEntityId = 40,
+            TargetX = 5000,
+            TargetY = 0,
+            TargetTemplate = EntityTemplates.RockyPlanet,
+            HitTurn = 1,
+            ArrivalTurn = 1,
+            WaveId = 7,
+            ArrivalUtc = now.AddSeconds(-1),
+        });
+        await waves.AddPendingEchoAsync(new PendingEchoRecord
+        {
+            SenderPlayerId = 1001,
+            SenderShipId = 10,
+            TargetEntityId = 41,
+            TargetX = 5000,
+            TargetY = 1000,
+            TargetTemplate = EntityTemplates.PlayerShip,
+            HitTurn = 1,
+            ArrivalTurn = 1,
+            WaveId = 7,
+            ArrivalUtc = now.AddSeconds(-1),
+        });
+        var handler = new SignalWaveTickHandler(
+            waves, query, antenna, null, null, Codec, echoes, timing, world, null, discovery);
+        await handler.ProcessTickAsync(2, null, 1, DateTimeOffset.UtcNow, CancellationToken.None);
+
+        Assert.NotNull(await discovery.GetAsync(1001, 40, CancellationToken.None));
+        Assert.Null(await discovery.GetAsync(1001, 41, CancellationToken.None));
+        Assert.False(await discovery.RecordIfStaticAsync(
+            1001, 41, EntityTemplates.PlayerShip, 5000, 1000, Codec.EncodeStable(5000, 1000),
+            CancellationToken.None));
+
+        // 3. Даже с выключенной антенной charted-планета остаётся в контактах.
+        await antenna.SetWithUtcAsync(10, "silence", 0, null);
+        var after = Snapshot(await PolarRadarEndpoint.HandleAsync(
+            http, null, world, query, nav, antenna, waves, echoes, null, turnRepo,
+            options, timing, Codec, null, discovery));
+        var planet = Assert.Single(after.Contacts);
+        Assert.Equal("40", planet.EntityId);
+        Assert.Equal("charted", planet.Source);
+        Assert.Equal(EntityTemplates.RockyPlanet, planet.Kind);
+        Assert.Equal(Codec.EncodeStable(5000, 0), planet.Glyph);
+        Assert.Equal(0, planet.BearingDeg, 3);
+        Assert.Equal(5000, planet.Distance, 3);
+        AssertNoRawCoordinates(JsonSerializer.SerializeToElement(after, Json));
+
+        // 4. Карточка открытой цели: 200, полный состав с долями, без x/y.
+        var cardResult = await RadarContactEndpoint.HandleAsync(
+            http, "40", null, world, discovery, nav, options, Codec);
+        Assert.Equal(200, StatusOf(cardResult));
+        var card = Assert.IsType<RadarContactDetailsDto>(
+            Assert.IsAssignableFrom<IValueHttpResult>(cardResult).Value);
+        Assert.Equal("40", card.EntityId);
+        Assert.Equal("Планета-40", card.Name);
+        Assert.Equal("charted", card.Source);
+        Assert.Equal(EntityTemplates.RockyPlanet, card.Kind);
+        Assert.Equal("1000", card.TotalMass);
+        Assert.Equal("bp_planet_40", card.BlueprintCode);
+        Assert.True(card.Extractable);
+        Assert.Equal([1, 2], card.Tiers);
+        Assert.Equal(2, card.Composition.Count);
+        var protium = Assert.Single(card.Composition, l => l.SubstanceId == "101");
+        Assert.Equal(SubstanceNames.GetName(SubstanceLedgers.Protium), protium.Name);
+        Assert.Equal("600", protium.Amount);
+        Assert.Equal(600, protium.SharePermille);
+        Assert.Equal(1, protium.Tier);
+        var helios = Assert.Single(card.Composition, l => l.SubstanceId == "206");
+        Assert.Equal("400", helios.Amount);
+        Assert.Equal(400, helios.SharePermille);
+        Assert.Equal(2, helios.Tier);
+        Assert.NotNull(card.DiscoveredAtUtc);
+        AssertNoRawCoordinates(JsonSerializer.SerializeToElement(card, Json));
+
+        // 5. Свой объект — own/200; неизвестный id — 404; битый id — 400.
+        var ownCard = await RadarContactEndpoint.HandleAsync(
+            http, "10", null, world, discovery, nav, options, Codec);
+        Assert.Equal(200, StatusOf(ownCard));
+        Assert.Equal(404, StatusOf(await RadarContactEndpoint.HandleAsync(
+            http, "999", null, world, discovery, nav, options, Codec)));
+        Assert.Equal(400, StatusOf(await RadarContactEndpoint.HandleAsync(
+            http, "abc", null, world, discovery, nav, options, Codec)));
+    }
+
+    [Fact]
+    public void Radar_contact_card_and_scanner_contracts_have_no_raw_coordinates()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var details = new RadarContactDetailsDto
+        {
+            EntityId = "40",
+            Glyph = Codec.EncodeStable(5000, 0),
+            Kind = EntityTemplates.RockyPlanet,
+            Name = "Планета-40",
+            Source = "charted",
+            DiscoveredAtUtc = now,
+            BearingDeg = 0,
+            Distance = 5000,
+            TotalMass = "1000",
+            BlueprintCode = "bp_planet_40",
+            Extractable = true,
+            Tiers = [1, 2],
+            Composition =
+            [
+                new RadarContactSubstanceDto
+                {
+                    SubstanceId = "101",
+                    Name = SubstanceNames.GetName(SubstanceLedgers.Protium),
+                    Tier = 1,
+                    Amount = "600",
+                    SharePermille = 600,
+                },
+            ],
+            Properties = ["prop_x"],
+        };
+        AssertNoRawCoordinates(JsonSerializer.SerializeToElement(details, Json));
+
+        var scanner = new PolarScannerDto();
+        AssertNoRawCoordinates(JsonSerializer.SerializeToElement(scanner, Json));
+
+        var contact = new PolarContactDto
+        {
+            EntityId = "40",
+            Glyph = Codec.EncodeStable(5000, 0),
+            BearingDeg = 0,
+            Distance = 5000,
+            Explored = true,
+            Kind = EntityTemplates.RockyPlanet,
+            Source = "charted",
+        };
+        var contactJson = JsonSerializer.SerializeToElement(contact, Json);
+        AssertNoRawCoordinates(contactJson);
+        Assert.Equal("40", contactJson.GetProperty("entityId").GetString());
+        Assert.Equal("charted", contactJson.GetProperty("source").GetString());
+
+        var echo = Echo(now) with { EntityId = "40", Charted = true };
+        var echoJson = JsonSerializer.SerializeToElement(echo, Json);
+        AssertNoRawCoordinates(echoJson);
+        Assert.Equal("40", echoJson.GetProperty("entityId").GetString());
+        Assert.True(echoJson.GetProperty("charted").GetBoolean());
+        Assert.Equal(JsonValueKind.Number, echoJson.GetProperty("bearingDeg").ValueKind);
+        Assert.Equal(JsonValueKind.String, echoJson.GetProperty("expiresAtUtc").ValueKind);
+        Assert.Equal(JsonValueKind.String, echoJson.GetProperty("signatureClass").ValueKind);
     }
 
     private static PolarWaveDto Wave() => new()
@@ -380,14 +591,18 @@ public class PolarRadarTests
         string template,
         long x,
         long y,
-        long? controller) => new()
+        long? controller,
+        string slots = "{}",
+        string? name = null,
+        string? blueprintId = null) => new()
         {
             Id = id,
             TemplateName = template,
-            DisplayName = $"Entity {id}",
+            DisplayName = name ?? $"Entity {id}",
             X = x,
             Y = y,
-            SlotsJson = "{}",
+            SlotsJson = slots,
+            BlueprintId = blueprintId,
             ControllerPlayerId = controller,
         };
 

@@ -92,6 +92,7 @@ if (!string.IsNullOrWhiteSpace(pgConnectionString))
     builder.Services.AddSingleton(new NavigationRepository(pgConnectionString));
     builder.Services.AddSingleton(new AntennaRepository(pgConnectionString));
     builder.Services.AddSingleton(new RadarContactQuery(pgConnectionString));
+    builder.Services.AddSingleton(new PlayerDiscoveryRepository(pgConnectionString));
     builder.Services.AddSingleton(new ExploredSectorRepository(pgConnectionString));
     builder.Services.AddSingleton(new PlayerEventRepository(pgConnectionString));
     builder.Services.AddSingleton(new WorldEventRepository(pgConnectionString));
@@ -127,7 +128,12 @@ if (!string.IsNullOrWhiteSpace(pgConnectionString))
 builder.Services.AddGlyphCodec(builder.Configuration);
 builder.Services.AddSingleton(new RadarOptions
 {
-    PassiveRadius = builder.Configuration.GetValue("Radar:PassiveRadius", 15_000L), // [STUB] временная заглушка дальности
+    PassiveRadius = builder.Configuration.GetValue("Radar:PassiveRadius", 15_000L), // legacy /api/scan
+    NearPassiveRadius = builder.Configuration.GetValue("Radar:NearPassiveRadius", 300L),
+    BaseRange360 = builder.Configuration.GetValue("Radar:BaseRange360", 1_000L),
+    MaxBeamRange = builder.Configuration.GetValue("Radar:MaxBeamRange", 36_000L),
+    MinSectorDeg = builder.Configuration.GetValue("Radar:MinSectorDeg", 10),
+    ScannerPowerPercent = builder.Configuration.GetValue("Radar:ScannerPowerPercent", 100),
     MaxContacts = builder.Configuration.GetValue("Radar:MaxContacts", 24),
     CandidateCap = builder.Configuration.GetValue("Radar:CandidateCap", 2_000),
 });

@@ -1,3 +1,4 @@
+using Izotope.Core.Constants;
 using Izotope.Core.Mechanics;
 using Izotope.Core.Simulation;
 using Izotope.Core.Storage;
@@ -26,6 +27,9 @@ public sealed class MovementAndFuelPhase : IServerTurnPhase
     private readonly IServiceProvider? _services;
     private readonly SpatialGrid? _grid;
     private readonly SimulationAccumulatorStore? _accumulators;
+    private readonly WorldRepository? _worldRepo;
+    private readonly PlayerDiscoveryRepository? _discoveryRepo;
+    private readonly PlayerRepository? _playerRepo;
 
     public MovementAndFuelPhase(
         NavigationRepository? navRepo = null,
@@ -37,7 +41,10 @@ public sealed class MovementAndFuelPhase : IServerTurnPhase
         INotificationService? notifications = null,
         IServiceProvider? services = null,
         SpatialGrid? grid = null,
-        SimulationAccumulatorStore? accumulators = null)
+        SimulationAccumulatorStore? accumulators = null,
+        WorldRepository? worldRepo = null,
+        PlayerDiscoveryRepository? discoveryRepo = null,
+        PlayerRepository? playerRepo = null)
     {
         _navRepo = navRepo;
         _fuelBurners = fuelBurners?.ToList() ?? [];
@@ -49,6 +56,9 @@ public sealed class MovementAndFuelPhase : IServerTurnPhase
         _services = services;
         _grid = grid;
         _accumulators = accumulators;
+        _worldRepo = worldRepo;
+        _discoveryRepo = discoveryRepo;
+        _playerRepo = playerRepo;
     }
 
     /// <summary>Актуальная скорость с учётом свойства; без провайдера — сохранённая в курсе.</summary>
@@ -135,6 +145,7 @@ public sealed class MovementAndFuelPhase : IServerTurnPhase
                 context.ShipsArrived++;
                 if (_exploredRepo != null)
                     await _exploredRepo.MarkExploredAsync(step.NewX, step.NewY, null, context.CurrentTurn, ct);
+                await RecordArrivalDiscoveryAsync(c.ShipId, step.NewX, step.NewY, ct);
 
                 var glyph = _codec?.EncodeStable(step.NewX, step.NewY);
                 if (_eventsRepo != null && _codec != null && glyph != null)
@@ -231,6 +242,7 @@ public sealed class MovementAndFuelPhase : IServerTurnPhase
             context.ShipsArrived++;
             if (_exploredRepo != null)
                 await _exploredRepo.MarkExploredAsync(step.NewX, step.NewY, null, context.CurrentTurn, ct);
+            await RecordArrivalDiscoveryAsync(c.ShipId, step.NewX, step.NewY, ct);
             var glyph = _codec?.EncodeStable(step.NewX, step.NewY);
             if (_eventsRepo != null && glyph != null)
             {
@@ -246,6 +258,32 @@ public sealed class MovementAndFuelPhase : IServerTurnPhase
                     : $"🏁 Корабль #{c.ShipId} достиг цели: прибытие в сектор {glyph}.";
                 _ = _notifications.NotifyAsync(text);
             }
+        }
+    }
+
+    private async Task RecordArrivalDiscoveryAsync(long shipId, long x, long y, CancellationToken ct)
+    {
+        if (_worldRepo == null || _discoveryRepo == null || _codec == null)
+            return;
+
+        var ship = await _worldRepo.GetEntityWithSlotsAsync(shipId, ct);
+        var playerId = ship?.ControllerPlayerId;
+        if (playerId == null && _playerRepo != null)
+            playerId = (await _playerRepo.FindByShipEntityIdAsync(shipId, ct))?.Id;
+        if (playerId == null)
+            return;
+
+        var atPoint = await _worldRepo.FindAtAsync(x, y, ct);
+        foreach (var entity in atPoint)
+        {
+            if (entity.Id == shipId)
+                continue;
+            if (EntityTemplates.HasCapability(entity.TemplateName, EntityCapabilities.CanMove))
+                continue;
+            var glyph = _codec.EncodeStable(entity.X, entity.Y);
+            await _discoveryRepo.RecordIfStaticAsync(
+                playerId.Value, entity.Id, entity.TemplateName,
+                entity.X, entity.Y, glyph, ct);
         }
     }
 

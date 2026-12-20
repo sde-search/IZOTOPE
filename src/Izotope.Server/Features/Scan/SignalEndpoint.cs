@@ -148,11 +148,20 @@ public static class SignalEndpoint
             return Results.Conflict(new { error = "Для передачи нужен режим антенны «Передача» или «Импульс»" });
 
         var width = WaveGeometry.SectorWidth(req.AngleStart, req.AngleEnd);
+        if (width < Math.Max(1, options.MinSectorDeg) && width < 360)
+        {
+            return Results.BadRequest(new
+            {
+                error = $"Ширина сектора {width}° меньше минимальной {options.MinSectorDeg}°.",
+            });
+        }
+
         var stats = await shipStats.GetShipStatsAsync(targetId, ct);
         var spec = stats.ScannerSpec;
         var baseShipSpeed = stats.MaxSpeed;
         var speed = ScannerPhysics.ComputeSignalSpeed(baseShipSpeed, spec);
-        var maxRange = ScannerPhysics.ComputeBeamRange(spec, width, options.PassiveRadius);
+        var maxRange = ScannerPowerMath.ComputeBeamRange(
+            options.BaseRange360, width, options.ScannerPowerPercent, options.MaxBeamRange);
         var profile = await fuelProfile.GetAsync(targetId, ct);
         var settings = profile.Settings;
         var energyCost = ScannerPhysics.ComputePulseEnergyCost(spec, FuelMath.PulseCost(settings));
@@ -239,6 +248,7 @@ public static class SignalEndpoint
             angleStart = req.AngleStart,
             angleEnd = req.AngleEnd,
             sectorWidth = width,
+            scannerPowerPercent = options.ScannerPowerPercent,
             speed,
             maxRadius = maxRange,
             energyCostStub = energyCost.ToString(),

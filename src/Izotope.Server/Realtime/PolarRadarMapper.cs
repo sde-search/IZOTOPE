@@ -43,7 +43,9 @@ public static class PolarRadarMapper
     public static PolarEchoDto ToEchoDto(
         RadarEchoRecord echo,
         long observerX,
-        long observerY)
+        long observerY,
+        string? entityId = null,
+        bool charted = false)
     {
         var (bearing, distance) =
             PolarProjection.Compute(observerX, observerY, echo.TargetX, echo.TargetY);
@@ -51,6 +53,10 @@ public static class PolarRadarMapper
         {
             EchoId = echo.Id,
             WaveId = echo.WaveId,
+            EntityId = entityId ?? (echo.TargetEntityId.HasValue
+                ? echo.TargetEntityId.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                : string.Empty),
+            Charted = charted,
             Glyph = echo.TargetGlyph,
             BearingDeg = bearing,
             Distance = distance,

@@ -93,6 +93,28 @@ public sealed class PlayerRepository
         return ReadPlayer(reader);
     }
 
+    /// <summary>Игрок по id корабля (entity_id) — для фиксации открытий при прибытии.</summary>
+    public async Task<PlayerRecord?> FindByShipEntityIdAsync(
+        long shipEntityId,
+        CancellationToken ct = default)
+    {
+        await using var conn = new NpgsqlConnection(_connectionString);
+        await conn.OpenAsync(ct);
+
+        const string sql = """
+            SELECT id, display_name, ship_entity_id, key_hash, key_prefix, is_active, created_at
+            FROM players
+            WHERE ship_entity_id = @shipId
+            LIMIT 1
+            """;
+
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("shipId", shipEntityId);
+
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        return await reader.ReadAsync(ct) ? ReadPlayer(reader) : null;
+    }
+
     /// <summary>Следующий свободный id игрока (после максимального в таблице).</summary>
     public async Task<long> GetNextIdAsync(CancellationToken ct = default)
     {

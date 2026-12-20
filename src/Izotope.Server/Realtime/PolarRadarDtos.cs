@@ -23,6 +23,9 @@ public sealed record PolarRadarSnapshotDto
     [JsonPropertyName("passiveRadius")]
     public long PassiveRadius { get; init; }
 
+    [JsonPropertyName("scanner")]
+    public PolarScannerDto Scanner { get; init; } = new();
+
     [JsonPropertyName("contacts")]
     public IReadOnlyList<PolarContactDto> Contacts { get; init; } = [];
 
@@ -95,6 +98,9 @@ public sealed record PolarAntennaDto
 
 public sealed record PolarContactDto
 {
+    [JsonPropertyName("entityId")]
+    public string EntityId { get; init; } = string.Empty;
+
     [JsonPropertyName("glyph")]
     public required string Glyph { get; init; }
 
@@ -109,6 +115,10 @@ public sealed record PolarContactDto
 
     [JsonPropertyName("kind")]
     public required string Kind { get; init; }
+
+    /// <summary>charted — постоянно открыт; own — свой объект; passive — вплотную.</summary>
+    [JsonPropertyName("source")]
+    public string Source { get; init; } = "passive";
 }
 
 public sealed record PolarWaveDto
@@ -167,8 +177,16 @@ public sealed record PolarEchoDto
     [JsonPropertyName("waveId")]
     public long WaveId { get; init; }
 
+    /// <summary>Id цели эха строкой (для безопасной загрузки карточки).</summary>
+    [JsonPropertyName("entityId")]
+    public string EntityId { get; init; } = string.Empty;
+
     [JsonPropertyName("glyph")]
     public required string Glyph { get; init; }
+
+    /// <summary>Цель закреплена в player_discovered_entities как постоянная.</summary>
+    [JsonPropertyName("charted")]
+    public bool Charted { get; init; }
 
     [JsonPropertyName("bearingDeg")]
     public double BearingDeg { get; init; }

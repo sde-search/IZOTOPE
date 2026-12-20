@@ -179,6 +179,18 @@ public sealed class SchemaInitializer
             CREATE INDEX IF NOT EXISTS idx_radar_echoes_observer_expires
                 ON radar_echoes (observer_entity_id, expires_at_utc);
 
+            -- Постоянно открытые объекты игрока (туман войны): координаты только внутри сервера.
+            CREATE TABLE IF NOT EXISTS player_discovered_entities (
+                player_id         BIGINT      NOT NULL,
+                entity_id         BIGINT      NOT NULL,
+                entity_kind       TEXT        NOT NULL,
+                target_glyph      TEXT        NOT NULL,
+                target_x          BIGINT      NOT NULL,
+                target_y          BIGINT      NOT NULL,
+                discovered_at_utc TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                PRIMARY KEY (player_id, entity_id)
+            );
+
             CREATE TABLE IF NOT EXISTS sim_accumulators (
                 entity_id   BIGINT      PRIMARY KEY,
                 state_json  JSONB       NOT NULL DEFAULT '{}'::jsonb,

@@ -24,6 +24,7 @@ public sealed class SignalWaveTickHandler : IServerTurnPhase
     private readonly RadarTimingOptions? _timing;
     private readonly WorldRepository? _worldRepo;
     private readonly SpatialGrid? _grid;
+    private readonly PlayerDiscoveryRepository? _discoveryRepo;
 
     public SignalWaveTickHandler(
         SignalWaveRepository? waveRepo = null,
@@ -35,7 +36,8 @@ public sealed class SignalWaveTickHandler : IServerTurnPhase
         RadarEchoRepository? echoRepo = null,
         RadarTimingOptions? timing = null,
         WorldRepository? worldRepo = null,
-        SpatialGrid? grid = null)
+        SpatialGrid? grid = null,
+        PlayerDiscoveryRepository? discoveryRepo = null)
     {
         _waveRepo = waveRepo;
         _contactQuery = contactQuery;
@@ -47,6 +49,7 @@ public sealed class SignalWaveTickHandler : IServerTurnPhase
         _timing = timing;
         _worldRepo = worldRepo;
         _grid = grid;
+        _discoveryRepo = discoveryRepo;
     }
 
     public Task ExecuteAsync(TurnTickContext context, CancellationToken ct = default) =>
@@ -267,6 +270,10 @@ public sealed class SignalWaveTickHandler : IServerTurnPhase
             var glyph = _codec?.EncodeStable(echo.TargetX, echo.TargetY);
             if (glyph != null)
             {
+                var charted = _discoveryRepo != null
+                    && await _discoveryRepo.RecordIfStaticAsync(
+                        echo.SenderPlayerId, echo.TargetEntityId, echo.TargetTemplate,
+                        echo.TargetX, echo.TargetY, glyph, ct);
                 var detected = DateTimeOffset.UtcNow;
                 var ttl = (_timing ?? new RadarTimingOptions()).EchoTtl();
                 var record = new RadarEchoRecord
@@ -278,7 +285,7 @@ public sealed class SignalWaveTickHandler : IServerTurnPhase
                     TargetGlyph = glyph,
                     TargetX = echo.TargetX,
                     TargetY = echo.TargetY,
-                    SignatureClass = "unknown_mass",
+                    SignatureClass = charted ? echo.TargetTemplate : "unknown_mass",
                     SignalStrengthPermille = 1000,
                     DetectedAtUtc = detected,
                     ExpiresAtUtc = detected + ttl,
@@ -306,7 +313,9 @@ public sealed class SignalWaveTickHandler : IServerTurnPhase
                         ExpiresAtUtc = record.ExpiresAtUtc,
                     };
                     var dto = PolarRadarMapper.ToEchoDto(
-                        stored, observer?.X ?? 0, observer?.Y ?? 0);
+                        stored, observer?.X ?? 0, observer?.Y ?? 0,
+                        echo.TargetEntityId.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                        charted);
                     realtime.Enqueue(
                         RealtimeStreams.Entity(echo.SenderShipId),
                         currentTurn,

@@ -6,11 +6,23 @@ namespace Izotope.Server.Realtime;
 /// </summary>
 public sealed class RadarOptions
 {
-    /// <summary>
-    /// [STUB] Временная заглушка фиксированной дальности сканирования.
-    /// Позже будет заменена на направленный сканер 360° с 100% бюджетом мощности.
-    /// </summary>
+    /// <summary>Legacy-радиус /api/scan; полярный радар его больше не использует.</summary>
     public long PassiveRadius { get; init; } = 15_000;
+
+    /// <summary>Строго малый радиус непосредственного визуального контакта для /api/radar/polar.</summary>
+    public long NearPassiveRadius { get; init; } = 300;
+
+    /// <summary>Базовая круговая дальность импульса при 360° и 100% мощности.</summary>
+    public long BaseRange360 { get; init; } = 1_000;
+
+    /// <summary>Потолок дальности узкого луча.</summary>
+    public long MaxBeamRange { get; init; } = 36_000;
+
+    /// <summary>Минимальная ширина сектора импульса, градусов.</summary>
+    public int MinSectorDeg { get; init; } = 10;
+
+    /// <summary>Мощность сканера в процентах (100 = 100%); хук под будущее свойство вещества.</summary>
+    public int ScannerPowerPercent { get; init; } = 100;
 
     /// <summary>Сколько контактов отдать клиенту после точного фильтра.</summary>
     public int MaxContacts { get; init; } = 24;
