@@ -1,7 +1,11 @@
 # Память агента: текущее состояние IZOTOPE
 
-**Обновлено:** 2026-12-18. Ветка `feature/cursor-postgres-ledger`: Postgres-леджер реализован, CI/CD и автозапуск test/prod на сервере настроены и проверены. MCP конструктора `izotope_lab_*` реализован и проверен. Добавлен первый шаг механики `mining` (`IMechanic`, схема параметров, оценка).
-**Назначение:** короткая карта, чтобы не перечитывать проект. Подробности — в `AGENTS.md`, `docs/ci_cd.md`, `docs/`, `Documents/plans/`.
+**Обновлено:** 2026-12-20. Ветка `feature/cursor-postgres-ledger`.
+**Назначение:** короткая карта, чтобы не перечитывать проект. Подробности — в `AGENTS.md`, `docs/`, открытых GitHub Issues. `Documents/plans/` — архив до 2026-12-20.
+
+## Задачи — GitHub Issues (`[Добавлено 2026-12-20]`)
+
+План, очередь и пометка в коде — только https://github.com/sde-search/IZOTOPE/issues (`sde-search/IZOTOPE`). OpenCode читает это из `AGENTS.md` (подключён в `opencode.jsonc` → `instructions`) и из промпта субагента `reviewer`. Новый файл в `Documents/plans/` не создавать. В коде: `// Issue #N: <суть>`. Старые планы не удалять.
 
 ## MCP конструктора `izotope_lab_*` — сделано (`[Добавлено 2026-12-17]`)
 

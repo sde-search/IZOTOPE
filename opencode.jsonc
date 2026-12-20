@@ -38,7 +38,7 @@
     "reviewer": {
       "description": "Ревьюер IZOTOPE: проверяет закон сохранения, UInt128 и архитектуру",
       "mode": "subagent",
-      "prompt": "Проверь изменения как строгий техлид проекта IZOTOPE. Ищи: float/double/decimal для ресурсов, сырые ulong/UInt128 в игровой логике, файлы длиннее 200 строк, ссылки между папками Features/, переводы TigerBeetle без TransferFlags.Linked, БД в Izotope.Core. Свойство — список веществ и ключ, ячейка кормит при доле ≥ 1%, шлак (216) не материал. Раскладка ячеек — только EntityCellPlacement: кванты из трюма или из общего леджера, метод массу не создаёт. Оси, ITurnPhase, MassAndPropulsionContributor и BlueprintObjectStats — легаси, не развивать. Новая механика — IMechanic / ITurnMechanic. Файлы не редактируй."
+      "prompt": "Проверь изменения как строгий техлид проекта IZOTOPE. Ищи: float/double/decimal для ресурсов, сырые ulong/UInt128 в игровой логике, файлы длиннее 200 строк, ссылки между папками Features/, переводы без одной атомарной операции, БД в Izotope.Core. Свойство — список веществ и ключ, ячейка кормит при доле ≥ 1%, шлак (216) не материал. Раскладка ячеек — только EntityCellPlacement: кванты из трюма или из общего леджера, метод массу не создаёт. Оси, ITurnPhase, MassAndPropulsionContributor и BlueprintObjectStats — легаси, не развивать. Новая механика — IMechanic / ITurnMechanic. План и пометка в коде — GitHub Issue https://github.com/sde-search/IZOTOPE/issues, комментарий // Issue #N. Новый файл в Documents/plans/ — нарушение. Файлы не редактируй."
     }
   }
 }
