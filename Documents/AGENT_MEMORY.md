@@ -1,7 +1,16 @@
 # Память агента: текущее состояние IZOTOPE
 
-**Обновлено:** 2026-12-20. Ветка `feature/cursor-postgres-ledger`.
+**Обновлено:** 2026-12-20. Ветка `feature/cursor-realtime-ui` (от `feature/cursor-postgres-ledger`).
 **Назначение:** короткая карта, чтобы не перечитывать проект. Подробности — в `AGENTS.md`, `docs/`, открытых GitHub Issues. `Documents/plans/` — архив до 2026-12-20.
+
+## Real-Time этап 1 (`[Добавлено 2026-12-20]`, issues #20–#26)
+
+- `src/Izotope.Server/Realtime/` (namespace `Izotope.Server.Realtime`): `RealtimeEventEnvelope`, `TickBundleEnvelope`, `StreamEventHistory` (200/stream), `IRealtimeBuffer`/`RealtimeBuffer` (scoped), `IRealtimeDispatcher`/`SignalRRealtimeDispatcher`, `RealtimeTicketStore`, `GameHub` (`/hubs/game`), `RealtimeFlushMiddleware`, payload DTO (`FuelUpdatedPayload` v2 и др.).
+- Ticket: `POST /api/auth/realtime-ticket` (`EndpointHost.Game`) → `{ticket, expiresInSeconds:30, hubUrl:"/hubs/game"}`; `GameHub` auth по `?ticket=` или `Bearer`.
+- `RealtimeFlushMiddleware` после `AuthMiddleware`/`IdempotencyMiddleware`; `CausationId` из `Idempotency-Key`; события из команд и фаз 100–400 (`ReceiveEvent` / `ReceiveTickBundle` + `clock.tick`).
+- `EntityCommandGate` добавлен в `GlyphEndpoint` (`course`/`heading`), `AntennaEndpoint` (`mode`), `SignalEndpoint` (`pulse`/`chat`).
+- `Izotope.Core`, `wwwroot`, `Data/*.json`, `Izotope.Constructors` не менялись. `deploy-test.yml` триггерится и на `feature/cursor-realtime-ui`.
+- Проверки этапа 1: `dotnet build` 0 ошибок; `dotnet test` 808/808; UI 163/163; MCP 44/44. Push/деплой не выполнялись.
 
 ## Задачи — GitHub Issues (`[Добавлено 2026-12-20]`)
 

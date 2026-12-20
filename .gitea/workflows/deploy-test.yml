@@ -1,4 +1,4 @@
-# IZOTOPE — Автодеплой в test после пуша в feature/cursor-postgres-ledger.
+# IZOTOPE — Автодеплой в test после пуша в feature/cursor-postgres-ledger или feature/cursor-realtime-ui.
 # Runner: self-hosted (act_runner в Docker, labels self-hosted).
 # Правило: test обновляется автоматически; prod — только вручную.
 #
@@ -10,6 +10,7 @@ on:
   push:
     branches:
       - feature/cursor-postgres-ledger
+      - feature/cursor-realtime-ui
   workflow_dispatch: {}
 
 jobs:
