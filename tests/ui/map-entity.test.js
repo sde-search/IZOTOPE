@@ -201,6 +201,38 @@ describe('Карточка состава на карте', () => {
     assert.deepEqual(courseCalls[0].body, { glyph: '⟨g-built⟩', entityId: '501' });
   });
 
+  test('без админ-ключа корабль берётся из точки карты и «К кораблю» не показывает пустоту', async (t) => {
+    const page = await mapPage(t, {
+      navigationStatus: {
+        shipEntityId: '33720',
+        currentGlyph: '⟨ship⟩',
+        isInTransit: false,
+        speed: 42,
+        maxSpeed: 42,
+        speedUnit: 'ед./ч',
+        speedIcon: 'speed',
+        remainingDistance: '0',
+        estimatedTicks: 0,
+        currentTurn: 1
+      },
+      worldMap: {
+        defaultSpeed: 42,
+        bounds: { minX: -1000, maxX: 1000, minY: -1000, maxY: 1000 },
+        points: [[33720, 3, 'Корабль', 321, -123, 'bp_lab_ship', '⟨ship⟩']]
+      }
+    });
+    await settle(80);
+    assert.equal(page.window.state.ship.x, 321);
+    assert.equal(page.window.state.ship.y, -123);
+    page.window.focusShip();
+    assert.equal(page.window.state.camX, 321);
+    assert.equal(page.window.state.camY, -123);
+    assert.ok(Number.isFinite(page.window.state.scale));
+    const hud = page.document.getElementById('shipHud').textContent;
+    assert.ok(!hud.includes('undefined'));
+    assert.ok(hud.includes('321'));
+  });
+
   test('без входа игрока карта показывает понятную ошибку', async (t) => {
     const page = await mapPage(t, { apiKey: '', adminKeyError: true });
     const stats = page.document.getElementById('mapStats').textContent;

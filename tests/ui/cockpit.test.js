@@ -165,6 +165,17 @@ describe('блок трюма на мостике', () => {
     }
   });
 
+  test('в шапке главной есть кнопка «Карта»', async () => {
+    const page = await createLab(options());
+    try {
+      const link = page.document.querySelector('header a.tab[href="/map.html"]');
+      assert.ok(link, 'ссылка на карту в верхней навигации');
+      assert.ok(link.textContent.includes('Карта'));
+    } finally {
+      page.dom.window.close();
+    }
+  });
+
   test('журнал и производство перенумерованы в 06 и 07', async () => {
     const page = await createLab(options());
     try {

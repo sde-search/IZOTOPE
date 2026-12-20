@@ -212,8 +212,25 @@ function fitAll() {
   draw();
 }
 
+function findShipPoint() {
+  for (var i = 0; i < state.points.length; i++) {
+    if (state.points[i][1] === KIND_SHIP) return state.points[i];
+  }
+  return null;
+}
+
 function focusShip() {
-  if (!state.ship) { fitAll(); return; }
+  if (!state.ship || !Number.isFinite(state.ship.x) || !Number.isFinite(state.ship.y)) {
+    var fallback = findShipPoint();
+    if (fallback && Number.isFinite(fallback[3]) && Number.isFinite(fallback[4])) {
+      state.ship = state.ship || {};
+      state.ship.x = fallback[3];
+      state.ship.y = fallback[4];
+    } else {
+      fitAll();
+      return;
+    }
+  }
   state.camX = state.ship.x;
   state.camY = state.ship.y;
   state.scale = Math.min(canvas.width, canvas.height) / 40000;
@@ -373,7 +390,7 @@ function draw() {
   }
 
   // Корабль, сканер и маршруты
-  if (state.ship) {
+  if (state.ship && Number.isFinite(state.ship.x) && Number.isFinite(state.ship.y)) {
     var sh = worldToScreen(state.ship.x, state.ship.y);
 
     // Круг сканера (15000 ед.)
@@ -719,12 +736,13 @@ function renderShipHud() {
     return;
   }
   turnBadge.textContent = 'Ход ' + fmt(state.ship.currentTurn);
+  var hasPos = Number.isFinite(state.ship.x) && Number.isFinite(state.ship.y);
   var status = state.ship.isInTransit
     ? 'В ПУТИ → (' + fmt(state.ship.targetX) + ', ' + fmt(state.ship.targetY) + ')<br>Осталось: ' +
       fmt(Number(state.ship.remainingDistance)) + ' ед. (~' + fmt(state.ship.estimatedTicks) + ' ч)'
     : 'ДРЕЙФ';
   el.innerHTML =
-    'X: ' + fmt(state.ship.x) + ', Y: ' + fmt(state.ship.y) + '<br>' +
+    (hasPos ? 'X: ' + fmt(state.ship.x) + ', Y: ' + fmt(state.ship.y) : 'Координаты скрыты (нужен X-Admin-Key)') + '<br>' +
     'Скорость: ' + fmt(state.ship.speed) + ' ед/ч<br>' + status;
 }
 
@@ -831,9 +849,12 @@ async function refreshShip() {
   var d = await res.json();
   var prev = state.ship || {};
   var hasCoords = typeof d.currentX === 'number' && typeof d.currentY === 'number';
+  var shipPoint = findShipPoint();
+  var fallbackX = shipPoint && Number.isFinite(shipPoint[3]) ? shipPoint[3] : prev.x;
+  var fallbackY = shipPoint && Number.isFinite(shipPoint[4]) ? shipPoint[4] : prev.y;
   state.ship = {
-    x: hasCoords ? d.currentX : prev.x,
-    y: hasCoords ? d.currentY : prev.y,
+    x: hasCoords ? d.currentX : fallbackX,
+    y: hasCoords ? d.currentY : fallbackY,
     targetX: typeof d.targetX === 'number' ? d.targetX : prev.targetX,
     targetY: typeof d.targetY === 'number' ? d.targetY : prev.targetY,
     isInTransit: d.isInTransit,
@@ -844,7 +865,7 @@ async function refreshShip() {
   };
   if (!hasCoords && !state.adminKey) {
     var hint = document.getElementById('mapKeyHint');
-    if (hint) hint.textContent = "Координаты корабля и волн на карте скрыты: нужен X-Admin-Key (ключ в /admin.html → localStorage['izo_admin_key']).";
+    if (hint) hint.textContent = "Сырые координаты волн скрыты без X-Admin-Key; корабль показан по точке карты.";
   }
   // Обновляем точку корабля в общем списке (только при наличии сырых координат)
   if (hasCoords) {
