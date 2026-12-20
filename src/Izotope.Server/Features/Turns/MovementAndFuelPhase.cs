@@ -122,6 +122,7 @@ public sealed class MovementAndFuelPhase : IServerTurnPhase
     {
         foreach (var burner in _fuelBurners)
         {
+            // Issue #19: при пустом fill фаза останавливает корабль (дрейф), даже если Protium есть в установленной ячейке.
             if (!await burner.TryBurnForFlightAsync(shipId, turn, ct))
                 return false;
         }

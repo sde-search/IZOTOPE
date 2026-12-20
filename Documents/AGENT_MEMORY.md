@@ -5,6 +5,7 @@
 
 ## Задачи — GitHub Issues (`[Добавлено 2026-12-20]`)
 
+- Issue #19 (0 топлива/дрейф из-за установленной ячейки 101): метки `// Issue #19:` расставлены в 22 связанных местах кода (Core/Server/UI).
 ## Правило деплоя prod (`[Добавлено 2026-12-20]`)
 
 - Prod обновляется **только** `bash scripts/ci/sync-test-to-prod.sh` (или workflow `Deploy production` / `Sync test to production`, `confirm=DEPLOY|SYNC`). `deploy.sh prod` для отдельной сборки запрещён — только побайтовая копия `test/current` (`src`+`scripts`) с проверкой sha256-манифеста до/после.

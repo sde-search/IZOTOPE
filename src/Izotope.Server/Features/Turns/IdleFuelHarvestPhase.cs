@@ -21,6 +21,7 @@ public sealed class IdleFuelHarvestPhase : IServerTurnPhase
     {
         // Issue #9: сбор через IIdleFuelHarvester
         foreach (var harvester in _harvesters)
+            // Issue #19: сбор короны идёт в fill; при 0 fill и отсутствии 302 у звезды корабль остаётся в дрейфе.
             await harvester.ProcessIdleHarvestAsync(context.MovedShipIds, context.CurrentTurn, ct);
     }
 }

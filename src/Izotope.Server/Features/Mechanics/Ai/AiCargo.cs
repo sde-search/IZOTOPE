@@ -41,6 +41,7 @@ internal static class AiCargo
         if (IsShip(entity.TemplateName))
         {
             var tank = TankCapacity.Resolve(properties, totalMass, randomizer, seed).Capacity;
+            // Issue #19: AiCargo резервирует бак из fill; установленная ячейка 101 не считается топливом.
             reserve = FuelTankFill.Reserve(entity.State, balances, installed, tank);
         }
 

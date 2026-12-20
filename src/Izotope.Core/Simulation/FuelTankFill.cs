@@ -45,6 +45,7 @@ public readonly record struct FuelTankFill(UInt128 Fill)
         return false;
     }
 
+    // Issue #19: установленная ячейка Protium (101) не входит в freeProtium и не попадает в fill — бак может быть 0 при 101 в корпусе.
     public static UInt128 Resolve(string? fullStateJson, UInt128 freeProtium, UInt128 tankCapacity)
     {
         UInt128 fill;

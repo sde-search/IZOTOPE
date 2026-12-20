@@ -83,6 +83,7 @@ public static class CargoEndpoint
             }
 
             var stats = await shipStats.GetShipStatsAsync(shipId, ct);
+            // Issue #19: бак резервируется из freeProtium; установленная ячейка 101 остаётся в составе, но не в трюме и не в баке.
             var fuel = FuelTankFill.Reserve(
                 record?.State, balances, installed, stats.TankCapacity);
             var stacks = CargoBook.Stacks(balances, installed, fuel);

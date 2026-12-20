@@ -91,6 +91,7 @@ public sealed class ShipFuelProfile
         var hull = EntityStatsCalculator.Default.Calculate(node);
         var tank = TankCapacity.Resolve(
             properties, hull.TankCapacity, Randomizer.Default, (ulong)shipId).Capacity;
+        // Issue #19: профиль массы/расхода берёт fill; установленная ячейка 101 в fill не входит.
         var fuel = FuelTankFill.Reserve(record.State, balances, materials, tank);
 
         var cargoMass = CargoBook.Used(CargoBook.Stacks(balances, materials, fuel));

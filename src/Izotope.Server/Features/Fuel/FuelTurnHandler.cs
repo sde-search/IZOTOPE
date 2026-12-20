@@ -73,6 +73,7 @@ public sealed class FuelTurnHandler : IFlightFuelBurner, IIdleFuelHarvester
             ? await _worldRepo.GetEntityWithSlotsAsync(shipId, ct)
             : null;
         var installed = InstalledProtium(record);
+        // Issue #19: в полёте жжётся только fill; при fill < расхода корабль встаёт в дрейф, даже если 101 есть в установленной ячейке.
         var freeProtium = CargoLedger.Free(balance.Value, installed);
         var fill = FuelTankFill.Resolve(record?.State ?? profile.StateJson, freeProtium, tankCapacity);
         var remainder = FuelEntropyRemainder.FromStateJson(profile.StateJson);
@@ -174,6 +175,7 @@ public sealed class FuelTurnHandler : IFlightFuelBurner, IIdleFuelHarvester
 
             var record = await _worldRepo.GetEntityWithSlotsAsync(shipId, ct);
             var installed = InstalledProtium(record);
+            // Issue #19: сбор пишет в fill, но не трогает установленную ячейку 101; при 0 fill и отсутствии 302 у звезды бак остаётся пустым.
             var freeProtium = CargoLedger.Free(balance.Value, installed);
             var fill = FuelTankFill.Resolve(record?.State, freeProtium, tankCap);
             var harvest = FuelMath.ComputeIdleHarvest(settings, fill, tankCap, mode);

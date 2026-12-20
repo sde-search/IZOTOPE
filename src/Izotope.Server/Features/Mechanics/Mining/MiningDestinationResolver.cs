@@ -30,6 +30,7 @@ internal static class MiningDestinationResolver
             {
                 var tank = TankCapacity.Resolve(
                     properties, totalMass, randomizer, seed).Capacity;
+                // Issue #19: резерв бака для добычи — fill; установленная ячейка 101 не освобождает место в трюме.
                 reserve = FuelTankFill.Reserve(miner.State, balances, installed, tank);
             }
 

@@ -43,6 +43,7 @@ internal static class TankPumpCommand
             runtime.AllProperties, hull, runtime.Randomizer, runtime.Seed).Capacity;
         var cargoCapacity = CargoCapacity.Resolve(
             runtime.AllProperties, hull, runtime.Randomizer, runtime.Seed).Capacity;
+        // Issue #19: качаем только freeProtium ↔ fill; установленная ячейка 101 не участвует.
         var fill = FuelTankFill.Reserve(stateJson, balances, installed, tankCapacity);
         var freeProtium = CargoLedger.Free(
             balances.GetValueOrDefault(SubstanceLedgers.Protium),

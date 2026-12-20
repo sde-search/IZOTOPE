@@ -223,6 +223,7 @@ function antennaLabel(mode) {
   return names[mode] || mode;
 }
 
+// Issue #19: показываем protium (fill) и cargoProtium; установленный 101 в этих полях не виден.
 function fillResources() {
   var block = document.getElementById('resourcesBlock');
   if (!block) return;

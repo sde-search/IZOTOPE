@@ -11,6 +11,7 @@ public static class CargoLedger
     public static UInt128 Free(UInt128 balance, UInt128 installed) =>
         balance > installed ? balance - installed : UInt128.Zero;
 
+    // Issue #19: резерв бака считается только из freeProtium (баланс − установленные ячейки 101).
     public static UInt128 ShipFuelReserve(UInt128 freeProtium, UInt128 tankCapacity) =>
         freeProtium < tankCapacity ? freeProtium : tankCapacity;
 
