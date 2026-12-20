@@ -382,6 +382,11 @@
 - `MiningSettings` → `MiningSettings.cs`/`.Schema.cs`/`.Validation.cs`, `MiningSubstances`; `MiningSettingsEndpoint` (+`.Rules`), `MiningMechanicBase` (+`MiningTargetCleanup`), `MiningChannelAnalyzer`, `MiningSubstanceOption`; UI `object-panel.js` — select вещества + PUT; `docs/ai_automation.md`, `docs/substances.md`.
 - Проверки: ядро **747/747** (`MiningSubstancesTests`, `MiningTargetSqlTests` на PostgreSQL), UI **151/151**, Python **40/40**; живой `/opt/izotope/data` и `Data/*.json` не менялись — старые объекты покажут `no_substance` до выбора вещества в панели/API.
 
+## Переход на реальное время — исследование (`[Добавлено 2026-12-20]`)
+
+- Документ: `docs/realtime_migration.md` (код не менялся).
+- Оценки: 1 мин — 10–100 игроков реально, 1000 тяжело; 1 с — 10 игроков уже заметно, 100/1000 невозможно на текущем сервере. Полная миграция ~8–18 млн токенов, MVP 1–2 млн. Главное: модель времени/dt, планировщик активных сущностей, горячий батч-леджер, WebSocket-дельты; C#/Core/механики/данные сохраняются.
+
 ## Проверки
 
 ```
