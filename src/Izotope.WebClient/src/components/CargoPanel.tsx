@@ -79,7 +79,7 @@ export function CargoPanel() {
   return (
     <section className="dock-panel cargo-panel">
       <div className="panel-head">
-        <span className="panel-index">04</span>
+        <span className="panel-index">05</span>
         <span>КВАНТОВЫЙ ТРЮМ</span>
         <span className={`mini-tag ${cargo?.overCapacity ? 'danger' : 'sonar'}`}>
           {cargo?.overCapacity ? 'ПЕРЕПОЛНЕН' : 'НОРМА'}

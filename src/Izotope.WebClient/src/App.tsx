@@ -8,7 +8,7 @@ import { PolarRadarCanvas } from './components/PolarRadarCanvas';
 import { ProtiumSplitter } from './components/ProtiumSplitter';
 import { CargoPanel } from './components/CargoPanel';
 import { EventConsole } from './components/EventConsole';
-import { Oscilloscope } from './components/Oscilloscope';
+import { ShipStatusPanel } from './components/ShipStatusPanel';
 import { LoginScreen } from './components/LoginScreen';
 import { BlueprintOverlay } from './components/BlueprintOverlay';
 import { AiOverlay } from './components/AiOverlay';
@@ -23,7 +23,6 @@ export function App() {
   const pending = useAppStore((s) => s.pending);
   const highlightGlyph = useAppStore((s) => s.highlightGlyph);
   const overlay = useAppStore((s) => s.overlay);
-  const audioCue = useAppStore((s) => s.audioCue);
   const managerRef = useRef<RealtimeManager | null>(null);
   const soundRef = useRef<SoundEngine | null>(null);
 
@@ -148,6 +147,7 @@ export function App() {
       <TopBar />
       <main className="bridge-main">
         <aside className="dock-left">
+          <ShipStatusPanel />
           <FleetDock />
           <AntennaSwitch />
         </aside>
@@ -174,12 +174,9 @@ export function App() {
         <aside className="dock-right">
           <ProtiumSplitter />
           <CargoPanel />
+          <EventConsole />
         </aside>
       </main>
-      <footer className="bottom-dock">
-        <Oscilloscope cue={audioCue} />
-        <EventConsole />
-      </footer>
     </div>
   );
 }

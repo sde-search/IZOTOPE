@@ -41,7 +41,7 @@ export function AntennaSwitch() {
   return (
     <section className="dock-panel antenna-panel">
       <div className="panel-head">
-        <span className="panel-index">02</span>
+        <span className="panel-index">03</span>
         <span>АНТЕННА</span>
         <span className={`mini-tag ${rebuilding ? 'amber' : antenna?.online ? 'sonar' : 'dim'}`}>
           {rebuilding ? 'ПЕРЕСТРОЙКА' : antenna?.online ? 'ONLINE' : 'OFFLINE'}

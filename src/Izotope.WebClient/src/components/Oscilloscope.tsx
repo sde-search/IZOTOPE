@@ -5,7 +5,7 @@ interface Props {
   cue: AudioCue | null;
 }
 
-/** Mini oscilloscope: baseline noise + decaying bursts triggered by radar/comms events. */
+/** Мини-индикатор активности эфира ~110×24px: шумовая линия + затухающие всплески. */
 export function Oscilloscope({ cue }: Props) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const burstRef = useRef({ strength: 0, phase: 0 });
@@ -26,8 +26,8 @@ export function Oscilloscope({ cue }: Props) {
 
     const draw = () => {
       const dpr = Math.min(2, window.devicePixelRatio || 1);
-      const width = canvas.clientWidth;
-      const height = canvas.clientHeight;
+      const width = Math.max(40, canvas.clientWidth || 110);
+      const height = Math.max(16, canvas.clientHeight || 24);
       if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
         canvas.width = Math.round(width * dpr);
         canvas.height = Math.round(height * dpr);
@@ -37,42 +37,20 @@ export function Oscilloscope({ cue }: Props) {
       ctx.fillStyle = '#07090c';
       ctx.fillRect(0, 0, width, height);
 
-      // grid
-      ctx.strokeStyle = 'rgba(34, 44, 54, 0.8)';
-      ctx.lineWidth = 1;
-      for (let x = 0; x <= width; x += width / 8) {
-        ctx.beginPath();
-        ctx.moveTo(x, 0);
-        ctx.lineTo(x, height);
-        ctx.stroke();
-      }
-      for (let y = 0; y <= height; y += height / 4) {
-        ctx.beginPath();
-        ctx.moveTo(0, y);
-        ctx.lineTo(width, y);
-        ctx.stroke();
-      }
-      ctx.strokeStyle = 'rgba(79, 168, 160, 0.25)';
-      ctx.beginPath();
-      ctx.moveTo(0, height / 2);
-      ctx.lineTo(width, height / 2);
-      ctx.stroke();
-
       const burst = burstRef.current;
       burst.strength *= 0.985;
-      t += 0.025;
-      const amp = height * 0.18 + burst.strength * height * 0.3;
-      ctx.shadowColor = 'rgba(79, 168, 160, 0.65)';
-      ctx.shadowBlur = 6;
+      t += 0.04;
+      const amp = height * 0.18 + burst.strength * height * 0.28;
       ctx.strokeStyle = burst.strength > 0.12 ? '#d89a3c' : '#4fa8a0';
-      ctx.lineWidth = 1.4;
+      ctx.lineWidth = 1.1;
+      ctx.shadowColor = 'rgba(79, 168, 160, 0.55)';
+      ctx.shadowBlur = 4;
       ctx.beginPath();
       for (let x = 0; x <= width; x += 2) {
         const p = x / Math.max(1, width);
-        const wave = Math.sin(p * 26 + t * 2 + burst.phase) * 0.45
-          + Math.sin(p * 67 - t * 1.3) * 0.2 * (0.4 + burst.strength)
-          + Math.sin(p * 7 + t) * 0.15;
-        const spike = burst.strength * Math.exp(-Math.pow((p - 0.5) * 7, 2)) * Math.sin(p * 140 + t * 6);
+        const wave = Math.sin(p * 22 + t * 2 + burst.phase) * 0.45
+          + Math.sin(p * 61 - t * 1.4) * 0.22 * (0.4 + burst.strength);
+        const spike = burst.strength * Math.exp(-Math.pow((p - 0.5) * 6, 2)) * Math.sin(p * 120 + t * 6);
         const y = height / 2 + (wave + spike) * amp;
         if (x === 0) ctx.moveTo(x, y);
         else ctx.lineTo(x, y);
@@ -86,12 +64,11 @@ export function Oscilloscope({ cue }: Props) {
   }, []);
 
   return (
-    <div className="scope-box">
-      <div className="scope-head">
-        <span>ОСЦИЛЛОГРАФ ЭФИРА</span>
-        <span className="scope-led" />
-      </div>
-      <canvas ref={canvasRef} className="scope-canvas" />
-    </div>
+    <canvas
+      ref={canvasRef}
+      className="osc-inline"
+      aria-label="Индикатор активности эфира"
+      title="Активность эфира"
+    />
   );
 }
