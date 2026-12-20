@@ -3,6 +3,14 @@
 **Обновлено:** 2026-12-20. Ветка `feature/cursor-realtime-ui` (от `feature/cursor-postgres-ledger`).
 **Назначение:** короткая карта, чтобы не перечитывать проект. Подробности — в `AGENTS.md`, `docs/`, открытых GitHub Issues. `Documents/plans/` — архив до 2026-12-20.
 
+## Real-Time этап 2 (`[Добавлено 2026-12-20]`, issues #27–#33)
+
+- `PolarProjection` (0°=+X, 90°=+Y), `PolarRadarDtos.cs`, `RadarTimingOptions`, `PolarRadarMapper` в `Realtime`.
+- Миграция: `signal_waves.emitted_at_utc`, `pending_echoes.wave_id`, таблица `radar_echoes`; `RadarEchoRepository`.
+- `GET /api/radar/polar?entityId=` (`Features/Radar/PolarRadarEndpoint.cs`, `EndpointHost.Game`), без `x/y`; опциональный `entityId` у антенны и сигналов.
+- Новые/обновлённые SignalR-события: `radar.wave.emitted` (`PolarWaveDto`), `radar.echo.received` (`PolarEchoDto`), `radar.alert.received`, `radar.waves.synced`, `comms.message.received` с `bearingDeg/senderGlyph/receivedAtUtc`.
+- По прямому указанию оператора новые юнит-тесты на этапе 2 не добавлялись (отступление от issue 2.1/2.2/2.6); прогнаны существующие тесты: ядро 808/808, UI 163/163, MCP 44/44, `dotnet build` 0 ошибок. Push/деплой не выполнялись.
+
 ## Real-Time этап 1 (`[Добавлено 2026-12-20]`, issues #20–#26)
 
 - `src/Izotope.Server/Realtime/` (namespace `Izotope.Server.Realtime`): `RealtimeEventEnvelope`, `TickBundleEnvelope`, `StreamEventHistory` (200/stream), `IRealtimeBuffer`/`RealtimeBuffer` (scoped), `IRealtimeDispatcher`/`SignalRRealtimeDispatcher`, `RealtimeTicketStore`, `GameHub` (`/hubs/game`), `RealtimeFlushMiddleware`, payload DTO (`FuelUpdatedPayload` v2 и др.).
