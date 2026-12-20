@@ -13,9 +13,11 @@ using Izotope.Server.Features.Scan;
 using Izotope.Server.Features.Turns;
 using Izotope.Server.Features.WorldOverview;
 using Izotope.Server.Middleware;
+using Izotope.Server.Realtime;
 using Izotope.Server.Services;
 using Izotope.Core.Blueprints;
 using Izotope.Core.Simulation;
+using System.Text.Json;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -128,6 +130,14 @@ recipeStore.LoadAndApply();
 builder.Services.AddSingleton(recipeStore);
 builder.Services.AddHostedService<Izotope.Server.Services.DataHotReloadService>();
 builder.Services.AddSingleton<Izotope.Server.Services.EntityCommandGate>();
+builder.Services.AddScoped<IRealtimeBuffer, RealtimeBuffer>();
+builder.Services.AddSingleton<StreamEventHistory>();
+builder.Services.AddSingleton<RealtimeTicketStore>();
+builder.Services.AddSingleton<IRealtimeDispatcher, SignalRRealtimeDispatcher>();
+builder.Services.AddSignalR().AddJsonProtocol(options =>
+{
+    options.PayloadSerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
+});
 
 builder.Services.AddAuth();
 builder.Services.AddNavigation();
@@ -151,6 +161,7 @@ if (savedLab != null)
 
 // Запись в Data/*.json через /api/dev/* разрешена только конструктору (5180/5181),
 // игровой сервер отвечает 403 до Auth/Idempotency и маппинга эндпоинтов.
+app.UseWebSockets();
 app.UseMiddleware<DevWriteGuard>();
 
 // Auth + persistent Idempotency middleware
@@ -167,5 +178,6 @@ app.UseStaticFiles(StaticFileCachePolicy.Options);
 // API: Map* сканируются; админка с allowAutoKey остаётся явной.
 app.MapDiscoveredEndpoints(EndpointHost.Game);
 app.MapAdminEndpoints(allowAutoKey: false);
+app.MapHub<GameHub>("/hubs/game");
 
 app.Run();
