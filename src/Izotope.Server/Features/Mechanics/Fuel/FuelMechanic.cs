@@ -4,7 +4,10 @@ using Izotope.Core.Simulation;
 
 namespace Izotope.Server.Features.Mechanics.Fuel;
 
-/// <summary>Топливо: расход и сбор из параметров свойства, без команд и состояния.</summary>
+/// <summary>
+/// Топливо: расход и сбор из параметров свойства.
+/// Часовой перевод 1:1 — <see cref="FuelConversion"/>; полёт/стоянка — IFlightFuelBurner / IIdleFuelHarvester.
+/// </summary>
 public sealed class FuelMechanic : IMechanic
 {
     public const string KeyName = "fuel";

@@ -1,22 +1,26 @@
+using Izotope.Core.Mechanics;
+
 namespace Izotope.Server.Features.Turns;
 
 /// <summary>
-/// Фаза 200: пассивный сбор звёздного ветра (CoronaPlasma → Protium) для кораблей на стоянке.
+/// Фаза 200: пассивный сбор звёздного ветра для кораблей на стоянке.
+/// Контур сбора — IIdleFuelHarvester (Features/Fuel), не этот файл.
 /// </summary>
 public sealed class IdleFuelHarvestPhase : IServerTurnPhase
 {
     public int Order => 200;
 
-    private readonly FuelTurnHandler? _fuelHandler;
+    private readonly IReadOnlyList<IIdleFuelHarvester> _harvesters;
 
-    public IdleFuelHarvestPhase(FuelTurnHandler? fuelHandler = null)
+    public IdleFuelHarvestPhase(IEnumerable<IIdleFuelHarvester>? harvesters = null)
     {
-        _fuelHandler = fuelHandler;
+        _harvesters = harvesters?.ToList() ?? [];
     }
 
     public async Task ExecuteAsync(TurnTickContext context, CancellationToken ct = default)
     {
-        if (_fuelHandler != null)
-            await _fuelHandler.ProcessIdleHarvestAsync(context.MovedShipIds, context.CurrentTurn, ct);
+        // Issue #9: сбор через IIdleFuelHarvester
+        foreach (var harvester in _harvesters)
+            await harvester.ProcessIdleHarvestAsync(context.MovedShipIds, context.CurrentTurn, ct);
     }
 }

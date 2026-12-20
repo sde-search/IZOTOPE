@@ -1,3 +1,4 @@
+using Izotope.Core.Mechanics;
 using Izotope.Core.Simulation;
 using Izotope.Infrastructure.Glyphs;
 using Izotope.Infrastructure.Postgres;
@@ -13,7 +14,7 @@ public sealed class MovementAndFuelPhase : IServerTurnPhase
     public int Order => 100;
 
     private readonly NavigationRepository? _navRepo;
-    private readonly FuelTurnHandler? _fuelHandler;
+    private readonly IReadOnlyList<IFlightFuelBurner> _fuelBurners;
     private readonly ExploredSectorRepository? _exploredRepo;
     private readonly PlayerEventRepository? _eventsRepo;
     private readonly GlyphCodec? _codec;
@@ -22,7 +23,7 @@ public sealed class MovementAndFuelPhase : IServerTurnPhase
 
     public MovementAndFuelPhase(
         NavigationRepository? navRepo = null,
-        FuelTurnHandler? fuelHandler = null,
+        IEnumerable<IFlightFuelBurner>? fuelBurners = null,
         ExploredSectorRepository? exploredRepo = null,
         PlayerEventRepository? eventsRepo = null,
         GlyphCodec? codec = null,
@@ -30,7 +31,7 @@ public sealed class MovementAndFuelPhase : IServerTurnPhase
         INotificationService? notifications = null)
     {
         _navRepo = navRepo;
-        _fuelHandler = fuelHandler;
+        _fuelBurners = fuelBurners?.ToList() ?? [];
         _exploredRepo = exploredRepo;
         _eventsRepo = eventsRepo;
         _codec = codec;
@@ -59,7 +60,7 @@ public sealed class MovementAndFuelPhase : IServerTurnPhase
         var activeCourses = await _navRepo.GetActiveCourseDetailsAsync(ct);
         foreach (var c in activeCourses)
         {
-            if (_fuelHandler != null && !await _fuelHandler.TryBurnForFlightAsync(c.ShipId, context.CurrentTurn, ct))
+            if (!await TryBurnAsync(c.ShipId, context.CurrentTurn, ct))
             {
                 await _navRepo.UpdateShipStepAsync(c.ShipId, c.X, c.Y, arrived: true, nextRemainingHours: null, ct);
                 _ = _notifications?.NotifyAsync(
@@ -114,5 +115,17 @@ public sealed class MovementAndFuelPhase : IServerTurnPhase
                 }
             }
         }
+    }
+
+    // Issue #9: расход через IFlightFuelBurner, не FuelTurnHandler
+    private async Task<bool> TryBurnAsync(long shipId, long turn, CancellationToken ct)
+    {
+        foreach (var burner in _fuelBurners)
+        {
+            if (!await burner.TryBurnForFlightAsync(shipId, turn, ct))
+                return false;
+        }
+
+        return true;
     }
 }

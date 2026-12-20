@@ -1,21 +1,23 @@
+using Izotope.Core.Mechanics;
 using Izotope.Core.Storage;
 using Izotope.Core.Constants;
 using Izotope.Core.Simulation;
 using Izotope.Infrastructure.Postgres;
 using Izotope.Server.Services;
 
-namespace Izotope.Server.Features.Turns;
+namespace Izotope.Server.Features.Fuel;
 
 /// <summary>
-/// Топливная обработка в часовом тике (через TigerBeetle).
+/// Топливная обработка в часовом тике.
 /// Профиль берётся из свойства `fuel` корабля (иначе дефолты FuelSettings),
 /// модификаторы — из свойств `fuel.economy` и глобальных DI:
 /// - в полёте: burn_substance → waste_substance (+надбавка за receive и массу); при пустом баке — дрейф;
 /// - на стоянке: harvest_substance с ближайшей звезды → burn_substance в бак;
 /// - harvest_radius ограничивает дистанцию до звезды (0 — без ограничения).
 /// Ёмкость бака (TankCapacity) берётся из ShipStatsProvider (свойство tank).
+/// Фазы 100/200 зовут IFlightFuelBurner / IIdleFuelHarvester, не этот тип.
 /// </summary>
-public sealed class FuelTurnHandler
+public sealed class FuelTurnHandler : IFlightFuelBurner, IIdleFuelHarvester
 {
     private readonly ILedgerService? _ledger;
     private readonly AntennaRepository? _antennaRepo;
@@ -129,7 +131,7 @@ public sealed class FuelTurnHandler
     /// Ёмкость бака рассчитывается по свойству tank; радиус сбора — из свойства fuel.
     /// </summary>
     public async Task ProcessIdleHarvestAsync(
-        HashSet<long> movingShipIds,
+        IReadOnlySet<long> movingShipIds,
         long currentTurn,
         CancellationToken ct = default)
     {

@@ -7,7 +7,7 @@ namespace Izotope.Server.Features.Properties.Mechanics;
 /// Скорость из канала свойства `speed`: коэффициенты задаются свойством,
 /// в коде только целочисленный закон.
 /// </summary>
-public sealed class SpeedMechanic : IMechanic
+public sealed class SpeedMechanic : IMechanic, ISpeedLaw
 {
     public const string Unit = "ед./ч";
 

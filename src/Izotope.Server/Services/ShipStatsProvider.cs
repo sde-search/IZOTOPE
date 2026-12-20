@@ -19,17 +19,20 @@ public sealed class ShipStatsProvider : IShipStatsProvider
     private readonly LabBlueprintFileStore? _lab;
     private readonly PropertyFileStore? _properties;
     private readonly ILedgerService? _ledger;
+    private readonly MechanicRegistry? _mechanics;
 
     public ShipStatsProvider(
         WorldRepository worldRepo,
         LabBlueprintFileStore? lab = null,
         PropertyFileStore? properties = null,
-        ILedgerService? ledger = null)
+        ILedgerService? ledger = null,
+        MechanicRegistry? mechanics = null)
     {
         _worldRepo = worldRepo;
         _lab = lab;
         _properties = properties;
         _ledger = ledger;
+        _mechanics = mechanics;
     }
 
     public async Task<EntityComputedStats> GetShipStatsAsync(long shipEntityId, CancellationToken ct = default)
@@ -47,12 +50,12 @@ public sealed class ShipStatsProvider : IShipStatsProvider
             .ToList();
 
         var node = BlueprintSerializer.Deserialize(record.SlotsJson);
-        if (node == null && !HasSpeed(properties))
+        if (node == null && SpeedPropertyOf(properties, _mechanics) == null)
             return DefaultStats();
         node ??= new SlotNode { BlueprintId = record.BlueprintId ?? "" };
 
         var massStats = EntityStatsCalculator.Default.Calculate(node);
-        var balances = HasSpeed(properties) && _ledger != null
+        var balances = SpeedPropertyOf(properties, _mechanics) != null && _ledger != null
             ? await BalancesAsync(shipEntityId, ct)
             : new Dictionary<LedgerId, UInt128>();
 
@@ -63,22 +66,21 @@ public sealed class ShipStatsProvider : IShipStatsProvider
         var tankStats = tank.Source == "property"
             ? WithTankCapacity(baseStats, tank.Capacity)
             : baseStats;
-        var law = ComputeMaxSpeed(properties, node, balances, tankStats.TankCapacity, (ulong)shipEntityId);
+        var law = ComputeMaxSpeed(
+            properties, node, balances, tankStats.TankCapacity, (ulong)shipEntityId, _mechanics);
         return law == null ? tankStats : WithSpeed(tankStats, law.Value);
     }
 
-    /// <summary>Скорость по закону; null — свойства speed нет, нужен прежний путь.</summary>
+    /// <summary>Скорость по ISpeedLaw из реестра; null — закона нет, нужен прежний путь.</summary>
     public static long? ComputeMaxSpeed(
         IReadOnlyList<GameProperty> properties,
         SlotNode node,
         IReadOnlyDictionary<LedgerId, UInt128> balances,
         UInt128 tankCapacity,
-        ulong seed = 0)
+        ulong seed = 0,
+        MechanicRegistry? mechanics = null)
     {
-        var property = properties.FirstOrDefault(candidate => string.Equals(
-            PropertyRules.NormalizeKey(candidate.Reader),
-            "speed",
-            StringComparison.Ordinal));
+        var property = SpeedPropertyOf(properties, mechanics);
         if (property == null)
             return null;
 
@@ -129,11 +131,29 @@ public sealed class ShipStatsProvider : IShipStatsProvider
         return useful;
     }
 
-    private static bool HasSpeed(IReadOnlyList<GameProperty> properties) =>
-        properties.Any(property => string.Equals(
-            PropertyRules.NormalizeKey(property.Reader),
-            "speed",
-            StringComparison.Ordinal));
+    // Issue #9: канал скорости — ISpeedLaw в реестре, не литерал "speed"
+    public static GameProperty? SpeedPropertyOf(
+        IReadOnlyList<GameProperty> properties,
+        MechanicRegistry? mechanics)
+    {
+        foreach (var property in properties)
+        {
+            var key = PropertyRules.NormalizeKey(property.Reader);
+            if (key.Length == 0)
+                continue;
+            if (mechanics != null)
+            {
+                if (mechanics.Find(key) is ISpeedLaw)
+                    return property;
+                continue;
+            }
+
+            if (string.Equals(key, "speed", StringComparison.Ordinal))
+                return property;
+        }
+
+        return null;
+    }
 
     private async Task<IReadOnlyDictionary<LedgerId, UInt128>> BalancesAsync(
         long shipEntityId,

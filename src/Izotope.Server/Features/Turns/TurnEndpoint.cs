@@ -1,3 +1,4 @@
+using Izotope.Core.Mechanics;
 using Izotope.Server.Models;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -18,7 +19,7 @@ public static class TurnEndpoint
         TurnOptions? options = null)
     {
         services.AddSingleton(options ?? new TurnOptions());
-        services.AddSingleton<FuelTurnHandler>();
+        RegisterFuelAdapters(services);
 
         // Авторегистрация всех реализаций IServerTurnPhase в сборке сервера
         var phaseTypes = typeof(TurnEndpoint).Assembly.GetTypes()
@@ -60,5 +61,35 @@ public static class TurnEndpoint
         });
 
         return app;
+    }
+
+    // Issue #9: IFlightFuelBurner / IIdleFuelHarvester из сборки, без имени FuelTurnHandler
+    private static void RegisterFuelAdapters(IServiceCollection services)
+    {
+        var assembly = typeof(TurnEndpoint).Assembly;
+        foreach (var type in assembly.GetTypes())
+        {
+            if (type is not { IsClass: true, IsAbstract: false })
+                continue;
+            var flight = typeof(IFlightFuelBurner).IsAssignableFrom(type);
+            var idle = typeof(IIdleFuelHarvester).IsAssignableFrom(type);
+            if (!flight && !idle)
+                continue;
+
+            services.AddSingleton(type);
+            if (flight)
+            {
+                services.AddSingleton(
+                    typeof(IFlightFuelBurner),
+                    sp => (IFlightFuelBurner)sp.GetRequiredService(type));
+            }
+
+            if (idle)
+            {
+                services.AddSingleton(
+                    typeof(IIdleFuelHarvester),
+                    sp => (IIdleFuelHarvester)sp.GetRequiredService(type));
+            }
+        }
     }
 }

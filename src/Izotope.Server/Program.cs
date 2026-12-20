@@ -109,7 +109,8 @@ if (!string.IsNullOrWhiteSpace(pgConnectionString))
         sp.GetRequiredService<WorldRepository>(),
         labBlueprints,
         propertyStore,
-        sp.GetService<ILedgerService>()));
+        sp.GetService<ILedgerService>(),
+        sp.GetService<MechanicRegistry>()));
     builder.Services.AddSingleton<IShipStatsProvider>(
         sp => sp.GetRequiredService<ShipStatsProvider>());
 }

@@ -104,7 +104,7 @@ internal static class CraftTick
                 ];
             }
 
-            effects.Add(new ConvertSubstanceEffect(
+            effects.Add(FuelConversion.SameEntity(
                 runtime.EntityId,
                 new LedgerId(settings.FuelSubstance),
                 new LedgerId(settings.WasteSubstance),

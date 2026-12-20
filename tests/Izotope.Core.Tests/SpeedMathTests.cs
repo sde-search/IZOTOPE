@@ -126,6 +126,33 @@ public class SpeedMathTests
         Assert.Null(ShipStatsProvider.ComputeMaxSpeed([], node, balances, tank));
     }
 
+    [Fact]
+    public void ShipStats_uses_ISpeedLaw_from_registry_not_only_speed_key()
+    {
+        var warp = SpeedProperty("total").With("Скорость", [SubstanceLedgers.Protium], "speed.warp");
+        var registry = new MechanicRegistry([new SpeedMechanic(), new WarpSpeedLaw()]);
+        var node = Node();
+        var balances = new Dictionary<LedgerId, UInt128>
+        {
+            [SubstanceLedgers.Protium] = Mass(2000),
+        };
+
+        Assert.Equal(21, ShipStatsProvider.ComputeMaxSpeed(
+            [warp], node, balances, Mass(500), mechanics: registry));
+        Assert.Null(ShipStatsProvider.ComputeMaxSpeed(
+            [warp], node, balances, Mass(500), mechanics: new MechanicRegistry([new SpeedMechanic()])));
+        Assert.NotNull(ShipStatsProvider.SpeedPropertyOf([warp], registry));
+    }
+
+    private sealed class WarpSpeedLaw : ISpeedLaw
+    {
+        public string Key => "speed.warp";
+        public string Title => "варп";
+        public string Description => "тест";
+        public IReadOnlyList<MechanicParameter> Parameters => [];
+        public MechanicResult Evaluate(MechanicContext context) => MechanicResult.Number(1, SpeedMechanic.Unit);
+    }
+
     private static GameProperty SpeedProperty(string massMode) => new()
     {
         Id = "prop_speed",
