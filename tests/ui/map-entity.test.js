@@ -218,7 +218,10 @@ describe('Карточка состава на карте', () => {
       worldMap: {
         defaultSpeed: 42,
         bounds: { minX: -1000, maxX: 1000, minY: -1000, maxY: 1000 },
-        points: [[33720, 3, 'Корабль', 321, -123, 'bp_lab_ship', '⟨ship⟩']]
+        points: [
+          [34061, 3, 'Чужой корабль', 999999, 999999, 'bp_other', '⟨other⟩'],
+          [33720, 3, 'Корабль', 321, -123, 'bp_lab_ship', '⟨ship⟩']
+        ]
       }
     });
     await settle(80);

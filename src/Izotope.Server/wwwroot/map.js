@@ -27,6 +27,7 @@ var state = {
   speed: 42,
   ship: null,       // { x, y, targetX, targetY, isInTransit, speed, currentTurn, remainingDistance, estimatedTicks }
   apiKey: '',
+  shipEntityId: '',
   adminKey: '',
   ownedObjects: [], // сущности игрока из /api/mechanics/objects
   ownedMap: {},     // entityId (строка) -> объект списка
@@ -213,10 +214,15 @@ function fitAll() {
 }
 
 function findShipPoint() {
+  var first = null;
   for (var i = 0; i < state.points.length; i++) {
-    if (state.points[i][1] === KIND_SHIP) return state.points[i];
+    if (state.points[i][1] !== KIND_SHIP) continue;
+    if (!first) first = state.points[i];
+    if (state.shipEntityId && String(state.points[i][0]) === String(state.shipEntityId)) {
+      return state.points[i];
+    }
   }
-  return null;
+  return first;
 }
 
 function focusShip() {
@@ -750,7 +756,14 @@ async function resolveApiKey() {
   var saved = localStorage.getItem('izo_api_key');
   if (saved) {
     var check = await fetch('/api/auth/me', { headers: { Authorization: 'Bearer ' + saved } });
-    if (check.ok) { state.apiKey = saved; return; }
+    if (check.ok) {
+      state.apiKey = saved;
+      try {
+        var me = await check.json();
+        if (me && me.shipEntityId) state.shipEntityId = String(me.shipEntityId);
+      } catch (err) {}
+      return;
+    }
   }
   var res = await fetch('/api/auth/dev-key');
   if (res.ok) {
@@ -758,6 +771,16 @@ async function resolveApiKey() {
     if (d.apiKey) {
       state.apiKey = d.apiKey;
       localStorage.setItem('izo_api_key', d.apiKey);
+      if (d.shipEntityId) state.shipEntityId = String(d.shipEntityId);
+      else {
+        var meRes = await fetch('/api/auth/me', { headers: { Authorization: 'Bearer ' + state.apiKey } });
+        if (meRes.ok) {
+          try {
+            var me2 = await meRes.json();
+            if (me2 && me2.shipEntityId) state.shipEntityId = String(me2.shipEntityId);
+          } catch (err2) {}
+        }
+      }
     }
   }
 }
@@ -822,6 +845,7 @@ async function loadOwnedObjects() {
       var o = list[i];
       if (!o || o.id === undefined || o.id === null) continue;
       var id = String(o.id);
+      if (o.isShip && !state.shipEntityId) state.shipEntityId = id;
       state.ownedObjects.push(o);
       state.ownedMap[id] = o;
       if (!select) continue;
