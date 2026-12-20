@@ -126,6 +126,8 @@ builder.Services.AddSingleton(new SimulationOptions
     AllowManualTick = builder.Configuration.GetValue("Simulation:AllowManualTick", true),
 });
 builder.Services.AddSingleton<ActiveEntityTracker>();
+builder.Services.AddSingleton<SpatialGrid>();
+builder.Services.AddHostedService<SpatialGridWarmupService>();
 builder.Services.AddSingleton<SimulationAccumulatorStore>(sp =>
     new SimulationAccumulatorStore(sp.GetService<SimulationAccumulatorRepository>()));
 builder.Services.AddHostedService<SimulationAccumulatorFlushService>();

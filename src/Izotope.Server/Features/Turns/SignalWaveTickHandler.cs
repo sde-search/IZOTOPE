@@ -1,4 +1,4 @@
-using System.Globalization;
+using Izotope.Core.Blueprints;
 using Izotope.Core.Constants;
 using Izotope.Core.Simulation;
 using Izotope.Infrastructure.Glyphs;
@@ -9,7 +9,7 @@ namespace Izotope.Server.Features.Turns;
 
 /// <summary>
 /// Фаза 300: обработка распространяющихся волн (signal_waves) и отражённого эха (pending_echoes)
-/// на каждом часовом тике.
+/// на каждом real-time тике (dtSeconds) с использованием SpatialGrid.
 /// </summary>
 public sealed class SignalWaveTickHandler : IServerTurnPhase
 {
@@ -23,6 +23,7 @@ public sealed class SignalWaveTickHandler : IServerTurnPhase
     private readonly RadarEchoRepository? _echoRepo;
     private readonly RadarTimingOptions? _timing;
     private readonly WorldRepository? _worldRepo;
+    private readonly SpatialGrid? _grid;
 
     public SignalWaveTickHandler(
         SignalWaveRepository? waveRepo = null,
@@ -33,7 +34,8 @@ public sealed class SignalWaveTickHandler : IServerTurnPhase
         GlyphCodec? codec = null,
         RadarEchoRepository? echoRepo = null,
         RadarTimingOptions? timing = null,
-        WorldRepository? worldRepo = null)
+        WorldRepository? worldRepo = null,
+        SpatialGrid? grid = null)
     {
         _waveRepo = waveRepo;
         _contactQuery = contactQuery;
@@ -44,40 +46,78 @@ public sealed class SignalWaveTickHandler : IServerTurnPhase
         _echoRepo = echoRepo;
         _timing = timing;
         _worldRepo = worldRepo;
+        _grid = grid;
     }
 
     public Task ExecuteAsync(TurnTickContext context, CancellationToken ct = default) =>
-        ProcessTickAsync(context.CurrentTurn, context.Realtime, ct);
+        ProcessTickAsync(context.CurrentTurn, context.Realtime, context.DtSeconds, context.ServerUtc, ct);
 
     public Task ProcessTickAsync(long currentTurn, CancellationToken ct = default) =>
-        ProcessTickAsync(currentTurn, null, ct);
+        ProcessTickAsync(currentTurn, null, 3600, DateTimeOffset.UtcNow, ct);
+
+    public Task ProcessTickAsync(
+        long currentTurn,
+        IRealtimeBuffer? realtime,
+        CancellationToken ct = default) =>
+        ProcessTickAsync(currentTurn, realtime, 3600, DateTimeOffset.UtcNow, ct);
 
     public async Task ProcessTickAsync(
         long currentTurn,
         IRealtimeBuffer? realtime,
+        long dtSeconds,
+        DateTimeOffset serverUtc,
         CancellationToken ct = default)
     {
         if (_waveRepo == null || _contactQuery == null)
             return;
 
-        await PropagateActiveWavesAsync(currentTurn, realtime, ct);
-        await DeliverArrivedEchoesAsync(currentTurn, realtime, ct);
-        await EmitWavesSyncedAsync(currentTurn, realtime, ct);
+        await PropagateActiveWavesAsync(currentTurn, realtime, dtSeconds, serverUtc, ct);
+        await DeliverArrivedEchoesAsync(currentTurn, realtime, serverUtc, ct);
+        await EmitWavesSyncedAsync(currentTurn, realtime, serverUtc, ct);
     }
 
     private async Task PropagateActiveWavesAsync(
         long currentTurn,
         IRealtimeBuffer? realtime,
+        long dtSeconds,
+        DateTimeOffset serverUtc,
         CancellationToken ct)
     {
         var waves = await _waveRepo!.GetActiveWavesAsync(ct);
         foreach (var wave in waves)
         {
             var prevR = wave.CurrentRadius;
-            var nextR = Math.Min(wave.MaxRadius, prevR + wave.Speed);
+            var (nextR, nextRem) = WaveGeometry.AdvanceRadius(
+                prevR, wave.MaxRadius, wave.Speed, dtSeconds, wave.RadiusRemainder);
+            if (nextR <= prevR && dtSeconds < 3600 && wave.Speed > 0)
+            {
+                await _waveRepo.AdvanceOrDeleteWaveAsync(
+                    wave.Id, nextR, wave.MaxRadius, nextRem, ct);
+                continue;
+            }
 
-            var candidates = await _contactQuery!.FindInBoxAsync(
-                wave.OriginX, wave.OriginY, nextR, wave.SenderShipId, 2_000, ct);
+            IReadOnlyList<RadarCandidate> candidates;
+            if (_grid != null && _grid.Count > 0)
+            {
+                var cells = _grid.QueryBox(
+                    wave.OriginX - nextR, wave.OriginX + nextR,
+                    wave.OriginY - nextR, wave.OriginY + nextR);
+                var list = new List<RadarCandidate>();
+                foreach (var c in cells)
+                {
+                    if (c.Id == wave.SenderShipId)
+                        continue;
+                    list.Add(new RadarCandidate(c.Id, c.TemplateName, c.X, c.Y));
+                    if (list.Count >= 2_000)
+                        break;
+                }
+                candidates = list;
+            }
+            else
+            {
+                candidates = await _contactQuery!.FindInBoxAsync(
+                    wave.OriginX, wave.OriginY, nextR, wave.SenderShipId, 2_000, ct);
+            }
 
             foreach (var c in candidates)
             {
@@ -87,12 +127,12 @@ public sealed class SignalWaveTickHandler : IServerTurnPhase
                     continue;
 
                 if (wave.Kind == "scan_pulse")
-                    await HandleScanHitAsync(wave, c, currentTurn, realtime, ct);
+                    await HandleScanHitAsync(wave, c, currentTurn, realtime, serverUtc, ct);
                 else if (wave.Kind == "chat_message" && EntityTemplates.HasCapability(c.TemplateName, EntityCapabilities.CanReceiveChat))
-                    await HandleChatHitAsync(wave, c, currentTurn, realtime, ct);
+                    await HandleChatHitAsync(wave, c, currentTurn, realtime, serverUtc, ct);
             }
 
-            await _waveRepo.AdvanceOrDeleteWaveAsync(wave.Id, nextR, wave.MaxRadius, ct);
+            await _waveRepo.AdvanceOrDeleteWaveAsync(wave.Id, nextR, wave.MaxRadius, nextRem, ct);
         }
     }
 
@@ -101,10 +141,14 @@ public sealed class SignalWaveTickHandler : IServerTurnPhase
         RadarCandidate target,
         long currentTurn,
         IRealtimeBuffer? realtime,
+        DateTimeOffset nowUtc,
         CancellationToken ct)
     {
         var dist = (long)IntegerMath.Sqrt(WaveGeometry.DistSq(wave.OriginX, wave.OriginY, target.X, target.Y));
         var arrivalTurn = ScannerPhysics.ComputeEchoArrivalTurn(currentTurn, dist, wave.Speed);
+        var arrivalSeconds = wave.Speed > 0
+            ? (long)((dist * IntegerRateAccumulator.SecondsPerHour + wave.Speed - 1) / wave.Speed)
+            : 0;
 
         await _waveRepo!.AddPendingEchoAsync(new PendingEchoRecord
         {
@@ -117,11 +161,11 @@ public sealed class SignalWaveTickHandler : IServerTurnPhase
             HitTurn = currentTurn,
             ArrivalTurn = arrivalTurn,
             WaveId = wave.Id,
+            ArrivalUtc = nowUtc.AddSeconds(arrivalSeconds),
         }, ct);
 
-        // Если импульс задел чужой корабль с включённым приёмом — цель узнаёт раньше возврата эха!
         if (EntityTemplates.HasCapability(target.TemplateName, EntityCapabilities.HasAntenna)
-            && await IsShipReceivingAsync(target.Id, currentTurn, ct))
+            && await IsShipReceivingAsync(target.Id, currentTurn, nowUtc, ct))
         {
             var fromBearing = WaveGeometry.ApproximateBearingDeg(target.X, target.Y, wave.OriginX, wave.OriginY);
             if (realtime != null)
@@ -134,11 +178,11 @@ public sealed class SignalWaveTickHandler : IServerTurnPhase
                     RealtimeEventTypes.RadarAlertReceived,
                     new PolarAlertPayload
                     {
-                        EntityId = target.Id.ToString(CultureInfo.InvariantCulture),
+                        EntityId = target.Id.ToString(System.Globalization.CultureInfo.InvariantCulture),
                         BearingDeg = bearing,
                         Kind = "scan_alert",
                         OriginGlyph = _codec?.EncodeStable(wave.OriginX, wave.OriginY),
-                        DetectedAtUtc = DateTimeOffset.UtcNow,
+                        DetectedAtUtc = nowUtc,
                     });
             }
 
@@ -159,9 +203,10 @@ public sealed class SignalWaveTickHandler : IServerTurnPhase
         RadarCandidate targetShip,
         long currentTurn,
         IRealtimeBuffer? realtime,
+        DateTimeOffset nowUtc,
         CancellationToken ct)
     {
-        if (!await IsShipReceivingAsync(targetShip.Id, currentTurn, ct))
+        if (!await IsShipReceivingAsync(targetShip.Id, currentTurn, nowUtc, ct))
             return;
 
         var fromBearing = WaveGeometry.ApproximateBearingDeg(targetShip.X, targetShip.Y, wave.OriginX, wave.OriginY);
@@ -171,11 +216,11 @@ public sealed class SignalWaveTickHandler : IServerTurnPhase
                 targetShip.X, targetShip.Y, wave.OriginX, wave.OriginY);
             var payload = new CommsMessagePayload
             {
-                EntityId = targetShip.Id.ToString(CultureInfo.InvariantCulture),
+                EntityId = targetShip.Id.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 BearingDeg = bearing,
                 SenderGlyph = _codec?.EncodeStable(wave.OriginX, wave.OriginY),
                 Message = wave.Payload,
-                ReceivedAtUtc = DateTimeOffset.UtcNow,
+                ReceivedAtUtc = nowUtc,
                 Turn = currentTurn,
             };
             realtime.Enqueue(
@@ -210,9 +255,10 @@ public sealed class SignalWaveTickHandler : IServerTurnPhase
     private async Task DeliverArrivedEchoesAsync(
         long currentTurn,
         IRealtimeBuffer? realtime,
+        DateTimeOffset nowUtc,
         CancellationToken ct)
     {
-        var arrived = await _waveRepo!.PopArrivedEchoesAsync(currentTurn, ct);
+        var arrived = await _waveRepo!.PopArrivedEchoesAsync(currentTurn, nowUtc, ct);
         foreach (var echo in arrived)
         {
             var isNew = _exploredRepo != null
@@ -288,6 +334,7 @@ public sealed class SignalWaveTickHandler : IServerTurnPhase
     private async Task EmitWavesSyncedAsync(
         long currentTurn,
         IRealtimeBuffer? realtime,
+        DateTimeOffset anchor,
         CancellationToken ct)
     {
         if (realtime == null || _waveRepo == null || _codec == null)
@@ -295,7 +342,6 @@ public sealed class SignalWaveTickHandler : IServerTurnPhase
         var active = await _waveRepo.GetActiveWavesAsync(ct);
         if (active.Count == 0)
             return;
-        var anchor = DateTimeOffset.UtcNow;
         var interval = (_timing ?? new RadarTimingOptions()).TickIntervalSeconds;
         foreach (var group in active.GroupBy(wave => wave.SenderShipId))
         {
@@ -314,7 +360,7 @@ public sealed class SignalWaveTickHandler : IServerTurnPhase
                 RealtimeEventTypes.RadarWavesSynced,
                 new PolarWavesSyncedPayload
                 {
-                    EntityId = group.Key.ToString(CultureInfo.InvariantCulture),
+                    EntityId = group.Key.ToString(System.Globalization.CultureInfo.InvariantCulture),
                     ServerUtc = anchor,
                     AnchorUtc = anchor,
                     Waves = waves,
@@ -322,11 +368,16 @@ public sealed class SignalWaveTickHandler : IServerTurnPhase
         }
     }
 
-    private async Task<bool> IsShipReceivingAsync(long shipId, long currentTurn, CancellationToken ct)
+    private async Task<bool> IsShipReceivingAsync(
+        long shipId,
+        long currentTurn,
+        DateTimeOffset nowUtc,
+        CancellationToken ct)
     {
         if (_antennaRepo == null) return false;
-        var (mode, until) = await _antennaRepo.GetAsync(shipId, ct);
-        if (currentTurn < until) return false;
+        var (mode, untilTurn, untilUtc) = await _antennaRepo.GetWithUtcAsync(shipId, ct);
+        if (!AntennaTiming.IsOnline(untilTurn, untilUtc, currentTurn, nowUtc))
+            return false;
         return mode is "receive" or "radar-passive" or "radar-active";
     }
 }

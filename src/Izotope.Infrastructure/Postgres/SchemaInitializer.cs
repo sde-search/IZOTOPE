@@ -83,8 +83,12 @@ public sealed class SchemaInitializer
             CREATE TABLE IF NOT EXISTS ship_antenna (
                 ship_entity_id      BIGINT PRIMARY KEY,
                 mode                TEXT   NOT NULL,
-                offline_until_turn  BIGINT NOT NULL DEFAULT 0
+                offline_until_turn  BIGINT NOT NULL DEFAULT 0,
+                offline_until_utc   TIMESTAMPTZ NULL
             );
+
+            ALTER TABLE ship_antenna
+                ADD COLUMN IF NOT EXISTS offline_until_utc TIMESTAMPTZ NULL;
 
             ALTER TABLE ship_navigation ADD COLUMN IF NOT EXISTS mode TEXT NOT NULL DEFAULT 'target';
             ALTER TABLE ship_navigation ADD COLUMN IF NOT EXISTS heading_deg INT NULL;
@@ -125,11 +129,14 @@ public sealed class SchemaInitializer
                 current_radius   BIGINT    NOT NULL DEFAULT 0,
                 payload          TEXT      NOT NULL DEFAULT '',
                 created_turn     BIGINT    NOT NULL,
-                emitted_at_utc   TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                emitted_at_utc   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                radius_remainder BIGINT    NOT NULL DEFAULT 0
             );
 
             ALTER TABLE signal_waves
                 ADD COLUMN IF NOT EXISTS emitted_at_utc TIMESTAMPTZ NOT NULL DEFAULT NOW();
+            ALTER TABLE signal_waves
+                ADD COLUMN IF NOT EXISTS radius_remainder BIGINT NOT NULL DEFAULT 0;
 
             CREATE TABLE IF NOT EXISTS pending_echoes (
                 id                BIGSERIAL PRIMARY KEY,
@@ -141,11 +148,14 @@ public sealed class SchemaInitializer
                 target_template   TEXT      NOT NULL,
                 hit_turn          BIGINT    NOT NULL,
                 arrival_turn      BIGINT    NOT NULL,
-                wave_id           BIGINT    NOT NULL DEFAULT 0
+                wave_id           BIGINT    NOT NULL DEFAULT 0,
+                arrival_utc       TIMESTAMPTZ NULL
             );
 
             ALTER TABLE pending_echoes
                 ADD COLUMN IF NOT EXISTS wave_id BIGINT NOT NULL DEFAULT 0;
+            ALTER TABLE pending_echoes
+                ADD COLUMN IF NOT EXISTS arrival_utc TIMESTAMPTZ NULL;
 
             CREATE INDEX IF NOT EXISTS idx_pending_echoes_arrival
                 ON pending_echoes (arrival_turn);

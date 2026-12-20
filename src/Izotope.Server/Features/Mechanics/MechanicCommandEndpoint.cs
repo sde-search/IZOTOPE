@@ -43,6 +43,7 @@ public static class MechanicCommandEndpoint
             EntityCommandGate gate,
             IRealtimeBuffer realtime,
             ActiveEntityTracker? tracker,
+            SpatialGrid? grid,
             CancellationToken ct) =>
         {
             if (http.Items["Player"] is not AuthenticatedPlayer player)
@@ -157,7 +158,20 @@ public static class MechanicCommandEndpoint
                 foreach (var effect in list)
                 {
                     if (effect is DeleteEntityEffect deleted)
+                    {
                         tracker.Set(checked((long)deleted.Entity.Value), ActiveFlags.None);
+                        grid?.Remove(checked((long)deleted.Entity.Value));
+                    }
+                }
+            }
+
+            if (grid != null)
+            {
+                foreach (var effect in list)
+                {
+                    if (effect is BuildEntityEffect build
+                        && effectContext.CreatedEntities.TryGetValue(effect, out var createdId))
+                        grid.Upsert(createdId, build.X, build.Y, build.Category);
                 }
             }
 

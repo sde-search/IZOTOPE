@@ -28,6 +28,7 @@ public sealed class MechanicTurnPhase : IServerTurnPhase
     private readonly EffectExecutor _effects;
     private readonly EntityCommandGate? _commandGate;
     private readonly SimulationOptions? _options;
+    private readonly SpatialGrid? _grid;
 
     public MechanicTurnPhase(
         MechanicRegistry registry,
@@ -42,7 +43,8 @@ public sealed class MechanicTurnPhase : IServerTurnPhase
         BlueprintCatalogProvider? blueprints = null,
         NavigationRepository? navigation = null,
         EntityCommandGate? commandGate = null,
-        SimulationOptions? options = null)
+        SimulationOptions? options = null,
+        SpatialGrid? grid = null)
     {
         _registry = registry;
         _effects = effects;
@@ -57,6 +59,7 @@ public sealed class MechanicTurnPhase : IServerTurnPhase
         _blueprints = blueprints;
         _commandGate = commandGate;
         _options = options;
+        _grid = grid;
     }
 
     public int Order => 400;
@@ -171,6 +174,7 @@ public sealed class MechanicTurnPhase : IServerTurnPhase
                         Navigation = _navigation,
                     };
                     await _effects.ExecuteAsync(effects, effectContext, ct);
+                    UpdateGrid(effects, effectContext);
                     if (context.Realtime != null)
                     {
                         context.Realtime.Enqueue(
@@ -208,6 +212,22 @@ public sealed class MechanicTurnPhase : IServerTurnPhase
                     }
                 }
             }
+        }
+    }
+
+    private void UpdateGrid(
+        IReadOnlyList<MechanicEffect> effects,
+        EffectContext effectContext)
+    {
+        if (_grid == null)
+            return;
+        foreach (var effect in effects)
+        {
+            if (effect is BuildEntityEffect build
+                && effectContext.CreatedEntities.TryGetValue(effect, out var createdId))
+                _grid.Upsert(createdId, build.X, build.Y, build.Category);
+            else if (effect is DeleteEntityEffect deleted)
+                _grid.Remove(checked((long)deleted.Entity.Value));
         }
     }
 

@@ -138,10 +138,11 @@ public static class SignalEndpoint
             return Results.NotFound(new { error = "Корабль не найден" });
 
         var (x, y, _, _, _) = status.Value;
-        var (mode, until) = await antennaRepo.GetAsync(targetId);
+        var (mode, untilTurn, untilUtc) = await antennaRepo.GetWithUtcAsync(targetId, ct);
         var turn = await turns.GetCurrentTurnAsync();
-        if (turn < until)
-            return Results.Conflict(new { error = $"Антенна на перестройке до хода #{until}" });
+        var nowUtc = DateTimeOffset.UtcNow;
+        if (!AntennaTiming.IsOnline(untilTurn, untilUtc, turn, nowUtc))
+            return Results.Conflict(new { error = $"Антенна на перестройке до хода #{untilTurn}" });
 
         if (mode != "transmit" && mode != "radar-active")
             return Results.Conflict(new { error = "Для передачи нужен режим антенны «Передача» или «Импульс»" });
@@ -190,6 +191,7 @@ public static class SignalEndpoint
             Payload = kind == "chat_message" ? req.Message.Trim() : string.Empty,
             CreatedTurn = turn,
             EmittedAtUtc = emittedAt,
+            RadiusRemainder = 0,
         };
         var waveId = await waves.CreateWaveAsync(wave);
         tracker?.Add(targetId, ActiveFlags.HasWave);

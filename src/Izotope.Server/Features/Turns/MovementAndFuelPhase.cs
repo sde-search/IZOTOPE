@@ -24,6 +24,7 @@ public sealed class MovementAndFuelPhase : IServerTurnPhase
     private readonly IShipStatsProvider? _shipStats;
     private readonly INotificationService? _notifications;
     private readonly IServiceProvider? _services;
+    private readonly SpatialGrid? _grid;
 
     public MovementAndFuelPhase(
         NavigationRepository? navRepo = null,
@@ -33,7 +34,8 @@ public sealed class MovementAndFuelPhase : IServerTurnPhase
         GlyphCodec? codec = null,
         IShipStatsProvider? shipStats = null,
         INotificationService? notifications = null,
-        IServiceProvider? services = null)
+        IServiceProvider? services = null,
+        SpatialGrid? grid = null)
     {
         _navRepo = navRepo;
         _fuelBurners = fuelBurners?.ToList() ?? [];
@@ -43,6 +45,7 @@ public sealed class MovementAndFuelPhase : IServerTurnPhase
         _shipStats = shipStats;
         _notifications = notifications;
         _services = services;
+        _grid = grid;
     }
 
     /// <summary>Актуальная скорость с учётом свойства; без провайдера — сохранённая в курсе.</summary>
@@ -69,6 +72,7 @@ public sealed class MovementAndFuelPhase : IServerTurnPhase
             if (!await TryBurnAsync(c.ShipId, context.CurrentTurn, ct))
             {
                 await _navRepo.UpdateShipStepAsync(c.ShipId, c.X, c.Y, arrived: true, nextRemainingHours: null, ct);
+                _grid?.Upsert(c.ShipId, c.X, c.Y, "Ship");
                 _ = _notifications?.NotifyAsync(
                     $"🛑 Корабль #{c.ShipId} остановился: топливо исчерпано, перешёл в дрейф.");
                 EmitNav(context, c.ShipId, c.X, c.Y, null, null, "idle", null, null, 0, 0);
@@ -103,6 +107,7 @@ public sealed class MovementAndFuelPhase : IServerTurnPhase
 
             context.ShipsMoved++;
             await _navRepo.UpdateShipStepAsync(c.ShipId, step.NewX, step.NewY, step.Arrived, nextRemaining, ct);
+            _grid?.Upsert(c.ShipId, step.NewX, step.NewY, "Ship");
             if (step.Arrived)
             {
                 EmitNav(context, c.ShipId, step.NewX, step.NewY, null, null,

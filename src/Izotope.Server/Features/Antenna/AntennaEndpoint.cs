@@ -34,6 +34,7 @@ public static class AntennaEndpoint
             AntennaRepository repo,
             TurnStateRepository turns,
             WorldRepository? world,
+            SimulationOptions? options,
             CancellationToken ct) =>
         {
             if (http.Items["Player"] is not AuthenticatedPlayer player)
@@ -50,9 +51,9 @@ public static class AntennaEndpoint
                 targetId = entity!.Id;
             }
 
-            var (mode, until) = await repo.GetAsync(targetId);
-            var turn = await turns.GetCurrentTurnAsync();
-            return Results.Ok(Status(mode, until, turn));
+            var (mode, untilTurn, untilUtc) = await repo.GetWithUtcAsync(targetId, ct);
+            var turn = await turns.GetCurrentTurnAsync(ct);
+            return Results.Ok(Status(mode, untilTurn, untilUtc, turn, DateTimeOffset.UtcNow));
         });
 
         app.MapPost("/api/antenna/mode", async (
@@ -65,6 +66,7 @@ public static class AntennaEndpoint
             AntennaIdempotencyMemory memory,
             EntityCommandGate gate,
             WorldRepository? world,
+            SimulationOptions? options,
             IRealtimeBuffer realtime,
             CancellationToken ct) =>
         {
@@ -102,9 +104,11 @@ public static class AntennaEndpoint
                 });
             }
 
-            var turn = await turns.GetCurrentTurnAsync();
+            var turn = await turns.GetCurrentTurnAsync(ct);
+            var nowUtc = DateTimeOffset.UtcNow;
             var until = turn + 1;
-            await repo.SetAsync(targetId, req.Mode, until);
+            var untilUtc = AntennaTiming.NextOfflineUtc(options, nowUtc);
+            await repo.SetWithUtcAsync(targetId, req.Mode, until, untilUtc, ct);
             await eventsRepo.AppendAsync(
                 player.PlayerId,
                 turn,
@@ -116,17 +120,23 @@ public static class AntennaEndpoint
                 RealtimeEventTypes.AntennaUpdated,
                 RealtimePayloadBuilder.BuildAntennaUpdated(
                     targetId, req.Mode, until, turn));
-            return Remember(memory, idem, 200, Status(req.Mode, until, turn));
+            return Remember(memory, idem, 200, Status(req.Mode, until, untilUtc, turn, nowUtc));
         });
 
         return app;
     }
 
-    private static object Status(string mode, long until, long turn) => new
+    private static object Status(
+        string mode,
+        long untilTurn,
+        DateTimeOffset? untilUtc,
+        long turn,
+        DateTimeOffset nowUtc) => new
     {
         mode,
-        offlineUntilTurn = until,
-        online = turn >= until,
+        offlineUntilTurn = untilTurn,
+        offlineUntilUtc = untilUtc,
+        online = AntennaTiming.IsOnline(untilTurn, untilUtc, turn, nowUtc),
         currentTurn = turn,
         range = 0,
         beam = 0,

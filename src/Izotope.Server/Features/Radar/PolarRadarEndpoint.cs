@@ -58,8 +58,8 @@ public static class PolarRadarEndpoint
         var x = status?.X ?? entity.X;
         var y = status?.Y ?? entity.Y;
         var mode = status?.Mode ?? "idle";
-        var (antennaMode, antennaUntil) = await antennaRepo.GetAsync(shipId, ct);
-        var online = turn >= antennaUntil;
+        var (antennaMode, antennaUntilTurn, antennaUntilUtc) = await antennaRepo.GetWithUtcAsync(shipId, ct);
+        var online = AntennaTiming.IsOnline(antennaUntilTurn, antennaUntilUtc, turn, serverUtc);
         var listening = online && Hears(antennaMode);
         var stats = shipStats != null ? await shipStats.GetShipStatsAsync(shipId, ct) : null;
         var maxSpeed = stats?.MaxSpeed ?? 0;
@@ -87,7 +87,7 @@ public static class PolarRadarEndpoint
             {
                 Mode = antennaMode,
                 Online = online,
-                OfflineUntilTurn = antennaUntil,
+                OfflineUntilTurn = antennaUntilTurn,
                 Listening = listening,
                 Exposed = Exposes(antennaMode),
             },

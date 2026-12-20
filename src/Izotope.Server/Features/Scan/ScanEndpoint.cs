@@ -36,9 +36,9 @@ public static class ScanEndpoint
                 return Results.NotFound(new { error = "Корабль не найден" });
 
             var (x, y, _, _, _) = status.Value;
-            var (mode, until) = await antennaRepo.GetAsync(player.ShipEntityId);
+            var (mode, untilTurn, untilUtc) = await antennaRepo.GetWithUtcAsync(player.ShipEntityId);
             var turn = await turns.GetCurrentTurnAsync();
-            var online = turn >= until;
+            var online = AntennaTiming.IsOnline(untilTurn, untilUtc, turn, DateTimeOffset.UtcNow);
             var listening = ScanListening.Hears(mode, online);
             var radius = options.PassiveRadius;
 

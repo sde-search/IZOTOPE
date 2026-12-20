@@ -24,10 +24,10 @@ public sealed class SignalWaveRepository
             INSERT INTO signal_waves
                 (sender_ship_id, sender_player_id, kind, origin_x, origin_y,
                  angle_start, angle_end, speed, max_radius, current_radius, payload,
-                 created_turn, emitted_at_utc)
+                 created_turn, emitted_at_utc, radius_remainder)
             VALUES
                 (@ship, @player, @kind, @ox, @oy, @a1, @a2, @sp, @maxR, 0, @payload,
-                 @turn, @emitted)
+                 @turn, @emitted, @radiusRem)
             RETURNING id
             """;
 
@@ -44,6 +44,7 @@ public sealed class SignalWaveRepository
         cmd.Parameters.AddWithValue("payload", wave.Payload);
         cmd.Parameters.AddWithValue("turn", wave.CreatedTurn);
         cmd.Parameters.AddWithValue("emitted", wave.EmittedAtUtc.UtcDateTime);
+        cmd.Parameters.AddWithValue("radiusRem", wave.RadiusRemainder);
 
         var res = await cmd.ExecuteScalarAsync(ct);
         return res is long id ? id : 0;
@@ -57,7 +58,7 @@ public sealed class SignalWaveRepository
         const string sql = """
             SELECT id, sender_ship_id, sender_player_id, kind, origin_x, origin_y,
                    angle_start, angle_end, speed, max_radius, current_radius, payload,
-                   created_turn, emitted_at_utc
+                   created_turn, emitted_at_utc, radius_remainder
             FROM signal_waves
             ORDER BY id
             """;
@@ -83,12 +84,25 @@ public sealed class SignalWaveRepository
                 Payload = reader.GetString(11),
                 CreatedTurn = reader.GetInt64(12),
                 EmittedAtUtc = reader.GetFieldValue<DateTimeOffset>(13),
+                RadiusRemainder = reader.GetInt64(14),
             });
         }
         return list;
     }
 
-    public async Task AdvanceOrDeleteWaveAsync(long waveId, long nextRadius, long maxRadius, CancellationToken ct = default)
+    public Task AdvanceOrDeleteWaveAsync(
+        long waveId,
+        long nextRadius,
+        long maxRadius,
+        CancellationToken ct = default) =>
+        AdvanceOrDeleteWaveAsync(waveId, nextRadius, maxRadius, 0, ct);
+
+    public async Task AdvanceOrDeleteWaveAsync(
+        long waveId,
+        long nextRadius,
+        long maxRadius,
+        long radiusRemainder,
+        CancellationToken ct = default)
     {
         await using var conn = new NpgsqlConnection(_connectionString);
         await conn.OpenAsync(ct);
@@ -102,8 +116,9 @@ public sealed class SignalWaveRepository
         else
         {
             await using var upd = new NpgsqlCommand(
-                "UPDATE signal_waves SET current_radius = @r WHERE id = @id", conn);
+                "UPDATE signal_waves SET current_radius = @r, radius_remainder = @rem WHERE id = @id", conn);
             upd.Parameters.AddWithValue("r", nextRadius);
+            upd.Parameters.AddWithValue("rem", radiusRemainder);
             upd.Parameters.AddWithValue("id", waveId);
             await upd.ExecuteNonQueryAsync(ct);
         }
@@ -117,9 +132,9 @@ public sealed class SignalWaveRepository
         const string sql = """
             INSERT INTO pending_echoes
                 (sender_player_id, sender_ship_id, target_entity_id, target_x, target_y,
-                 target_template, hit_turn, arrival_turn, wave_id)
+                 target_template, hit_turn, arrival_turn, wave_id, arrival_utc)
             VALUES
-                (@pid, @sid, @tid, @tx, @ty, @tpl, @hit, @arr, @wid)
+                (@pid, @sid, @tid, @tx, @ty, @tpl, @hit, @arr, @wid, @arrUtc)
             """;
 
         await using var cmd = new NpgsqlCommand(sql, conn);
@@ -132,24 +147,32 @@ public sealed class SignalWaveRepository
         cmd.Parameters.AddWithValue("hit", echo.HitTurn);
         cmd.Parameters.AddWithValue("arr", echo.ArrivalTurn);
         cmd.Parameters.AddWithValue("wid", echo.WaveId);
+        cmd.Parameters.AddWithValue("arrUtc",
+            echo.ArrivalUtc.HasValue ? echo.ArrivalUtc.Value.UtcDateTime : DBNull.Value);
         await cmd.ExecuteNonQueryAsync(ct);
     }
 
+    public Task<IReadOnlyList<PendingEchoRecord>> PopArrivedEchoesAsync(
+        long currentTurn, CancellationToken ct = default) =>
+        PopArrivedEchoesAsync(currentTurn, DateTimeOffset.UtcNow, ct);
+
     public async Task<IReadOnlyList<PendingEchoRecord>> PopArrivedEchoesAsync(
-        long currentTurn, CancellationToken ct = default)
+        long currentTurn, DateTimeOffset nowUtc, CancellationToken ct = default)
     {
         await using var conn = new NpgsqlConnection(_connectionString);
         await conn.OpenAsync(ct);
 
         const string sql = """
             DELETE FROM pending_echoes
-            WHERE arrival_turn <= @turn
+            WHERE (arrival_utc IS NOT NULL AND arrival_utc <= @now)
+               OR (arrival_utc IS NULL AND arrival_turn <= @turn)
             RETURNING id, sender_player_id, sender_ship_id, target_entity_id,
-                      target_x, target_y, target_template, hit_turn, arrival_turn, wave_id
+                      target_x, target_y, target_template, hit_turn, arrival_turn, wave_id, arrival_utc
             """;
 
         await using var cmd = new NpgsqlCommand(sql, conn);
         cmd.Parameters.AddWithValue("turn", currentTurn);
+        cmd.Parameters.AddWithValue("now", nowUtc.UtcDateTime);
         await using var reader = await cmd.ExecuteReaderAsync(ct);
 
         var list = new List<PendingEchoRecord>();
@@ -167,6 +190,7 @@ public sealed class SignalWaveRepository
                 HitTurn = reader.GetInt64(7),
                 ArrivalTurn = reader.GetInt64(8),
                 WaveId = reader.GetInt64(9),
+                ArrivalUtc = reader.IsDBNull(10) ? null : reader.GetFieldValue<DateTimeOffset>(10),
             });
         }
         return list;
