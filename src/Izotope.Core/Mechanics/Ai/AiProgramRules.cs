@@ -42,6 +42,8 @@ public static class AiProgramRules
             switch (step.Type)
             {
                 case "fly_to":
+                    if (string.IsNullOrWhiteSpace(step.Glyph))
+                        errors.Add($"Шаг {number} (fly_to): нужен глиф сектора.");
                     break;
                 case "wait":
                     if (step.Hours is < MinWaitHours or > MaxWaitHours)
@@ -71,8 +73,7 @@ public static class AiProgramRules
             steps.Add(new AiStep
             {
                 Type = (step.Type ?? "").Trim().ToLowerInvariant(),
-                X = step.X,
-                Y = step.Y,
+                Glyph = (step.Glyph ?? "").Trim(),
                 Hours = step.Hours,
                 Property = PropertyRules.NormalizeKey(step.Property),
             });

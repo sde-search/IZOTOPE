@@ -40,7 +40,7 @@
 
 ### Автоматизация ИИ (`izotope_ai_*`) — `[Добавлено 2026-12-20]`
 
-Механика `ai` исполняет программу на часовом тике. У объекта должно быть свойство с `reader: "ai"`, а свойства, которые вызывает шаг `mine`, должны быть отмечены «Доступно для ИИ» (`automatable`) в конструкторе свойств. Шаги: `{type:"fly_to", x, y}` (целые координаты), `{type:"mine", property:"mining.t1"}` (ключ свойства), `{type:"wait", hours:N}` (1..720). Программа: `name` ≤ 80, `repeat` bool, 1..20 шагов. `Idempotency-Key` для мутаций генерирует Python.
+Механика `ai` исполняет программу на часовом тике. У объекта должно быть свойство с `reader: "ai"`, а свойства, которые вызывает шаг `mine`, должны быть отмечены «Доступно для ИИ» (`automatable`) в конструкторе свойств. Шаги: `{type:"fly_to", glyph:"⟨...⟩"}` (стабильный глиф сектора), `{type:"mine", property:"mining.t1"}` (ключ свойства), `{type:"wait", hours:N}` (1..720). Программа: `name` ≤ 80, `repeat` bool, 1..20 шагов. `Idempotency-Key` для мутаций генерирует Python.
 
 Пример программы бурового бота:
 
@@ -49,14 +49,14 @@
   "name": "Буровой бот",
   "repeat": true,
   "steps": [
-    {"type": "fly_to", "x": -120, "y": 340},
+    {"type": "fly_to", "glyph": "⟨...⟩"},
     {"type": "mine", "property": "mining.t1"}
   ],
   "enabled": true
 }
 ```
 
-Вызов инструмента: `izotope_ai_set_program(name="Буровой бот", repeat=true, steps=[{type:"fly_to",x:-120,y:340},{type:"mine",property:"mining.t1"}], enabled=true)`. Затем `izotope_ai_status` показывает `status`, `stepIndex`, `currentStep` и `automatableProperties`.
+Вызов инструмента: `izotope_ai_set_program(name="Буровой бот", repeat=true, steps=[{type:"fly_to",glyph:"⟨...⟩"},{type:"mine",property:"mining.t1"}], enabled=true)`. Затем `izotope_ai_status` показывает `status`, `stepIndex`, `currentStep` и `automatableProperties`.
 
 ## Инструменты конструктора (7) — `[Добавлено 2026-12-17]`
 

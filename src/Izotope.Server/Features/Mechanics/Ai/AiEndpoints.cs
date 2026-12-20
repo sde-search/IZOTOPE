@@ -1,4 +1,5 @@
 using Izotope.Core.Mechanics.Ai;
+using Izotope.Infrastructure.Glyphs;
 using Izotope.Infrastructure.Postgres;
 using Izotope.Server.Models;
 using Izotope.Server.Services;
@@ -40,6 +41,7 @@ public static class AiEndpoints
             WorldRepository? world,
             PropertyFileStore? properties,
             EntityCommandGate gate,
+            GlyphCodec codec,
             CancellationToken ct) =>
         {
             if (!AiEndpointRules.TryGetPlayer(http, out var player))
@@ -67,7 +69,10 @@ public static class AiEndpoints
             var normalized = AiProgramRules.Normalize(req.Program);
             var errors = AiProgramRules.Validate(normalized).ToList();
             if (normalized != null && errors.Count == 0)
+            {
+                errors.AddRange(AiEndpointRules.ValidateFlyToSteps(normalized.Steps, codec));
                 errors.AddRange(AiEndpointRules.ValidateMineSteps(normalized.Steps, attached));
+            }
             if (errors.Count > 0)
                 return Results.BadRequest(new { error = errors[0], errors });
 

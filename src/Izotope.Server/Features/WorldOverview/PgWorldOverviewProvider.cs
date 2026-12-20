@@ -1,6 +1,7 @@
 using Izotope.Core.Constants;
 using Izotope.Core.Storage;
 using Izotope.Core.Simulation;
+using Izotope.Infrastructure.Glyphs;
 using Izotope.Infrastructure.Postgres;
 
 namespace Izotope.Server.Features.WorldOverview;
@@ -14,14 +15,17 @@ public sealed class PgWorldOverviewProvider : IWorldOverviewProvider
     private readonly PlayerRepository? _players;
     private readonly ILedgerService? _ledger;
     private readonly uint _substanceLedgerId;
+    private readonly GlyphCodec _codec;
 
     public PgWorldOverviewProvider(
         WorldRepository repository,
+        GlyphCodec codec,
         PlayerRepository? players = null,
         ILedgerService? ledger = null,
         uint substanceLedgerId = 1)
     {
         _repository = repository ?? throw new ArgumentNullException(nameof(repository));
+        _codec = codec ?? throw new ArgumentNullException(nameof(codec));
         _players = players;
         _ledger = ledger;
         _substanceLedgerId = substanceLedgerId;
@@ -47,7 +51,8 @@ public sealed class PgWorldOverviewProvider : IWorldOverviewProvider
             .ToList();
 
         var allEntities = await _repository.GetAllEntitiesAsync();
-        var substanceLocations = WorldOverviewMath.SubstanceLocations(allEntities.Take(200), limit: 300);
+        var substanceLocations = WorldOverviewMath.SubstanceLocations(
+            allEntities.Take(200), _codec.EncodeStable, limit: 300);
         var player = _players == null ? null : await _players.FindByIdAsync(1001);
         var ship = WorldOverviewMath.PlayerShip(allEntities, player);
 
@@ -68,8 +73,7 @@ public sealed class PgWorldOverviewProvider : IWorldOverviewProvider
                 ? new PlayerShipCoordinatesDto
                 {
                     EntityId = new EntityId((ulong)ship.Id),
-                    X = ship.X,
-                    Y = ship.Y,
+                    Glyph = _codec.EncodeStable(ship.X, ship.Y),
                 }
                 : null,
         };

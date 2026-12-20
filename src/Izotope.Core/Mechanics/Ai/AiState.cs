@@ -10,7 +10,6 @@ public sealed class AiState
     public string Status { get; set; } = "idle";
     public string Message { get; set; } = "";
     public long LastTickTurn { get; set; }
-    public long LastX { get; set; }
-    public long LastY { get; set; }
+    public string LastPositionGlyph { get; set; } = "";
     public int StuckTicks { get; set; }
 }

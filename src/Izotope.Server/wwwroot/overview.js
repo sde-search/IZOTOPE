@@ -65,12 +65,15 @@ function renderOverview(data, el) {
     parts.push('</div>');
   }
 
-  // Координаты корабля
+  // Сектор корабля (только глиф)
   if (data.playerShip) {
+    var shipGlyph = data.playerShip.glyph
+      ? glyphUnit(data.playerShip.glyph)
+      : 'сектор скрыт';
     parts.push(
       '<div class="coords" id="playerGlyphBlock">' +
       '<div class="coord-item"><label>Корабль</label><br><span>' + escapeHtml(data.playerShip.entityId) + '</span></div>' +
-      '<div class="coord-item"><label>Сектор</label><br><span id="playerGlyph">сектор скрыт</span></div>' +
+      '<div class="coord-item"><label>Сектор</label><br><span id="playerGlyph">' + shipGlyph + '</span></div>' +
       '<p class="service-note"><a href="/substances.html">Реестр веществ</a>. Служебная страница, не мостик.</p>' +
       '</div>'
     );
@@ -92,9 +95,10 @@ function renderOverview(data, el) {
   parts.push('<h2>Распределение вещества</h2>');
   if (data.substanceLocations && data.substanceLocations.length > 0) {
     parts.push(renderTable(
-      ['Сущность', 'X', 'Y', 'Вещество', 'Количество'],
+      ['Сущность', 'Сектор', 'Вещество', 'Количество'],
       data.substanceLocations.map(function(s) {
-        return [escapeHtml(s.entityName), formatInt(s.x), formatInt(s.y), escapeHtml(s.substanceName), escapeHtml(s.amount)];
+        var sector = s.glyph ? glyphUnit(s.glyph) : '—';
+        return [escapeHtml(s.entityName), sector, escapeHtml(s.substanceName), escapeHtml(s.amount)];
       })
     ));
   } else {
@@ -102,20 +106,6 @@ function renderOverview(data, el) {
   }
 
   el.innerHTML = parts.join('\n');
-  if (data.playerShip) loadPlayerGlyph();
-}
-
-async function loadPlayerGlyph() {
-  var slot = document.getElementById('playerGlyph');
-  if (!slot || !IZOTOPE.apiKey) return;
-  try {
-    var res = await fetch('/api/glyphs/self', {
-      headers: { 'Authorization': 'Bearer ' + IZOTOPE.apiKey },
-    });
-    if (!res.ok) return;
-    var data = await res.json();
-    slot.innerHTML = data.glyph ? glyphUnit(data.glyph) : 'сектор скрыт';
-  } catch { /* сектор остаётся скрытым */ }
 }
 
 function renderTable(headers, rows) {

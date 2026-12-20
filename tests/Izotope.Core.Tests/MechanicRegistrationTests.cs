@@ -1,9 +1,11 @@
+using Izotope.Infrastructure.Glyphs;
 using Izotope.Core.Blueprints;
 using Izotope.Core.Mechanics;
 using Izotope.Infrastructure.Mechanics;
 using Izotope.Server.DI;
 using Izotope.Server.Features.Properties.Mechanics;
 using Izotope.Server.Services;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Izotope.Core.Tests;
@@ -11,9 +13,33 @@ namespace Izotope.Core.Tests;
 public class MechanicRegistrationTests
 {
     [Fact]
+    public void Add_property_mechanics_with_glyph_codec_resolves_all_mechanics()
+    {
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Glyphs:Secret"] = "test-secret",
+            })
+            .Build();
+        Assert.Equal("test-secret", Izotope.Server.Services.GlyphCodecRegistration.ResolveSecret(config));
+
+        var services = new ServiceCollection();
+        services.AddGlyphCodec(config);
+        services.AddPropertyMechanics();
+        using var provider = services.BuildServiceProvider();
+
+        var mechanics = provider.GetServices<IMechanic>().ToList();
+        Assert.Contains(mechanics, mechanic => mechanic is Izotope.Server.Features.Mechanics.Ai.AiMechanic);
+        Assert.NotNull(provider.GetRequiredService<PropertyMechanics>().Find("ai"));
+        Assert.NotNull(provider.GetRequiredService<MechanicRegistry>().Find("ai"));
+        Assert.NotNull(provider.GetRequiredService<GlyphCodec>());
+    }
+
+    [Fact]
     public void Add_property_mechanics_registers_speed()
     {
         var services = new ServiceCollection();
+        services.AddSingleton(new GlyphCodec("test-glyph-secret"));
         services.AddPropertyMechanics();
         using var provider = services.BuildServiceProvider();
 
@@ -32,6 +58,7 @@ public class MechanicRegistrationTests
     public void Add_property_mechanics_registers_construction_and_build_handler()
     {
         var services = new ServiceCollection();
+        services.AddSingleton(new GlyphCodec("test-glyph-secret"));
         services.AddPropertyMechanics();
         using var provider = services.BuildServiceProvider();
 

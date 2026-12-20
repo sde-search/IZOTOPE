@@ -16,8 +16,8 @@ const WORLD_MAP = {
   defaultSpeed: 42,
   bounds: { minX: -1000, maxX: 1000, minY: -1000, maxY: 1000 },
   points: [
-    [BUILT_ID, 4, 'Буровая станция', 0, 0],
-    [1, 0, 'Звезда', 500, 500]
+    [BUILT_ID, 4, 'Буровая станция', 0, 0, 'bp_lab_n_9da9fd0a', '⟨g-built⟩'],
+    [1, 0, 'Звезда', 500, 500, '', '⟨g-star⟩']
   ]
 };
 
@@ -27,8 +27,7 @@ const DETAILS = {
   templateName: 'Base',
   blueprintId: 'bp_lab_n_9da9fd0a',
   parentEntityId: null,
-  x: 0,
-  y: 0,
+  glyph: '⟨g-built⟩',
   totalMass: '100',
   composition: [
     { ledgerId: '107', name: 'T1_compound06', amount: '10' },

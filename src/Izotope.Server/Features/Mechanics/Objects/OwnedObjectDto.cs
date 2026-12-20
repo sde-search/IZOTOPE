@@ -8,8 +8,7 @@ public sealed class OwnedObjectDto
     public string DisplayName { get; init; } = "";
     public string TemplateName { get; init; } = "";
     public string? BlueprintId { get; init; }
-    public long X { get; init; }
-    public long Y { get; init; }
+    public string Glyph { get; init; } = "";
     public bool IsShip { get; init; }
     public bool HasAi { get; init; }
     public bool HasMining { get; init; }

@@ -16,8 +16,8 @@ const WORLD_MAP = {
   defaultSpeed: 42,
   bounds: { minX: -1000, maxX: 1000, minY: -1000, maxY: 1000 },
   points: [
-    [SHIP_ID, 3, 'Корабль', 0, 0],
-    [BUILT_ID, 4, 'Буровой автомат', 10, 20]
+    [SHIP_ID, 3, 'Корабль', 0, 0, '', '⟨g-ship⟩'],
+    [BUILT_ID, 4, 'Буровой автомат', 10, 20, 'bp_lab_x', '⟨g-built⟩']
   ]
 };
 
@@ -27,8 +27,7 @@ const DETAILS = {
   templateName: 'Base',
   blueprintId: 'bp_lab_x',
   parentEntityId: null,
-  x: 10,
-  y: 20,
+  glyph: '⟨g-built⟩',
   totalMass: '100',
   composition: [
     { ledgerId: '107', name: 'T1_compound06', amount: '10' },
@@ -42,8 +41,7 @@ const ALIEN_DETAILS = {
   name: 'Чужой объект',
   templateName: 'Base',
   blueprintId: 'bp_lab_other',
-  x: 0,
-  y: 0,
+  glyph: '⟨g-alien⟩',
   totalMass: '50',
   composition: [],
   properties: []
@@ -53,11 +51,11 @@ const OBJECTS = {
   objects: [
     {
       id: String(SHIP_ID), name: 'Корабль', templateName: 'PlayerShip', isShip: true,
-      hasAi: true, x: 0, y: 0, mechanics: ['ai']
+      hasAi: true, glyph: '⟨g-ship⟩', mechanics: ['ai']
     },
     {
       id: String(BUILT_ID), name: 'Буровой автомат', templateName: 'Base', isShip: false,
-      hasAi: true, hasMining: true, hasCargo: true, x: 10, y: 20,
+      hasAi: true, hasMining: true, hasCargo: true, glyph: '⟨g-built⟩',
       mechanics: ['ai', 'mining.t1', 'cargo']
     }
   ]
@@ -125,7 +123,7 @@ describe('панель объекта на карте', () => {
             progress: { value: '0', scale: 1000000, permille: 0 },
             target: {
               id: '101', name: 'Планета', templateName: 'Planet',
-              x: 15, y: 20, distanceUnits: 5, inRange: true, distanceFactorPermille: 995
+              glyph: '⟨g-target⟩', distanceUnits: 5, inRange: true, distanceFactorPermille: 995
             },
             destination: {
               kind: 'own_cargo', entityId: String(BUILT_ID),
@@ -189,11 +187,15 @@ describe('панель объекта на карте', () => {
     assert.ok(body.textContent.includes('T1_compound06'));
     assert.ok(body.textContent.includes('10'));
     assert.ok(body.textContent.includes('bp_lab_x'));
+    assert.ok(body.textContent.includes('Сектор:'));
+    assert.ok(body.textContent.includes('⟨g-built⟩'));
+    assert.ok(!body.textContent.includes('Координаты'));
 
     document.querySelector('[data-obj-tab="mining"]').click();
     await settle();
     assert.ok(body.textContent.includes('mining.t1'));
     assert.ok(body.textContent.includes('Планета'));
+    assert.ok(body.textContent.includes('⟨g-target⟩'));
     assert.ok(calls.miningStatus.length >= 1);
     assert.ok(calls.miningStatus[0].target.includes('entityId=' + BUILT_ID));
     assert.equal(calls.miningStatus[0].opts.headers.Authorization, 'Bearer izo_test');

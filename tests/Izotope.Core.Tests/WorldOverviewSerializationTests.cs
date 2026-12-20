@@ -36,8 +36,7 @@ public sealed class WorldOverviewSerializationTests
             PlayerShip = new PlayerShipCoordinatesDto
             {
                 EntityId = new EntityId(42),
-                X = 100500,
-                Y = -777
+                Glyph = "g-ship"
             }
         };
 
@@ -45,8 +44,9 @@ public sealed class WorldOverviewSerializationTests
 
         Assert.Contains("\"isWorldGenerated\":true", json);
         Assert.Contains("\"entityId\":\"42\"", json);
-        Assert.Contains("\"x\":100500", json);
-        Assert.Contains("\"y\":-777", json);
+        Assert.Contains("\"glyph\":\"g-ship\"", json);
+        Assert.DoesNotContain("\"x\":", json);
+        Assert.DoesNotContain("\"y\":", json);
     }
 
     [Fact]
@@ -60,8 +60,7 @@ public sealed class WorldOverviewSerializationTests
                 new SubstanceLocationDto
                 {
                     EntityName = "Asteroid-1",
-                    X = 10,
-                    Y = 20,
+                    Glyph = "g-rock",
                     SubstanceName = "Anchor",
                     Amount = new QuantumMass(999_000_000_000_000_000)
                 }
@@ -71,9 +70,10 @@ public sealed class WorldOverviewSerializationTests
         var json = JsonSerializer.Serialize(response, JsonOptions);
 
         Assert.Contains("\"entityName\":\"Asteroid-1\"", json);
-        Assert.Contains("\"x\":10", json);
-        Assert.Contains("\"y\":20", json);
+        Assert.Contains("\"glyph\":\"g-rock\"", json);
         Assert.Contains("\"substanceName\":\"Anchor\"", json);
+        Assert.DoesNotContain("\"x\":", json);
+        Assert.DoesNotContain("\"y\":", json);
         // QuantumMass должен сериализоваться как строка
         Assert.Contains("\"amount\":\"999000000000000000\"", json);
     }
@@ -87,16 +87,14 @@ public sealed class WorldOverviewSerializationTests
             PlayerShip = new PlayerShipCoordinatesDto
             {
                 EntityId = new EntityId(ulong.MaxValue),
-                X = long.MaxValue,
-                Y = long.MinValue
+                Glyph = "g-max"
             },
             SubstanceLocations =
             [
                 new SubstanceLocationDto
                 {
                     EntityName = "MaxEntity",
-                    X = 0,
-                    Y = 0,
+                    Glyph = "g-zero",
                     SubstanceName = "Anomaly",
                     Amount = new QuantumMass(UInt128.MaxValue)
                 }
@@ -109,9 +107,11 @@ public sealed class WorldOverviewSerializationTests
         Assert.Contains($"\"entityId\":\"{ulong.MaxValue}\"", json);
         // QuantumMass как строка
         Assert.Contains($"\"amount\":\"{UInt128.MaxValue}\"", json);
-        // Координаты как числа
-        Assert.Contains($"\"x\":{long.MaxValue}", json);
-        Assert.Contains($"\"y\":{long.MinValue}", json);
+        // Вместо сырых координат — только глиф
+        Assert.Contains("\"glyph\":\"g-max\"", json);
+        Assert.Contains("\"glyph\":\"g-zero\"", json);
+        Assert.DoesNotContain("\"x\":", json);
+        Assert.DoesNotContain("\"y\":", json);
     }
 
     [Fact]
@@ -138,8 +138,7 @@ public sealed class WorldOverviewSerializationTests
             PlayerShip = new PlayerShipCoordinatesDto
             {
                 EntityId = new EntityId(777),
-                X = 123,
-                Y = 456
+                Glyph = "g-777"
             },
             EntityTemplateCounts =
             [
@@ -151,8 +150,7 @@ public sealed class WorldOverviewSerializationTests
                 new SubstanceLocationDto
                 {
                     EntityName = "Star-1",
-                    X = 500,
-                    Y = 100,
+                    Glyph = "g-star",
                     SubstanceName = "Impulse",
                     Amount = new QuantumMass(1_000_000)
                 }
@@ -166,8 +164,7 @@ public sealed class WorldOverviewSerializationTests
         Assert.Equal(original.IsWorldGenerated, deserialized.IsWorldGenerated);
         Assert.NotNull(deserialized.PlayerShip);
         Assert.Equal(original.PlayerShip.EntityId, deserialized.PlayerShip.EntityId);
-        Assert.Equal(original.PlayerShip.X, deserialized.PlayerShip.X);
-        Assert.Equal(original.PlayerShip.Y, deserialized.PlayerShip.Y);
+        Assert.Equal(original.PlayerShip.Glyph, deserialized.PlayerShip.Glyph);
         Assert.Equal(original.EntityTemplateCounts.Count, deserialized.EntityTemplateCounts.Count);
         Assert.Equal(original.SubstanceLocations.Count, deserialized.SubstanceLocations.Count);
     }

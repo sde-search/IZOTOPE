@@ -4,7 +4,7 @@ using Izotope.Core.Constants;
 namespace Izotope.Server.Features.WorldOverview;
 
 /// <summary>
-/// Карточка одной сущности мира: чертёж, координаты и состав из <c>world_entities.slots</c>.
+/// Карточка одной сущности мира: чертёж, стабильный глиф сектора и состав из <c>world_entities.slots</c>.
 /// Публичная, только чтение. Все 128-битные значения — строками.
 /// </summary>
 public sealed class WorldEntityDetailsDto
@@ -26,11 +26,9 @@ public sealed class WorldEntityDetailsDto
     [JsonPropertyName("parentEntityId")]
     public EntityId? ParentEntityId { get; init; }
 
-    [JsonPropertyName("x")]
-    public long X { get; init; }
-
-    [JsonPropertyName("y")]
-    public long Y { get; init; }
+    /// <summary>Стабильный глиф сектора (координаты скрыты).</summary>
+    [JsonPropertyName("glyph")]
+    public required string Glyph { get; init; }
 
     /// <summary>Сумма масс всех ячеек состава; при пустых слотах — <c>"0"</c>.</summary>
     [JsonPropertyName("totalMass")]

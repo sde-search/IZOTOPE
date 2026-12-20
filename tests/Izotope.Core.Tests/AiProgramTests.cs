@@ -24,7 +24,7 @@ public class AiProgramTests
             Repeat = true,
             Steps =
             [
-                new AiStep { Type = "fly_to", X = 100, Y = -200 },
+                new AiStep { Type = "fly_to", Glyph = "⟨g-target⟩" },
                 new AiStep { Type = "mine", Property = "  Mining.T1 " },
                 new AiStep { Type = "wait", Hours = 720 },
             ],
@@ -40,7 +40,7 @@ public class AiProgramTests
         {
             Name = new string('а', 81),
             Steps = Enumerable.Range(0, 21)
-                .Select(_ => new AiStep { Type = "fly_to" })
+                .Select(_ => new AiStep { Type = "fly_to", Glyph = "⟨g⟩" })
                 .ToList(),
         };
         var errors = AiProgramRules.Validate(tooMany);
@@ -53,6 +53,7 @@ public class AiProgramTests
             Steps =
             [
                 new AiStep { Type = "explode" },
+                new AiStep { Type = "fly_to", Glyph = "" },
                 new AiStep { Type = "wait", Hours = 0 },
                 new AiStep { Type = "wait", Hours = 721 },
                 new AiStep { Type = "mine", Property = "speed" },
@@ -65,6 +66,7 @@ public class AiProgramTests
         Assert.Equal(2, stepErrors.Count(error => error.Contains("часы", StringComparison.Ordinal)));
         Assert.Contains(stepErrors, error => error.Contains("начинаться с mining.", StringComparison.Ordinal));
         Assert.Contains(stepErrors, error => error.Contains("ключом из", StringComparison.Ordinal));
+        Assert.Contains(stepErrors, error => error.Contains("нужен глиф", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -85,7 +87,7 @@ public class AiProgramTests
             Name = "  Бот  ",
             Steps =
             [
-                new AiStep { Type = " FLY_TO ", X = 1, Y = 2 },
+                new AiStep { Type = " FLY_TO ", Glyph = " ⟨g⟩ " },
                 new AiStep { Type = " Mine ", Property = " MINING.T3 " },
             ],
         };
@@ -94,6 +96,7 @@ public class AiProgramTests
 
         Assert.Equal("Бот", normalized.Name);
         Assert.Equal("fly_to", normalized.Steps[0].Type);
+        Assert.Equal("⟨g⟩", normalized.Steps[0].Glyph);
         Assert.Equal("mine", normalized.Steps[1].Type);
         Assert.Equal("mining.t3", normalized.Steps[1].Property);
     }
@@ -103,9 +106,9 @@ public class AiProgramTests
     {
         var json = """
             {"name":" Бот ","repeat":true,"steps":[
-              {"type":"fly_to","x":10,"y":20,"hours":0,"property":""},
-              {"type":"mine","x":0,"y":0,"hours":0,"property":" MINING.T2 "},
-              {"type":"wait","x":0,"y":0,"hours":12,"property":""}
+              {"type":"fly_to","glyph":"⟨g1⟩","hours":0,"property":""},
+              {"type":"mine","glyph":"","hours":0,"property":" MINING.T2 "},
+              {"type":"wait","glyph":"","hours":12,"property":""}
             ]}
             """;
 
@@ -115,11 +118,15 @@ public class AiProgramTests
         Assert.True(parsed.Repeat);
         Assert.Equal(3, parsed.Steps.Count);
         Assert.Equal("mining.t2", parsed.Steps[1].Property);
+        Assert.Equal("⟨g1⟩", parsed.Steps[0].Glyph);
 
         var serialized = AiProgramRules.Serialize(parsed);
         Assert.Contains("\"name\":\"Бот\"", serialized, StringComparison.Ordinal);
         Assert.Contains("\"repeat\":true", serialized, StringComparison.Ordinal);
         Assert.Contains("\"type\":\"fly_to\"", serialized, StringComparison.Ordinal);
+        Assert.Contains("\"glyph\":\"⟨g1⟩\"", serialized, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"x\":", serialized, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"y\":", serialized, StringComparison.Ordinal);
         Assert.Contains("\"hours\":12", serialized, StringComparison.Ordinal);
         Assert.Equal(parsed.Steps[2].Hours, AiProgramRules.Parse(serialized)!.Steps[2].Hours);
     }
@@ -164,8 +171,7 @@ public class AiProgramTests
             Status = "mining",
             Message = "Добыча: mining.t1",
             LastTickTurn = 42,
-            LastX = -10,
-            LastY = 20,
+            LastPositionGlyph = "⟨g-pos⟩",
             StuckTicks = 1,
         };
 
@@ -181,10 +187,20 @@ public class AiProgramTests
         Assert.Equal(2, parsed.WaitTurns);
         Assert.Equal("mining", parsed.Status);
         Assert.Equal(42, parsed.LastTickTurn);
-        Assert.Equal(-10, parsed.LastX);
-        Assert.Equal(20, parsed.LastY);
+        Assert.Equal("⟨g-pos⟩", parsed.LastPositionGlyph);
         Assert.Equal(1, parsed.StuckTicks);
         Assert.Equal("mining.t1", parsed.Program.Steps[0].Property);
+    }
+
+    [Fact]
+    public void Legacy_state_with_lastX_lastY_parses_without_throwing()
+    {
+        var legacy = AiStateJson.Parse(
+            "{\"program\":null,\"enabled\":true,\"lastTickTurn\":5,\"lastX\":-10,\"lastY\":20}");
+
+        Assert.True(legacy.Enabled);
+        Assert.Equal(5, legacy.LastTickTurn);
+        Assert.Equal("", legacy.LastPositionGlyph);
     }
 
     [Fact]

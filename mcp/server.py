@@ -218,7 +218,7 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "izotope_entity",
-        "description": "Карточка сущности по id: имя, чертёж, координаты, состав ячеек и свойства. id передавай строкой.",
+        "description": "Карточка сущности по id: имя, чертёж, стабильный глиф сектора, состав ячеек и свойства. id передавай строкой.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -260,7 +260,7 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "izotope_ai_set_program",
-        "description": "Сохранить (и при желании запустить) программу ИИ на объекте со свойством ai. Шаги: fly_to {x,y}, mine {property}, wait {hours}. 1..20 шагов, name до 80 символов. У объекта должно быть свойство с ключом из списка автоматизируемых (automatable) для шага mine.",
+        "description": "Сохранить (и при желании запустить) программу ИИ на объекте со свойством ai. Шаги: fly_to {glyph}, mine {property}, wait {hours}. 1..20 шагов, name до 80 символов. У объекта должно быть свойство с ключом из списка автоматизируемых (automatable) для шага mine.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -271,13 +271,12 @@ TOOLS: list[dict[str, Any]] = [
                     "type": "array",
                     "minItems": 1,
                     "maxItems": 20,
-                    "description": "Шаги программы: fly_to (x, y), mine (property), wait (hours).",
+                    "description": "Шаги программы: fly_to (glyph), mine (property), wait (hours).",
                     "items": {
                         "type": "object",
                         "properties": {
                             "type": {"type": "string", "enum": ["fly_to", "mine", "wait"]},
-                            "x": {"type": "integer", "description": "Цель полёта, X (для fly_to)."},
-                            "y": {"type": "integer", "description": "Цель полёта, Y (для fly_to)."},
+                            "glyph": {"type": "string", "minLength": 1, "description": "Стабильный глиф целевого сектора целиком, ⟨...⟩ (для fly_to)."},
                             "hours": {"type": "integer", "minimum": 1, "maximum": 720, "description": "Часов ожидания (для wait)."},
                             "property": {"type": "string", "description": "Ключ свойства добычи, например mining.t1 (для mine)."},
                         },
@@ -524,13 +523,13 @@ def build_ai_program(args: dict[str, Any]) -> tuple[dict[str, Any], bool | None]
         if step_type not in AI_STEP_TYPES:
             raise ValueError(f"шаг {index}: type должен быть fly_to, mine или wait")
         if step_type == "fly_to":
-            x, y = raw.get("x"), raw.get("y")
-            if not _is_int(x) or not _is_int(y):
-                raise ValueError(f"шаг {index} (fly_to): x и y должны быть целыми числами")
-            extra = set(raw) - {"type", "x", "y"}
+            glyph = raw.get("glyph")
+            if not isinstance(glyph, str) or not glyph.strip():
+                raise ValueError(f"шаг {index} (fly_to): glyph должен быть непустым глифом сектора (⟨...⟩)")
+            extra = set(raw) - {"type", "glyph"}
             if extra:
                 raise ValueError(f"шаг {index} (fly_to): лишние поля {', '.join(sorted(extra))}")
-            steps.append({"type": "fly_to", "x": x, "y": y})
+            steps.append({"type": "fly_to", "glyph": glyph.strip()})
         elif step_type == "mine":
             prop = raw.get("property")
             if not isinstance(prop, str):

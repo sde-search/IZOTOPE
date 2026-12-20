@@ -13,8 +13,11 @@ public static class WorldOverviewMath
 {
     public static IReadOnlyList<SubstanceLocationDto> SubstanceLocations(
         IEnumerable<WorldEntityRecord> entities,
+        Func<long, long, string> encodeGlyph,
         int limit = 300)
     {
+        ArgumentNullException.ThrowIfNull(entities);
+        ArgumentNullException.ThrowIfNull(encodeGlyph);
         var result = new List<SubstanceLocationDto>(Math.Min(limit, 64));
         foreach (var entity in entities)
         {
@@ -33,8 +36,7 @@ public static class WorldOverviewMath
                 result.Add(new SubstanceLocationDto
                 {
                     EntityName = entity.DisplayName,
-                    X = entity.X,
-                    Y = entity.Y,
+                    Glyph = encodeGlyph(entity.X, entity.Y),
                     SubstanceName = SubstanceNames.GetName(sub),
                     Amount = new QuantumMass(mass),
                     BlueprintId = entity.BlueprintId,

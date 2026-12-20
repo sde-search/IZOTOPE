@@ -3,6 +3,7 @@ using Izotope.Core.Blueprints;
 using Izotope.Core.Constants;
 using Izotope.Core.Mechanics;
 using Izotope.Core.Storage;
+using Izotope.Infrastructure.Glyphs;
 using Izotope.Server.Services;
 
 namespace Izotope.Server.Features.Mechanics.Mining;
@@ -11,8 +12,13 @@ namespace Izotope.Server.Features.Mechanics.Mining;
 public sealed class MiningStatusService
 {
     private readonly IWorldView _world;
+    private readonly GlyphCodec _codec;
 
-    public MiningStatusService(IWorldView world) => _world = world;
+    public MiningStatusService(IWorldView world, GlyphCodec codec)
+    {
+        _world = world;
+        _codec = codec ?? throw new ArgumentNullException(nameof(codec));
+    }
 
     public async Task<MiningStatusResponse> BuildAsync(
         WorldEntityRecord entity,
@@ -129,8 +135,7 @@ public sealed class MiningStatusService
                         Name = target.Target.DisplayName,
                         DisplayName = target.Target.DisplayName,
                         TemplateName = target.Target.TemplateName,
-                        X = target.Target.X,
-                        Y = target.Target.Y,
+                        Glyph = _codec.EncodeStable(target.Target.X, target.Target.Y),
                         DistanceUnits = target.DistanceUnits,
                         InRange = target.InRange,
                         DistanceFactorPermille = target.DistanceFactorPermille,

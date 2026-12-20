@@ -17,8 +17,7 @@ const DETAILS = {
   templateName: 'Planet',
   blueprintId: 'bp_lab_planet_7',
   parentEntityId: '33721',
-  x: 100400,
-  y: 128590,
+  glyph: '⟨g-planet⟩',
   totalMass: '170000000000000000',
   composition: [
     { ledgerId: '2', name: 'T0_precursor01', amount: '42500000000000000' },
@@ -135,6 +134,46 @@ describe('Карточка состава на карте', () => {
     assert.ok(info.includes('Призрак'));
     assert.ok(info.includes('состав недоступен'));
     assert.equal(Object.keys(page.window.state.entityCache).length, 0);
+  });
+
+  test('карта шлёт X-Admin-Key, а курс прокладывается по глифу через /api/glyphs/course', async (t) => {
+    const mapCalls = [];
+    const courseCalls = [];
+    const page = await mapPage(t, {
+      apiKey: 'izo_test',
+      authMe: { shipEntityId: '33720' },
+      worldMap: (target, opts) => {
+        mapCalls.push({ target, opts });
+        return {
+          defaultSpeed: 42,
+          bounds: { minX: -1000, maxX: 1000, minY: -1000, maxY: 1000 },
+          points: [[33761, 1, 'Stuzet 7', 100400, 128590, 'bp_lab_planet_7', '⟨g-target⟩']]
+        };
+      },
+      onRequest: (target, opts, method) => {
+        courseCalls.push({ target, opts, method, body: opts && opts.body ? JSON.parse(opts.body) : null });
+        return { message: 'Курс проложен', glyph: '⟨g-target⟩', speed: 42 };
+      }
+    });
+    assert.ok(mapCalls.length >= 1);
+    assert.equal(mapCalls[0].opts.headers['X-Admin-Key'], 'test-admin-key');
+
+    page.window.state.selected = page.window.state.points[0];
+    await page.window.plotSelectedCourse();
+
+    assert.equal(courseCalls.length, 1);
+    const call = courseCalls[0];
+    assert.ok(call.target.endsWith('/api/glyphs/course'));
+    assert.equal(call.method, 'POST');
+    assert.equal(call.opts.headers.Authorization, 'Bearer izo_test');
+    assert.match(call.opts.headers['Idempotency-Key'] || '', /^[0-9a-f-]{36}$/);
+    assert.deepEqual(call.body, { glyph: '⟨g-target⟩' });
+  });
+
+  test('без ключа админки карта показывает понятную ошибку', async (t) => {
+    const page = await mapPage(t, { adminKeyError: true });
+    const stats = page.document.getElementById('mapStats').textContent;
+    assert.ok(stats.includes('Нет ключа админки'));
   });
 
   test('пустой состав объясняется, а не выглядит ошибкой', async (t) => {

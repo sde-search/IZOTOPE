@@ -33,13 +33,14 @@ public class WorldOverviewMathTests
             BlueprintId = "bp_lab_test",
         };
 
-        var locations = WorldOverviewMath.SubstanceLocations([entity]);
+        var locations = WorldOverviewMath.SubstanceLocations([entity], (x, y) => $"G{x}:{y}");
         var allocations = WorldOverviewMath.AllocatedByTemplate([entity]);
 
         Assert.Contains(locations, item =>
             item.SubstanceName == SubstanceNames.GetName(SubstanceLedgers.Protium)
             && item.Amount.Value == new UInt128(0, 100)
-            && item.BlueprintId == "bp_lab_test");
+            && item.BlueprintId == "bp_lab_test"
+            && item.Glyph == "G10:20");
         Assert.Equal(new UInt128(0, 300), Assert.Single(allocations).AllocatedMass.Value);
         Assert.Equal(EntityTemplates.Planet, Assert.Single(allocations).TemplateName);
     }

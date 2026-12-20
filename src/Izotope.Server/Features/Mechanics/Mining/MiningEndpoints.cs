@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using Izotope.Core.Mechanics;
 using Izotope.Core.Storage;
+using Izotope.Infrastructure.Glyphs;
 using Izotope.Infrastructure.Postgres;
 using Izotope.Server.Models;
 using Izotope.Server.Services;
@@ -21,6 +22,7 @@ public static class MiningEndpoints
             WorldRepository? world,
             PropertyFileStore? properties,
             IWorldView? worldView,
+            GlyphCodec codec,
             CancellationToken ct) =>
         {
             if (!TryGetPlayer(http, out var player))
@@ -41,7 +43,7 @@ public static class MiningEndpoints
                 .Where(candidate => candidate != null)
                 .Select(candidate => candidate!)
                 .ToList();
-            var service = new MiningStatusService(worldView!);
+            var service = new MiningStatusService(worldView!, codec);
             return Results.Ok(await service.BuildAsync(entity, attached, ct));
         });
 

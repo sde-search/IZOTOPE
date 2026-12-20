@@ -1,6 +1,7 @@
 using Izotope.Core.Storage;
 using Izotope.Core.Constants;
 using Izotope.Core.Simulation;
+using Izotope.Infrastructure.Glyphs;
 using Izotope.Infrastructure.Postgres;
 using Izotope.Server.Services;
 using Izotope.Server.Models;
@@ -61,21 +62,15 @@ public static class SignalEndpoint
                 navRepo, antennaRepo, turns, waves, eventsRepo, options, shipStats, fuelProfile, ct);
         });
 
-        app.MapGet("/api/scan/waves", async (SignalWaveRepository waves, CancellationToken ct) =>
+        app.MapGet("/api/scan/waves", async (
+            HttpContext http,
+            SignalWaveRepository waves,
+            GlyphCodec codec,
+            CancellationToken ct) =>
         {
             var active = await waves.GetActiveWavesAsync(ct);
-            return Results.Ok(active.Select(w => new
-            {
-                id = w.Id,
-                kind = w.Kind,
-                originX = w.OriginX,
-                originY = w.OriginY,
-                angleStart = w.AngleStart,
-                angleEnd = w.AngleEnd,
-                speed = w.Speed,
-                currentRadius = w.CurrentRadius,
-                maxRadius = w.MaxRadius,
-            }));
+            var isAdmin = AdminKeyGuard.IsAuthorized(http.Request);
+            return Results.Ok(WaveDescription.Describe(active, codec, isAdmin));
         });
 
         return app;

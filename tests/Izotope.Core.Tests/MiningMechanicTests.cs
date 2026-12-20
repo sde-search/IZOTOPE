@@ -1,3 +1,4 @@
+using Izotope.Infrastructure.Glyphs;
 using System.Text.Json;
 using Izotope.Core.Blueprints;
 using Izotope.Core.Constants;
@@ -20,6 +21,7 @@ public class MiningMechanicTests
     public void Mining_tiers_are_auto_registered_and_old_key_is_gone()
     {
         var services = new ServiceCollection();
+        services.AddSingleton(new GlyphCodec("test-glyph-secret"));
         services.AddPropertyMechanics();
         using var provider = services.BuildServiceProvider();
 

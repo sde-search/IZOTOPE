@@ -1,7 +1,6 @@
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using Izotope.Core.Simulation;
+using Izotope.Server.Services;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -14,8 +13,6 @@ namespace Izotope.Server.Features.Admin;
 /// </summary>
 public static class AdminEndpoint
 {
-    private const string AdminKeyEnv = "IZOTOPE_ADMIN_KEY";
-
     public static IEndpointRouteBuilder MapAdminEndpoints(this IEndpointRouteBuilder app)
     {
         var control = new AdminControlService();
@@ -23,7 +20,7 @@ public static class AdminEndpoint
 
         app.MapGet("/api/admin/auto-key", () =>
         {
-            var key = Environment.GetEnvironmentVariable(AdminKeyEnv);
+            var key = Environment.GetEnvironmentVariable(AdminKeyGuard.AdminKeyEnv);
             if (string.IsNullOrWhiteSpace(key))
                 return Results.Json(new { error = "Администрирование не настроено (нет IZOTOPE_ADMIN_KEY)." }, statusCode: 503);
             return Results.Ok(new { adminKey = key });
@@ -141,30 +138,13 @@ public static class AdminEndpoint
 
     private static IResult? Authorize(HttpRequest request)
     {
-        return AuthorizeWithKey(request, Environment.GetEnvironmentVariable(AdminKeyEnv));
+        return AdminKeyGuard.Authorize(request);
     }
 
     /// <summary>Проверка X-Admin-Key (или Bearer) с заданным ожидаемым ключом; вынесена для тестов.</summary>
     public static IResult? AuthorizeWithKey(HttpRequest request, string? expected)
     {
-        if (string.IsNullOrWhiteSpace(expected))
-            return Results.Json(new { error = "Администрирование не настроено (нет IZOTOPE_ADMIN_KEY)." }, statusCode: 503);
-
-        var provided = request.Headers["X-Admin-Key"].FirstOrDefault();
-        if (string.IsNullOrWhiteSpace(provided))
-        {
-            var auth = request.Headers.Authorization.FirstOrDefault();
-            if (auth != null && auth.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
-                provided = auth["Bearer ".Length..].Trim();
-        }
-        if (string.IsNullOrWhiteSpace(provided))
-            return Results.Unauthorized();
-
-        var a = Encoding.UTF8.GetBytes(provided);
-        var b = Encoding.UTF8.GetBytes(expected);
-        if (a.Length != b.Length || !CryptographicOperations.FixedTimeEquals(a, b))
-            return Results.Unauthorized();
-        return null;
+        return AdminKeyGuard.AuthorizeWithKey(request, expected);
     }
 
     private static IResult? RequireIdempotency(HttpRequest request)

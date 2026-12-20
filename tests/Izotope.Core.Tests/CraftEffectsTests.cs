@@ -1,3 +1,4 @@
+using Izotope.Infrastructure.Glyphs;
 using Izotope.Core.Blueprints;
 using Izotope.Core.Constants;
 using Izotope.Core.Mechanics;
@@ -21,6 +22,7 @@ public class CraftEffectsTests
     public void Add_property_mechanics_registers_craft_effect_handlers()
     {
         var services = new ServiceCollection();
+        services.AddSingleton(new GlyphCodec("test-glyph-secret"));
         services.AddPropertyMechanics();
         using var provider = services.BuildServiceProvider();
 

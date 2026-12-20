@@ -3,6 +3,7 @@ using Izotope.Core.Blueprints;
 using Izotope.Core.Constants;
 using Izotope.Core.Mechanics.Ai;
 using Izotope.Core.Storage;
+using Izotope.Infrastructure.Glyphs;
 using Izotope.Server.Features.Mechanics.Ai;
 using Izotope.Server.Models;
 using Microsoft.AspNetCore.Http;
@@ -11,6 +12,8 @@ namespace Izotope.Core.Tests;
 
 public class AiEndpointTests
 {
+    private static readonly GlyphCodec Codec = new("test-glyph-secret");
+
     private static readonly AuthenticatedPlayer Player = new()
     {
         PlayerId = 1001,
@@ -87,6 +90,50 @@ public class AiEndpointTests
         Assert.Empty(AiEndpointRules.ValidateMineSteps(steps, [MiningProperty(true)]));
         Assert.Empty(AiEndpointRules.ValidateMineSteps(
             [new AiStep { Type = "wait", Hours = 1 }], []));
+    }
+
+    [Fact]
+    public void ValidateFlyToSteps_requires_readable_glyph()
+    {
+        var valid = new AiStep[]
+        {
+            new() { Type = "fly_to", Glyph = Codec.EncodeStable(10, 20) },
+            new() { Type = "wait", Hours = 1 },
+        };
+        Assert.Empty(AiEndpointRules.ValidateFlyToSteps(valid, Codec));
+
+        var invalid = new AiStep[]
+        {
+            new() { Type = "fly_to", Glyph = "" },
+            new() { Type = "fly_to", Glyph = "не глиф" },
+        };
+        var errors = AiEndpointRules.ValidateFlyToSteps(invalid, Codec).ToList();
+        Assert.Equal(2, errors.Count);
+        Assert.All(errors, error => Assert.Contains("Глиф не читается", error, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void DescribeStatus_returns_fly_to_glyph_without_raw_coordinates()
+    {
+        var glyph = Codec.EncodeStable(10, 20);
+        var state = new AiState
+        {
+            Program = new AiProgram
+            {
+                Name = "Бот",
+                Steps = [new AiStep { Type = "fly_to", Glyph = glyph }],
+            },
+            Enabled = true,
+            StepIndex = 0,
+            Status = "flying",
+        };
+
+        var json = Json(AiStatusDescriber.DescribeStatus(10, [Property("ai")], state));
+        var step = json.GetProperty("currentStep");
+        Assert.Equal("fly_to", step.GetProperty("type").GetString());
+        Assert.Equal(glyph, step.GetProperty("glyph").GetString());
+        Assert.False(step.TryGetProperty("x", out _));
+        Assert.False(step.TryGetProperty("y", out _));
     }
 
     [Fact]

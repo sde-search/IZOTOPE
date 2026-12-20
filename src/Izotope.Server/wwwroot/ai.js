@@ -193,7 +193,7 @@ function aiRenderObjects() {
     var id = String(obj.id);
     var name = obj.name || obj.displayName || ('Объект #' + id);
     var kind = obj.isShip ? 'корабль' : (obj.templateName || 'объект');
-    var meta = kind + ' · #' + id + ' · X ' + obj.x + ', Y ' + obj.y;
+    var meta = kind + ' · #' + id + ' · Сектор: ' + (obj.glyph || '—');
     var active = String(AI.entityId || '') === id;
     return '<button type="button" class="ai-object-item' + (active ? ' active' : '') +
       '" data-ai-object="' + aiEscape(id) + '">' +
@@ -251,7 +251,7 @@ async function selectAiObject(id, name) {
 }
 
 function aiStepTitle(type) {
-  if (type === 'fly_to') return 'Полёт к координатам';
+  if (type === 'fly_to') return 'Полёт к глифу';
   if (type === 'mine') return 'Добыча';
   if (type === 'wait') return 'Ожидание';
   return String(type || 'Шаг');
@@ -296,8 +296,8 @@ function aiRenderSteps() {
     var body = '';
     if (step.type === 'fly_to') {
       body = '<div class="ai-step-body">' +
-        '<label>X<input type="text" data-step-field="x" value="' + aiEscape(step.x) + '" placeholder="0"></label>' +
-        '<label>Y<input type="text" data-step-field="y" value="' + aiEscape(step.y) + '" placeholder="0"></label>' +
+        '<label>Глиф<input type="text" data-step-field="glyph" value="' + aiEscape(step.glyph) +
+        '" placeholder="⟨...⟩" autocomplete="off"></label>' +
         '</div>';
     } else if (step.type === 'mine') {
       var options = aiMineOptionsHtml(step.property);
@@ -345,8 +345,7 @@ function aiDraftStep(step) {
   if (step.type === 'fly_to') {
     return {
       type: 'fly_to',
-      x: step.x === null || step.x === undefined ? '' : String(step.x),
-      y: step.y === null || step.y === undefined ? '' : String(step.y)
+      glyph: step.glyph === null || step.glyph === undefined ? '' : String(step.glyph)
     };
   }
   if (step.type === 'mine') {
@@ -476,7 +475,7 @@ function addAiStep(type) {
   }
   var step;
   if (type === 'fly_to') {
-    step = { type: 'fly_to', x: '', y: '' };
+    step = { type: 'fly_to', glyph: '' };
   } else if (type === 'mine') {
     var list = aiMiningProperties();
     step = { type: 'mine', property: list.length ? String(list[0].reader) : '' };
@@ -521,17 +520,11 @@ function buildAiProgram() {
     var step = steps[i];
     var label = 'Шаг ' + (i + 1) + ' (' + aiStepTitle(step.type) + ')';
     if (step.type === 'fly_to') {
-      var rawX = String(step.x === null || step.x === undefined ? '' : step.x).trim();
-      var rawY = String(step.y === null || step.y === undefined ? '' : step.y).trim();
-      if (!/^-?\d+$/.test(rawX) || !/^-?\d+$/.test(rawY)) {
-        throw new Error(label + ': координаты X и Y — целые числа.');
+      var glyph = String(step.glyph === null || step.glyph === undefined ? '' : step.glyph).trim();
+      if (!glyph) {
+        throw new Error(label + ': укажите глиф сектора.');
       }
-      var x = Number(rawX);
-      var y = Number(rawY);
-      if (!Number.isSafeInteger(x) || !Number.isSafeInteger(y)) {
-        throw new Error(label + ': координаты вне допустимого диапазона.');
-      }
-      result.push({ type: 'fly_to', x: x, y: y });
+      result.push({ type: 'fly_to', glyph: glyph });
     } else if (step.type === 'mine') {
       var property = String(step.property === null || step.property === undefined ? '' : step.property).trim();
       if (!property) throw new Error(label + ': выберите свойство добычи.');

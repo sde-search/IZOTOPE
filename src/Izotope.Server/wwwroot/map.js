@@ -27,6 +27,7 @@ var state = {
   speed: 42,
   ship: null,       // { x, y, targetX, targetY, isInTransit, speed, currentTurn, remainingDistance, estimatedTicks }
   apiKey: '',
+  adminKey: '',
   ownedObjects: [], // сущности игрока из /api/mechanics/objects
   ownedMap: {},     // entityId (строка) -> объект списка
   ownedLoaded: false,
@@ -570,8 +571,13 @@ async function loadDensity(ledgerId) {
   var hud = document.getElementById('densityHudText');
   if (hud) hud.textContent = 'Расчёт слоя...';
   try {
-    var res = await fetch('/api/world/map/density?ledgerId=' + encodeURIComponent(key));
-    if (!res.ok) return;
+    var res = await fetch('/api/world/map/density?ledgerId=' + encodeURIComponent(key), {
+      headers: { 'X-Admin-Key': state.adminKey || '' }
+    });
+    if (!res.ok) {
+      if (hud) hud.textContent = 'Слой недоступен (HTTP ' + res.status + ').';
+      return;
+    }
     var data = await res.json();
     state.densityCache[key] = data;
     state.density = data;
@@ -737,6 +743,21 @@ async function resolveApiKey() {
   }
 }
 
+async function resolveAdminKey() {
+  try {
+    var res = await fetch('/api/admin/auto-key');
+    if (!res.ok) return '';
+    var d = await res.json();
+    if (d && d.adminKey) {
+      state.adminKey = String(d.adminKey);
+      return state.adminKey;
+    }
+  } catch (err) {
+    // ключ админки недоступен — покажем понятную ошибку при старте
+  }
+  return '';
+}
+
 function updateObjectPanelButton() {
   var btn = document.getElementById('objectPanelBtn');
   if (!btn) return;
@@ -798,7 +819,10 @@ async function loadOwnedObjects() {
 async function refreshShip() {
   if (!state.apiKey) return;
   var res = await fetch('/api/navigation/status', {
-    headers: { Authorization: 'Bearer ' + state.apiKey },
+    headers: {
+      Authorization: 'Bearer ' + state.apiKey,
+      'X-Admin-Key': state.adminKey || '',
+    },
   });
   if (!res.ok) return;
   var d = await res.json();
@@ -818,13 +842,16 @@ async function refreshShip() {
     if (state.points[i][1] === KIND_SHIP) {
       state.points[i][3] = d.currentX;
       state.points[i][4] = d.currentY;
+      if (d.currentGlyph) state.points[i][6] = d.currentGlyph;
       break;
     }
   }
   renderShipHud();
   renderSelection();
   try {
-    var wRes = await fetch('/api/scan/waves');
+    var wRes = await fetch('/api/scan/waves', {
+      headers: { 'X-Admin-Key': state.adminKey || '' },
+    });
     if (wRes.ok) state.waves = await wRes.json();
   } catch {}
   draw();
@@ -833,14 +860,33 @@ async function refreshShip() {
 async function plotSelectedCourse() {
   if (!state.selected || !state.apiKey) return;
   var msg = document.getElementById('courseMsg');
+  var glyph = state.selected[6];
+  if (!glyph) {
+    msg.className = 'hud-msg err';
+    msg.textContent = 'У выбранной точки нет глифа сектора.';
+    return;
+  }
   try {
-    var res = await fetch('/api/navigation/course', {
+    var idem = '';
+    try {
+      if (typeof uiIdempotencyKey === 'function') idem = uiIdempotencyKey();
+      else if (typeof izoIdempotencyKey === 'function') idem = izoIdempotencyKey();
+    } catch (err) {
+      idem = '';
+    }
+    if (!idem) {
+      msg.className = 'hud-msg err';
+      msg.textContent = 'Не удалось создать Idempotency-Key для курса.';
+      return;
+    }
+    var res = await fetch('/api/glyphs/course', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Authorization: 'Bearer ' + state.apiKey,
+        'Idempotency-Key': idem,
       },
-      body: JSON.stringify({ targetX: state.selected[3], targetY: state.selected[4] }),
+      body: JSON.stringify({ glyph: glyph }),
     });
     var d = await res.json().catch(function() { return {}; });
     if (!res.ok) {
@@ -975,8 +1021,25 @@ window.addEventListener('resize', resizeCanvas);
 async function init() {
   resizeCanvas();
   await resolveApiKey();
+  await resolveAdminKey();
+  if (!state.adminKey) {
+    var noKeyStats = document.getElementById('mapStats');
+    if (noKeyStats) {
+      noKeyStats.textContent = 'Нет ключа админки (/api/admin/auto-key недоступен). Карта — админ-инструмент.';
+    }
+    return;
+  }
 
-  var res = await fetch('/api/world/map');
+  var res = await fetch('/api/world/map', {
+    headers: { 'X-Admin-Key': state.adminKey },
+  });
+  if (!res.ok) {
+    var statsEl = document.getElementById('mapStats');
+    if (statsEl) {
+      statsEl.textContent = 'Карта недоступна (HTTP ' + res.status + '). Проверьте ключ админки.';
+    }
+    return;
+  }
   var data = await res.json();
   state.points = data.points || [];
   if (data.bounds) state.bounds = data.bounds;

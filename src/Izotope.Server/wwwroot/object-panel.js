@@ -15,6 +15,12 @@ function opEscape(value) {
   });
 }
 
+function opGlyphHtml(glyph) {
+  if (!glyph) return '—';
+  if (typeof glyphUnit === 'function') return glyphUnit(glyph);
+  return '<span class="glyph-unit"><span class="glyph-badge">' + opEscape(glyph) + '</span></span>';
+}
+
 function opFmtBig(value) {
   return value === null || value === undefined ? '' : String(value).trim();
 }
@@ -169,8 +175,8 @@ async function renderObjectOverview(body) {
   rows.push('<div class="object-panel-row"><span class="object-panel-k">Тип:</span> ' + opEscape(d.templateName || '—') + '</div>');
   rows.push('<div class="object-panel-row"><span class="object-panel-k">ID:</span> ' +
     opEscape(d.id !== undefined && d.id !== null ? d.id : id) + '</div>');
-  rows.push('<div class="object-panel-row"><span class="object-panel-k">Координаты:</span> X ' +
-    opEscape(d.x) + ', Y ' + opEscape(d.y) + '</div>');
+  rows.push('<div class="object-panel-row"><span class="object-panel-k">Сектор:</span> ' +
+    opGlyphHtml(d.glyph) + '</div>');
   rows.push('<div class="object-panel-row"><span class="object-panel-k">Масса:</span> ' +
     opEscape(opFmtBig(d.totalMass) || '0') + ' квант</div>');
   rows.push('<div class="object-panel-row"><span class="object-panel-k">Чертёж:</span> ' +
@@ -225,7 +231,8 @@ function opChannelHtml(c) {
   if (t) {
     parts.push('<div class="object-panel-row"><span class="object-panel-k">Цель:</span> ' +
       opEscape(t.name || t.displayName || ('#' + (t.id !== undefined ? t.id : ''))) + ' (' +
-      opEscape(t.templateName || '—') + ')</div>');
+      opEscape(t.templateName || '—') + ')' +
+      (t.glyph ? ' · ' + opGlyphHtml(t.glyph) : '') + '</div>');
     parts.push('<div class="object-panel-row"><span class="object-panel-k">Дистанция:</span> ' +
       opEscape(t.distanceUnits) + ' ед., фактор ' + opEscape(t.distanceFactorPermille) + '‰, ' +
       (t.inRange ? 'в радиусе' : 'вне радиуса') + '</div>');

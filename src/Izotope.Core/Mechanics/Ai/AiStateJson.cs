@@ -7,7 +7,7 @@ namespace Izotope.Core.Mechanics.Ai;
 public static class AiStateJson
 {
     public const string Empty =
-        "{\"program\":null,\"enabled\":false,\"stepIndex\":0,\"waitTurns\":0,\"status\":\"idle\",\"message\":\"\",\"lastTickTurn\":0,\"lastX\":0,\"lastY\":0,\"stuckTicks\":0}";
+        "{\"program\":null,\"enabled\":false,\"stepIndex\":0,\"waitTurns\":0,\"status\":\"idle\",\"message\":\"\",\"lastTickTurn\":0,\"lastPositionGlyph\":\"\",\"stuckTicks\":0}";
 
     private static readonly JsonSerializerOptions Json = new()
     {
@@ -40,6 +40,7 @@ public static class AiStateJson
         state.Program = AiProgramRules.Normalize(state.Program);
         state.Status = string.IsNullOrWhiteSpace(state.Status) ? "idle" : state.Status.Trim();
         state.Message ??= "";
+        state.LastPositionGlyph ??= "";
         if (state.StepIndex < 0)
             state.StepIndex = 0;
         if (state.WaitTurns < 0)

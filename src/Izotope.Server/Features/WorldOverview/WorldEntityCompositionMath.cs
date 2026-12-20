@@ -3,6 +3,7 @@ using Izotope.Core.Blueprints;
 using Izotope.Core.Constants;
 using Izotope.Core.Storage;
 using Izotope.Infrastructure.Blueprints;
+using Izotope.Infrastructure.Glyphs;
 using Izotope.Infrastructure.Postgres;
 
 namespace Izotope.Server.Features.WorldOverview;
@@ -23,9 +24,10 @@ public static class WorldEntityCompositionMath
     /// Карточка сущности. Пустые или битые слоты дают <c>composition: []</c> и <c>totalMass: 0</c>,
     /// сама сущность при этом остаётся доступной.
     /// </summary>
-    public static WorldEntityDetailsDto Describe(WorldEntityRecord record)
+    public static WorldEntityDetailsDto Describe(WorldEntityRecord record, GlyphCodec codec)
     {
         ArgumentNullException.ThrowIfNull(record);
+        ArgumentNullException.ThrowIfNull(codec);
 
         var composition = new List<EntityCompositionLineDto>();
         var total = UInt128.Zero;
@@ -54,8 +56,7 @@ public static class WorldEntityCompositionMath
             TemplateName = record.TemplateName,
             BlueprintId = record.BlueprintId,
             ParentEntityId = record.ParentEntityId is { } parent ? new EntityId((ulong)parent) : null,
-            X = record.X,
-            Y = record.Y,
+            Glyph = codec.EncodeStable(record.X, record.Y),
             TotalMass = new QuantumMass(total),
             Composition = composition,
             Properties = record.Properties,

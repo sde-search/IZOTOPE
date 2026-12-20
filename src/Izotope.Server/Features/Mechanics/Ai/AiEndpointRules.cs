@@ -2,6 +2,7 @@ using System.Globalization;
 using Izotope.Core.Blueprints;
 using Izotope.Core.Mechanics.Ai;
 using Izotope.Core.Storage;
+using Izotope.Infrastructure.Glyphs;
 using Izotope.Infrastructure.Postgres;
 using Izotope.Server.Models;
 using Izotope.Server.Services;
@@ -125,6 +126,26 @@ public static class AiEndpointRules
                 yield return $"Шаг {i + 1} (mine): у сущности нет свойства «{step.Property}».";
             else if (!property.Automatable)
                 yield return $"Шаг {i + 1} (mine): свойство «{step.Property}» не отмечено как «Доступно для ИИ».";
+        }
+    }
+
+
+    public static IEnumerable<string> ValidateFlyToSteps(
+        IReadOnlyList<AiStep> steps,
+        GlyphCodec codec)
+    {
+        ArgumentNullException.ThrowIfNull(codec);
+        for (var i = 0; i < steps.Count; i++)
+        {
+            var step = steps[i];
+            if (!string.Equals(step.Type, "fly_to", StringComparison.Ordinal))
+                continue;
+
+            if (string.IsNullOrWhiteSpace(step.Glyph)
+                || !codec.TryDecode(step.Glyph, out _, out _))
+            {
+                yield return $"Шаг {i + 1} (fly_to): Глиф не читается.";
+            }
         }
     }
 

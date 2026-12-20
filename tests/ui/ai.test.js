@@ -54,7 +54,7 @@ describe('страница ИИ', () => {
         message: 'К цели',
         stepIndex: 0,
         stepsTotal: 2,
-        currentStep: { type: 'fly_to', x: 1, y: 2 }
+        currentStep: { type: 'fly_to', glyph: '⟨g-step⟩' }
       })
     });
     const { document } = page;
@@ -83,7 +83,7 @@ describe('страница ИИ', () => {
         name: 'Буровая программа',
         repeat: true,
         steps: [
-          { type: 'fly_to', x: -1500, y: 2500 },
+          { type: 'fly_to', glyph: '⟨g-target⟩' },
           { type: 'mine', property: 'mining.t1' }
         ]
       }
@@ -104,12 +104,11 @@ describe('страница ИИ', () => {
     document.getElementById('aiAddFly').click();
     const flyRow = document.querySelector('#aiSteps .ai-step[data-step-type="fly_to"]');
     assert.ok(flyRow, 'шаг полёта добавлен');
-    const xInput = flyRow.querySelector('[data-step-field="x"]');
-    const yInput = flyRow.querySelector('[data-step-field="y"]');
-    xInput.value = '-1500';
-    xInput.dispatchEvent(new window.Event('input', { bubbles: true }));
-    yInput.value = '2500';
-    yInput.dispatchEvent(new window.Event('input', { bubbles: true }));
+    const glyphInput = flyRow.querySelector('[data-step-field="glyph"]');
+    assert.ok(glyphInput, 'поле глифа есть');
+    assert.equal(flyRow.querySelector('[data-step-field="x"]'), null);
+    glyphInput.value = '⟨g-target⟩';
+    glyphInput.dispatchEvent(new window.Event('input', { bubbles: true }));
 
     document.getElementById('aiAddMine').click();
     const mineRow = document.querySelector('#aiSteps .ai-step[data-step-type="mine"]');
@@ -135,7 +134,7 @@ describe('страница ИИ', () => {
         name: 'Буровая программа',
         repeat: true,
         steps: [
-          { type: 'fly_to', x: -1500, y: 2500 },
+          { type: 'fly_to', glyph: '⟨g-target⟩' },
           { type: 'mine', property: 'mining.t1' }
         ]
       },
@@ -143,6 +142,19 @@ describe('страница ИИ', () => {
     });
     assert.ok(statusCalls >= 2, 'после сохранения статус перечитан');
     assert.ok(document.getElementById('aiMsg').textContent.includes('сохранена'));
+  });
+
+  test('шаг fly_to без глифа не отправляется и показывает ошибку', async (t) => {
+    let sent = false;
+    const page = await aiPage(t, {
+      aiStatus: aiStatus({ enabled: true }),
+      aiProgram: () => { sent = true; return aiStatus({ enabled: true }); }
+    });
+    const { window, document } = page;
+    document.getElementById('aiAddFly').click();
+    await window.saveAiProgram();
+    assert.equal(sent, false);
+    assert.ok(document.getElementById('aiMsg').textContent.includes('глиф'));
   });
 
   test('снятая галочка «Включена» отправляет enabled:false', async (t) => {

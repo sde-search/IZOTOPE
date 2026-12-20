@@ -1,4 +1,5 @@
 using Izotope.Core.Storage;
+using Izotope.Infrastructure.Glyphs;
 using Izotope.Infrastructure.Postgres;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -31,6 +32,7 @@ public static class WorldOverviewEndpoint
             services.AddSingleton<IWorldOverviewProvider>(sp =>
                 new PgWorldOverviewProvider(
                     sp.GetRequiredService<WorldRepository>(),
+                    sp.GetRequiredService<GlyphCodec>(),
                     sp.GetRequiredService<PlayerRepository>(),
                     sp.GetService<ILedgerService>(),
                     substanceLedgerId));

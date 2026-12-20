@@ -140,12 +140,48 @@ function installFetch(window, {
   aiStatus, aiProgram, aiControl, aiClear,
   ownedObjects, miningStatus, miningSettings,
   shipCargo, shipFuel, serverClock,
-  blueprintSamples, worldMap, worldEntity, traitAxes, versionInfo
+  blueprintSamples, worldMap, worldEntity, traitAxes, versionInfo,
+  adminKey, adminKeyError, navigationStatus, scanWaves
 }) {
   window.fetch = async (url, opts) => {
     const target = String(url);
     const method = (opts && opts.method) || 'GET';
     const body = opts && opts.body ? JSON.parse(opts.body) : null;
+
+    if (target.includes('/api/admin/auto-key')) {
+      if (adminKeyError) {
+        return { ok: false, status: 503, json: async () => ({ error: 'Администрирование не настроено.' }) };
+      }
+      return jsonResponse(true, { adminKey: adminKey === undefined ? 'test-admin-key' : adminKey });
+    }
+
+    if (target.includes('/api/navigation/status')) {
+      const answer = typeof navigationStatus === 'function'
+        ? await navigationStatus(target, opts)
+        : navigationStatus;
+      return jsonResponse(true, answer || {
+        shipEntityId: '33720',
+        currentGlyph: '⟨ship⟩',
+        currentX: 0,
+        currentY: 0,
+        isInTransit: false,
+        targetGlyph: null,
+        targetX: null,
+        targetY: null,
+        speed: 42,
+        maxSpeed: 42,
+        speedUnit: 'ед./ч',
+        speedIcon: 'speed',
+        remainingDistance: '0',
+        estimatedTicks: 0,
+        currentTurn: 1
+      });
+    }
+
+    if (target.includes('/api/scan/waves')) {
+      const answer = typeof scanWaves === 'function' ? await scanWaves(target, opts) : scanWaves;
+      return jsonResponse(true, answer || []);
+    }
 
     if (target.includes('/api/version')) {
       const answer = typeof versionInfo === 'function' ? await versionInfo(target) : versionInfo;
@@ -159,7 +195,7 @@ function installFetch(window, {
     }
 
     if (target.includes('/api/world/map')) {
-      if (typeof worldMap === 'function') return jsonResponse(true, await worldMap(target));
+      if (typeof worldMap === 'function') return jsonResponse(true, await worldMap(target, opts));
       return jsonResponse(true, worldMap || {
         defaultSpeed: 42,
         bounds: { minX: -1000, maxX: 1000, minY: -1000, maxY: 1000 },
@@ -455,6 +491,10 @@ async function createLab(options = {}) {
     worldEntity = null,
     traitAxes = null,
     versionInfo = null,
+    adminKey = 'test-admin-key',
+    adminKeyError = false,
+    navigationStatus = null,
+    scanWaves = null,
     // jsdom не реализует canvas: страница с getContext('2d') падает без заглушки.
     beforeScripts = null,
     // jsdom не реализует confirm(): по умолчанию соглашаемся, а тест может отказать.
@@ -485,7 +525,8 @@ async function createLab(options = {}) {
     aiStatus, aiProgram, aiControl, aiClear,
     ownedObjects, miningStatus, miningSettings,
     shipCargo, shipFuel, serverClock,
-    blueprintSamples, worldMap, worldEntity, traitAxes, versionInfo
+    blueprintSamples, worldMap, worldEntity, traitAxes, versionInfo,
+    adminKey, adminKeyError, navigationStatus, scanWaves
   });
   window.confirm = () => confirmResult;
   if (beforeScripts) beforeScripts(window);

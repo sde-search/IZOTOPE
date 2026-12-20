@@ -3,6 +3,7 @@ using Izotope.Core.Constants;
 using Izotope.Core.Mechanics;
 using Izotope.Core.Mechanics.Ai;
 using Izotope.Core.Storage;
+using Izotope.Infrastructure.Glyphs;
 using Izotope.Infrastructure.Mechanics;
 using Izotope.Server.DI;
 using Izotope.Server.Features.Mechanics.Ai;
@@ -13,10 +14,15 @@ namespace Izotope.Core.Tests;
 
 public class AiMechanicTests
 {
+    private static readonly GlyphCodec Codec = new("test-glyph-secret");
+
+    private static string Glyph(long x, long y) => Codec.EncodeStable(x, y);
+
     [Fact]
     public void Ai_is_auto_registered_and_evaluate_returns_flag()
     {
         var services = new ServiceCollection();
+        services.AddSingleton(Codec);
         services.AddPropertyMechanics();
         using var provider = services.BuildServiceProvider();
 
@@ -49,7 +55,8 @@ public class AiMechanicTests
     public async Task Fly_to_emits_course_and_state_and_guard_blocks_repeat_turn()
     {
         var world = new FakeWorld(Entity(10, EntityTemplates.PlayerShip, 0, 0));
-        var program = Program(new AiStep { Type = "fly_to", X = 100, Y = 200 });
+        var targetGlyph = Glyph(100, 200);
+        var program = Program(new AiStep { Type = "fly_to", Glyph = targetGlyph });
         var state = AiStateJson.Serialize(new AiState
         {
             Program = program,
@@ -58,7 +65,7 @@ public class AiMechanicTests
         });
         var runtime = Runtime(state, world, turn: 1);
 
-        var effects = await new AiMechanic().OnTickAsync(runtime);
+        var effects = await new AiMechanic(Codec).OnTickAsync(runtime);
 
         var course = Assert.Single(effects.OfType<SetCourseEffect>());
         Assert.Equal(new EntityId(10), course.Entity);
@@ -70,13 +77,13 @@ public class AiMechanicTests
         Assert.Equal("ai", stateEffect.MechanicKey);
         var parsed = AiStateJson.Parse(stateEffect.Json);
         Assert.Equal("flying", parsed.Status);
-        Assert.Equal("Полёт к (100, 200)", parsed.Message);
+        Assert.Equal($"Полёт к {targetGlyph}", parsed.Message);
+        Assert.DoesNotContain("(100", parsed.Message, StringComparison.Ordinal);
         Assert.Equal(1, parsed.LastTickTurn);
-        Assert.Equal(0, parsed.LastX);
-        Assert.Equal(0, parsed.LastY);
+        Assert.Equal(Glyph(0, 0), parsed.LastPositionGlyph);
         Assert.Equal(0, parsed.StuckTicks);
 
-        var repeated = await new AiMechanic().OnTickAsync(Runtime(stateEffect.Json, world, turn: 1));
+        var repeated = await new AiMechanic(Codec).OnTickAsync(Runtime(stateEffect.Json, world, turn: 1));
         Assert.Empty(repeated);
     }
 
@@ -84,17 +91,16 @@ public class AiMechanicTests
     public async Task Fly_to_marks_blocked_when_ship_does_not_move_for_two_ticks()
     {
         var world = new FakeWorld(Entity(10, EntityTemplates.PlayerShip, 0, 0));
-        var program = Program(new AiStep { Type = "fly_to", X = 100, Y = 200 });
+        var program = Program(new AiStep { Type = "fly_to", Glyph = Glyph(100, 200) });
         var first = new AiState
         {
             Program = program,
             Enabled = true,
             Status = "flying",
             LastTickTurn = 1,
-            LastX = 0,
-            LastY = 0,
+            LastPositionGlyph = Glyph(0, 0),
         };
-        var second = await new AiMechanic().OnTickAsync(
+        var second = await new AiMechanic(Codec).OnTickAsync(
             Runtime(AiStateJson.Serialize(first), world, turn: 2));
 
         var afterSecond = AiStateJson.Parse(Assert.Single(second.OfType<SetStateEffect>()).Json);
@@ -102,7 +108,7 @@ public class AiMechanicTests
         Assert.Equal(1, afterSecond.StuckTicks);
         Assert.Single(second.OfType<SetCourseEffect>());
 
-        var third = await new AiMechanic().OnTickAsync(
+        var third = await new AiMechanic(Codec).OnTickAsync(
             Runtime(AiStateJson.Serialize(afterSecond), world, turn: 3));
 
         Assert.Empty(third.OfType<SetCourseEffect>());
@@ -124,7 +130,7 @@ public class AiMechanicTests
             CargoProperty("100"),
         };
         var program = Program(
-            new AiStep { Type = "fly_to", X = 100, Y = 200 },
+            new AiStep { Type = "fly_to", Glyph = Glyph(100, 200) },
             new AiStep { Type = "mine", Property = "mining.t1" });
         var state = AiStateJson.Serialize(new AiState
         {
@@ -132,14 +138,13 @@ public class AiMechanicTests
             Enabled = true,
             Status = "flying",
             LastTickTurn = 1,
-            LastX = 0,
-            LastY = 0,
+            LastPositionGlyph = Glyph(0, 0),
         });
         var runtime = Runtime(
             state, world, turn: 2, properties: properties,
             cells: [new MaterialFill(new LedgerId(315), new UInt128(0, 10))]);
 
-        var effects = await new AiMechanic().OnTickAsync(runtime);
+        var effects = await new AiMechanic(Codec).OnTickAsync(runtime);
 
         Assert.Empty(effects.OfType<SetCourseEffect>());
         var parsed = AiStateJson.Parse(Assert.Single(effects.OfType<SetStateEffect>()).Json);
@@ -147,8 +152,7 @@ public class AiMechanicTests
         Assert.Equal("mining", parsed.Status);
         Assert.Equal("Добыча: mining.t1", parsed.Message);
         Assert.Equal(2, parsed.LastTickTurn);
-        Assert.Equal(100, parsed.LastX);
-        Assert.Equal(200, parsed.LastY);
+        Assert.Equal(Glyph(100, 200), parsed.LastPositionGlyph);
     }
 
     [Fact]
@@ -163,7 +167,7 @@ public class AiMechanicTests
         });
         var props = new[] { AiProperty(), MiningProperty(automatable: false), CargoProperty("100") };
 
-        var effects = await new AiMechanic().OnTickAsync(Runtime(state, world, turn: 1, properties: props));
+        var effects = await new AiMechanic(Codec).OnTickAsync(Runtime(state, world, turn: 1, properties: props));
 
         var parsed = AiStateJson.Parse(Assert.Single(effects.OfType<SetStateEffect>()).Json);
         Assert.Equal("blocked", parsed.Status);
@@ -192,7 +196,7 @@ public class AiMechanicTests
             state, world, turn: 1, properties: properties,
             cells: [new MaterialFill(new LedgerId(315), new UInt128(0, 10))]);
 
-        var effects = await new AiMechanic().OnTickAsync(runtime);
+        var effects = await new AiMechanic(Codec).OnTickAsync(runtime);
 
         var parsed = AiStateJson.Parse(Assert.Single(effects.OfType<SetStateEffect>()).Json);
         Assert.Equal("blocked", parsed.Status);
@@ -212,7 +216,7 @@ public class AiMechanicTests
             Enabled = true,
         });
 
-        var effects = await new AiMechanic().OnTickAsync(
+        var effects = await new AiMechanic(Codec).OnTickAsync(
             Runtime(state, world, turn: 1, properties: properties));
 
         var parsed = AiStateJson.Parse(Assert.Single(effects.OfType<SetStateEffect>()).Json);
@@ -230,19 +234,19 @@ public class AiMechanicTests
             Enabled = true,
         });
 
-        var first = await new AiMechanic().OnTickAsync(Runtime(state, world, turn: 1));
+        var first = await new AiMechanic(Codec).OnTickAsync(Runtime(state, world, turn: 1));
         var afterFirst = AiStateJson.Parse(Assert.Single(first.OfType<SetStateEffect>()).Json);
         Assert.Equal("waiting", afterFirst.Status);
         Assert.Equal(2, afterFirst.WaitTurns);
         Assert.Equal("Ожидание: 2 ч.", afterFirst.Message);
 
-        var second = await new AiMechanic().OnTickAsync(
+        var second = await new AiMechanic(Codec).OnTickAsync(
             Runtime(AiStateJson.Serialize(afterFirst), world, turn: 2));
         var afterSecond = AiStateJson.Parse(Assert.Single(second.OfType<SetStateEffect>()).Json);
         Assert.Equal("waiting", afterSecond.Status);
         Assert.Equal(1, afterSecond.WaitTurns);
 
-        var third = await new AiMechanic().OnTickAsync(
+        var third = await new AiMechanic(Codec).OnTickAsync(
             Runtime(AiStateJson.Serialize(afterSecond), world, turn: 3));
         var afterThird = AiStateJson.Parse(Assert.Single(third.OfType<SetStateEffect>()).Json);
         Assert.Equal("completed", afterThird.Status);
@@ -250,7 +254,7 @@ public class AiMechanicTests
         Assert.True(afterThird.Enabled);
         Assert.Equal(1, afterThird.StepIndex);
 
-        Assert.Empty(await new AiMechanic().OnTickAsync(
+        Assert.Empty(await new AiMechanic(Codec).OnTickAsync(
             Runtime(AiStateJson.Serialize(afterThird), world, turn: 4)));
     }
 
@@ -264,8 +268,8 @@ public class AiMechanicTests
             Repeat = true,
             Steps =
             [
-                new AiStep { Type = "fly_to", X = 0, Y = 0 },
-                new AiStep { Type = "fly_to", X = 0, Y = 0 },
+                new AiStep { Type = "fly_to", Glyph = Glyph(0, 0) },
+                new AiStep { Type = "fly_to", Glyph = Glyph(0, 0) },
             ],
         };
         var state = AiStateJson.Serialize(new AiState
@@ -274,7 +278,7 @@ public class AiMechanicTests
             Enabled = true,
         });
 
-        var effects = await new AiMechanic().OnTickAsync(Runtime(state, world, turn: 5));
+        var effects = await new AiMechanic(Codec).OnTickAsync(Runtime(state, world, turn: 5));
 
         Assert.Empty(effects.OfType<SetCourseEffect>());
         var parsed = AiStateJson.Parse(Assert.Single(effects.OfType<SetStateEffect>()).Json);
@@ -288,8 +292,8 @@ public class AiMechanicTests
     public async Task Disabled_paused_and_completed_states_do_nothing()
     {
         var world = new FakeWorld(Entity(10, EntityTemplates.PlayerShip, 0, 0));
-        var program = Program(new AiStep { Type = "fly_to", X = 10, Y = 10 });
-        var mechanic = new AiMechanic();
+        var program = Program(new AiStep { Type = "fly_to", Glyph = Glyph(10, 10) });
+        var mechanic = new AiMechanic(Codec);
 
         var disabled = AiStateJson.Serialize(new AiState
         {
@@ -314,6 +318,27 @@ public class AiMechanicTests
             Status = "completed",
         });
         Assert.Empty(await mechanic.OnTickAsync(Runtime(completed, world, turn: 1)));
+    }
+
+    [Fact]
+    public async Task Fly_to_with_unreadable_glyph_is_blocked_without_course()
+    {
+        var world = new FakeWorld(Entity(10, EntityTemplates.PlayerShip, 0, 0));
+        var program = Program(new AiStep { Type = "fly_to", Glyph = "не-глиф" });
+        var state = AiStateJson.Serialize(new AiState
+        {
+            Program = program,
+            Enabled = true,
+            Status = "idle",
+        });
+
+        var effects = await new AiMechanic(Codec).OnTickAsync(Runtime(state, world, turn: 1));
+
+        Assert.Empty(effects.OfType<SetCourseEffect>());
+        var parsed = AiStateJson.Parse(Assert.Single(effects.OfType<SetStateEffect>()).Json);
+        Assert.Equal("blocked", parsed.Status);
+        Assert.Contains("Глиф", parsed.Message, StringComparison.Ordinal);
+        Assert.Equal(0, parsed.StepIndex);
     }
 
     [Fact]

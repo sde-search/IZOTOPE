@@ -5,25 +5,40 @@ namespace Izotope.Server.Features.Navigation;
 
 /// <summary>
 /// Ответ эндпоинта GET /api/navigation/status.
+/// Координаты — стабильными глифами; сырые поля только для админ-карты (с валидным X-Admin-Key).
 /// </summary>
 public sealed class NavigationStatusResponse
 {
     [JsonPropertyName("shipEntityId")]
     public required EntityId ShipEntityId { get; init; }
 
-    [JsonPropertyName("currentX")]
-    public long CurrentX { get; init; }
+    [JsonPropertyName("currentGlyph")]
+    public required string CurrentGlyph { get; init; }
 
+    /// <summary>Сырая X (только для админ-ключа; без него поле не сериализуется).</summary>
+    [JsonPropertyName("currentX")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? CurrentX { get; init; }
+
+    /// <summary>Сырая Y (только для админ-ключа; без него поле не сериализуется).</summary>
     [JsonPropertyName("currentY")]
-    public long CurrentY { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? CurrentY { get; init; }
 
     [JsonPropertyName("isInTransit")]
     public bool IsInTransit { get; init; }
 
+    [JsonPropertyName("targetGlyph")]
+    public string? TargetGlyph { get; init; }
+
+    /// <summary>Сырая цель X (только для админ-ключа; без него поле не сериализуется).</summary>
     [JsonPropertyName("targetX")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public long? TargetX { get; init; }
 
+    /// <summary>Сырая цель Y (только для админ-ключа; без неё поле не сериализуется).</summary>
     [JsonPropertyName("targetY")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public long? TargetY { get; init; }
 
     [JsonPropertyName("speed")]

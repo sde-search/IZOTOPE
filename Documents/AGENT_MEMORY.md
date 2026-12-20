@@ -350,6 +350,16 @@
 
 - `wwwroot/version.js`: вместо фиксированной ссылки `a.app-version` добавлен `div#appVersionBadge.app-version` в конце `document.body` (в потоке страницы, `margin-top:auto; text-align:right; pointer-events:none`, без `position:fixed`/`z-index`/фона/рамки). Текст `v0.0.N · <commitShort>` (без «· админка»), `data-version`/`data-commit` и `#adminVersion` сохранены. Все 13 HTML: `version.js?v=20261220-version`. `admin.test.js` обновлён; `docs/admin.md` обновлён.
 
+## Координаты только глифами (`[Добавлено 2026-12-20]`)
+
+- План: `Documents/plans/2026-12-20_15-43_glyph_only_coordinates.md`.
+- Правило: сырые `(x, y)` не отдаются в не-админских API/UI; везде `GlyphCodec.EncodeStable`/`TryDecode`. Исключение — админ-логи и админ-инструмент `/map.html` + `/api/world/map*`.
+- Контракты: `/api/world/entity/{id}` → `glyph`; `/api/world/overview` → `substanceLocations[].glyph`, `playerShip.glyph`; `/api/scan/waves` → `originGlyph` (+ `originX/Y` только с `X-Admin-Key`); `/api/navigation/status` → `currentGlyph`/`targetGlyph` (+ nullable сырые поля только с `X-Admin-Key`); `POST /api/navigation/course` + `CourseRequest.cs` удалены; `/api/mechanics/objects` → `objects[].glyph`; `/api/mechanics/mining/status` → `channels[].target.glyph`; AI `fly_to` → `{type:"fly_to", glyph}` (`AiStep.Glyph`, `AiProgramRules`, `AiEndpointRules.ValidateFlyToSteps`, `AiMechanic` с `GlyphCodec`, `AiState.LastPositionGlyph`, `Полёт к {glyph}`).
+- `AdminKeyGuard` (`Server/Services`, constant-time) — общая проверка админ-ключа (503/401); `/api/world/map` (точка `[id, kind, name, x, y, blueprintId, glyph]`) и `/api/world/map/density` требуют админ-доступ (`WorldMapAuthTests`); `map.js` берёт ключ из `/api/admin/auto-key`, шлёт `X-Admin-Key`; курс по выбранной точке — `/api/glyphs/course` с `Idempotency-Key` (без `uiIdempotencyKey` — ошибка в HUD). `GlyphCodecRegistration`/`AddGlyphCodec` в `Server/Services` — `GlyphCodec` зарегистрирован и в Server, и в Constructors (иначе `AiMechanic` не резолвится).
+- UI: `overview.js` — «Сектор» (глиф), `object-panel.js` — «Сектор: <глиф>», `ai.js` — глиф в объектах и поле «Глиф» в `fly_to`. MCP `izotope_ai_*` — `glyph`, `izotope_entity` — глиф; `mcp/AGENT_PLAYBOOK.md` §7, `mcp/README.md`, `docs/ui_contract.md`, `docs/ai_automation.md` (старые `fly_to x/y` — пересохранить), `docs/notifications.md`.
+- Проверки: `dotnet build` — 0 ошибок; `dotnet test` — **732/732**; `cd tests/ui && npm test` — **151/151**; Python — **40/40**. Живой запуск конструктора: `GET /api/dev/mechanics` → 200.
+- Задачи по доработке механики добычи и управлению построенными кораблями заведены issue в Gitea (enot/IZOTOPE): #1 выбор вещества/1 майнер = 1 вещество, #2 fallback выбора цели, #3 управление построенными кораблями (`ai`/`speed`), #4–#7 баги и техдолг добычи, #8 остатки по координатам-глифам.
+
 ## Проверки
 
 ```
@@ -360,6 +370,8 @@ cd tests/ui && npm test     # 101 на момент записи
 # 2026-12-18: dotnet test — 506 (после полного закона mining.t1/t2/t3); UI не менялся
 # 2026-12-19: dotnet test — 641 (добыча: ближайшее тело/дистанция/прогресс/статус); UI 129
 # 2026-12-20: dotnet test — 720 (панель объекта/объекты ИИ/тумблер добычи); UI 148
+# 2026-12-20: dotnet test — 730 (координаты только глифами); UI 151; Python 40
+# 2026-12-20: dotnet test — 732 (после GlyphCodec в конструкторе и WorldMapAuthTests); UI 151; Python 40
 ```
 
 Индекс символов: `grep -P '^Имя\t' .tags`; пересборка:

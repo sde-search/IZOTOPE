@@ -14,16 +14,17 @@ JSON-программа (`AiProgram`): `name` (≤ 80 символов), `repeat
 
 | Шаг | Поля | Поведение |
 | :--- | :--- | :--- |
-| `fly_to` | `x`, `y` (целые `long`) | Задаёт курс через `SetCourseEffect`, ждёт прибытия в точку. Если координаты не меняются 2 тика — статус `blocked` («проверьте топливо и скорость»). |
+| `fly_to` | `glyph` (строка, стабильный глиф `⟨...⟩`) | Сервер декодирует глиф в координаты (`GlyphCodec.TryDecode`) и задаёт курс через `SetCourseEffect`; ждёт прибытия в сектор. Нераспознанный глиф — `blocked`. Если позиция не меняется 2 тика — статус `blocked` («проверьте топливо и скорость»). |
 | `mine` | `property` (`mining.tN`) | Требует свойство с этим `reader` и `automatable = true`. Держит шаг, статус `mining`; при полном трюме (`cargo` присутствует) — `blocked` с сообщением `cargo_full`. Добычу выполняет существующая механика `mining.tN`. |
 | `wait` | `hours` (1..720) | Ждёт N часовых тиков, затем переходит к следующему шагу. |
 
-Состояние `state["ai"]`: `program`, `enabled`, `stepIndex`, `waitTurns`, `status` (`idle/flying/mining/waiting/completed/blocked/paused`), `message`, `lastTickTurn`, `lastX/lastY/stuckTicks`. Повторная обработка одного и того же хода исключена `lastTickTurn`. При `repeat = true` после последнего шага программа возвращается к шагу 0; иначе статус `completed`. Пауза — `paused`, возобновление — с текущего шага, перезапуск — с шага 0.
+Состояние `state["ai"]`: `program`, `enabled`, `stepIndex`, `waitTurns`, `status` (`idle/flying/mining/waiting/completed/blocked/paused`), `message`, `lastTickTurn`, `lastPositionGlyph`, `stuckTicks`. Старые состояния с `lastX/lastY` читаются без ошибок (позиция считается пустой).
+Старые программы ИИ со шагом `fly_to {x, y}` после обновления получают `glyph: ""` и при исполнении статус `blocked` с сообщением «Глиф цели не читается» — такую программу нужно пересохранить с глифом сектора. Повторная обработка одного и того же хода исключена `lastTickTurn`. При `repeat = true` после последнего шага программа возвращается к шагу 0; иначе статус `completed`. Пауза — `paused`, возобновление — с текущего шага, перезапуск — с шага 0.
 
 ## API (Bearer)
 
 - `GET /api/mechanics/ai/status?entityId=...` — статус, программа, текущий шаг, `automatableProperties[{id,title,reader}]`, `availableActions`.
-- `PUT /api/mechanics/ai/program` (+ `Idempotency-Key`) — тело `{entityId?, program, enabled?}`; валидирует программу и автоматизируемость `mine`, сбрасывает шаг на 0.
+- `PUT /api/mechanics/ai/program` (+ `Idempotency-Key`) — тело `{entityId?, program, enabled?}`; валидирует программу, читаемость глифа `fly_to` (`400 «Глиф не читается»`) и автоматизируемость `mine`, сбрасывает шаг на 0.
 - `POST /api/mechanics/ai/control` (+ `Idempotency-Key`) — тело `{entityId?, action: "pause"|"resume"|"restart"}`.
 - `DELETE /api/mechanics/ai/program?entityId=...` (+ `Idempotency-Key`) — очищает программу.
 
@@ -31,15 +32,16 @@ JSON-программа (`AiProgram`): `name` (≤ 80 символов), `repeat
 
 ## API объектов и добычи (`[Добавлено 2026-12-20]`)
 
-- `GET /api/mechanics/objects` (Bearer) — свои сущности: корабль игрока и все с `controller_player_id == player_id`. Поля: `id` строкой, `name`, `displayName`, `templateName`, `blueprintId`, `x`, `y`, `isShip`, `hasAi`, `hasMining`, `hasCargo`, `mechanics[]` (нормализованные ключи свойств). Используется `/ai.html` (фильтр `hasAi`) и картой (список «Мои объекты»).
+- `GET /api/mechanics/objects` (Bearer) — свои сущности: корабль игрока и все с `controller_player_id == player_id`. Поля: `id` строкой, `name`, `displayName`, `templateName`, `blueprintId`, `glyph` (стабильный глиф сектора вместо сырых `x/y`), `isShip`, `hasAi`, `hasMining`, `hasCargo`, `mechanics[]` (нормализованные ключи свойств). Используется `/ai.html` (фильтр `hasAi`) и картой (список «Мои объекты»).
 - `PUT /api/mechanics/mining/settings` (Bearer + `Idempotency-Key`, `{entityId?, enabled}`) — выключает/включает добычу экземпляра у всех его свойств `mining.t1/t2/t3`; состояние пишется атомарно (`WorldRepository.UpdateMechanicStatesAsync`), сохраняя `lastTickTurn`/`progress`. При `enabled=false` `MiningMechanicBase.OnTickAsync` не переносит вещество и не двигает прогресс (часы простоя не догоняются), а `GET /api/mechanics/mining/status` отдаёт `enabled:false` и причину `disabled` в `blockedReasons`. Ошибки: 400 (нет `Idempotency-Key`/`enabled`, нет свойств mining), 401, 403 (чужая сущность), 404, 503.
+- `GET /api/mechanics/mining/status?entityId=` отдаёт цель канала полем `glyph` (стабильный глиф сектора вместо `x/y`).
 - `GET /api/ship/cargo?entityId=...` и `GET /api/ship/fuel?entityId=...` (Bearer) — трюм и топливо указанной своей сущности; без параметра — корабль игрока. Проверка владения: 400/403/404.
 
 ## Интерфейс
 
 `[Изменено 2026-12-20]` См. план `Documents/plans/2026-12-20_12-51_object_panel_and_ai_objects.md`.
 
-- `/ai.html` — выбор сущности, статус, список автоматизируемых свойств, редактор шагов (полёт к X/Y, добыча, ожидание), имя/повтор/включение, кнопки «Сохранить и запустить», «Пауза», «Продолжить», «Перезапустить», «Очистить программу».
+- `/ai.html` — выбор сущности, статус, список автоматизируемых свойств, редактор шагов (полёт к глифу, добыча, ожидание), имя/повтор/включение, кнопки «Сохранить и запустить», «Пауза», «Продолжить», «Перезапустить», «Очистить программу». Список объектов показывает глиф сектора.
 - Секция «Мои объекты с ИИ» (`#aiObjects`) загружает `GET /api/mechanics/objects` и показывает только объекты с `hasAi: true`; клик по объекту подставляет его `id` и загружает статус/программу. Пустой список — «Нет объектов со свойством ИИ.», ошибка загрузки не ломает страницу.
 - Режим встраивания `/ai.html?entityId=...&embed=1` добавляет `body.ai-embed` и скрывает шапку страницы (используется панелью объекта на карте).
 - Ссылки «ИИ» добавлены на карту, мостик и страницу конструкторов; из карточки выбранной цели на карте открывается `/ai.html?entityId=...`.
@@ -56,7 +58,7 @@ JSON-программа (`AiProgram`): `name` (≤ 80 символов), `repeat
   "name": "Буровой бот",
   "repeat": false,
   "steps": [
-    {"type": "fly_to", "x": -2025000, "y": 137235},
+    {"type": "fly_to", "glyph": "⟨...⟩"},
     {"type": "mine", "property": "mining.t1"}
   ]
 }

@@ -3,6 +3,7 @@ using Izotope.Core.Blueprints;
 using Izotope.Core.Constants;
 using Izotope.Core.Storage;
 using Izotope.Infrastructure.Blueprints;
+using Izotope.Infrastructure.Glyphs;
 using Izotope.Server.Features.WorldOverview;
 using Microsoft.AspNetCore.Http;
 
@@ -10,6 +11,8 @@ namespace Izotope.Core.Tests;
 
 public class WorldEntityCompositionTests
 {
+    private static readonly GlyphCodec Codec = new("test-glyph-secret");
+
     [Fact]
     public void Planet_card_lists_slots_and_sums_their_mass()
     {
@@ -35,15 +38,14 @@ public class WorldEntityCompositionTests
             Properties = ["prop_speed"],
         };
 
-        var dto = WorldEntityCompositionMath.Describe(entity);
+        var dto = WorldEntityCompositionMath.Describe(entity, Codec);
 
         Assert.Equal(new EntityId(33_761), dto.Id);
         Assert.Equal(new EntityId(33_721), dto.ParentEntityId);
         Assert.Equal("Stuzet 7", dto.Name);
         Assert.Equal(EntityTemplates.Planet, dto.TemplateName);
         Assert.Equal("bp_lab_planet", dto.BlueprintId);
-        Assert.Equal(100_400, dto.X);
-        Assert.Equal(128_590, dto.Y);
+        Assert.Equal(Codec.EncodeStable(100_400, 128_590), dto.Glyph);
         Assert.Equal(new UInt128(0, 5_000), dto.TotalMass.Value);
         Assert.Equal(["prop_speed"], dto.Properties);
 
@@ -66,7 +68,7 @@ public class WorldEntityCompositionTests
             SlotsJson = "{}",
         };
 
-        var dto = WorldEntityCompositionMath.Describe(entity);
+        var dto = WorldEntityCompositionMath.Describe(entity, Codec);
 
         Assert.Empty(dto.Composition);
         Assert.Equal(UInt128.Zero, dto.TotalMass.Value);
@@ -84,7 +86,7 @@ public class WorldEntityCompositionTests
             SlotsJson = "{oops",
         };
 
-        var dto = WorldEntityCompositionMath.Describe(entity);
+        var dto = WorldEntityCompositionMath.Describe(entity, Codec);
 
         Assert.Empty(dto.Composition);
         Assert.Equal(UInt128.Zero, dto.TotalMass.Value);
@@ -111,7 +113,7 @@ public class WorldEntityCompositionTests
             ParentEntityId = 33_721,
         };
 
-        var json = JsonSerializer.Serialize(WorldEntityCompositionMath.Describe(entity));
+        var json = JsonSerializer.Serialize(WorldEntityCompositionMath.Describe(entity, Codec));
         using var document = JsonDocument.Parse(json);
         var root = document.RootElement;
         var line = root.GetProperty("composition")[0];
@@ -127,12 +129,15 @@ public class WorldEntityCompositionTests
         Assert.Equal("425000000000000000", line.GetProperty("amount").GetString());
         Assert.False(string.IsNullOrWhiteSpace(line.GetProperty("name").GetString()));
         Assert.Equal("bp_lab_planet", root.GetProperty("blueprintId").GetString());
+        Assert.Equal(Codec.EncodeStable(0, 0), root.GetProperty("glyph").GetString());
+        Assert.False(root.TryGetProperty("x", out _), "сырая координата x не отдаётся");
+        Assert.False(root.TryGetProperty("y", out _), "сырая координата y не отдаётся");
     }
 
     [Fact]
     public void Unknown_entity_is_404_and_known_entity_is_200()
     {
-        var missing = WorldEntityEndpoint.DescribeOrNotFound(null, new EntityId(404));
+        var missing = WorldEntityEndpoint.DescribeOrNotFound(null, new EntityId(404), Codec);
         Assert.Equal(
             StatusCodes.Status404NotFound,
             Assert.IsAssignableFrom<IStatusCodeHttpResult>(missing).StatusCode);
@@ -144,7 +149,7 @@ public class WorldEntityCompositionTests
             DisplayName = "Планета",
             SlotsJson = "{}",
         };
-        var found = WorldEntityEndpoint.DescribeOrNotFound(entity, new EntityId(7));
+        var found = WorldEntityEndpoint.DescribeOrNotFound(entity, new EntityId(7), Codec);
         Assert.True(
             found is not IStatusCodeHttpResult status || status.StatusCode == StatusCodes.Status200OK,
             "Найденная сущность не должна отдавать ошибку");

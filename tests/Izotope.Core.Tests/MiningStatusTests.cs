@@ -3,12 +3,14 @@ using Izotope.Core.Constants;
 using Izotope.Core.Mechanics;
 using Izotope.Core.Storage;
 using Izotope.Infrastructure.Blueprints;
+using Izotope.Infrastructure.Glyphs;
 using Izotope.Server.Features.Mechanics.Mining;
 
 namespace Izotope.Core.Tests;
 
 public class MiningStatusTests
 {
+    private static readonly GlyphCodec Codec = new("test-glyph-secret");
     private static readonly LedgerId PowerTier1 = new(110);
     private static readonly LedgerId OtherTier1 = new(101);
 
@@ -31,7 +33,7 @@ public class MiningStatusTests
             CargoProp("1000"),
             MiningProp(1, ("rate", "50"), ("min_radius_days", "1"), ("max_radius_days", "5")),
         };
-        var service = new MiningStatusService(world);
+        var service = new MiningStatusService(world, Codec);
 
         var response = await service.BuildAsync(miner, attached);
 
@@ -57,8 +59,7 @@ public class MiningStatusTests
         Assert.Equal("Планета 20", channel.Target.Name);
         Assert.Equal("Планета 20", channel.Target.DisplayName);
         Assert.Equal(EntityTemplates.RockyPlanet, channel.Target.TemplateName);
-        Assert.Equal(100, channel.Target.X);
-        Assert.Equal(1700, channel.Target.Y);
+        Assert.Equal(Codec.EncodeStable(100, 1700), channel.Target.Glyph);
         Assert.Equal(1500, channel.Target.DistanceUnits);
         Assert.True(channel.Target.InRange);
         Assert.Equal(500, channel.Target.DistanceFactorPermille);
@@ -90,7 +91,7 @@ public class MiningStatusTests
         {
             MiningProp(1, ("rate", "50"), ("min_radius_days", "1"), ("max_radius_days", "5")),
         };
-        var service = new MiningStatusService(world);
+        var service = new MiningStatusService(world, Codec);
 
         var channel = Assert.Single((await service.BuildAsync(miner, attached)).Channels);
 
@@ -116,7 +117,7 @@ public class MiningStatusTests
         {
             MiningProp(1, ("rate", "50"), ("min_radius_days", "1"), ("max_radius_days", "5")),
         };
-        var service = new MiningStatusService(world);
+        var service = new MiningStatusService(world, Codec);
 
         var channel = Assert.Single((await service.BuildAsync(miner, attached)).Channels);
 
@@ -140,7 +141,7 @@ public class MiningStatusTests
         };
 
         var channel = Assert.Single(
-            (await new MiningStatusService(world).BuildAsync(miner, attached)).Channels);
+            (await new MiningStatusService(world, Codec).BuildAsync(miner, attached)).Channels);
 
         Assert.NotNull(channel.Target);
         Assert.False(channel.Target.InRange);
@@ -167,7 +168,7 @@ public class MiningStatusTests
         };
 
         var channel = Assert.Single(
-            (await new MiningStatusService(world).BuildAsync(miner, attached)).Channels);
+            (await new MiningStatusService(world, Codec).BuildAsync(miner, attached)).Channels);
 
         Assert.NotNull(channel.Target);
         Assert.True(channel.Target.InRange);
@@ -188,7 +189,7 @@ public class MiningStatusTests
         };
 
         var channel = Assert.Single(
-            (await new MiningStatusService(world).BuildAsync(miner, attached)).Channels);
+            (await new MiningStatusService(world, Codec).BuildAsync(miner, attached)).Channels);
 
         Assert.NotNull(channel.Target);
         Assert.Equal(["target_no_substance"], channel.BlockedReasons);
@@ -213,7 +214,7 @@ public class MiningStatusTests
         };
 
         var channel = Assert.Single(
-            (await new MiningStatusService(world).BuildAsync(miner, attached)).Channels);
+            (await new MiningStatusService(world, Codec).BuildAsync(miner, attached)).Channels);
 
         Assert.Equal("own_cargo", channel.Destination.Kind);
         Assert.Equal("500", channel.Destination.Capacity);
@@ -241,7 +242,7 @@ public class MiningStatusTests
         };
 
         var channel = Assert.Single(
-            (await new MiningStatusService(world).BuildAsync(miner, attached)).Channels);
+            (await new MiningStatusService(world, Codec).BuildAsync(miner, attached)).Channels);
 
         Assert.False(channel.Covered);
         Assert.Equal(["not_covered", "zero_rate"], channel.BlockedReasons);
@@ -260,7 +261,7 @@ public class MiningStatusTests
         var world = new FakeStatusWorld([miner, target], balances);
         var attached = new GameProperty[] { CargoProp() };
 
-        var response = await new MiningStatusService(world).BuildAsync(miner, attached);
+        var response = await new MiningStatusService(world, Codec).BuildAsync(miner, attached);
 
         Assert.Equal("10", response.EntityId);
         Assert.Empty(response.Channels);
@@ -283,11 +284,19 @@ public class MiningStatusTests
         };
 
         var channel = Assert.Single(
-            (await new MiningStatusService(world).BuildAsync(miner, attached)).Channels);
+            (await new MiningStatusService(world, Codec).BuildAsync(miner, attached)).Channels);
 
         Assert.False(channel.Enabled);
         Assert.Equal("250000", channel.Progress.Value);
         Assert.Contains("disabled", channel.BlockedReasons);
+    }
+
+    [Fact]
+    public void Target_status_has_no_raw_coordinates()
+    {
+        Assert.Null(typeof(MiningTargetStatus).GetProperty("X"));
+        Assert.Null(typeof(MiningTargetStatus).GetProperty("Y"));
+        Assert.NotNull(typeof(MiningTargetStatus).GetProperty("Glyph"));
     }
 
     private static FakeStatusWorld WorldWithMinerAndTarget(

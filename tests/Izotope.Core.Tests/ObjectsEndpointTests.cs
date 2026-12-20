@@ -3,12 +3,15 @@ using Izotope.Server.Models;
 using Izotope.Core.Blueprints;
 using Izotope.Core.Constants;
 using Izotope.Core.Storage;
+using Izotope.Infrastructure.Glyphs;
 using Microsoft.AspNetCore.Http;
 
 namespace Izotope.Core.Tests;
 
 public class ObjectsEndpointTests
 {
+    private static readonly GlyphCodec Codec = new("test-glyph-secret");
+
     private static readonly AuthenticatedPlayer Player = new()
     {
         PlayerId = 1001,
@@ -89,15 +92,14 @@ public class ObjectsEndpointTests
             },
         };
 
-        var objects = ObjectsEndpoint.Describe(entities, Player.PlayerId, Player.ShipEntityId, catalog);
+        var objects = ObjectsEndpoint.Describe(entities, Player.PlayerId, Player.ShipEntityId, catalog, Codec);
 
         Assert.Equal(2, objects.Count);
         var ship = objects[0];
         Assert.Equal("10", ship.Id);
         Assert.Equal(EntityTemplates.PlayerShip, ship.Name);
         Assert.Equal("bp_ship", ship.BlueprintId);
-        Assert.Equal(100, ship.X);
-        Assert.Equal(200, ship.Y);
+        Assert.Equal(Codec.EncodeStable(100, 200), ship.Glyph);
         Assert.True(ship.IsShip);
         Assert.False(ship.HasAi);
         Assert.False(ship.HasMining);
@@ -110,11 +112,27 @@ public class ObjectsEndpointTests
         Assert.Equal("Буровой автомат", station.DisplayName);
         Assert.Equal(EntityTemplates.Base, station.TemplateName);
         Assert.Null(station.BlueprintId);
+        Assert.Equal(Codec.EncodeStable(110, 210), station.Glyph);
         Assert.False(station.IsShip);
         Assert.True(station.HasAi);
         Assert.True(station.HasMining);
         Assert.True(station.HasCargo);
         Assert.Equal(["ai", "mining.t1", "cargo"], station.Mechanics);
+    }
+
+    [Fact]
+    public void OwnedObject_json_has_glyph_and_no_raw_coordinates()
+    {
+        Assert.Null(typeof(OwnedObjectDto).GetProperty("X"));
+        Assert.Null(typeof(OwnedObjectDto).GetProperty("Y"));
+
+        var dto = new OwnedObjectDto { Id = "10", Glyph = "g" };
+        var json = System.Text.Json.JsonSerializer.Serialize(
+            dto,
+            new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase });
+        Assert.Contains("\"glyph\":\"g\"", json);
+        Assert.DoesNotContain("\"x\":", json);
+        Assert.DoesNotContain("\"y\":", json);
     }
 
     private static GameProperty Prop(string id, string reader) => new()

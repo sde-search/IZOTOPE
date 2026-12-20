@@ -29,15 +29,15 @@ const OBJECTS = {
   objects: [
     {
       id: '33720', name: 'Корабль', templateName: 'PlayerShip', isShip: true,
-      hasAi: true, x: 0, y: 0, mechanics: ['ai']
+      hasAi: true, glyph: '⟨g-ship⟩', mechanics: ['ai']
     },
     {
       id: '501', name: 'Буровой автомат', templateName: 'Base', isShip: false,
-      hasAi: true, hasMining: true, x: 10, y: 20, mechanics: ['ai', 'mining.t1']
+      hasAi: true, hasMining: true, glyph: '⟨g-station⟩', mechanics: ['ai', 'mining.t1']
     },
     {
       id: '502', name: 'Завод', templateName: 'Base', isShip: false,
-      hasAi: false, x: 30, y: 40, mechanics: ['craft.t1']
+      hasAi: false, glyph: '⟨g-plant⟩', mechanics: ['craft.t1']
     }
   ]
 };
@@ -73,6 +73,9 @@ describe('страница ИИ — мои объекты', () => {
     const list = document.getElementById('aiObjects');
     assert.ok(list.textContent.includes('Буровой автомат'), 'объект с ИИ в списке');
     assert.ok(list.textContent.includes('Корабль'), 'корабль в списке');
+    assert.ok(list.textContent.includes('⟨g-station⟩'), 'глиф объекта в списке');
+    assert.ok(!list.textContent.includes('X '), 'сырых координат X нет');
+    assert.ok(!list.textContent.includes('Y '), 'сырых координат Y нет');
     assert.ok(!list.textContent.includes('Завод'), 'объект без ИИ скрыт');
 
     const btn = document.querySelector('#aiObjects [data-ai-object="501"]');

@@ -2,6 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Izotope.Core.Blueprints;
 using Izotope.Core.Storage;
+using Izotope.Infrastructure.Glyphs;
 using Izotope.Infrastructure.Postgres;
 using Izotope.Server.Models;
 using Izotope.Server.Services;
@@ -20,6 +21,7 @@ public static class ObjectsEndpoint
             HttpContext http,
             WorldRepository? world,
             PropertyFileStore? properties,
+            GlyphCodec codec,
             CancellationToken ct) =>
         {
             if (!TryGetPlayer(http, out var player))
@@ -30,7 +32,7 @@ public static class ObjectsEndpoint
             var entities = await world!.GetOwnedEntitiesAsync(
                 player.PlayerId, player.ShipEntityId, ct);
             var objects = Describe(
-                entities, player.PlayerId, player.ShipEntityId, properties!.Catalog());
+                entities, player.PlayerId, player.ShipEntityId, properties!.Catalog(), codec);
             return Results.Ok(new { objects });
         });
 
@@ -63,8 +65,10 @@ public static class ObjectsEndpoint
         IEnumerable<WorldEntityRecord> entities,
         long playerId,
         long shipId,
-        IReadOnlyDictionary<string, GameProperty> catalog)
+        IReadOnlyDictionary<string, GameProperty> catalog,
+        GlyphCodec codec)
     {
+        ArgumentNullException.ThrowIfNull(codec);
         var result = new List<OwnedObjectDto>();
         foreach (var entity in entities)
         {
@@ -80,8 +84,7 @@ public static class ObjectsEndpoint
                 DisplayName = entity.DisplayName,
                 TemplateName = entity.TemplateName,
                 BlueprintId = entity.BlueprintId,
-                X = entity.X,
-                Y = entity.Y,
+                Glyph = codec.EncodeStable(entity.X, entity.Y),
                 IsShip = entity.Id == shipId,
                 HasAi = mechanics.Contains("ai", StringComparer.Ordinal),
                 HasMining = mechanics.Any(key =>

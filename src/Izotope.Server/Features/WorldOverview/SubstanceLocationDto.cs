@@ -12,13 +12,9 @@ public sealed class SubstanceLocationDto
     [JsonPropertyName("entityName")]
     public required string EntityName { get; init; }
 
-    /// <summary>Координата X (долгота).</summary>
-    [JsonPropertyName("x")]
-    public long X { get; init; }
-
-    /// <summary>Координата Y (широта).</summary>
-    [JsonPropertyName("y")]
-    public long Y { get; init; }
+    /// <summary>Стабильный глиф сектора (координаты скрыты).</summary>
+    [JsonPropertyName("glyph")]
+    public required string Glyph { get; init; }
 
     /// <summary>Название вещества.</summary>
     [JsonPropertyName("substanceName")]

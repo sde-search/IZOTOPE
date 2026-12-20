@@ -33,6 +33,7 @@ var traitStore = new MaterialTraitFileStore(traitFile);
 traitStore.LoadAndApply(MaterialTraitRegistry.Default);
 builder.Services.AddSingleton(traitStore);
 builder.Services.AddSingleton(new PropertyFileStore(Path.Combine(root, "Data", "game_properties.json")));
+builder.Services.AddGlyphCodec(builder.Configuration);
 builder.Services.AddPropertyMechanics();
 builder.Services.AddSingleton(new LabBlueprintFileStore(Path.Combine(root, "Data", "lab_blueprints.json")));
 

@@ -3,6 +3,7 @@ using Izotope.Core.Constants;
 using Izotope.Core.Mechanics;
 using Izotope.Core.Mechanics.Ai;
 using Izotope.Core.Storage;
+using Izotope.Infrastructure.Glyphs;
 
 namespace Izotope.Server.Features.Mechanics.Ai;
 
@@ -18,7 +19,14 @@ public sealed class AiMechanic : IMechanic, IStatefulMechanic, IAsyncTurnMechani
     public string Key => KeyName;
     public string Title => "Искусственный интеллект";
     public string Description =>
-        "Автоматическая программа: полёт к координатам, добыча автоматизируемым свойством и ожидание.";
+        "Автоматическая программа: полёт к глифу сектора, добыча автоматизируемым свойством и ожидание.";
+
+    private readonly GlyphCodec _codec;
+
+    public AiMechanic(GlyphCodec codec)
+    {
+        _codec = codec ?? throw new ArgumentNullException(nameof(codec));
+    }
 
     public IReadOnlyList<MechanicParameter> Parameters => [];
     public IReadOnlyList<string> ValidateParameters(IReadOnlyDictionary<string, string> parameters) => [];
@@ -82,7 +90,15 @@ public sealed class AiMechanic : IMechanic, IStatefulMechanic, IAsyncTurnMechani
             {
                 case "fly_to":
                 {
-                    if (entity.X == step.X && entity.Y == step.Y)
+                    if (string.IsNullOrWhiteSpace(step.Glyph)
+                        || !_codec.TryDecode(step.Glyph, out var targetX, out var targetY))
+                    {
+                        state.Status = "blocked";
+                        state.Message = "Глиф цели не читается.";
+                        return [Save(runtime, state, entity)];
+                    }
+
+                    if (entity.X == targetX && entity.Y == targetY)
                     {
                         state.StepIndex++;
                         state.WaitTurns = 0;
@@ -92,9 +108,9 @@ public sealed class AiMechanic : IMechanic, IStatefulMechanic, IAsyncTurnMechani
                         continue;
                     }
 
+                    var currentGlyph = _codec.EncodeStable(entity.X, entity.Y);
                     var stuck = state.LastTickTurn > 0
-                        && state.LastX == entity.X
-                        && state.LastY == entity.Y;
+                        && string.Equals(state.LastPositionGlyph, currentGlyph, StringComparison.Ordinal);
                     state.StuckTicks = stuck ? state.StuckTicks + 1 : 0;
                     if (state.StuckTicks >= MaxStuckTicks)
                     {
@@ -104,10 +120,10 @@ public sealed class AiMechanic : IMechanic, IStatefulMechanic, IAsyncTurnMechani
                     }
 
                     state.Status = "flying";
-                    state.Message = $"Полёт к ({step.X}, {step.Y})";
+                    state.Message = $"Полёт к {step.Glyph}";
                     return
                     [
-                        new SetCourseEffect(runtime.EntityId, step.X, step.Y),
+                        new SetCourseEffect(runtime.EntityId, targetX, targetY),
                         Save(runtime, state, entity),
                     ];
                 }
@@ -183,14 +199,13 @@ public sealed class AiMechanic : IMechanic, IStatefulMechanic, IAsyncTurnMechani
         return [Save(runtime, state, entity)];
     }
 
-    private static SetStateEffect Save(
+    private SetStateEffect Save(
         MechanicRuntimeContext runtime,
         AiState state,
         WorldEntityRecord entity)
     {
         state.LastTickTurn = runtime.Turn;
-        state.LastX = entity.X;
-        state.LastY = entity.Y;
+        state.LastPositionGlyph = _codec.EncodeStable(entity.X, entity.Y);
         return new SetStateEffect(runtime.EntityId, KeyName, AiStateJson.Serialize(state));
     }
 }

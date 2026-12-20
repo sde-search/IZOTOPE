@@ -55,7 +55,7 @@ class ClientAiMethodsTests(unittest.TestCase):
             "name": "Бур",
             "repeat": True,
             "steps": [
-                {"type": "fly_to", "x": -120, "y": 340},
+                {"type": "fly_to", "glyph": "⟨g-target⟩"},
                 {"type": "mine", "property": "mining.t1"},
             ],
         }
@@ -156,7 +156,8 @@ class AiToolsTests(unittest.TestCase):
             self.assertIs(by_name[name]["inputSchema"].get("additionalProperties"), False, name)
         step_schema = by_name["izotope_ai_set_program"]["inputSchema"]["properties"]["steps"]["items"]
         self.assertIs(step_schema.get("additionalProperties"), False)
-        self.assertEqual(set(step_schema["properties"]), {"type", "x", "y", "hours", "property"})
+        self.assertEqual(set(step_schema["properties"]), {"type", "glyph", "hours", "property"})
+        self.assertEqual(step_schema["properties"]["glyph"]["type"], "string")
         action_schema = by_name["izotope_ai_control"]["inputSchema"]["properties"]["action"]
         self.assertEqual(action_schema["enum"], ["pause", "resume", "restart"])
 
@@ -171,7 +172,7 @@ class AiToolsTests(unittest.TestCase):
 
     def test_ai_set_program_builds_default_and_full_program(self) -> None:
         steps = [
-            {"type": "fly_to", "x": -120, "y": 340},
+            {"type": "fly_to", "glyph": "⟨g-target⟩"},
             {"type": "mine", "property": "mining.t1"},
             {"type": "wait", "hours": 24},
         ]
@@ -181,6 +182,11 @@ class AiToolsTests(unittest.TestCase):
         self.assertIsNone(entity_id)
         self.assertIsNone(enabled)
         self.assertEqual(program, {"name": "", "repeat": False, "steps": steps})
+
+        trimmed = self.call("izotope_ai_set_program", {"steps": [{"type": "fly_to", "glyph": "  ⟨g-trim⟩  "}]})
+        self.assertFalse(trimmed["isError"], self.text(trimmed))
+        _, _, _, trimmed_program = self.game.calls[-1]
+        self.assertEqual(trimmed_program["steps"], [{"type": "fly_to", "glyph": "⟨g-trim⟩"}])
 
         result = self.call(
             "izotope_ai_set_program",
@@ -206,10 +212,13 @@ class AiToolsTests(unittest.TestCase):
             {"steps": []},
             {"steps": [{"type": "wait", "hours": 1}] * 21},
             {"steps": [{"type": "dance"}]},
-            {"steps": [{"type": "fly_to", "x": 1}]},
-            {"steps": [{"type": "fly_to", "x": True, "y": 2}]},
-            {"steps": [{"type": "fly_to", "x": 1.5, "y": 2}]},
-            {"steps": [{"type": "fly_to", "x": 1, "y": 2, "hours": 3}]},
+            {"steps": [{"type": "fly_to"}]},
+            {"steps": [{"type": "fly_to", "glyph": ""}]},
+            {"steps": [{"type": "fly_to", "glyph": "   "}]},
+            {"steps": [{"type": "fly_to", "glyph": 123}]},
+            {"steps": [{"type": "fly_to", "x": 1, "y": 2}]},
+            {"steps": [{"type": "fly_to", "glyph": "⟨g⟩", "x": 1}]},
+            {"steps": [{"type": "fly_to", "glyph": "⟨g⟩", "hours": 3}]},
             {"steps": [{"type": "wait", "hours": 0}]},
             {"steps": [{"type": "wait", "hours": 721}]},
             {"steps": [{"type": "wait"}]},
@@ -217,7 +226,7 @@ class AiToolsTests(unittest.TestCase):
             {"steps": [{"type": "mine", "property": "Плохой ключ"}]},
             {"steps": [{"type": "mine", "property": "speed"}]},
             {"steps": [{"type": "mine", "property": "mining."}]},
-            {"steps": [{"type": "mine", "property": "mining.t1", "x": 1}]},
+            {"steps": [{"type": "mine", "property": "mining.t1", "glyph": "⟨g⟩"}]},
             {"steps": "mine"},
             {"steps": [{"type": "wait", "hours": 1}], "repeat": "yes"},
             {"steps": [{"type": "wait", "hours": 1}], "enabled": "yes"},

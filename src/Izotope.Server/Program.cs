@@ -114,10 +114,7 @@ if (!string.IsNullOrWhiteSpace(pgConnectionString))
         sp => sp.GetRequiredService<ShipStatsProvider>());
 }
 
-var glyphSecret = builder.Configuration["Glyphs:Secret"]
-    ?? Environment.GetEnvironmentVariable("IZOTOPE_GLYPH_SECRET")
-    ?? "izotope-dev-glyph-secret";
-builder.Services.AddSingleton(new GlyphCodec(glyphSecret));
+builder.Services.AddGlyphCodec(builder.Configuration);
 builder.Services.AddSingleton(new RadarOptions
 {
     PassiveRadius = builder.Configuration.GetValue("Radar:PassiveRadius", 15_000L), // [STUB] временная заглушка дальности
