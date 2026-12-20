@@ -62,7 +62,7 @@
 
 ### `.gitea/workflows/deploy-test.yml`
 - **Триггер:** push в `feature/cursor-postgres-ledger`
-- Шаги: `actions/checkout@v4` → `dotnet build -c Release` → `dotnet test` (с `IZOTOPE_CONNECTION_STRING` → `izotope_test`) → deploy test → healthcheck test
+- Шаги: `actions/checkout@v4` → `dotnet build -c Release` → `dotnet test` (с `IZOTOPE_CONNECTION_STRING` → `izotope_test`) → UI-тесты (`cd tests/ui && npm test`) → MCP-тесты (`python3 -m unittest discover -s mcp/tests -v`, без сети) → deploy test → healthcheck test
 
 ### `.gitea/workflows/deploy-prod.yml`
 - **Триггер:** `workflow_dispatch` (только вручную)

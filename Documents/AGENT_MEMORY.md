@@ -12,6 +12,7 @@
 - Ключ state `fuel.tank` `{fill}`. Нет ключа — как раньше весь свободный 101 до ёмкости. Issue #16.
 - Перекачка #17: `POST /api/mechanics/tank/execute` `direction=to_tank|to_cargo` + `amount` (нужно свойство `tank`), `SetStateEffect` на `fuel.tank`, без Transfer. `FuelTankPump` в Core, `TankPumpCommand` в `Features/Mechanics/Tank`. UI/MCP — #18.
 - #18: мостик — поле + «В бак»/«В трюм», показывает `fill/capacity` и `cargoProtium`; MCP — `izotope_fuel_pump` (33 инструмента).
+- CI #14: `deploy-test.yml` гоняет `python3 -m unittest discover -s mcp/tests -v` до `deploy.sh`.
 
 ## Тестовые ключи в админке (`[Добавлено 2026-12-20]`)
 

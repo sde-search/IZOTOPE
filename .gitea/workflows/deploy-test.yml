@@ -38,6 +38,9 @@ jobs:
             echo "tests/ui отсутствует — UI-тесты пропущены"
           fi
 
+      - name: MCP-тесты (Python, без сети)
+        run: python3 -m unittest discover -s mcp/tests -v
+
       - name: Deploy test окружения
         run: bash scripts/ci/deploy.sh test "$GITHUB_SHA"
 
