@@ -107,3 +107,11 @@
 5. **Управляй:** `izotope_ai_control(action: "pause"|"resume"|"restart", entityId?)`; `izotope_ai_clear_program(entityId?)` удаляет программу.
 6. **Порядок для бурового бота:** `izotope_ai_status` → убедиться в `hasAiProperty` и наличии `mining.tN` среди `automatableProperties` → `izotope_ai_set_program` с шагами `[{type:"fly_to",glyph:"⟨...⟩"},{type:"mine",property:"mining.t1"}]` (глиф бери из `izotope_scan` или статуса/списка объектов; и `repeat: true` при обходе) → следить за `izotope_ai_status`. Полный трюм — `blocked` с причиной `cargo_full`; топливо/скорость — `blocked` в `fly_to`.
 
+
+
+## 8. Когда менять mcp/ и где test — `[Добавлено 2026-12-20]`
+
+- `mcp/` — часть контракта с агентом: если шаг меняет API `/api/dev/*` или игровой маршрут из таблицы инструментов, в том же коммите правятся клиент, схема `mcp/server.py`, `mcp/tests/` и `mcp/README.md`/этот playbook; прогон — `python3 -m unittest discover -s mcp/tests -v`.
+- OpenCode по умолчанию смотрит в **test**: lab → `http://192.168.1.105:5181`, игра → `http://192.168.1.105:7778` (переменные `IZOTOPE_CONSTRUCTORS_URL` и `IZOTOPE_BASE_URL` в `opencode.jsonc`). Prod 7777/5180 OpenCode не использует. Дефолты Python-клиентов (`7777`/`5180`) не менялись.
+- Ключ: `IZOTOPE_API_KEY` → `.agent_api_key` в корне клона → `GET /api/auth/dev-key` на test-игре. Секреты в git не кладутся; lab-инструменты ключ не требуют. Второго MCP-процесса нет.
+- Коммит и пуш — в оба remote (`origin` GitHub и `local` Gitea), ветка `feature/cursor-postgres-ledger`, не `main`. `Data/*.json` не коммитить без указания оператора.

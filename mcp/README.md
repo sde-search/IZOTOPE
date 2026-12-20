@@ -4,7 +4,7 @@
 
 Подробные правила игры для агента — в **`mcp/AGENT_PLAYBOOK.md`**.
 
-`[Изменено 2026-12-20]` Всего в сервере **33 инструмента**: 26 игровых (включая 4 инструмента автоматизации ИИ `izotope_ai_*`) и 7 инструментов конструктора `izotope_lab_*`. Инструменты конструктора ходят на отдельный порт `5180` (`IZOTOPE_CONSTRUCTORS_URL`, по умолчанию `http://127.0.0.1:5180`). Игровые инструменты ходят на `IZOTOPE_BASE_URL` (по умолчанию `http://127.0.0.1:7777`). Второго MCP-процесса нет. Спека — `Documents/plans/2026-12-17_12-42_mcp_constructor_for_small_llm.md`, автоматизация ИИ — `Documents/plans/2026-12-20_11-35_ai_automation_hybrid.md`.
+`[Изменено 2026-12-20]` Всего в сервере **33 инструмента**: 26 игровых (включая 4 инструмента автоматизации ИИ `izotope_ai_*`) и 7 инструментов конструктора `izotope_lab_*`. Инструменты конструктора ходят на `IZOTOPE_CONSTRUCTORS_URL` (по умолчанию `http://127.0.0.1:5180`), игровые — на `IZOTOPE_BASE_URL` (по умолчанию `http://127.0.0.1:7777`). В OpenCode по умолчанию заданы **test-игра `http://192.168.1.105:7778`** и **test-конструктор `http://192.168.1.105:5181`**; prod 7777/5180 OpenCode не использует. Второго MCP-процесса нет. Спека — `Documents/plans/2026-12-17_12-42_mcp_constructor_for_small_llm.md`, автоматизация ИИ — `Documents/plans/2026-12-20_11-35_ai_automation_hybrid.md`.
 
 ## Инструменты игрока (26) — `[Изменено 2026-12-20]`
 
@@ -75,6 +75,10 @@
 
 Вход: у `izotope_lab_preview_blueprint` и `izotope_lab_save_blueprint` — `blueprint_id?`, `name` (обязателен для сохранения), `category?` (`Ship`, `Hull`, `Engine`, `Scanner`, `Tank`, `LifeSupport`, `Utility`, `Custom`, `Star`, `Planet`, `Base`), `nodes` (`[{id, label, ledger_id, mass}]`, масса строкой цифр), `property_ids` (`[id свойств]`), `roles?` (`[player_start, builder, base]`). У `izotope_lab_save_property` — `id?` (есть — обновление `PUT`, нет — создание `POST`), `title`, `reader?`, `description?`, `params?`, `substances` (целые `LedgerId`). Все схемы замкнутые (`additionalProperties: false`).
 
+## Когда менять mcp/
+
+`mcp/` — часть контракта с агентом. Если в том же шаге меняется API `/api/dev/*` или игровой маршрут, которым пользуется инструмент из таблиц выше, то в **том же коммите** обновляются клиент (`mcp/izotope_client.py`/`constructor_client.py`), схема инструмента в `mcp/server.py`, тесты `mcp/tests/` и документация (`mcp/README.md`, `mcp/AGENT_PLAYBOOK.md`). После правок обязательно `python3 -m unittest discover -s mcp/tests -v`. Коммит и пуш идут в оба remote (`origin` GitHub и `local` Gitea) в ветку `feature/cursor-postgres-ledger`, не в `main`. `Data/*.json` по-прежнему не коммитятся без указания оператора. Второго MCP-процесса нет; lab → test `5181`, игра → test `7778`.
+
 ## Постоянный ключ и вечные логи
 
 - **Ключ агента:** хранится локально в `../.agent_api_key` (в `.gitignore`, в git не попадает) и автоматически привязывается к игроку `AI-Agent` (`id = 1002`) при каждой генерации мира (`Izotope.Genesis`). Приоритет выбора ключа: `IZOTOPE_API_KEY` → `../.agent_api_key` → `/api/auth/dev-key` → `../.api_key`.
@@ -89,12 +93,12 @@
       "type": "local",
       "command": ["python3", "/home/pppo/SYNC/SYNC/IZOTOPE/mcp/server.py"],
       "environment": {
-        "IZOTOPE_BASE_URL": "http://127.0.0.1:7777",
-        "IZOTOPE_CONSTRUCTORS_URL": "http://127.0.0.1:5180"
+        "IZOTOPE_BASE_URL": "http://192.168.1.105:7778",
+        "IZOTOPE_CONSTRUCTORS_URL": "http://192.168.1.105:5181"
       }
     }
   }
 }
 ```
 
-Развёрнутый игровой сервер на этой машине — `http://127.0.0.1:7777`; конструктор для `izotope_lab_*` — `http://127.0.0.1:5180` (`IZOTOPE_CONSTRUCTORS_URL`, по умолчанию этот адрес). Локальный `dotnet run` игры слушает `http://localhost:5174`: для него задай `IZOTOPE_BASE_URL`. Игровые инструменты на порт конструктора не переключаются.
+OpenCode по умолчанию работает с **test**: игра `http://192.168.1.105:7778`, конструктор `http://192.168.1.105:5181`. Ключ берётся цепочкой `IZOTOPE_API_KEY` → `.agent_api_key` в корне клона → `GET /api/auth/dev-key` на этом `IZOTOPE_BASE_URL` (секреты в git не кладутся; чужой `/opt/izotope/test/.agent_api_key` с другой машины не читается). Lab-инструменты ключ не требуют. Дефолты в `izotope_client.py`/`constructor_client.py` (`7777`/`5180`) не меняются. Локальный `dotnet run` игры слушает `http://localhost:5174`: для него задай `IZOTOPE_BASE_URL`. Игровые инструменты на порт конструктора не переключаются.
