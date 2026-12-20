@@ -2,6 +2,7 @@ using System.Text.Json;
 using Izotope.Core.Simulation;
 using Izotope.Infrastructure.Postgres;
 using Izotope.Server.Models;
+using Izotope.Server.Services;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -44,7 +45,8 @@ public static class AntennaEndpoint
             NavigationRepository navRepo,
             TurnStateRepository turns,
             PlayerEventRepository eventsRepo,
-            AntennaIdempotencyMemory memory) =>
+            AntennaIdempotencyMemory memory,
+            EntityCommandGate gate) =>
         {
             if (http.Items["Player"] is not AuthenticatedPlayer player)
                 return Results.Unauthorized();
@@ -59,6 +61,7 @@ public static class AntennaEndpoint
             if (!Modes.Contains(req.Mode))
                 return Remember(memory, idem, 400, new { error = "Неизвестный режим" });
 
+            using var lease = await gate.AcquireAsync(player.ShipEntityId);
             var nav = await navRepo.GetFullStatusAsync(player.ShipEntityId);
             if (nav != null && nav.Mode != "idle" && FuelPhysics.IsDuplexMode(req.Mode))
             {

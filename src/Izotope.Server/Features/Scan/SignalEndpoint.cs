@@ -32,11 +32,12 @@ public static class SignalEndpoint
             RadarOptions options,
             ShipStatsProvider shipStats,
             ShipFuelProfile fuelProfile,
+            EntityCommandGate gate,
             CancellationToken ct) =>
         {
             return await LaunchWaveAsync(
                 http, req, "scan_pulse",
-                navRepo, antennaRepo, turns, waves, eventsRepo, options, shipStats, fuelProfile, ct);
+                navRepo, antennaRepo, turns, waves, eventsRepo, options, shipStats, fuelProfile, gate, ct);
         });
 
         app.MapPost("/api/scan/chat", async (
@@ -50,6 +51,7 @@ public static class SignalEndpoint
             RadarOptions options,
             ShipStatsProvider shipStats,
             ShipFuelProfile fuelProfile,
+            EntityCommandGate gate,
             CancellationToken ct) =>
         {
             if (string.IsNullOrWhiteSpace(req.Message))
@@ -59,7 +61,7 @@ public static class SignalEndpoint
 
             return await LaunchWaveAsync(
                 http, req, "chat_message",
-                navRepo, antennaRepo, turns, waves, eventsRepo, options, shipStats, fuelProfile, ct);
+                navRepo, antennaRepo, turns, waves, eventsRepo, options, shipStats, fuelProfile, gate, ct);
         });
 
         app.MapGet("/api/scan/waves", async (
@@ -88,6 +90,7 @@ public static class SignalEndpoint
         RadarOptions options,
         ShipStatsProvider shipStats,
         ShipFuelProfile fuelProfile,
+        EntityCommandGate gate,
         CancellationToken ct)
     {
         if (http.Items["Player"] is not AuthenticatedPlayer player)
@@ -97,6 +100,7 @@ public static class SignalEndpoint
         if (string.IsNullOrWhiteSpace(idem))
             return Results.BadRequest(new { error = "Нужен заголовок Idempotency-Key" });
 
+        using var lease = await gate.AcquireAsync(player.ShipEntityId, ct);
         var status = await navRepo.GetStatusAsync(player.ShipEntityId);
         if (status == null)
             return Results.NotFound(new { error = "Корабль не найден" });

@@ -167,6 +167,7 @@ app.UseMiddleware<DevWriteGuard>();
 // Auth + persistent Idempotency middleware
 app.UseAuthMiddleware();
 app.UseMiddleware<IdempotencyMiddleware>();
+app.UseMiddleware<RealtimeFlushMiddleware>();
 
 // Единая админка только на порту 5180, остальные порты редиректят на неё.
 app.UseSingleAdminPage();

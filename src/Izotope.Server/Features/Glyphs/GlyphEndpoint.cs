@@ -3,8 +3,9 @@ using Izotope.Core.Simulation;
 using Izotope.Core.Storage;
 using Izotope.Infrastructure.Glyphs;
 using Izotope.Infrastructure.Postgres;
-using Izotope.Server.Services;
 using Izotope.Server.Models;
+using Izotope.Server.Realtime;
+using Izotope.Server.Services;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -102,6 +103,7 @@ public static class GlyphEndpoint
             GlyphCodec codec,
             GlyphIdempotencyMemory memory,
             ShipStatsProvider shipStats,
+            EntityCommandGate gate,
             WorldRepository world,
             PropertyFileStore properties,
             MechanicRegistry mechanics,
@@ -124,6 +126,7 @@ public static class GlyphEndpoint
                 return Remember(memory, idem, target.Status, target.Error);
             var shipId = target.Entity!.Id;
 
+            using var lease = await gate.AcquireAsync(shipId, ct);
             var statusRow = await navRepo.GetFullStatusAsync(shipId);
             if (statusRow == null)
                 return Remember(memory, idem, 404, new { error = "Корабль не найден" });
@@ -169,6 +172,7 @@ public static class GlyphEndpoint
             GlyphCodec codec,
             GlyphIdempotencyMemory memory,
             ShipStatsProvider shipStats,
+            EntityCommandGate gate,
             WorldRepository world,
             PropertyFileStore properties,
             MechanicRegistry mechanics,
@@ -197,6 +201,7 @@ public static class GlyphEndpoint
                 return Remember(memory, idem, target.Status, target.Error);
             var shipId = target.Entity!.Id;
 
+            using var lease = await gate.AcquireAsync(shipId, ct);
             var statusRow = await navRepo.GetFullStatusAsync(shipId);
             if (statusRow == null)
                 return Remember(memory, idem, 404, new { error = "Корабль не найден" });
