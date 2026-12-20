@@ -105,6 +105,10 @@ public static class MechanicCommandEndpoint
                 Blueprints = blueprintView,
                 Randomizer = Izotope.Core.Mechanics.Randomizer.Default,
                 Seed = (ulong)entity.Id,
+                SpeedLawKeys = registry.All
+                    .Where(mechanic => mechanic is ISpeedLaw)
+                    .Select(mechanic => mechanic.Key)
+                    .ToList(),
             };
 
             var commandContext = new MechanicCommandContext

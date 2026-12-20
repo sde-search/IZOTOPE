@@ -360,6 +360,55 @@ public class AiMechanicTests
     }
 
     [Fact]
+    public async Task Built_ship_fly_to_requires_speed_property()
+    {
+        var world = new FakeWorld(Entity(501, EntityTemplates.PlayerShip, 0, 0));
+        var program = Program(new AiStep { Type = "fly_to", Glyph = Glyph(100, 200) });
+        var state = AiStateJson.Serialize(new AiState
+        {
+            Program = program,
+            Enabled = true,
+            Status = "idle",
+        });
+        var runtime = Runtime(
+            state, world, turn: 1,
+            properties: [AiProperty(), CargoProperty("1000")],
+            entityId: 501);
+
+        var effects = await new AiMechanic(Codec).OnTickAsync(runtime);
+
+        Assert.Empty(effects.OfType<SetCourseEffect>());
+        var after = AiStateOf(effects);
+        Assert.Equal("blocked", after.Status);
+        Assert.Contains("speed", after.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Built_ship_with_speed_gets_course_for_its_own_entity_id()
+    {
+        var world = new FakeWorld(Entity(501, EntityTemplates.PlayerShip, 0, 0));
+        var program = Program(new AiStep { Type = "fly_to", Glyph = Glyph(100, 200) });
+        var state = AiStateJson.Serialize(new AiState
+        {
+            Program = program,
+            Enabled = true,
+            Status = "idle",
+        });
+        var runtime = Runtime(
+            state, world, turn: 1,
+            properties: [AiProperty(), SpeedProperty(), CargoProperty("1000")],
+            entityId: 501);
+
+        var effects = await new AiMechanic(Codec).OnTickAsync(runtime);
+
+        var course = Assert.Single(effects.OfType<SetCourseEffect>());
+        Assert.Equal(new EntityId(501), course.Entity);
+        Assert.Equal(100, course.TargetX);
+        Assert.Equal(200, course.TargetY);
+        Assert.Equal("flying", AiStateOf(effects).Status);
+    }
+
+    [Fact]
     public async Task Set_course_handler_requires_navigation_repository()
     {
         var handler = new SetCourseEffectHandler();
@@ -404,7 +453,7 @@ public class AiMechanicTests
         IReadOnlyList<MaterialFill>? cells = null,
         long entityId = 10)
     {
-        var props = properties ?? [AiProperty(), MiningProperty(true), CargoProperty("1000")];
+        var props = properties ?? [AiProperty(), SpeedProperty(), MiningProperty(true), CargoProperty("1000")];
         var materials = cells ?? [];
         var total = materials.Aggregate(UInt128.Zero, (sum, fill) => sum + fill.Mass);
         return new MechanicRuntimeContext
@@ -453,6 +502,14 @@ public class AiMechanicTests
         Reader = "mining.t1",
         Substances = [new LedgerId(107), new LedgerId(110)],
         Automatable = automatable,
+    };
+
+    private static GameProperty SpeedProperty() => new()
+    {
+        Id = "prop_speed",
+        Title = "Скорость",
+        Reader = "speed",
+        Substances = [new LedgerId(101)],
     };
 
     private static GameProperty CargoProperty(string capacity) => new()

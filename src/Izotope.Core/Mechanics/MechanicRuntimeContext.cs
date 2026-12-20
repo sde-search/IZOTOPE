@@ -24,4 +24,7 @@ public sealed class MechanicRuntimeContext
 
     public IRandomizer Randomizer { get; init; } = Izotope.Core.Mechanics.Randomizer.Default;
     public ulong Seed { get; init; }
+
+    /// <summary>Ключи механик, реализующих ISpeedLaw (для проверки свойства speed у сущности).</summary>
+    public IReadOnlyList<string> SpeedLawKeys { get; init; } = ["speed"];
 }

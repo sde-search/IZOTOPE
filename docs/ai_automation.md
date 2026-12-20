@@ -14,7 +14,7 @@ JSON-программа (`AiProgram`): `name` (≤ 80 символов), `repeat
 
 | Шаг | Поля | Поведение |
 | :--- | :--- | :--- |
-| `fly_to` | `glyph` (строка, стабильный глиф `⟨...⟩`) | Сервер декодирует глиф в координаты (`GlyphCodec.TryDecode`) и задаёт курс через `SetCourseEffect`; ждёт прибытия в сектор. Нераспознанный глиф — `blocked`. Если позиция не меняется 2 тика — статус `blocked` («проверьте топливо и скорость»). |
+| `fly_to` | `glyph` (строка, стабильный глиф `⟨...⟩`) | Требует у сущности свойства скорости (`ISpeedLaw`, обычно `speed`); без него — `blocked` «Нет свойства speed». Сервер декодирует глиф в координаты (`GlyphCodec.TryDecode`) и задаёт курс через `SetCourseEffect` для `entityId` этой сущности; ждёт прибытия в сектор. Нераспознанный глиф — `blocked`. Если позиция не меняется 2 тика — статус `blocked` («проверьте топливо и скорость»). |
 | `mine` | `property` (`mining.tN`) | Требует свойство с этим `reader` и `automatable = true`. Если у канала нет `selectedSubstance`, шаг выбирает первое допустимое вещество свойства (иначе первое из белого списка тира) и включает канал. При полном трюме (`cargo` присутствует) — `blocked` с сообщением `cargo_full`. Добычу выполняет существующая механика `mining.tN` (на этом или следующем тике). |
 | `wait` | `hours` (1..720) | Ждёт N часовых тиков, затем переходит к следующему шагу. |
 
@@ -24,7 +24,7 @@ JSON-программа (`AiProgram`): `name` (≤ 80 символов), `repeat
 ## API (Bearer)
 
 - `GET /api/mechanics/ai/status?entityId=...` — статус, программа, текущий шаг, `automatableProperties[{id,title,reader}]`, `availableActions`.
-- `PUT /api/mechanics/ai/program` (+ `Idempotency-Key`) — тело `{entityId?, program, enabled?}`; валидирует программу, читаемость глифа `fly_to` (`400 «Глиф не читается»`) и автоматизируемость `mine`, сбрасывает шаг на 0.
+- `PUT /api/mechanics/ai/program` (+ `Idempotency-Key`) — тело `{entityId?, program, enabled?}`; валидирует программу, читаемость глифа `fly_to` (`400 «Глиф не читается»`), наличие свойства скорости для `fly_to` (`400`) и автоматизируемость `mine`, сбрасывает шаг на 0.
 - `POST /api/mechanics/ai/control` (+ `Idempotency-Key`) — тело `{entityId?, action: "pause"|"resume"|"restart"}`.
 - `DELETE /api/mechanics/ai/program?entityId=...` (+ `Idempotency-Key`) — очищает программу.
 

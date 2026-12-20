@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Izotope.Core.Simulation;
+using Izotope.Core.Storage;
 using Izotope.Infrastructure.Glyphs;
 using Izotope.Infrastructure.Postgres;
 using Izotope.Server.Services;
@@ -25,17 +26,24 @@ public static class GlyphEndpoint
     {
         app.MapGet("/api/glyphs/self", async (
             HttpContext http,
+            string? entityId,
             NavigationRepository navRepo,
             TurnStateRepository turnRepo,
             ExploredSectorRepository exploredRepo,
             GlyphCodec codec,
             ShipStatsProvider shipStats,
+            WorldRepository world,
             CancellationToken ct) =>
         {
             if (http.Items["Player"] is not AuthenticatedPlayer player)
                 return Results.Unauthorized();
 
-            var status = await navRepo.GetFullStatusAsync(player.ShipEntityId);
+            var (entity, accessError) = await OwnedEntityRules.ResolveAsync(entityId, player, world, ct);
+            if (accessError != null)
+                return accessError;
+            var shipId = entity!.Id;
+
+            var status = await navRepo.GetFullStatusAsync(shipId);
             if (status == null)
                 return Results.NotFound(new { error = "Корабль не найден" });
 
@@ -47,7 +55,7 @@ public static class GlyphEndpoint
                 ? codec.EncodeStable(status.TargetX, status.TargetY)
                 : null;
 
-            var stats = await shipStats.GetShipStatsAsync(player.ShipEntityId, ct);
+            var stats = await shipStats.GetShipStatsAsync(shipId, ct);
             var speed = stats.MaxSpeed;
 
             UInt128 remainingDistance = UInt128.Zero;
@@ -94,6 +102,9 @@ public static class GlyphEndpoint
             GlyphCodec codec,
             GlyphIdempotencyMemory memory,
             ShipStatsProvider shipStats,
+            WorldRepository world,
+            PropertyFileStore properties,
+            MechanicRegistry mechanics,
             INotificationService notifications,
             CancellationToken ct) =>
         {
@@ -107,7 +118,13 @@ public static class GlyphEndpoint
             if (memory.TryGet(idem, out var status, out var body))
                 return Results.Text(body, "application/json", statusCode: status);
 
-            var statusRow = await navRepo.GetFullStatusAsync(player.ShipEntityId);
+            var target = await ResolveControllableAsync(
+                req.EntityId, player, world, properties, mechanics, ct);
+            if (target.Error != null)
+                return Remember(memory, idem, target.Status, target.Error);
+            var shipId = target.Entity!.Id;
+
+            var statusRow = await navRepo.GetFullStatusAsync(shipId);
             if (statusRow == null)
                 return Remember(memory, idem, 404, new { error = "Корабль не найден" });
 
@@ -120,14 +137,14 @@ public static class GlyphEndpoint
             if (goalX == statusRow.X && goalY == statusRow.Y)
                 return Remember(memory, idem, 400, new { error = "Цель совпадает с текущей позицией" });
 
-            var courseStats = await shipStats.GetShipStatsAsync(player.ShipEntityId, ct);
+            var courseStats = await shipStats.GetShipStatsAsync(shipId, ct);
             var speed = Math.Max(1L, courseStats.MaxSpeed);
-            await navRepo.SetCourseAsync(player.ShipEntityId, goalX, goalY, speed);
+            await navRepo.SetCourseAsync(shipId, goalX, goalY, speed);
 
             var turn = await turnRepo.GetCurrentTurnAsync();
-            var (antMode, _) = await antennaRepo.GetAsync(player.ShipEntityId);
+            var (antMode, _) = await antennaRepo.GetAsync(shipId);
             if (FuelPhysics.IsDuplexMode(antMode))
-                await antennaRepo.SetAsync(player.ShipEntityId, "receive", turn + 1);
+                await antennaRepo.SetAsync(shipId, "receive", turn + 1);
 
             var fromGlyph = codec.EncodeStable(statusRow.X, statusRow.Y);
             var toGlyph = codec.EncodeStable(goalX, goalY);
@@ -152,6 +169,9 @@ public static class GlyphEndpoint
             GlyphCodec codec,
             GlyphIdempotencyMemory memory,
             ShipStatsProvider shipStats,
+            WorldRepository world,
+            PropertyFileStore properties,
+            MechanicRegistry mechanics,
             INotificationService notifications,
             CancellationToken ct) =>
         {
@@ -171,21 +191,27 @@ public static class GlyphEndpoint
             if (req.Hours < 1 || req.Hours > 720)
                 return Remember(memory, idem, 400, new { error = "Длительность полёта: от 1 до 720 часов" });
 
-            var statusRow = await navRepo.GetFullStatusAsync(player.ShipEntityId);
+            var target = await ResolveControllableAsync(
+                req.EntityId, player, world, properties, mechanics, ct);
+            if (target.Error != null)
+                return Remember(memory, idem, target.Status, target.Error);
+            var shipId = target.Entity!.Id;
+
+            var statusRow = await navRepo.GetFullStatusAsync(shipId);
             if (statusRow == null)
                 return Remember(memory, idem, 404, new { error = "Корабль не найден" });
 
             if (statusRow.Mode != "idle")
                 return Remember(memory, idem, 409, new { error = "Корабль уже в пути, смена курса невозможна" });
 
-            var headingStats = await shipStats.GetShipStatsAsync(player.ShipEntityId, ct);
+            var headingStats = await shipStats.GetShipStatsAsync(shipId, ct);
             var speed = Math.Max(1L, headingStats.MaxSpeed);
-            await navRepo.SetHeadingCourseAsync(player.ShipEntityId, req.HeadingDeg, req.Hours, speed);
+            await navRepo.SetHeadingCourseAsync(shipId, req.HeadingDeg, req.Hours, speed);
 
             var turn = await turnRepo.GetCurrentTurnAsync();
-            var (antMode, _) = await antennaRepo.GetAsync(player.ShipEntityId);
+            var (antMode, _) = await antennaRepo.GetAsync(shipId);
             if (FuelPhysics.IsDuplexMode(antMode))
-                await antennaRepo.SetAsync(player.ShipEntityId, "receive", turn + 1);
+                await antennaRepo.SetAsync(shipId, "receive", turn + 1);
 
             var fromGlyph = codec.EncodeStable(statusRow.X, statusRow.Y);
             await eventsRepo.AppendAsync(
@@ -206,6 +232,30 @@ public static class GlyphEndpoint
         });
 
         return app;
+    }
+
+    private static async Task<(WorldEntityRecord? Entity, int Status, object? Error)> ResolveControllableAsync(
+        string? rawEntityId,
+        AuthenticatedPlayer player,
+        WorldRepository world,
+        PropertyFileStore properties,
+        MechanicRegistry mechanics,
+        CancellationToken ct)
+    {
+        var entityId = player.ShipEntityId;
+        if (!string.IsNullOrWhiteSpace(rawEntityId)
+            && !OwnedEntityRules.TryParseEntityId(rawEntityId, out entityId))
+            return (null, 400, new { error = "entityId: нужен EntityId строкой." });
+
+        var entity = await world.GetEntityWithSlotsAsync(entityId, ct);
+        if (entity == null)
+            return (null, 404, new { error = "Сущность не найдена." });
+        if (entityId != player.ShipEntityId && entity.ControllerPlayerId != player.PlayerId)
+            return (null, 403, new { error = "Нет доступа к сущности." });
+        if (!OwnedEntityRules.HasSpeedProperty(entity, properties, mechanics))
+            return (null, 400, new { error = "У сущности нет свойства speed." });
+
+        return (entity, 200, null);
     }
 
     private static IResult Remember(GlyphIdempotencyMemory memory, string key, int status, object payload)

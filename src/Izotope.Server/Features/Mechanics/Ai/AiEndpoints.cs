@@ -42,6 +42,7 @@ public static class AiEndpoints
             WorldRepository? world,
             PropertyFileStore? properties,
             EntityCommandGate gate,
+            MechanicRegistry mechanics,
             GlyphCodec codec,
             CancellationToken ct) =>
         {
@@ -72,6 +73,9 @@ public static class AiEndpoints
             if (normalized != null && errors.Count == 0)
             {
                 errors.AddRange(AiEndpointRules.ValidateFlyToSteps(normalized.Steps, codec));
+                if (normalized.Steps.Any(step => string.Equals(step.Type, "fly_to", StringComparison.Ordinal))
+                    && !OwnedEntityRules.HasSpeedProperty(attached, mechanics))
+                    errors.Add("Шаг fly_to: у сущности нет свойства speed.");
                 errors.AddRange(AiEndpointRules.ValidateMineSteps(normalized.Steps, attached));
             }
             if (errors.Count > 0)

@@ -104,6 +104,7 @@ public class ObjectsEndpointTests
         Assert.False(ship.HasAi);
         Assert.False(ship.HasMining);
         Assert.True(ship.HasCargo);
+        Assert.True(ship.HasSpeed);
         Assert.Equal(["cargo", "speed"], ship.Mechanics);
 
         var station = objects[1];
@@ -117,6 +118,7 @@ public class ObjectsEndpointTests
         Assert.True(station.HasAi);
         Assert.True(station.HasMining);
         Assert.True(station.HasCargo);
+        Assert.False(station.HasSpeed);
         Assert.Equal(["ai", "mining.t1", "cargo"], station.Mechanics);
     }
 

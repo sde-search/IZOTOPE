@@ -890,6 +890,10 @@ async function plotSelectedCourse() {
       msg.textContent = 'Не удалось создать Idempotency-Key для курса.';
       return;
     }
+    var selectedId = String(state.selected[0]);
+    var owned = state.ownedMap ? state.ownedMap[selectedId] : null;
+    var payload = { glyph: glyph };
+    if (owned && owned.hasSpeed) payload.entityId = selectedId;
     var res = await fetch('/api/glyphs/course', {
       method: 'POST',
       headers: {
@@ -897,7 +901,7 @@ async function plotSelectedCourse() {
         Authorization: 'Bearer ' + state.apiKey,
         'Idempotency-Key': idem,
       },
-      body: JSON.stringify({ glyph: glyph }),
+      body: JSON.stringify(payload),
     });
     var d = await res.json().catch(function() { return {}; });
     if (!res.ok) {

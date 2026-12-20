@@ -173,6 +173,34 @@ describe('Карточка состава на карте', () => {
     assert.deepEqual(call.body, { glyph: '⟨g-target⟩' });
   });
 
+  test('курс для выбранного своего корабля с speed шлёт entityId', async (t) => {
+    const courseCalls = [];
+    const page = await mapPage(t, {
+      worldMap: {
+        defaultSpeed: 42,
+        bounds: { minX: -1000, maxX: 1000, minY: -1000, maxY: 1000 },
+        points: [[501, 4, 'Буровой корабль', 10, 20, 'bp_lab_drill', '⟨g-built⟩']]
+      },
+      ownedObjects: {
+        objects: [{
+          id: '501', name: 'Буровой корабль', templateName: 'PlayerShip', isShip: false,
+          hasAi: true, hasSpeed: true, glyph: '⟨g-built⟩', mechanics: ['ai', 'speed']
+        }]
+      },
+      onRequest: (target, opts, method) => {
+        courseCalls.push({ target, opts, method, body: opts && opts.body ? JSON.parse(opts.body) : null });
+        return { message: 'Курс проложен', glyph: '⟨g-built⟩', speed: 21 };
+      }
+    });
+    await settle(60);
+
+    page.window.state.selected = page.window.state.points[0];
+    await page.window.plotSelectedCourse();
+
+    assert.equal(courseCalls.length, 1);
+    assert.deepEqual(courseCalls[0].body, { glyph: '⟨g-built⟩', entityId: '501' });
+  });
+
   test('без входа игрока карта показывает понятную ошибку', async (t) => {
     const page = await mapPage(t, { apiKey: '', adminKeyError: true });
     const stats = page.document.getElementById('mapStats').textContent;

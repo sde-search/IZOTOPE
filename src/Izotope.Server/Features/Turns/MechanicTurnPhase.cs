@@ -136,6 +136,10 @@ public sealed class MechanicTurnPhase : IServerTurnPhase
                         World = view ?? throw new InvalidOperationException("IWorldView не подключён."),
                         AllProperties = builtContext.Properties,
                         AllCells = builtContext.Cells,
+                        SpeedLawKeys = _registry.All
+                            .Where(mechanic => mechanic is ISpeedLaw)
+                            .Select(mechanic => mechanic.Key)
+                            .ToList(),
                         Blueprints = blueprints,
                         Randomizer = Randomizer.Default,
                         Seed = (ulong)entity.Id,

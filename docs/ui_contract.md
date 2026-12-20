@@ -22,6 +22,15 @@
 `currentX/currentY/targetX/targetY` сериализуются только при валидном
 `X-Admin-Key` (для админ-карты) и отсутствуют в обычном ответе.
 
+Управление своим построенным кораблём (Issue #3): `GET /api/glyphs/self?entityId=`,
+`GET /api/navigation/status?entityId=` и тело `POST /api/glyphs/course|heading`
+(`{glyph}` / `{headingDeg, hours}` + необязательный `entityId`) принимают id
+своего корабля (`entityId == player.ShipEntityId` или
+`world_entities.controller_player_id == player_id`). Курс и азимут требуют
+свойство `speed` (`400`, если его нет); чужая сущность — `403`, неизвестная — `404`.
+`GET /api/mechanics/objects` отдаёт у объектов `hasSpeed`; карта при выборе своего
+объекта с `hasSpeed` добавляет его `entityId` в тело курса.
+
 ## Эндпоинт карточки сущности
 
 `GET /api/world/entity/{id}` (публичный, read-only, без ключа игрока) — состав

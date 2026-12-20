@@ -7,4 +7,5 @@ public sealed class HeadingCourseRequest
 {
     public int HeadingDeg { get; init; }
     public long Hours { get; init; } = 24;
+    public string? EntityId { get; init; }
 }

@@ -21,6 +21,7 @@ public static class ObjectsEndpoint
             HttpContext http,
             WorldRepository? world,
             PropertyFileStore? properties,
+            MechanicRegistry? mechanics,
             GlyphCodec codec,
             CancellationToken ct) =>
         {
@@ -32,7 +33,7 @@ public static class ObjectsEndpoint
             var entities = await world!.GetOwnedEntitiesAsync(
                 player.PlayerId, player.ShipEntityId, ct);
             var objects = Describe(
-                entities, player.PlayerId, player.ShipEntityId, properties!.Catalog(), codec);
+                entities, player.PlayerId, player.ShipEntityId, properties!.Catalog(), codec, mechanics);
             return Results.Ok(new { objects });
         });
 
@@ -66,7 +67,8 @@ public static class ObjectsEndpoint
         long playerId,
         long shipId,
         IReadOnlyDictionary<string, GameProperty> catalog,
-        GlyphCodec codec)
+        GlyphCodec codec,
+        MechanicRegistry? registry = null)
     {
         ArgumentNullException.ThrowIfNull(codec);
         var result = new List<OwnedObjectDto>();
@@ -75,6 +77,11 @@ public static class ObjectsEndpoint
             if (entity.Id != shipId && entity.ControllerPlayerId != playerId)
                 continue;
             var mechanics = MechanicsOf(entity, catalog);
+            var attached = entity.Properties
+                .Select(id => catalog.GetValueOrDefault(id))
+                .Where(property => property != null)
+                .Select(property => property!)
+                .ToList();
             result.Add(new OwnedObjectDto
             {
                 Id = entity.Id.ToString(CultureInfo.InvariantCulture),
@@ -90,6 +97,7 @@ public static class ObjectsEndpoint
                 HasMining = mechanics.Any(key =>
                     key.StartsWith("mining.", StringComparison.Ordinal)),
                 HasCargo = mechanics.Contains("cargo", StringComparer.Ordinal),
+                HasSpeed = OwnedEntityRules.HasSpeedProperty(attached, registry),
                 Mechanics = mechanics,
             });
         }

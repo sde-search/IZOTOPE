@@ -34,6 +34,13 @@ public sealed partial class AiMechanic
             return null;
         }
 
+        if (!HasSpeedLaw(runtime))
+        {
+            state.Status = "blocked";
+            state.Message = "Нет свойства speed: полёт невозможен.";
+            return [Save(runtime, state, entity)];
+        }
+
         var currentGlyph = _codec.EncodeStable(entity.X, entity.Y);
         var stuck = state.LastTickTurn > 0
             && string.Equals(state.LastPositionGlyph, currentGlyph, StringComparison.Ordinal);
@@ -52,6 +59,16 @@ public sealed partial class AiMechanic
             new SetCourseEffect(runtime.EntityId, targetX, targetY),
             Save(runtime, state, entity),
         ];
+    }
+
+    private static bool HasSpeedLaw(MechanicRuntimeContext runtime)
+    {
+        var keys = runtime.SpeedLawKeys.Count > 0 ? runtime.SpeedLawKeys : ["speed"];
+        return runtime.AllProperties.Any(property =>
+        {
+            var key = PropertyRules.NormalizeKey(property.Reader);
+            return keys.Any(candidate => string.Equals(candidate, key, StringComparison.Ordinal));
+        });
     }
 
     private async Task<IReadOnlyList<MechanicEffect>?> TryMineAsync(
