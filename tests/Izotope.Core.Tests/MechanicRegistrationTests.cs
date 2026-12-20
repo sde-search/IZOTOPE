@@ -91,6 +91,12 @@ public class MechanicRegistrationTests
         var aging = new Izotope.Server.Features.Mechanics.Aging.AgingMechanic();
         Assert.Equal("тик", aging.Parameters.Single().Unit);
 
+        var tank = new Izotope.Server.Features.Mechanics.Tank.TankMechanic();
+        Assert.Equal(["В бак", "В трюм"],
+            tank.CommandSchema.Single(f => f.Name == "direction").OptionLabels);
+        Assert.Equal("квант", tank.CommandSchema.Single(f => f.Name == "amount").Unit);
+        Assert.Equal("квант", tank.Parameters.Single(p => p.Name == "capacity").Unit);
+
         var fuel = new Izotope.Server.Features.Mechanics.Fuel.FuelMechanic();
         Assert.Equal("квант/ч", fuel.Parameters.Single(p => p.Name == "burn_per_hour").Unit);
         Assert.Equal("квант", fuel.Parameters.Single(p => p.Name == "pulse_cost").Unit);

@@ -9,7 +9,8 @@
 
 ## Явный бак Protium (`[Добавлено 2026-12-20]`)
 
-- Ключ state `fuel.tank` `{fill}`. Нет ключа — как раньше весь свободный 101 до ёмкости. Issue #16. Перекачка — #17.
+- Ключ state `fuel.tank` `{fill}`. Нет ключа — как раньше весь свободный 101 до ёмкости. Issue #16.
+- Перекачка #17: `POST /api/mechanics/tank/execute` `direction=to_tank|to_cargo` + `amount` (нужно свойство `tank`), `SetStateEffect` на `fuel.tank`, без Transfer. `FuelTankPump` в Core, `TankPumpCommand` в `Features/Mechanics/Tank`. UI/MCP — #18.
 
 ## Тестовые ключи в админке (`[Добавлено 2026-12-20]`)
 
