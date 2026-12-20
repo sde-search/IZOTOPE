@@ -1,14 +1,14 @@
-namespace Izotope.Server.Features.Scan;
+namespace Izotope.Server.Realtime;
 
 /// <summary>
-/// Масштаб радара. Меняется конфигом, без правки запросов.
+/// Масштаб радара. Вынесен в Realtime, чтобы Features.Radar, Features.Scan и Features.Turns
+/// могли использовать его без кросс-ссылок между фичами.
 /// </summary>
 public sealed class RadarOptions
 {
     /// <summary>
     /// [STUB] Временная заглушка фиксированной дальности сканирования.
-    /// Позже будет заменена на направленный сканер 360° с 100% бюджетом мощности
-    /// (см. Documents/plans/2026-12-04_17-51_directional_scanner_beam.md).
+    /// Позже будет заменена на направленный сканер 360° с 100% бюджетом мощности.
     /// </summary>
     public long PassiveRadius { get; init; } = 15_000;
 
