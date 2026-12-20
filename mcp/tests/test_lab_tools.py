@@ -25,6 +25,7 @@ OLD_TOOL_NAMES = {
     "izotope_clock",
     "izotope_ship_status",
     "izotope_fuel",
+    "izotope_fuel_pump",
     "izotope_events",
     "izotope_antenna_status",
     "izotope_set_antenna",
@@ -147,10 +148,10 @@ class LabToolsTestBase(unittest.TestCase):
 
 
 class SchemaAndDispatchTests(LabToolsTestBase):
-    def test_tools_list_has_32_tools_and_closed_schemas(self) -> None:
+    def test_tools_list_has_33_tools_and_closed_schemas(self) -> None:
         tools = server.TOOLS
         names = {tool["name"] for tool in tools}
-        self.assertEqual(len(tools), 32)
+        self.assertEqual(len(tools), 33)
         self.assertTrue(OLD_TOOL_NAMES.issubset(names))
         self.assertTrue(AI_TOOL_NAMES.issubset(names))
         self.assertTrue(LAB_TOOL_NAMES.issubset(names))

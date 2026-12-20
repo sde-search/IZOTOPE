@@ -234,6 +234,7 @@ function fillResources() {
   var prot = Number(f.protium || 0);
   var cap = Math.max(1, Number(f.tankCapacity || 10000));
   var pct = Math.min(100, Math.round((prot / cap) * 100));
+  var cargoProtium = Number(f.cargoProtium || 0);
   var slag = Number(f.slag || 0);
   var flow = f.inTransit
     ? '<span class="status-warn">Расход −' + formatInt(Number(f.burnPerHour)) + ' / ч</span>'
@@ -242,10 +243,19 @@ function fillResources() {
         : '<span class="status-ok">Бак полон</span>');
 
   block.innerHTML =
-    '<div class="panel-row">' + substanceIconImg(101, 16) + ' <label>Протий (101)</label><strong>' + formatInt(prot) + ' / ' + formatInt(cap) + ' (' + pct + '%)</strong></div>' +
+    '<div class="panel-row">' + substanceIconImg(101, 16) + ' <label>Протий в баке (101)</label><strong>' + formatInt(prot) + ' / ' + formatInt(cap) + ' (' + pct + '%)</strong></div>' +
     '<div class="fuel-bar"><div class="fuel-bar-fill" style="width:' + pct + '%"></div></div>' +
+    '<div class="panel-row">' + substanceIconImg(101, 16) + ' <label>Протий в трюме (101)</label><span>' + formatInt(cargoProtium) + '</span></div>' +
     '<div class="panel-row"><label>Поток топлива</label>' + flow + '</div>' +
     '<div class="panel-row">' + substanceIconImg(216, 16) + ' <label>Шлак в трюме (216)</label><span>' + formatInt(slag) + '</span></div>';
+
+  var pumpAmount = document.getElementById('fuelPumpAmount');
+  var toTankBtn = document.getElementById('fuelToTankBtn');
+  var toCargoBtn = document.getElementById('fuelToCargoBtn');
+  var canPump = !!IZOTOPE.apiKey;
+  if (pumpAmount) pumpAmount.disabled = !canPump;
+  if (toTankBtn) toTankBtn.disabled = !canPump;
+  if (toCargoBtn) toCargoBtn.disabled = !canPump;
 
   var silentBtn = document.getElementById('fastChargeBtn');
   if (silentBtn) {
@@ -350,6 +360,12 @@ function buildCockpitHtml() {
     '</div></section>' +
     '<section class="panel"><h3><span>04 // Топливо</span></h3><div class="panel-body">' +
       '<div id="resourcesBlock"></div>' +
+      '<div class="input-group fuel-pump">' +
+        '<input type="number" id="fuelPumpAmount" min="1" step="1" placeholder="Кванты Protium" style="max-width:140px;" />' +
+        '<button type="button" id="fuelToTankBtn" onclick="fuelPump(\'to_tank\')">В бак</button>' +
+        '<button type="button" id="fuelToCargoBtn" onclick="fuelPump(\'to_cargo\')">В трюм</button>' +
+      '</div>' +
+      '<div id="fuelPumpFeedback" class="action-feedback"></div>' +
       '<div class="panel-actions"><button id="fastChargeBtn" style="display:none;" onclick="setAntenna(\'silence\')">Перейти в Молчание (быстрый сбор +840/ч)</button></div>' +
     '</div></section>' +
     '<section class="panel"><h3><span>05 // Трюм</span></h3><div class="panel-body">' +
@@ -378,6 +394,53 @@ function buildCockpitHtml() {
         '</div>' +
       '</section>' +
     '</div>';
+}
+
+async function fuelPump(direction) {
+  if (!IZOTOPE.apiKey) {
+    setFeedback('fuelPumpFeedback', 'Войдите на мостике, чтобы перекачивать топливо.', 'warn');
+    return;
+  }
+  var input = document.getElementById('fuelPumpAmount');
+  var amount = input ? input.value.trim() : '';
+  if (!/^\d+$/.test(amount) || /^0+$/.test(amount)) {
+    setFeedback('fuelPumpFeedback', 'Введите количество квантов больше нуля.', 'warn');
+    return;
+  }
+  try {
+    var res = await fetch('/api/mechanics/tank/execute', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + IZOTOPE.apiKey,
+        'Idempotency-Key': izoIdempotencyKey()
+      },
+      body: JSON.stringify({ fields: { direction: direction, amount: amount } }),
+    });
+    var data = await res.json().catch(function() { return {}; });
+    if (!res.ok) {
+      setFeedback('fuelPumpFeedback', data.error || ('Ошибка HTTP ' + res.status), 'err');
+      return;
+    }
+    setFeedback('fuelPumpFeedback', direction === 'to_tank' ? 'Перекачано в бак.' : 'Перекачано в трюм.', 'ok');
+    if (input) input.value = '';
+    await refreshFuelAndCargo();
+  } catch (err) {
+    setFeedback('fuelPumpFeedback', 'Нет связи: ' + err.message, 'err');
+  }
+}
+
+async function refreshFuelAndCargo() {
+  var headers = { 'Authorization': 'Bearer ' + IZOTOPE.apiKey };
+  var results = await Promise.all([
+    fetch('/api/ship/fuel', { headers: headers }),
+    fetch('/api/ship/cargo', { headers: headers }),
+  ]);
+  if (results[0].ok) COCKPIT.fuel = await results[0].json();
+  if (results[1].ok) COCKPIT.cargo = await results[1].json();
+  renderBanner();
+  fillResources();
+  renderCargo();
 }
 
 async function navFly() {

@@ -177,6 +177,18 @@ class IzotopeClient:
     def fuel(self) -> Any:
         return self.request("GET", "/api/ship/fuel")
 
+    def fuel_pump(self, direction: str, amount: int, idempotency_key: str | None = None) -> Any:
+        """POST /api/mechanics/tank/execute — перекачка Protium между трюмом и баком."""
+        if direction not in ("to_tank", "to_cargo"):
+            raise ValueError(f"Неизвестное направление перекачки: {direction!r} (ожидается to_tank или to_cargo)")
+        if not isinstance(amount, int) or isinstance(amount, bool) or amount <= 0:
+            raise ValueError("amount: нужно положительное целое")
+        return self.execute_mechanic(
+            "tank",
+            {"direction": direction, "amount": str(amount)},
+            idempotency_key=idempotency_key,
+        )
+
     def send_pulse(self, angle_start: int = 0, angle_end: int = 360, idempotency_key: str | None = None) -> Any:
         return self.request(
             "POST",

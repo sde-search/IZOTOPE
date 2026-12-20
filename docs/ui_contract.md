@@ -113,8 +113,13 @@
 - `reference_mass` — квант, по умолчанию `0` = сухая масса корабля (сумма ячеек чертежа); `curve` — `ratio`/`amount`/`sqrt` («Доля/Количество/Корень»);
 - `cargo_penalty_permille` — ‰.
 
-`GET /api/ship/fuel` отдаёт `burnPerHour`, `harvestPerHour`, LedgerId-поля,
-`massMode`, `mass`, `totalMass`, `cargoMass`, `modifiers`.
+`GET /api/ship/fuel` отдаёт `protium` (это `fill` — сколько свободного протия в баке),
+`tankCapacity`, `cargoProtium` (свободный 101 в трюме), `slag`, `burnPerHour`, `harvestPerHour`,
+LedgerId-поля, `massMode`, `mass`, `totalMass`, `cargoMass`, `modifiers`.
+Бак не равен всему балансу 101: счёт 101 один, `fill` + `cargoProtium` + установленные ячейки 101
+дают баланс. Перекачка — `POST /api/mechanics/tank/execute` (`direction`: `to_tank`/`to_cargo`,
+`amount` > 0, Bearer + `Idempotency-Key`): только `SetStateEffect` на `fuel.tank`, без перевода
+леджера; на мостике поле количества и кнопки «В бак» / «В трюм».
 `GET /api/mechanics` отдаёт `unit` и `optionLabels` у параметров.
 
 `fuel.economy` — свойство-модификатор: `delta_permille` (‰, `-200` — экономия 20%, `+50` — перерасход 5%); несколько свойств складываются.
@@ -123,6 +128,10 @@
 
 `tank.capacity` — ёмкость бака в квантах (default 10000). Несколько свойств — максимум.
 `GET /api/ship/fuel` отдаёт `tankCapacity` в квантах.
+Команда перекачки живёт на механике `tank`: `POST /api/mechanics/tank/execute`, поля
+`direction` (`to_tank`/`to_cargo`) и `amount` (квант > 0), у сущности должно быть свойство `tank`.
+`to_cargo` проверяет вместимость трюма (`CargoLedger.Fits`), `to_tank` — остаток протия в трюме и
+ёмкость бака; сумма 101 (ячейки + бак + трюм) не меняется.
 
 Согласование с чертежом: `FuelCapacityRules` требует, чтобы масса ячеек с `fuel.burn_substance`
 не превышала эффективную ёмкость (`tank.capacity` или корпус/дефолт). Проверка выполняется в

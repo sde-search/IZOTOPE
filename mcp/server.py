@@ -48,8 +48,30 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "izotope_fuel",
-        "description": "Бак и расход. Протий (101) сгорает в шлак (216). Шлак — отход в трюме: им нельзя строить и он не кормит свойства, пока нет расщепления.",
+        "description": "Бак и расход: fill в баке, cargoProtium в трюме, ёмкость. Протий (101) сгорает в шлак (216). Шлак — отход в трюме: им нельзя строить и он не кормит свойства, пока нет расщепления.",
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+    },
+    {
+        "name": "izotope_fuel_pump",
+        "description": "Перекачать Protium (101) между трюмом и баком без изменения счёта леджера. Нужно свойство tank на корабле.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "direction": {
+                    "type": "string",
+                    "enum": ["to_tank", "to_cargo"],
+                    "description": "to_tank — из трюма в бак; to_cargo — из бака в трюм.",
+                },
+                "amount": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Количество квантов Protium (> 0).",
+                },
+                "idempotency_key": {"type": "string", "description": "Опциональный ключ идемпотентности."},
+            },
+            "required": ["direction", "amount"],
+            "additionalProperties": False,
+        },
     },
     {
         "name": "izotope_events",
@@ -626,6 +648,12 @@ def call_tool(
             result = client.ship_status()
         elif name == "izotope_fuel":
             result = client.fuel()
+        elif name == "izotope_fuel_pump":
+            result = client.fuel_pump(
+                str(args["direction"]),
+                args["amount"],
+                args.get("idempotency_key"),
+            )
         elif name == "izotope_events":
             result = client.events(int(args.get("limit", 50)))
         elif name == "izotope_antenna_status":

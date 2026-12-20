@@ -136,7 +136,7 @@ function defaultTraitAxes() {
 function installFetch(window, {
   properties, mechanics, materials, blueprints, blueprintDetails, preview, onRequest,
   authMe, catalog, constructionPlan, constructionStatus, onConstructionExecute, speedCalc, events,
-  craftBlueprints, craftPlan, craftStatus, onCraftExecute,
+  craftBlueprints, craftPlan, craftStatus, onCraftExecute, onFuelPump,
   aiStatus, aiProgram, aiControl, aiClear,
   ownedObjects, miningStatus, miningSettings,
   shipCargo, shipFuel, serverClock,
@@ -323,6 +323,15 @@ function installFetch(window, {
       return jsonResponse(true, answer || { mechanicKey: '', order: null });
     }
 
+    if (target.includes('/api/mechanics/tank/execute') && method === 'POST') {
+      const answer = onFuelPump ? await onFuelPump(target, opts, body) : { applied: 1 };
+      if (answer && typeof answer.status === 'number' && answer.status >= 400) {
+        const errBody = answer.body && typeof answer.body === 'object' ? answer.body : answer;
+        return { ok: false, status: answer.status, json: async () => errBody };
+      }
+      return jsonResponse(true, answer || { applied: 1 });
+    }
+
     if (/\/api\/mechanics\/craft\.[^/]+\/execute$/.test(target) && method === 'POST') {
       const answer = onCraftExecute ? await onCraftExecute(target, opts, method) : { applied: 1 };
       if (answer && typeof answer.status === 'number' && answer.status >= 400) {
@@ -475,6 +484,7 @@ async function createLab(options = {}) {
     craftPlan = null,
     craftStatus = null,
     onCraftExecute = null,
+    onFuelPump = null,
     aiStatus = null,
     aiProgram = null,
     aiControl = null,
@@ -522,7 +532,7 @@ async function createLab(options = {}) {
   installFetch(window, {
     properties, mechanics, materials, blueprints, blueprintDetails, preview, onRequest,
     authMe, catalog, constructionPlan, constructionStatus, onConstructionExecute, speedCalc, events,
-    craftBlueprints, craftPlan, craftStatus, onCraftExecute,
+    craftBlueprints, craftPlan, craftStatus, onCraftExecute, onFuelPump,
     aiStatus, aiProgram, aiControl, aiClear,
     ownedObjects, miningStatus, miningSettings,
     shipCargo, shipFuel, serverClock,

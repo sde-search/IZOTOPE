@@ -79,6 +79,92 @@ describe('блок трюма на мостике', () => {
     }
   });
 
+  test('бак показывает fill/capacity и протий в трюме, перекачка шлёт команду и обновляет оба API', async () => {
+    const sent = [];
+    let fuelCalls = 0;
+    let cargoCalls = 0;
+    const page = await createLab(options({
+      shipFuel: () => {
+        fuelCalls++;
+        return {
+          protium: fuelCalls === 1 ? '10' : '60',
+          tankCapacity: '1000',
+          cargoProtium: fuelCalls === 1 ? '500' : '450',
+          slag: '0',
+          inTransit: false,
+          burnPerHour: '0',
+          harvestPerHour: '0',
+          antennaMode: 'silence'
+        };
+      },
+      shipCargo: () => {
+        cargoCalls++;
+        return { capacity: '5000', used: '500', lines: [] };
+      },
+      onFuelPump: (url, opts, body) => {
+        sent.push({ url, method: opts.method, headers: opts.headers, body });
+        return { applied: 1 };
+      }
+    }));
+    try {
+      const { document, window } = page;
+      const fuelText = document.getElementById('resourcesBlock').textContent;
+      assert.ok(fuelText.includes('Протий в баке (101)'));
+      assert.ok(fuelText.includes('10 / 1'));
+      assert.ok(fuelText.includes('Протий в трюме (101)'));
+      assert.ok(fuelText.includes('500'));
+      assert.ok(document.getElementById('fuelToTankBtn'));
+      assert.ok(document.getElementById('fuelToCargoBtn'));
+      assert.equal(document.getElementById('fuelToTankBtn').disabled, false);
+
+      document.getElementById('fuelPumpAmount').value = '50';
+      await window.fuelPump('to_tank');
+
+      assert.equal(sent.length, 1);
+      assert.equal(sent[0].url, '/api/mechanics/tank/execute');
+      assert.equal(sent[0].method, 'POST');
+      assert.equal(sent[0].headers.Authorization, 'Bearer izo_test');
+      assert.match(sent[0].headers['Idempotency-Key'] || '', /^[0-9a-f-]{36}$/);
+      assert.deepEqual(sent[0].body, { fields: { direction: 'to_tank', amount: '50' } });
+      assert.ok(fuelCalls >= 2, 'бак перечитан');
+      assert.ok(cargoCalls >= 2, 'трюм перечитан');
+      const updated = document.getElementById('resourcesBlock').textContent;
+      assert.ok(updated.includes('60 / 1'));
+      assert.ok(updated.includes('450'));
+      assert.ok(document.getElementById('fuelPumpFeedback').textContent.includes('в бак'));
+    } finally {
+      page.dom.window.close();
+    }
+  });
+
+  test('перекачка показывает ошибку API и не шлёт amount=0', async () => {
+    let calls = 0;
+    const page = await createLab(options({
+      shipFuel: {
+        protium: '100', tankCapacity: '1000', cargoProtium: '0',
+        slag: '0', inTransit: false, burnPerHour: '0', harvestPerHour: '0', antennaMode: 'silence'
+      },
+      onFuelPump: () => {
+        calls++;
+        return { status: 400, error: 'Трюм не вместит: занято 100, ёмкость 100.' };
+      }
+    }));
+    try {
+      const { document, window } = page;
+      document.getElementById('fuelPumpAmount').value = '0';
+      await window.fuelPump('to_cargo');
+      assert.equal(calls, 0);
+      assert.ok(document.getElementById('fuelPumpFeedback').textContent.includes('больше нуля'));
+
+      document.getElementById('fuelPumpAmount').value = '50';
+      await window.fuelPump('to_cargo');
+      assert.equal(calls, 1);
+      assert.ok(document.getElementById('fuelPumpFeedback').textContent.includes('не вместит'));
+    } finally {
+      page.dom.window.close();
+    }
+  });
+
   test('журнал и производство перенумерованы в 06 и 07', async () => {
     const page = await createLab(options());
     try {
