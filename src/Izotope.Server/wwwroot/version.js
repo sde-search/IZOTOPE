@@ -6,10 +6,9 @@
     var style = document.createElement('style');
     style.id = 'appVersionStyle';
     style.textContent =
-      '.app-version{position:fixed;right:10px;bottom:8px;z-index:9999;display:inline-flex;align-items:center;gap:4px;' +
-      'padding:2px 7px;border:1px solid #2a4a5a;border-radius:4px;background:rgba(8,20,28,.88);' +
-      'color:#8fd6c8;font:12px/1.4 "JetBrains Mono",monospace;text-decoration:none;opacity:.92}' +
-      '.app-version:hover{color:#4cff9c;border-color:#4cff9c}';
+      '.app-version{display:block;width:100%;box-sizing:border-box;margin-top:auto;padding:4px 10px 8px;' +
+      'text-align:right;color:#7fa8a0;font:12px/1.4 "JetBrains Mono",monospace;opacity:.85;' +
+      'user-select:none;pointer-events:none}';
     (document.head || document.documentElement).appendChild(style);
   }
 
@@ -19,16 +18,16 @@
     ensureStyle();
     var badge = document.getElementById('appVersionBadge');
     if (!badge) {
-      badge = document.createElement('a');
+      badge = document.createElement('div');
       badge.id = 'appVersionBadge';
       badge.className = 'app-version';
-      badge.href = '/admin.html';
-      badge.title = 'Версия IZOTOPE и страница администрирования';
-      document.body.appendChild(badge);
+      badge.title = 'Версия IZOTOPE';
+      badge.setAttribute('role', 'contentinfo');
+      (document.body || document.documentElement).appendChild(badge);
     }
     badge.setAttribute('data-version', version);
     badge.setAttribute('data-commit', commit);
-    badge.textContent = 'v' + version + (commit ? ' · ' + commit : '') + ' · админка';
+    badge.textContent = 'v' + version + (commit ? ' · ' + commit : '');
     var adminVersion = document.getElementById('adminVersion');
     if (adminVersion) adminVersion.textContent = version + (commit ? ' · ' + commit : '');
   }

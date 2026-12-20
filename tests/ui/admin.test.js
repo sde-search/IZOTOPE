@@ -36,10 +36,16 @@ describe('Админка', () => {
 
     const badge = document.getElementById('appVersionBadge');
     assert.ok(badge);
-    assert.equal(badge.textContent, 'v0.0.42 · abcdef1 · админка');
+    assert.equal(badge.tagName, 'DIV');
+    assert.equal(badge.className, 'app-version');
+    assert.equal(badge.textContent, 'v0.0.42 · abcdef1');
     assert.equal(badge.getAttribute('data-version'), '0.0.42');
     assert.equal(badge.getAttribute('data-commit'), 'abcdef1');
-    assert.equal(badge.getAttribute('href'), '/admin.html');
+    assert.equal(badge.getAttribute('href'), null);
+    assert.equal(badge.querySelector('a'), null);
+    const versionStyle = document.getElementById('appVersionStyle').textContent;
+    assert.ok(!versionStyle.includes('position:fixed'));
+    assert.ok(!versionStyle.includes('z-index'));
 
     page.dom.window.close();
   });

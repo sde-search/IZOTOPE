@@ -22,12 +22,16 @@
   "version": "0.0.N", "commit": "<40 hex>", "commitShort": "<7 hex>",
   "assemblyVersion": "0.0.N.0" }`.
 - `wwwroot/version.js` подключается ко всем HTML-страницам как
-  `/version.js?v=20261219-version`, запрашивает `/api/version` с
-  `{cache:'no-store'}` и показывает в правом нижнем углу бейдж
-  `v0.0.N · abc1234 · админка` (ссылка на `/admin.html`, `data-version`,
-  `data-commit`). Fallback при недоступном API — `v0.0.0 · админка`.
-  На странице админки `version.js` также обновляет `#adminVersion` текстом
-  `0.0.N · abc1234` (админка может перезаписать его данными overview).
+  `/version.js?v=20261220-version`, запрашивает `/api/version` с
+  `{cache:'no-store'}` и дописывает в конец `document.body` элемент
+  `div#appVersionBadge.app-version` (в потоке страницы, правый нижний край,
+  без `position:fixed`/`z-index`/ссылки) с текстом `v0.0.N · abc1234`
+  (`data-version`, `data-commit`). Fallback при недоступном API — `v0.0.0`.
+  `[Изменено 2026-12-20]` Раньше это была фиксированная ссылка на `/admin.html`
+  `v0.0.N · abc1234 · админка`, перекрывавшая текст; теперь версия — часть
+  страницы и не кликабельна. На странице админки `version.js` также обновляет
+  `#adminVersion` текстом `0.0.N · abc1234` (админка может перезаписать его
+  данными overview).
 - `admin.js`/`admin.html` (`admin.js?v=20261219-version`): заголовок
   «Версия 0.0.N · abc1234» из `data.version` + `data.commitShort`
   (fallback — `window.IZOTOPE_VERSION`/`window.IZOTOPE_COMMIT`); в панели
@@ -66,8 +70,10 @@
 `http://<hostname>:5180/admin.html` (порт берётся из `Request.Host.Host`, работает
 и для `localhost`); middleware `AdminPageRedirect.UseSingleAdminPage()` стоит до
 `UseDefaultFiles`/`UseStaticFiles` в обоих `Program.cs` (Server и Constructors).
-API админки оставлено на всех портах для совместимости. Бейдж `version.js` на всех
-страницах ведёт на `/admin.html` и на других портах попадает на `5180`.
+API админки оставлено на всех портах для совместимости.
+`[Изменено 2026-12-20]` Бейдж `version.js` больше не ссылка на `/admin.html`
+(и не накладывается поверх контента): версия выводится частью страницы в правом
+нижнем углу; переход в админку — через навигацию или прямой `/admin.html`.
 CSS/JS: `/admin.css`, `/admin.js`, `/version.js`.
 
 На странице:

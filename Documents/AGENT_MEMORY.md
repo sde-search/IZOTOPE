@@ -346,6 +346,10 @@
 - UI `/map.html`: HUD `#myObjectsSelect` «Мои объекты», кнопка `#objectPanelBtn` (свой — «Настройки объекта», чужой — «Обзор объекта»), панель `#objectPanel` (`object-panel.js|css`) с вкладками Обзор / ИИ (iframe `?embed=1`) / Добыча (статус + тумблер) / Трюм-Топливо; `idempotency.js` подключён на карте; статика `?v=20261220-objects`. `state.ownedLoaded` + fallback `objectPanelIsOwned` (если список не загрузился, вкладки не блокируются — сервер проверит 403).
 - Тесты: ядро **720/720** (`MiningMechanicTests`, `MiningStatusTests`, `MiningSettingsEndpointTests`, `ObjectsEndpointTests`, `CargoEndpointTests`, `FuelEndpointTests`), UI **148/148** (`ai-objects.test.js`, `map-object-panel.test.js`, harness). `docs/ai_automation.md` §Интерфейс обновлён.
 
+## Версия — часть страницы (`[Изменено 2026-12-20]`)
+
+- `wwwroot/version.js`: вместо фиксированной ссылки `a.app-version` добавлен `div#appVersionBadge.app-version` в конце `document.body` (в потоке страницы, `margin-top:auto; text-align:right; pointer-events:none`, без `position:fixed`/`z-index`/фона/рамки). Текст `v0.0.N · <commitShort>` (без «· админка»), `data-version`/`data-commit` и `#adminVersion` сохранены. Все 13 HTML: `version.js?v=20261220-version`. `admin.test.js` обновлён; `docs/admin.md` обновлён.
+
 ## Проверки
 
 ```
