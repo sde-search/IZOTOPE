@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api/endpoints';
 import type { FuelState, PolarObserver, RadarContactDetails } from '../api/types';
+import type { RadarTarget } from '../radar/radarTypes';
 import { formatExact, formatUInt128 } from '../realtime/bigint';
 import { computeEtaSeconds, formatEta } from '../radar/shipStatusMath';
 import {
@@ -9,18 +10,6 @@ import {
   planFlightFuel,
   prepareComposition,
 } from '../radar/contactMath';
-
-export interface RadarTarget {
-  kind: 'contact' | 'echo';
-  echoId?: number;
-  entityId?: string;
-  source?: string;
-  glyph: string;
-  bearingDeg: number;
-  distance: number;
-  label: string;
-  signalStrength?: number;
-}
 
 interface Props {
   target: RadarTarget;
@@ -41,16 +30,24 @@ export function RadarTargetCard({ target, observer, fuel, busy = false, onCourse
     setError('');
     if (!target.entityId || !observer?.entityId) return;
     let cancelled = false;
-    api.radarContact(target.entityId, observer.entityId)
-      .then((result) => { if (!cancelled) setDetails(result); })
-      .catch(() => { if (!cancelled) setError('Состав недоступен: объект не разведан.'); });
-    return () => { cancelled = true; };
+    const entityId = target.entityId;
+    const observerId = observer.entityId;
+    const load = () => {
+      api.radarContact(entityId, observerId)
+        .then((result) => { if (!cancelled) { setDetails(result); setError(''); } })
+        .catch(() => { if (!cancelled) setError('Состав недоступен: объект не разведан.'); });
+    };
+    void load();
+    const timer = setInterval(load, 5000);
+    return () => { cancelled = true; clearInterval(timer); };
   }, [target.entityId, observer?.entityId]);
 
+  const distance = details?.distance ?? target.distance;
+  const bearingDeg = details?.bearingDeg ?? target.bearingDeg;
   const etaSeconds = useMemo(() => {
-    const distance = BigInt(Math.max(0, Math.round(target.distance)));
-    return computeEtaSeconds(distance, observer?.maxSpeed ?? 0);
-  }, [target.distance, observer?.maxSpeed]);
+    const rounded = BigInt(Math.max(0, Math.round(distance)));
+    return computeEtaSeconds(rounded, observer?.maxSpeed ?? 0);
+  }, [distance, observer?.maxSpeed]);
   const fuelPlan = useMemo(() => planFlightFuel(fuel, etaSeconds), [fuel, etaSeconds]);
   const composition = useMemo(() => prepareComposition(details?.composition), [details]);
 
@@ -72,15 +69,18 @@ export function RadarTargetCard({ target, observer, fuel, busy = false, onCourse
           <b className="target-eta">{formatEta(etaSeconds)}</b>
         </div>
         <div className="target-fuel-row">
-          <span>Топливо {formatUInt128(fuelPlan.needed)} Protium 101</span>
+          <span title={`${formatExact(fuelPlan.needed)} Protium 101`}>
+            Топливо {formatUInt128(fuelPlan.needed)} Protium 101
+          </span>
           <b className={`target-fuel-status ${fuelPlan.status}`}>{fuelPlan.text}</b>
         </div>
         <div className="target-secondary">
-          {formatBearingDistance(target.distance, target.bearingDeg, speedUnit)}
+          {formatBearingDistance(distance, bearingDeg, speedUnit)}
         </div>
       </div>
 
       <div className="target-meta">
+        <div className="kv-row"><span>Имя</span><b>{details?.name ?? target.label}</b></div>
         <div className="kv-row"><span>Тип</span><b>{kindLabel}</b></div>
         <div className="kv-row"><span>Статус</span><b>{contactSourceLabel(source)}</b></div>
         {details && (

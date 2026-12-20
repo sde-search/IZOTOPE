@@ -377,6 +377,7 @@ input[type='range'] {
 .target-fuel-status.tank { color: var(--sonar); }
 .target-fuel-status.transfer { color: var(--amber); }
 .target-fuel-status.shortage { color: var(--danger); animation: blink 1.5s infinite; }
+.target-fuel-status.no_engine, .target-fuel-status.unknown { color: var(--text-muted); }
 .target-secondary { font-family: var(--font-mono); font-size: 9.5px; color: var(--text-main); border-top: 1px solid var(--border-dim); padding-top: 4px; }
 .target-meta { display: flex; flex-direction: column; gap: 3px; }
 .target-tiers { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }

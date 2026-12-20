@@ -10,8 +10,13 @@ import {
   prepareComposition,
 } from './contactMath';
 
-function fuel(protium: string, cargoProtium: string, burnPerHour = '410'): Pick<FuelState, 'protium' | 'cargoProtium' | 'burnPerHour'> {
-  return { protium, cargoProtium, burnPerHour };
+function fuel(
+  protium: string,
+  cargoProtium: string,
+  burnPerHour = '410',
+  tankCapacity = '50000',
+): Pick<FuelState, 'protium' | 'cargoProtium' | 'burnPerHour' | 'tankCapacity'> {
+  return { protium, cargoProtium, burnPerHour, tankCapacity };
 }
 
 describe('contactMath', () => {
@@ -38,6 +43,14 @@ describe('contactMath', () => {
     const shortage = planFlightFuel(fuel('100', '50'), eta);
     expect(shortage.status).toBe('shortage');
     expect(shortage.text).toBe('НЕ ХВАТИТ — ДРЕЙФ');
+
+    const tooBigForTank = planFlightFuel(fuel('100', '1000', '410', '500'), eta);
+    expect(tooBigForTank.status).toBe('shortage');
+    expect(tooBigForTank.needed).toBe(577n);
+
+    expect(planFlightFuel(null, eta)).toMatchObject({ status: 'unknown', text: 'Нет данных о топливе' });
+    expect(planFlightFuel(fuel('100', '0', '0'), eta)).toMatchObject({ status: 'tank', text: 'Расход не задан' });
+    expect(planFlightFuel(fuel('100', '0'), null)).toMatchObject({ status: 'no_engine', text: 'Нет двигателя' });
   });
 
   it('formats distance/bearing and parses discovered target composition', () => {

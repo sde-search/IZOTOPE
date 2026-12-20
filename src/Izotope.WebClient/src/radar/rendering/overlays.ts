@@ -1,0 +1,68 @@
+import type { Graphics } from 'pixi.js';
+import type { PolarObserver, PolarScanner } from '../../api/types';
+import type { RadarDragState } from '../radarTypes';
+import { normalizeDeg, worldToScreen } from '../radarMath';
+
+const COLOR_AMBER = 0xd89a3c;
+
+/** Тонкий силуэт луча только в режиме прицеливания (без постоянной сетки). */
+export function drawAimBeam(
+  g: Graphics,
+  cx: number,
+  cy: number,
+  scale: number,
+  widthDeg: number,
+  aimDeg: number,
+  scanner: PolarScanner,
+  computeRange: (base: number, width: number, power: number, cap: number) => number,
+): void {
+  const safeWidth = Math.max(1, Math.min(360, widthDeg));
+  const rangeWorld = computeRange(
+    Math.max(1, scanner.baseRange360 || 1000),
+    safeWidth,
+    scanner.scannerPowerPercent,
+    scanner.maxBeamRange || 0,
+  );
+  const r = Math.max(6, rangeWorld * scale);
+  const aim = normalizeDeg(aimDeg);
+  if (safeWidth >= 359) {
+    g.circle(cx, cy, r).stroke({ width: 1.2, color: COLOR_AMBER, alpha: 0.3 });
+    g.circle(cx, cy, r).fill({ color: COLOR_AMBER, alpha: 0.025 });
+    return;
+  }
+  const a0 = ((aim - safeWidth / 2) * Math.PI) / 180;
+  const a1 = ((aim + safeWidth / 2) * Math.PI) / 180;
+  g.moveTo(cx, cy).arc(cx, cy, r, a0, a1).lineTo(cx, cy).fill({ color: COLOR_AMBER, alpha: 0.055 });
+  g.arc(cx, cy, r, a0, a1).stroke({ width: 1.2, color: COLOR_AMBER, alpha: 0.4 });
+  g.moveTo(cx, cy).lineTo(cx + Math.cos(a0) * r, cy + Math.sin(a0) * r)
+    .stroke({ width: 1, color: COLOR_AMBER, alpha: 0.25 });
+  g.moveTo(cx, cy).lineTo(cx + Math.cos(a1) * r, cy + Math.sin(a1) * r)
+    .stroke({ width: 1, color: COLOR_AMBER, alpha: 0.25 });
+}
+
+export function drawCourseDrag(
+  g: Graphics,
+  drag: RadarDragState | null,
+  cx: number,
+  cy: number,
+  scale: number,
+  observer: PolarObserver,
+): void {
+  if (!drag || drag.mode !== 'course') return;
+  const speed = Math.max(0, observer.maxSpeed || 0);
+  const end = speed > 0
+    ? worldToScreen(cx, cy, scale, drag.bearingDeg, speed * drag.hours)
+    : { x: drag.x, y: drag.y };
+  const maxScreen = Math.hypot(cx, cy);
+  const length = Math.hypot(end.x - cx, end.y - cy);
+  const clamped = Math.max(0, Math.min(maxScreen, length));
+  const display = speed > 0 && length > clamped
+    ? {
+        x: cx + Math.cos((drag.bearingDeg * Math.PI) / 180) * clamped,
+        y: cy + Math.sin((drag.bearingDeg * Math.PI) / 180) * clamped,
+      }
+    : end;
+  g.moveTo(cx, cy).lineTo(display.x, display.y).stroke({ width: 1.8, color: COLOR_AMBER, alpha: 0.9 });
+  g.circle(display.x, display.y, 7).fill({ color: COLOR_AMBER, alpha: 0.22 });
+  g.circle(display.x, display.y, 7).stroke({ width: 1.8, color: COLOR_AMBER, alpha: 0.95 });
+}

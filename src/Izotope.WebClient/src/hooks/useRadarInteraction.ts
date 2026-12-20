@@ -1,0 +1,194 @@
+import type React from 'react';
+import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
+import type { PolarSnapshot } from '../api/types';
+import type { InteractionMode, RadarDragState, RadarTarget } from '../radar/radarTypes';
+import {
+  bearingFromCenter,
+  hoursFromDrag,
+  pointerToWorldDistance,
+  sectorFromAim,
+  worldToScreen,
+} from '../radar/radarMath';
+
+interface Options {
+  wrapperRef: MutableRefObject<HTMLDivElement | null>;
+  snapshotRef: MutableRefObject<PolarSnapshot | null>;
+  viewportRef: MutableRefObject<{ cx: number; cy: number; scale: number; width: number; height: number; viewRange: number }>;
+  pointerRef: MutableRefObject<{ nx: number; ny: number }>;
+  aimRef: MutableRefObject<number>;
+  widthRef: MutableRefObject<number>;
+  dragRef: MutableRefObject<RadarDragState | null>;
+  mode: InteractionMode;
+  busy: boolean;
+  setTarget: Dispatch<SetStateAction<RadarTarget | null>>;
+  setDrag: Dispatch<SetStateAction<RadarDragState | null>>;
+  setHover: Dispatch<SetStateAction<{ glyph: string; x: number; y: number } | null>>;
+  hoverRef: MutableRefObject<{ glyph: string; x: number; y: number } | null>;
+  onPulse: (start: number, end: number) => void;
+  onHeading: (deg: number, hours: number) => void;
+}
+
+/** Pointer-события глубокого космоса: курс drag, прицел сканера, выбор цели, hover-подпись. */
+export function useRadarInteraction(options: Options) {
+  const {
+    wrapperRef, snapshotRef, viewportRef, pointerRef, aimRef, widthRef, dragRef,
+    mode, busy, setTarget, setDrag, setHover, hoverRef, onPulse, onHeading,
+  } = options;
+
+  const localPoint = (event: React.PointerEvent<HTMLDivElement>) => {
+    const rect = wrapperRef.current!.getBoundingClientRect();
+    return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+  };
+
+  const hitTest = (x: number, y: number): RadarTarget | null => {
+    const snap = snapshotRef.current;
+    if (!snap) return null;
+    const { cx, cy, scale } = viewportRef.current;
+    let best: { target: RadarTarget; dist: number } | null = null;
+    for (const echo of snap.echoes) {
+      const pos = worldToScreen(cx, cy, scale, echo.bearingDeg, echo.distance);
+      const d = Math.hypot(pos.x - x, pos.y - y);
+      if (d <= 16 && (!best || d < best.dist)) {
+        best = {
+          dist: d,
+          target: {
+            kind: 'echo', echoId: echo.echoId, entityId: echo.entityId, glyph: echo.glyph,
+            bearingDeg: echo.bearingDeg, distance: echo.distance, label: echo.signatureClass,
+            signalStrength: echo.signalStrength, source: echo.charted ? 'charted' : 'echo',
+          },
+        };
+      }
+    }
+    for (const contact of snap.contacts) {
+      const pos = worldToScreen(cx, cy, scale, contact.bearingDeg, contact.distance);
+      const d = Math.hypot(pos.x - x, pos.y - y);
+      if (d <= 14 && (!best || d < best.dist)) {
+        best = {
+          dist: d,
+          target: {
+            kind: 'contact', entityId: contact.entityId, glyph: contact.glyph,
+            bearingDeg: contact.bearingDeg, distance: contact.distance, label: contact.kind,
+            source: contact.source,
+          },
+        };
+      }
+    }
+    return best?.target ?? null;
+  };
+
+  const updatePointer = (point: { x: number; y: number }) => {
+    const { cx, cy, width, height } = viewportRef.current;
+    pointerRef.current = {
+      nx: Math.max(-1, Math.min(1, (point.x - cx) / Math.max(1, width / 2))),
+      ny: Math.max(-1, Math.min(1, (point.y - cy) / Math.max(1, height / 2))),
+    };
+  };
+
+  const onPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (busy) return;
+    const point = localPoint(event);
+    updatePointer(point);
+    const { cx, cy, scale } = viewportRef.current;
+    if (mode === 'inspect' || mode === 'course') {
+      const hit = hitTest(point.x, point.y);
+      if (hit) { setTarget(hit); return; }
+      if (mode === 'inspect') { setTarget(null); return; }
+    }
+    event.currentTarget.setPointerCapture(event.pointerId);
+    const bearing = bearingFromCenter(point.x - cx, point.y - cy);
+    if (mode === 'sector') {
+      aimRef.current = bearing;
+      dragRef.current = {
+        mode: 'sector', startX: point.x, startY: point.y, x: point.x, y: point.y,
+        bearingDeg: bearing, hours: 0,
+      };
+      return;
+    }
+    const snap = snapshotRef.current;
+    const speed = snap?.observer.maxSpeed ?? 0;
+    const distance = pointerToWorldDistance(point.x - cx, point.y - cy, scale);
+    const next: RadarDragState = {
+      mode: 'course', startX: cx, startY: cy, x: point.x, y: point.y,
+      bearingDeg: bearing, hours: hoursFromDrag(distance, speed),
+    };
+    dragRef.current = next;
+    setDrag(next);
+  };
+
+  const onPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    const point = localPoint(event);
+    updatePointer(point);
+    const { cx, cy, scale } = viewportRef.current;
+    const current = dragRef.current;
+    if (current) {
+      const bearing = bearingFromCenter(point.x - cx, point.y - cy);
+      if (current.mode === 'sector') {
+        aimRef.current = bearing;
+        dragRef.current = { ...current, x: point.x, y: point.y, bearingDeg: bearing };
+      } else {
+        const speed = snapshotRef.current?.observer.maxSpeed ?? 0;
+        const distance = pointerToWorldDistance(point.x - cx, point.y - cy, scale);
+        const next: RadarDragState = {
+          ...current, x: point.x, y: point.y, bearingDeg: bearing,
+          hours: hoursFromDrag(distance, speed),
+        };
+        dragRef.current = next;
+        setDrag(next);
+      }
+      return;
+    }
+    const hit = hitTest(point.x, point.y);
+    if (hit) {
+      const previous = hoverRef.current;
+      if (!previous || previous.glyph !== hit.glyph || Math.hypot(previous.x - point.x, previous.y - point.y) > 8) {
+        const next = { glyph: hit.glyph, x: point.x, y: point.y };
+        hoverRef.current = next;
+        setHover(next);
+      }
+    } else if (hoverRef.current) {
+      hoverRef.current = null;
+      setHover(null);
+    }
+  };
+
+  const onPointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
+    const current = dragRef.current;
+    dragRef.current = null;
+    setDrag(null);
+    if (!current) return;
+    try {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    } catch {
+      // ignore
+    }
+    const point = localPoint(event);
+    updatePointer(point);
+    const { cx, cy, scale } = viewportRef.current;
+    if (current.mode === 'sector') {
+      const bearing = bearingFromCenter(point.x - cx, point.y - cy);
+      aimRef.current = bearing;
+      const sector = sectorFromAim(bearing, widthRef.current);
+      onPulse(sector.start, sector.end);
+      return;
+    }
+    const moved = Math.hypot(point.x - current.startX, point.y - current.startY);
+    if (moved < 6) return;
+    const snap = snapshotRef.current;
+    if (!snap || !snap.observer.maxSpeed) {
+      setTarget(null);
+      return;
+    }
+    const distance = pointerToWorldDistance(point.x - cx, point.y - cy, scale);
+    onHeading(bearingFromCenter(point.x - cx, point.y - cy), hoursFromDrag(distance, snap.observer.maxSpeed));
+  };
+
+  const onPointerLeave = () => {
+    pointerRef.current = { nx: 0, ny: 0 };
+    if (hoverRef.current) {
+      hoverRef.current = null;
+      setHover(null);
+    }
+  };
+
+  return { onPointerDown, onPointerMove, onPointerUp, onPointerLeave };
+}

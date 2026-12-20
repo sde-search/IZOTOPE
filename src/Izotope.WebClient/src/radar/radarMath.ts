@@ -25,7 +25,18 @@ export function beamRange(
   const raw = (BigInt(base) * 360n * BigInt(power)) / (BigInt(width) * 100n);
   const cap = Math.max(0, Math.trunc(Number.isFinite(maxBeamRange) ? maxBeamRange : 0));
   if (cap > 0 && raw > BigInt(cap)) return cap;
-  return Number(raw);
+  return Math.max(1, Number(raw));
+}
+
+/** Экранная точка origin волны: своя — центр наблюдателя, чужая — её originBearingDeg/originDistance. */
+export function waveOriginScreen(
+  cx: number,
+  cy: number,
+  scale: number,
+  wave: { isOwn: boolean; originBearingDeg: number; originDistance: number },
+): { x: number; y: number } {
+  if (wave.isOwn) return { x: cx, y: cy };
+  return worldToScreen(cx, cy, scale, wave.originBearingDeg, wave.originDistance);
 }
 
 /** Sector [start,end] centered on aim bearing with given width; 360° → [0,360]. */

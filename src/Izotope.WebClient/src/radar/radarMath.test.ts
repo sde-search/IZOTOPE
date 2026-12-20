@@ -9,6 +9,7 @@ import {
   normalizeDeg,
   sectorFromAim,
   sectorWidth,
+  waveOriginScreen,
   worldToScreen,
 } from './radarMath';
 
@@ -74,11 +75,21 @@ describe('radarMath', () => {
     expect(beamRange(1000, 45, 150, 36000)).toBe(12000);
     expect(beamRange(1000, 360, 150, 36000)).toBe(1500);
     expect(beamRange(1000, 360, 0, 36000)).toBe(0);
+    // Краевой случай зеркалит серверный Math.Max(1, raw).
+    expect(beamRange(1, 360, 1, 0)).toBe(1);
   });
 
   it('builds aimed sector from width', () => {
     expect(sectorFromAim(90, 360)).toEqual({ start: 0, end: 360 });
     expect(sectorFromAim(100, 15)).toEqual({ start: 93, end: 108 });
     expect(sectorFromAim(355, 45)).toEqual({ start: 333, end: 18 });
+  });
+
+  it('places own wave at center and foreign wave around its origin', () => {
+    expect(waveOriginScreen(100, 100, 1, { isOwn: true, originBearingDeg: 45, originDistance: 500 }))
+      .toEqual({ x: 100, y: 100 });
+    const foreign = waveOriginScreen(100, 100, 1, { isOwn: false, originBearingDeg: 90, originDistance: 300 });
+    expect(foreign.x).toBeCloseTo(100);
+    expect(foreign.y).toBeCloseTo(400);
   });
 });
