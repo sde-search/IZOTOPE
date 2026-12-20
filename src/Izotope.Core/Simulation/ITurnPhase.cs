@@ -1,7 +1,7 @@
 namespace Izotope.Core.Simulation;
 
 /// <summary>
-/// Легаси. Живой ход его не вызывает. Новая механика — <c>ITurnMechanic</c>.
+/// Легаси (issue #11). Живой ход его не вызывает и не регистрирует. Новая механика — <c>ITurnMechanic</c>.
 /// Интерфейс фазы расчета хода в 00:00 (WEGO-цикл).
 /// Каждая фаза выполняется строго по очереди, заданной атрибутом <see cref="TurnPhaseOrderAttribute"/>.
 /// </summary>

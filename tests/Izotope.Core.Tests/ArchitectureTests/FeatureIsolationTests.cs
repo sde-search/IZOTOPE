@@ -9,7 +9,7 @@ namespace Izotope.Core.Tests.ArchitectureTests;
 /// </summary>
 public sealed class FeatureIsolationTests
 {
-    private static readonly Assembly ServerAssembly = typeof(Izotope.Server.DI.TurnPhaseRegistrar).Assembly;
+    private static readonly Assembly ServerAssembly = typeof(Izotope.Server.DI.EndpointMapper).Assembly;
 
     /// <summary>
     /// Префикс пространства имён для всех фич.

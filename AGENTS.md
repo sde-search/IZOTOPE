@@ -2,6 +2,7 @@
 Общашься только на русском языке
 - Всегда используй субагентов согласно их спецификации.
 - **Память агента:** `Documents/AGENT_MEMORY.md` — краткая карта состояния, файлов, механик и пробелов. Читай её первой, чтобы не перечитывать проект; обновляй при изменениях.
+- **`[Добавлено 2026-12-20]` Мёртвый ITurnPhase снят с хода — issue #11.** https://github.com/sde-search/IZOTOPE/issues/11 `AddTurnPhasesFromAssemblies` убран из `Program.cs`, `TurnPhaseRegistrar` удалён. Типы `ITurnPhase`/`ExecutionPlan` в Core оставлены как легаси. Живой час — `IServerTurnPhase` + `ITurnMechanic`. Топливо/сканер/движение не трогались.
 - **`[Добавлено 2026-12-20]` Авто-Map* — issue #10.** `EndpointMapper.MapDiscoveredEndpoints`: игра — все `Map*(IEndpointRouteBuilder)`; конструктор — методы с `[EndpointMap(Both)]`; `MapMiningSettingsEndpoints` с `[EndpointMapIgnore]`; `MapAdminEndpoints(allowAutoKey)` явный. Новая механика с `MapXyzEndpoints` не правит `Program.cs`. https://github.com/sde-search/IZOTOPE/issues/10
 - **`[Добавлено 2026-12-20]` Полёт и топливо — issue #9.** `https://github.com/sde-search/IZOTOPE/issues/9`. Скорость: `ISpeedLaw` в `MechanicRegistry`, `ShipStatsProvider` не завязан только на литерал `"speed"`. Расход: `FuelConversion.SameEntity` (крафт); полёт/стоянка — `IFlightFuelBurner`/`IIdleFuelHarvester` (`FuelTurnHandler` в `Features/Fuel`), фазы 100/200 только вызывают интерфейсы. GitHub-токен: `secret-tool lookup service github account izotope` (не файл).
 - **`[Добавлено 2026-12-20]` Добыча/ИИ/карта: порт цели, вещество канала, auto-key.** `FindNearestAllowedTargetAsync` убран из `IWorldView`; поиск цели — `IMiningTargetLookup` / `MiningTargetQuery`, SQL остаётся в `WorldView`+`WorldRepository`. PUT mining/settings сбрасывает вещество только у `key`. Шаг ИИ `mine` пишет `selectedSubstance`+`enabled`. `GET /api/admin/auto-key` на игре `404` (`MapAdminEndpoints(allowAutoKey: false)`); карта грузится с Bearer или `localStorage['izo_admin_key']` (`MapAccessGuard`). Новый закон хода — `ITurnMechanic`. `[Устарело 2026-12-20]` «полёт и бак — легаси, вынос отдельным issue, gh нет»: issue #9 открыт, адаптеры вынесены.
@@ -59,11 +60,11 @@
    - Любые составные операции (крафт, добыча с потерями, синтез) делаются строго через `TransferFlags.Linked`. На `feature/cursor-postgres-ledger` ту же атомарность даёт одна SQL-транзакция, не флаг TigerBeetle.
    - **Полный реестр веществ (LedgerId, составы, объекты) — в `docs/substances.md`.** Этот файл — единственный источник правды; любое изменение в механике веществ, БД или API должно сопровождаться обновлением этого документа.
 2. **Functional Core, Imperative Shell:**
-   - `Izotope.Core` не имеет зависимостей от БД, сети и ASP.NET. Все расчеты возвращают чистый `ExecutionPlan`.
+   - `Izotope.Core` не имеет зависимостей от БД, сети и ASP.NET. Живой расчёт механики — `MechanicEffect`; `ExecutionPlan`/`ITurnPhase` — легаси, час их не вызывает.
    - Запросы в Postgres и TigerBeetle живут только в `Izotope.Infrastructure`.
 3. **Расширяемость:**
    - Новые игровые механики добавляются как вертикальные срезы в `Izotope.Server/Features/<FeatureName>/`.
-   - Новые шаги расчета хода в 00:00 реализуются как `ITurnPhase`.
+   - Новые шаги расчёта хода в 00:00 — `ITurnMechanic` (подхватывает `MechanicTurnPhase`). `[Устарело 2026-12-20]` `ITurnPhase` не регистрируется и не вызывается. Issue #11.
    - Сущности строятся через композицию (`WorldEntity` + `JSONB` компоненты), без глубокого ООП-наследования.
 4. **API и протокол:**
    - Все `UInt128` и 128-битные ID сериализуются в JSON строго как строки.
@@ -75,7 +76,7 @@
 - **Размер файлов:** строго 1 публичный тип на файл, целевой размер — до 200 строк. При росте логики разбивай на мелкие композитные классы.
 - **Строгие доменные типы:** запрещено использовать сырые `ulong` и `UInt128` в сигнатурах игровой логики. Используй строгие `readonly record struct` (`EntityId`, `LedgerId`, `AccountId`, `SubstanceId`, `QuantumMass`, `QuantumEnergy`, `SectorHeat`).
 - **Конвейеры вместо монолитов:** любая глубокая симуляция (химия, энтропия, сканирование, движение) строится как набор независимых правил/модификаторов (`IChemistryRule`, `IEntropyModifier` и т.д.), а не как один большой метод с `if/else`.
-- **Изоляция фич и авторегистрация:** папки внутри `Izotope.Server/Features/` не имеют права ссылаться друг на друга. Все реализации `ITurnPhase`, правил симуляции и эндпоинтов должны подхватываться в DI автоматически через сканирование сборок.
+- **Изоляция фич и авторегистрация:** папки внутри `Izotope.Server/Features/` не имеют права ссылаться друг на друга. `IMechanic` / `IServerTurnPhase` / `Map*` подхватываются сканированием сборок. `ITurnPhase` в DI не регистрируется.
 - **Архитектурные тесты:** в `Izotope.Core.Tests` должны поддерживаться тесты (через рефлексию), автоматически проверяющие отсутствие запрещенных зависимостей, отсутствие `float/double/decimal` в `Core` и изоляцию фич.
 
 ## Команды проверки

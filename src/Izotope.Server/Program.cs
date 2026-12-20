@@ -19,12 +19,6 @@ using Izotope.Core.Simulation;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Авторегистрация всех ITurnPhase
-builder.Services.AddTurnPhasesFromAssemblies(
-    typeof(Izotope.Core.Simulation.ITurnPhase).Assembly,
-    typeof(Program).Assembly
-);
-
 // Строка подключения к PostgreSQL
 var pgConnectionString = builder.Configuration.GetConnectionString("Izotope")
     ?? Environment.GetEnvironmentVariable("IZOTOPE_CONNECTION_STRING");
@@ -137,6 +131,7 @@ builder.Services.AddSingleton<Izotope.Server.Services.EntityCommandGate>();
 
 builder.Services.AddAuth();
 builder.Services.AddNavigation();
+// Issue #11: ITurnPhase не регистрировать — час идёт через IServerTurnPhase + ITurnMechanic.
 builder.Services.AddTurns(new TurnOptions
 {
     AutoTickEnabled = builder.Configuration.GetValue("Simulation:AutoTickEnabled", true),

@@ -263,7 +263,7 @@
 - `POST /api/blueprints/install` пишет только `blueprintId`, `applied: false`; массы ячеек в слоты корабля не переводятся, TigerBeetle при установке не трогается.
 - Пример `scanner` есть в `PropertyCatalog.Examples`, класса `IMechanic` с ключом `scanner` нет. Сканер корабля остаётся на `ScannerSpecContributor`.
 - Без свойства `speed` полёт идёт старым `MassAndPropulsionContributor` и может остаться на 42. Плоские лабораторные ячейки роли `engine`/`hull` не задают, оси их не читают (`docs/trait_axes.md`).
-- `ITurnPhase` регистрируется в `Program.cs` и нигде не вызывается (`ResolveOrderedTurnPhases` без потребителей).
+- `[Устарело 2026-12-20]` `ITurnPhase` больше не регистрируется (`TurnPhaseRegistrar` удалён, issue #11). Типы в Core оставлены. Дверь хода — `ITurnMechanic`. Пустой пункт в списке пробелов закрыт, не открывать новые законы через `ITurnPhase`.
 - `BlueprintObjectStats` для объекта без массы всё ещё рисует скорость, щит, бак и расход из осей.
 
 ## Семь правок корректности (`[Добавлено 2026-12-18]`)
