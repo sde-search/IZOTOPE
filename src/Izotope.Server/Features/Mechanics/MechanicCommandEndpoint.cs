@@ -42,6 +42,7 @@ public static class MechanicCommandEndpoint
             EffectExecutor effects,
             EntityCommandGate gate,
             IRealtimeBuffer realtime,
+            ActiveEntityTracker? tracker,
             CancellationToken ct) =>
         {
             if (http.Items["Player"] is not AuthenticatedPlayer player)
@@ -147,6 +148,19 @@ public static class MechanicCommandEndpoint
             }
 
             await effects.ExecuteAsync(list, effectContext, ct);
+            if (tracker != null)
+            {
+                if (key.StartsWith("craft.", StringComparison.Ordinal))
+                    tracker.Add(builderId, ActiveFlags.Craft);
+                else if (string.Equals(key, "construction", StringComparison.Ordinal))
+                    tracker.Add(builderId, ActiveFlags.Construction);
+                foreach (var effect in list)
+                {
+                    if (effect is DeleteEntityEffect deleted)
+                        tracker.Set(checked((long)deleted.Entity.Value), ActiveFlags.None);
+                }
+            }
+
             await EmitRealtimeAsync(
                 key, mechanic.Key, builderId, turn, list, effectContext, realtime,
                 world, ledger, properties, shipStats, fuelProfile, navigation, antennaRepo, ct);

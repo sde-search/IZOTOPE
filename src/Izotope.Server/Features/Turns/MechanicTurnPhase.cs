@@ -27,6 +27,7 @@ public sealed class MechanicTurnPhase : IServerTurnPhase
     private readonly MechanicRegistry _registry;
     private readonly EffectExecutor _effects;
     private readonly EntityCommandGate? _commandGate;
+    private readonly SimulationOptions? _options;
 
     public MechanicTurnPhase(
         MechanicRegistry registry,
@@ -40,7 +41,8 @@ public sealed class MechanicTurnPhase : IServerTurnPhase
         IWorldView? worldView = null,
         BlueprintCatalogProvider? blueprints = null,
         NavigationRepository? navigation = null,
-        EntityCommandGate? commandGate = null)
+        EntityCommandGate? commandGate = null,
+        SimulationOptions? options = null)
     {
         _registry = registry;
         _effects = effects;
@@ -54,6 +56,7 @@ public sealed class MechanicTurnPhase : IServerTurnPhase
         _worldView = worldView;
         _blueprints = blueprints;
         _commandGate = commandGate;
+        _options = options;
     }
 
     public int Order => 400;
@@ -62,6 +65,9 @@ public sealed class MechanicTurnPhase : IServerTurnPhase
     {
         if (_store == null || _properties == null)
             return;
+
+        var dtSeconds = context.DtSeconds;
+        var options = _options;
 
         var entities = await _store.GetEntitiesWithPropertiesAsync(ct);
         var catalog = _properties.Catalog();
@@ -134,6 +140,8 @@ public sealed class MechanicTurnPhase : IServerTurnPhase
                         BlueprintId = entity.BlueprintId,
                         StateJson = state,
                         Turn = context.CurrentTurn,
+                        DtSeconds = dtSeconds,
+                        AgingIntervalSeconds = options?.AgingIntervalSeconds ?? 60,
                         World = view ?? throw new InvalidOperationException("IWorldView не подключён."),
                         AllProperties = builtContext.Properties,
                         AllCells = builtContext.Cells,

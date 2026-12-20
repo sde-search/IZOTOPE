@@ -29,6 +29,7 @@ public static partial class MiningSettingsEndpoint
             EntityCommandGate gate,
             IRealtimeBuffer realtime,
             TurnStateRepository? turns,
+            ActiveEntityTracker? tracker,
             CancellationToken ct) =>
         {
             if (!MiningEndpoints.TryGetPlayer(http, out var player))
@@ -87,6 +88,14 @@ public static partial class MiningSettingsEndpoint
                 StringComparer.Ordinal);
             var turn = turns != null ? await turns.GetCurrentTurnAsync(ct) : 0;
             var enabled = parsed.Values.All(state => state.Enabled);
+            if (tracker != null)
+            {
+                if (enabled && keys.Count > 0)
+                    tracker.Add(entity.Id, ActiveFlags.Mining);
+                else
+                    tracker.Remove(entity.Id, ActiveFlags.Mining);
+            }
+
             realtime.Enqueue(
                 RealtimeStreams.Entity(entity!.Id),
                 turn,

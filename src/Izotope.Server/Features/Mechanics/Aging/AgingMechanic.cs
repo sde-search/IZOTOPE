@@ -2,15 +2,22 @@ using System.Globalization;
 using System.Text.Json;
 using Izotope.Core.Blueprints;
 using Izotope.Core.Mechanics;
+using Izotope.Server.Realtime;
 
 namespace Izotope.Server.Features.Mechanics.Aging;
 
-/// <summary>Срок жизни объекта в тиках. Объект не удаляется и вещество не переносится.</summary>
+/// <summary>Срок жизни объекта в часах; в real-time режиме проверяется периодически (AgingIntervalSeconds).</summary>
 public sealed class AgingMechanic : IMechanic, IStatefulMechanic, ITurnMechanic
 {
     public const string KeyName = "aging";
     public const string LifetimeParameter = "lifetime_ticks";
     public const string Unit = "тиков";
+    private readonly SimulationOptions? _options;
+
+    public AgingMechanic(SimulationOptions? options = null)
+    {
+        _options = options;
+    }
 
     public string Key => KeyName;
     public string Title => "Старение";
@@ -41,6 +48,18 @@ public sealed class AgingMechanic : IMechanic, IStatefulMechanic, ITurnMechanic
     public IReadOnlyList<MechanicEffect> OnTick(MechanicRuntimeContext context)
     {
         var state = Parse(context.StateJson);
+        var interval = context.AgingIntervalSeconds > 0
+            ? context.AgingIntervalSeconds
+            : _options?.AgingIntervalSeconds ?? 0;
+        if (interval > 0)
+        {
+            if (context.Turn < interval)
+                return [];
+            if (state.LastAgingTurn > 0 && context.Turn - state.LastAgingTurn < interval)
+                return [];
+            state.LastAgingTurn = context.Turn;
+        }
+
         if (state.Lifetime <= 0)
             state.Lifetime = Lifetime(context.Context);
 
@@ -91,5 +110,6 @@ public sealed class AgingMechanic : IMechanic, IStatefulMechanic, ITurnMechanic
         public long Lifetime { get; set; } = 48;
         public long Progress { get; set; }
         public bool Expired { get; set; }
+        public long LastAgingTurn { get; set; }
     }
 }

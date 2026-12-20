@@ -8,6 +8,8 @@ namespace Izotope.Server.Features.Turns;
 public sealed class TurnTickContext
 {
     public long CurrentTurn { get; }
+    public long DtSeconds { get; init; } = 3600;
+    public DateTimeOffset ServerUtc { get; init; } = DateTimeOffset.UtcNow;
     public IRealtimeBuffer? Realtime { get; init; }
     public HashSet<long> MovedShipIds { get; } = [];
     public long ShipsMoved { get; set; }

@@ -47,6 +47,7 @@ public static class AiEndpoints
             GlyphCodec codec,
             IRealtimeBuffer realtime,
             TurnStateRepository? turns,
+            ActiveEntityTracker? tracker,
             CancellationToken ct) =>
         {
             if (!AiEndpointRules.TryGetPlayer(http, out var player))
@@ -95,6 +96,14 @@ public static class AiEndpoints
             state.LastTickTurn = 0;
             await world.UpdateMechanicStateAsync(
                 entity!.Id, AiEndpointRules.MechanicKey, AiStateJson.Serialize(state), ct);
+            if (tracker != null)
+            {
+                if (state.Enabled && state.Program != null)
+                    tracker.Add(entity.Id, ActiveFlags.Ai);
+                else
+                    tracker.Remove(entity.Id, ActiveFlags.Ai);
+            }
+
             await EnqueueMechanicUpdatedAsync(realtime, turns, entity.Id, state, ct);
 
             return Results.Ok(AiStatusDescriber.DescribeStatus(entity.Id, attached, state));
@@ -109,6 +118,7 @@ public static class AiEndpoints
             GlyphCodec codec,
             IRealtimeBuffer realtime,
             TurnStateRepository? turns,
+            ActiveEntityTracker? tracker,
             CancellationToken ct) =>
         {
             if (!AiEndpointRules.TryGetPlayer(http, out var player))
@@ -170,6 +180,14 @@ public static class AiEndpoints
 
             await world.UpdateMechanicStateAsync(
                 entity!.Id, AiEndpointRules.MechanicKey, AiStateJson.Serialize(state), ct);
+            if (tracker != null)
+            {
+                if (state.Enabled && state.Program != null)
+                    tracker.Add(entity.Id, ActiveFlags.Ai);
+                else
+                    tracker.Remove(entity.Id, ActiveFlags.Ai);
+            }
+
             await EnqueueMechanicUpdatedAsync(realtime, turns, entity.Id, state, ct);
             return Results.Ok(AiStatusDescriber.DescribeStatus(entity.Id, attached, state));
         });
@@ -182,6 +200,7 @@ public static class AiEndpoints
             EntityCommandGate gate,
             IRealtimeBuffer realtime,
             TurnStateRepository? turns,
+            ActiveEntityTracker? tracker,
             CancellationToken ct) =>
         {
             if (!AiEndpointRules.TryGetPlayer(http, out var player))
@@ -208,6 +227,7 @@ public static class AiEndpoints
 
             await world.UpdateMechanicStateAsync(
                 entity!.Id, AiEndpointRules.MechanicKey, AiStateJson.Empty, ct);
+            tracker?.Remove(entity.Id, ActiveFlags.Ai);
             var turn = turns != null ? await turns.GetCurrentTurnAsync(ct) : 0;
             realtime.Enqueue(RealtimeStreams.Entity(entity.Id), turn,
                 RealtimeEventTypes.MechanicUpdated,

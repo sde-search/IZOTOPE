@@ -39,12 +39,13 @@ public static class SignalEndpoint
             GlyphCodec codec,
             EntityCommandGate gate,
             IRealtimeBuffer realtime,
+            ActiveEntityTracker? tracker,
             CancellationToken ct) =>
         {
             return await LaunchWaveAsync(
                 http, req, "scan_pulse",
                 navRepo, antennaRepo, turns, waves, eventsRepo, options, timing,
-                shipStats, fuelProfile, world, properties, codec, gate, realtime, ct);
+                shipStats, fuelProfile, world, properties, codec, gate, realtime, tracker, ct);
         });
 
         app.MapPost("/api/scan/chat", async (
@@ -64,6 +65,7 @@ public static class SignalEndpoint
             GlyphCodec codec,
             EntityCommandGate gate,
             IRealtimeBuffer realtime,
+            ActiveEntityTracker? tracker,
             CancellationToken ct) =>
         {
             if (string.IsNullOrWhiteSpace(req.Message))
@@ -74,7 +76,7 @@ public static class SignalEndpoint
             return await LaunchWaveAsync(
                 http, req, "chat_message",
                 navRepo, antennaRepo, turns, waves, eventsRepo, options, timing,
-                shipStats, fuelProfile, world, properties, codec, gate, realtime, ct);
+                shipStats, fuelProfile, world, properties, codec, gate, realtime, tracker, ct);
         });
 
         app.MapGet("/api/scan/waves", async (
@@ -109,6 +111,7 @@ public static class SignalEndpoint
         GlyphCodec codec,
         EntityCommandGate gate,
         IRealtimeBuffer realtime,
+        ActiveEntityTracker? tracker,
         CancellationToken ct)
     {
         if (http.Items["Player"] is not AuthenticatedPlayer player)
@@ -189,6 +192,7 @@ public static class SignalEndpoint
             EmittedAtUtc = emittedAt,
         };
         var waveId = await waves.CreateWaveAsync(wave);
+        tracker?.Add(targetId, ActiveFlags.HasWave);
 
         var sectorLabel = width >= 360 ? "360° (круг)" : $"{req.AngleStart}°–{req.AngleEnd}° (ширина {width}°)";
         var logText = kind == "chat_message"

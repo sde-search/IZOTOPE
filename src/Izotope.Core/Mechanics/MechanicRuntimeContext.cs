@@ -11,6 +11,8 @@ public sealed class MechanicRuntimeContext
     public string? BlueprintId { get; init; }
     public string StateJson { get; init; } = "{}";
     public long Turn { get; init; }
+    public long DtSeconds { get; init; } = 3600;
+    public long AgingIntervalSeconds { get; init; }
     public required IWorldView World { get; init; }
 
     /// <summary>Все свойства строителя (для чтения каналов construction.speed/slow).</summary>

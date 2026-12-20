@@ -109,6 +109,7 @@ public static class GlyphEndpoint
             MechanicRegistry mechanics,
             INotificationService notifications,
             IRealtimeBuffer realtime,
+            ActiveEntityTracker? tracker,
             CancellationToken ct) =>
         {
             if (http.Items["Player"] is not AuthenticatedPlayer player)
@@ -144,6 +145,7 @@ public static class GlyphEndpoint
             var courseStats = await shipStats.GetShipStatsAsync(shipId, ct);
             var speed = Math.Max(1L, courseStats.MaxSpeed);
             await navRepo.SetCourseAsync(shipId, goalX, goalY, speed);
+            tracker?.Add(shipId, ActiveFlags.InTransit);
 
             var turn = await turnRepo.GetCurrentTurnAsync();
             var (antMode, _) = await antennaRepo.GetAsync(shipId);
@@ -191,6 +193,7 @@ public static class GlyphEndpoint
             MechanicRegistry mechanics,
             INotificationService notifications,
             IRealtimeBuffer realtime,
+            ActiveEntityTracker? tracker,
             CancellationToken ct) =>
         {
             if (http.Items["Player"] is not AuthenticatedPlayer player)
@@ -226,6 +229,7 @@ public static class GlyphEndpoint
             var headingStats = await shipStats.GetShipStatsAsync(shipId, ct);
             var speed = Math.Max(1L, headingStats.MaxSpeed);
             await navRepo.SetHeadingCourseAsync(shipId, req.HeadingDeg, req.Hours, speed);
+            tracker?.Add(shipId, ActiveFlags.InTransit);
 
             var turn = await turnRepo.GetCurrentTurnAsync();
             var (antMode, _) = await antennaRepo.GetAsync(shipId);

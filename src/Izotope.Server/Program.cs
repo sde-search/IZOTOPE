@@ -74,6 +74,7 @@ if (!string.IsNullOrWhiteSpace(pgConnectionString))
     builder.Services.AddSingleton(new WorldEventRepository(pgConnectionString));
     builder.Services.AddSingleton(new SignalWaveRepository(pgConnectionString));
     builder.Services.AddSingleton(new RadarEchoRepository(pgConnectionString));
+    builder.Services.AddSingleton(new SimulationAccumulatorRepository(pgConnectionString));
     builder.Services.AddSingleton(new WorldMetadataRepository(pgConnectionString));
     builder.Services.AddSingleton(new IdempotencyRepository(pgConnectionString));
     builder.Services.AddSingleton(new WorldRepository(pgConnectionString));
@@ -112,6 +113,23 @@ builder.Services.AddSingleton(new RadarTimingOptions
     TickIntervalSeconds = builder.Configuration.GetValue("Simulation:TickIntervalSeconds", 3600),
     EchoTtlTicks = builder.Configuration.GetValue("Radar:EchoTtlTicks", 6),
 });
+builder.Services.AddSingleton(new SimulationOptions
+{
+    SimulationMode = builder.Configuration.GetValue("Simulation:SimulationMode", "hourly") ?? "hourly",
+    AutoTickEnabled = builder.Configuration.GetValue("Simulation:AutoTickEnabled", true),
+    TickIntervalSeconds = builder.Configuration.GetValue("Simulation:TickIntervalSeconds", 3600),
+    DtSeconds = builder.Configuration.GetValue("Simulation:DtSeconds", 3600),
+    FlushIntervalSeconds = builder.Configuration.GetValue("Simulation:FlushIntervalSeconds", 5),
+    AgingIntervalSeconds = builder.Configuration.GetValue("Simulation:AgingIntervalSeconds", 60),
+    AntennaSwitchSeconds = builder.Configuration.GetValue("Simulation:AntennaSwitchSeconds", 30),
+    MaxCatchupDtSeconds = builder.Configuration.GetValue("Simulation:MaxCatchupDtSeconds", 60),
+    AllowManualTick = builder.Configuration.GetValue("Simulation:AllowManualTick", true),
+});
+builder.Services.AddSingleton<ActiveEntityTracker>();
+builder.Services.AddSingleton<SimulationAccumulatorStore>(sp =>
+    new SimulationAccumulatorStore(sp.GetService<SimulationAccumulatorRepository>()));
+builder.Services.AddHostedService<SimulationAccumulatorFlushService>();
+builder.Services.AddHostedService<SimulationWarmupService>();
 builder.Services.AddSingleton<GlyphIdempotencyMemory>();
 builder.Services.AddSingleton<AntennaIdempotencyMemory>();
 var traitFile = Path.Combine(builder.Environment.ContentRootPath, "Data", "material_traits.json");

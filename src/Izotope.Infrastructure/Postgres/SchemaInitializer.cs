@@ -168,6 +168,12 @@ public sealed class SchemaInitializer
             CREATE INDEX IF NOT EXISTS idx_radar_echoes_observer_expires
                 ON radar_echoes (observer_entity_id, expires_at_utc);
 
+            CREATE TABLE IF NOT EXISTS sim_accumulators (
+                entity_id   BIGINT      PRIMARY KEY,
+                state_json  JSONB       NOT NULL DEFAULT '{}'::jsonb,
+                updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            );
+
             CREATE TABLE IF NOT EXISTS world_metadata (
                 key         TEXT        PRIMARY KEY,
                 value_json  JSONB       NOT NULL,
