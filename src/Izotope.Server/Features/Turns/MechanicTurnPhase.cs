@@ -29,6 +29,7 @@ public sealed class MechanicTurnPhase : IServerTurnPhase
     private readonly EntityCommandGate? _commandGate;
     private readonly SimulationOptions? _options;
     private readonly SpatialGrid? _grid;
+    private readonly ActiveEntityTracker? _tracker;
 
     public MechanicTurnPhase(
         MechanicRegistry registry,
@@ -44,7 +45,8 @@ public sealed class MechanicTurnPhase : IServerTurnPhase
         NavigationRepository? navigation = null,
         EntityCommandGate? commandGate = null,
         SimulationOptions? options = null,
-        SpatialGrid? grid = null)
+        SpatialGrid? grid = null,
+        ActiveEntityTracker? tracker = null)
     {
         _registry = registry;
         _effects = effects;
@@ -60,6 +62,7 @@ public sealed class MechanicTurnPhase : IServerTurnPhase
         _commandGate = commandGate;
         _options = options;
         _grid = grid;
+        _tracker = tracker;
     }
 
     public int Order => 400;
@@ -71,15 +74,32 @@ public sealed class MechanicTurnPhase : IServerTurnPhase
 
         var dtSeconds = context.DtSeconds;
         var options = _options;
-
-        var entities = await _store.GetEntitiesWithPropertiesAsync(ct);
         var catalog = _properties.Catalog();
         var view = _worldView ?? (_world != null ? new WorldView(_world, _ledger) : null);
         var blueprints = _blueprints == null
             ? EmptyBlueprintView.Instance
             : await _blueprints.LoadAsync(ct);
+        var agingInterval = Math.Max(1, options?.AgingIntervalSeconds ?? 60);
+        var entities = new List<(Izotope.Core.Storage.WorldEntityRecord Entity, ActiveFlags Flags)>();
+        if (_tracker != null && _world != null)
+        {
+            foreach (var (id, flags) in _tracker.Snapshot())
+            {
+                if ((flags & ~ActiveFlags.Aging) == 0
+                    && (context.CurrentTurn < agingInterval || context.CurrentTurn % agingInterval != 0))
+                    continue;
+                var entity = await _world.GetEntityWithSlotsAsync(id, ct);
+                if (entity != null)
+                    entities.Add((entity, flags));
+            }
+        }
+        else
+        {
+            foreach (var raw in await _store.GetEntitiesWithPropertiesAsync(ct))
+                entities.Add((raw, ActiveFlags.None));
+        }
 
-        foreach (var listed in entities)
+        foreach (var (listed, flags) in entities)
         {
             // Один gate на сущность: команда игрока и тик не перезаписывают состояние друг друга.
             using var lease = _commandGate == null
@@ -106,6 +126,8 @@ public sealed class MechanicTurnPhase : IServerTurnPhase
             foreach (var property in properties)
             {
                 if (!seen.Add(PropertyRules.NormalizeKey(property.Reader)))
+                    continue;
+                if (flags != ActiveFlags.None && !FlagAllowsMechanic(flags, property.Reader))
                     continue;
 
                 try
@@ -213,6 +235,17 @@ public sealed class MechanicTurnPhase : IServerTurnPhase
                 }
             }
         }
+    }
+
+    private static bool FlagAllowsMechanic(ActiveFlags flags, string? reader)
+    {
+        var key = PropertyRules.NormalizeKey(reader);
+        if (key == "aging") return flags.HasFlag(ActiveFlags.Aging);
+        if (key.StartsWith("mining.", StringComparison.Ordinal)) return flags.HasFlag(ActiveFlags.Mining);
+        if (key.StartsWith("craft.", StringComparison.Ordinal)) return flags.HasFlag(ActiveFlags.Craft);
+        if (key == "construction") return flags.HasFlag(ActiveFlags.Construction);
+        if (key == "ai") return flags.HasFlag(ActiveFlags.Ai);
+        return true;
     }
 
     private void UpdateGrid(

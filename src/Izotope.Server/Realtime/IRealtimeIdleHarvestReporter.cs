@@ -2,7 +2,7 @@ namespace Izotope.Server.Realtime;
 
 /// <summary>
 /// Необязательный контракт сборщика топлива: позволяет фазе 200 получить события
-/// entity.fuel.updated без изменения интерфейса IIdleFuelHarvester в Izotope.Core.
+/// entity.fuel.updated и считать сбор по dtSeconds без изменения IIdleFuelHarvester в Core.
 /// </summary>
 public interface IRealtimeIdleHarvestReporter
 {
@@ -10,5 +10,8 @@ public interface IRealtimeIdleHarvestReporter
         IReadOnlySet<long> movingShipIds,
         long currentTurn,
         IRealtimeBuffer buffer,
+        long dtSeconds,
+        SimulationAccumulatorStore? accumulators,
+        DateTimeOffset serverUtc,
         CancellationToken ct = default);
 }

@@ -20,7 +20,7 @@ namespace Izotope.Server.Features.Fuel;
 /// Ёмкость бака (TankCapacity) берётся из ShipStatsProvider (свойство tank).
 /// Фазы 100/200 зовут IFlightFuelBurner / IIdleFuelHarvester, не этот тип.
 /// </summary>
-public sealed class FuelTurnHandler : IFlightFuelBurner, IIdleFuelHarvester, IRealtimeIdleHarvestReporter
+public sealed class FuelTurnHandler : IFlightFuelBurner, IIdleFuelHarvester, IRealtimeIdleHarvestReporter, IRealtimeFlightFuelBurner
 {
     private readonly ILedgerService? _ledger;
     private readonly AntennaRepository? _antennaRepo;
@@ -154,12 +154,144 @@ public sealed class FuelTurnHandler : IFlightFuelBurner, IIdleFuelHarvester, IRe
         CancellationToken ct = default) =>
         ProcessIdleHarvestCoreAsync(movingShipIds, currentTurn, null, ct);
 
+    public async Task<bool> TryBurnForFlightDtAsync(
+        long shipId,
+        long currentTurn,
+        long dtSeconds,
+        DateTimeOffset serverUtc,
+        SimulationAccumulatorStore? accumulators,
+        CancellationToken ct = default)
+    {
+        if (dtSeconds >= IntegerRateAccumulator.SecondsPerHour || accumulators == null)
+            return await TryBurnForFlightAsync(shipId, currentTurn, ct);
+        if (_ledger == null) return true;
+
+        var shipEid = new EntityId((ulong)shipId);
+        var mode = _antennaRepo != null ? (await _antennaRepo.GetAsync(shipId, ct)).Mode : "silence";
+        var profile = await ProfileAsync(shipId, ct);
+        var settings = profile.Settings;
+        var burnLedger = new LedgerId(settings.BurnSubstance);
+        var balance = await _ledger.GetBalanceAsync(AccountId.From(shipEid, burnLedger));
+        var tankCapacity = _shipStats != null
+            ? (await _shipStats.GetShipStatsAsync(shipId, ct)).TankCapacity
+            : new UInt128(0, FuelPhysics.DefaultTankCapacity);
+        var record = _worldRepo != null ? await _worldRepo.GetEntityWithSlotsAsync(shipId, ct) : null;
+        var installed = InstalledProtium(record);
+        var fill = FuelTankFill.Resolve(record?.State ?? profile.StateJson, balance.Value, installed, tankCapacity);
+        var remainder = accumulators.Get(shipId).BurnRemainder;
+        var step = FuelMath.ComputeFlightBurnDt(
+            settings, mode, profile.Modifiers, profile.Mass, profile.TotalMass, profile.CargoMass,
+            dtSeconds, remainder);
+        accumulators.Update(shipId, s => s.BurnRemainder = step.NewRemainder);
+
+        if (fill == UInt128.Zero)
+        {
+            if (_eventsRepo != null)
+            {
+                await _eventsRepo.AppendByShipAsync(
+                    shipId, currentTurn, "fuel_empty",
+                    "Топливо исчерпано. Корабль перешёл в дрейф (накопление топлива запущено; можно передать SOS).",
+                    ct);
+            }
+            return false;
+        }
+
+        if (step.WholeDelta == UInt128.Zero)
+            return true;
+        if (fill < step.WholeDelta)
+            return false;
+
+        await _ledger.ConvertSubstanceAsync(
+            debitEntity: shipEid,
+            debitLedger: burnLedger,
+            creditEntity: shipEid,
+            creditLedger: new LedgerId(settings.WasteSubstance),
+            amount: new QuantumMass(step.WholeDelta),
+            idempotencyKey: DeterministicTransferId.BuildTurnOperationKey(currentTurn, 100, shipEid, "flight-burn-dt"));
+        var nextFill = fill > step.WholeDelta ? fill - step.WholeDelta : UInt128.Zero;
+        if (_worldRepo != null)
+            await _worldRepo.UpdateMechanicStateAsync(shipId, FuelTankFill.StateKey, new FuelTankFill(nextFill).ToJson(), ct);
+        return true;
+    }
+
     public Task ProcessIdleHarvestRealtimeAsync(
         IReadOnlySet<long> movingShipIds,
         long currentTurn,
         IRealtimeBuffer buffer,
-        CancellationToken ct = default) =>
-        ProcessIdleHarvestCoreAsync(movingShipIds, currentTurn, buffer, ct);
+        long dtSeconds,
+        SimulationAccumulatorStore? accumulators,
+        DateTimeOffset serverUtc,
+        CancellationToken ct = default)
+    {
+        if (dtSeconds >= IntegerRateAccumulator.SecondsPerHour || accumulators == null)
+            return ProcessIdleHarvestCoreAsync(movingShipIds, currentTurn, buffer, ct);
+        return ProcessIdleHarvestDtAsync(movingShipIds, currentTurn, buffer, dtSeconds, accumulators, ct);
+    }
+
+    private async Task ProcessIdleHarvestDtAsync(
+        IReadOnlySet<long> movingShipIds,
+        long currentTurn,
+        IRealtimeBuffer buffer,
+        long dtSeconds,
+        SimulationAccumulatorStore accumulators,
+        CancellationToken ct)
+    {
+        if (_ledger == null || _worldRepo == null) return;
+        var ships = await _worldRepo.GetAllPlayerShipsAsync(ct);
+        foreach (var (shipId, x, y) in ships)
+        {
+            if (movingShipIds.Contains(shipId)) continue;
+            var shipEid = new EntityId((ulong)shipId);
+            var mode = _antennaRepo != null ? (await _antennaRepo.GetAsync(shipId, ct)).Mode : "silence";
+            var profile = await ProfileAsync(shipId, ct);
+            var settings = profile.Settings;
+            var burnLedger = new LedgerId(settings.BurnSubstance);
+            var harvestLedger = new LedgerId(settings.HarvestSubstance);
+            var balance = await _ledger.GetBalanceAsync(AccountId.From(shipEid, burnLedger));
+            var tankCap = _shipStats != null
+                ? (await _shipStats.GetShipStatsAsync(shipId, ct)).TankCapacity
+                : new UInt128(0, FuelPhysics.DefaultTankCapacity);
+            var record = await _worldRepo.GetEntityWithSlotsAsync(shipId, ct);
+            var installed = InstalledProtium(record);
+            var fill = FuelTankFill.Resolve(record?.State, balance.Value, installed, tankCap);
+            var harvestRem = accumulators.Get(shipId).HarvestRemainder;
+            var step = FuelMath.ComputeIdleHarvestDt(settings, fill, tankCap, mode, dtSeconds, harvestRem);
+            accumulators.Update(shipId, s => s.HarvestRemainder = step.NewRemainder);
+            if (step.WholeDelta == UInt128.Zero) continue;
+
+            var harvest = step.WholeDelta;
+            long starId;
+            if (settings.HarvestRadius > 0)
+            {
+                var nearest = await _worldRepo.FindNearestStarAsync(x, y, ct);
+                if (!nearest.HasValue) continue;
+                if (!FuelMath.WithinHarvestRadius(settings, nearest.Value.DistanceSquared)) continue;
+                starId = nearest.Value.Id;
+            }
+            else
+            {
+                var found = await _worldRepo.FindNearestStarIdAsync(x, y, ct);
+                if (!found.HasValue) continue;
+                starId = found.Value;
+            }
+            var starEid = new EntityId((ulong)starId);
+            var starCorona = await _ledger.GetBalanceAsync(AccountId.From(starEid, harvestLedger));
+            var actual = starCorona.Value < harvest ? starCorona.Value : harvest;
+            if (actual == UInt128.Zero) continue;
+            await _ledger.ConvertSubstanceAsync(
+                debitEntity: starEid, debitLedger: harvestLedger,
+                creditEntity: shipEid, creditLedger: burnLedger,
+                amount: new QuantumMass(actual),
+                idempotencyKey: DeterministicTransferId.BuildTurnOperationKey(currentTurn, 200, shipEid, "idle-harvest-dt"));
+            var nextFill = fill + actual;
+            if (nextFill > tankCap) nextFill = tankCap;
+            await _worldRepo.UpdateMechanicStateAsync(shipId, FuelTankFill.StateKey, new FuelTankFill(nextFill).ToJson(), ct);
+            var updated = await RealtimePayloadBuilder.BuildFuelUpdatedAsync(
+                shipId, _worldRepo, _ledger, null, _shipStats, _fuelProfile, null, _antennaRepo, ct);
+            if (updated != null)
+                buffer.Enqueue(RealtimeStreams.Entity(shipId), currentTurn, RealtimeEventTypes.FuelUpdated, updated);
+        }
+    }
 
     private async Task ProcessIdleHarvestCoreAsync(
         IReadOnlySet<long> movingShipIds,

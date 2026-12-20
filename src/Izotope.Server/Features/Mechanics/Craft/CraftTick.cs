@@ -2,6 +2,7 @@ using System.Globalization;
 using Izotope.Core.Blueprints;
 using Izotope.Core.Constants;
 using Izotope.Core.Mechanics;
+using Izotope.Core.Simulation;
 using Izotope.Core.Storage;
 
 namespace Izotope.Server.Features.Mechanics.Craft;
@@ -74,8 +75,15 @@ internal static class CraftTick
             settings.SpeedSubstance,
             runtime.AllCells,
             activeProperty);
-        var step = CraftMath.ProgressStep(settings, runtime.Context.Channel, share);
-        if (step == UInt128.Zero)
+        var hourlyStep = CraftMath.ProgressStep(settings, runtime.Context.Channel, share);
+        var progressStep = runtime.DtSeconds == 3600
+            ? new AccumulatorStep(hourlyStep, 0)
+            : CraftMath.ProgressStepDt(
+                settings, runtime.Context.Channel, share, runtime.DtSeconds, order.ProgressRemainder);
+        var step = progressStep.WholeDelta;
+        if (runtime.DtSeconds != 3600)
+            order.ProgressRemainder = progressStep.NewRemainder;
+        if (hourlyStep == UInt128.Zero)
         {
             return
             [
@@ -87,7 +95,14 @@ internal static class CraftTick
         }
 
         var effects = new List<MechanicEffect>();
-        if (settings.FuelPerHour > 0)
+        var fuelStep = runtime.DtSeconds == 3600
+            ? new AccumulatorStep((UInt128)settings.FuelPerHour, 0)
+            : IntegerRateAccumulator.Advance(
+                (UInt128)settings.FuelPerHour, runtime.DtSeconds, order.FuelRemainder);
+        if (runtime.DtSeconds != 3600)
+            order.FuelRemainder = fuelStep.NewRemainder;
+        var fuelAmount = fuelStep.WholeDelta;
+        if (settings.FuelPerHour > 0 && fuelAmount > UInt128.Zero)
         {
             var freeSpace = CraftCargo.FreeSpace(
                 station.TemplateName,
@@ -100,9 +115,9 @@ internal static class CraftTick
             var fuelFromCargo = !CraftCargo.IsShip(station.TemplateName)
                 || new LedgerId(settings.FuelSubstance) != SubstanceLedgers.Protium;
             var space = fuelFromCargo
-                ? CraftMath.SaturatingAdd(freeSpace, (UInt128)settings.FuelPerHour)
+                ? CraftMath.SaturatingAdd(freeSpace, fuelAmount)
                 : freeSpace;
-            if (!CargoLedger.Fits(space, (UInt128)settings.FuelPerHour))
+            if (!CargoLedger.Fits(space, fuelAmount))
             {
                 return
                 [
@@ -117,7 +132,7 @@ internal static class CraftTick
                 runtime.EntityId,
                 new LedgerId(settings.FuelSubstance),
                 new LedgerId(settings.WasteSubstance),
-                (UInt128)settings.FuelPerHour,
+                fuelAmount,
                 DeterministicTransferId.BuildTurnOperationKey(
                     runtime.Turn,
                     400,
@@ -130,6 +145,8 @@ internal static class CraftTick
             step);
         order.Progress = progress.ToString(CultureInfo.InvariantCulture);
         order.LastTickTurn = runtime.Turn;
+        if (step == UInt128.Zero)
+            return [new SetStateEffect(runtime.EntityId, key, CraftStateJson.Serialize(state))];
 
         var total = CraftStateJson.MassOf(order.TotalMass);
         var remaining = CraftMath.RemainingMass(total, progress);

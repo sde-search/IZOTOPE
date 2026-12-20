@@ -15,4 +15,5 @@ public sealed class ActiveCourseRecord
     public string Mode { get; init; } = "target";
     public int? HeadingDeg { get; init; }
     public long? RemainingHours { get; init; }
+    public long? RemainingSeconds { get; init; }
 }

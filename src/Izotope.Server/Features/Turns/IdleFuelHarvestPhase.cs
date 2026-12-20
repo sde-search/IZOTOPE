@@ -12,10 +12,14 @@ public sealed class IdleFuelHarvestPhase : IServerTurnPhase
     public int Order => 200;
 
     private readonly IReadOnlyList<IIdleFuelHarvester> _harvesters;
+    private readonly SimulationAccumulatorStore? _accumulators;
 
-    public IdleFuelHarvestPhase(IEnumerable<IIdleFuelHarvester>? harvesters = null)
+    public IdleFuelHarvestPhase(
+        IEnumerable<IIdleFuelHarvester>? harvesters = null,
+        SimulationAccumulatorStore? accumulators = null)
     {
         _harvesters = harvesters?.ToList() ?? [];
+        _accumulators = accumulators;
     }
 
     public async Task ExecuteAsync(TurnTickContext context, CancellationToken ct = default)
@@ -27,7 +31,8 @@ public sealed class IdleFuelHarvestPhase : IServerTurnPhase
             if (context.Realtime != null && harvester is IRealtimeIdleHarvestReporter reporter)
             {
                 await reporter.ProcessIdleHarvestRealtimeAsync(
-                    context.MovedShipIds, context.CurrentTurn, context.Realtime, ct);
+                    context.MovedShipIds, context.CurrentTurn, context.Realtime,
+                    context.DtSeconds, _accumulators, context.ServerUtc, ct);
                 continue;
             }
 

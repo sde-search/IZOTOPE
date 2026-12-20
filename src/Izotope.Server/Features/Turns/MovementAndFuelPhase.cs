@@ -25,6 +25,7 @@ public sealed class MovementAndFuelPhase : IServerTurnPhase
     private readonly INotificationService? _notifications;
     private readonly IServiceProvider? _services;
     private readonly SpatialGrid? _grid;
+    private readonly SimulationAccumulatorStore? _accumulators;
 
     public MovementAndFuelPhase(
         NavigationRepository? navRepo = null,
@@ -35,7 +36,8 @@ public sealed class MovementAndFuelPhase : IServerTurnPhase
         IShipStatsProvider? shipStats = null,
         INotificationService? notifications = null,
         IServiceProvider? services = null,
-        SpatialGrid? grid = null)
+        SpatialGrid? grid = null,
+        SimulationAccumulatorStore? accumulators = null)
     {
         _navRepo = navRepo;
         _fuelBurners = fuelBurners?.ToList() ?? [];
@@ -46,6 +48,7 @@ public sealed class MovementAndFuelPhase : IServerTurnPhase
         _notifications = notifications;
         _services = services;
         _grid = grid;
+        _accumulators = accumulators;
     }
 
     /// <summary>Актуальная скорость с учётом свойства; без провайдера — сохранённая в курсе.</summary>
@@ -65,6 +68,11 @@ public sealed class MovementAndFuelPhase : IServerTurnPhase
     public async Task ExecuteAsync(TurnTickContext context, CancellationToken ct = default)
     {
         if (_navRepo == null) return;
+        if (context.DtSeconds != IntegerRateAccumulator.SecondsPerHour)
+        {
+            await ExecuteRealtimeAsync(context, ct);
+            return;
+        }
 
         var activeCourses = await _navRepo.GetActiveCourseDetailsAsync(ct);
         foreach (var c in activeCourses)
@@ -146,6 +154,122 @@ public sealed class MovementAndFuelPhase : IServerTurnPhase
                 }
             }
         }
+    }
+
+    private async Task ExecuteRealtimeAsync(TurnTickContext context, CancellationToken ct)
+    {
+        var activeCourses = await _navRepo!.GetActiveCourseDetailsAsync(ct);
+        foreach (var c in activeCourses)
+        {
+            if (!await TryBurnDtAsync(c.ShipId, context, ct))
+            {
+                await _navRepo.UpdateShipStepAsync(c.ShipId, c.X, c.Y, arrived: true, nextRemainingHours: null, ct);
+                _grid?.Upsert(c.ShipId, c.X, c.Y, "Ship");
+                _ = _notifications?.NotifyAsync(
+                    $"🛑 Корабль #{c.ShipId} остановился: топливо исчерпано, перешёл в дрейф.");
+                EmitNav(context, c.ShipId, c.X, c.Y, null, null, "idle", null, null, 0, 0);
+                await EmitFuelAsync(context, c.ShipId, ct);
+                continue;
+            }
+
+            context.MovedShipIds.Add(c.ShipId);
+            var speed = await ResolveSpeedAsync(c.ShipId, c.Speed, _shipStats, ct);
+            if (!CanMove(speed))
+                continue;
+
+            var acc = _accumulators?.Get(c.ShipId) ?? new AccumulatorState();
+            NavigationStepResult step;
+            long? nextRemainingHours = c.RemainingHours;
+            long? nextRemainingSeconds = null;
+            if (c.Mode == "heading" && c.HeadingDeg.HasValue)
+            {
+                var remSeconds = c.RemainingSeconds ?? (c.RemainingHours ?? 1) * 3600;
+                step = NavigationMath.CalculateHeadingStepWithDt(
+                    c.X, c.Y, c.HeadingDeg.Value, speed, remSeconds,
+                    context.DtSeconds, acc.HeadingRemX, acc.HeadingRemY);
+                nextRemainingSeconds = step.Arrived ? null : step.RemainingSeconds;
+                nextRemainingHours = step.Arrived
+                    ? null
+                    : Math.Max(1, (step.RemainingSeconds + 3599) / 3600);
+                _accumulators?.Update(c.ShipId, s =>
+                {
+                    s.HeadingRemX = step.RemainderX;
+                    s.HeadingRemY = step.RemainderY;
+                });
+            }
+            else
+            {
+                step = NavigationMath.CalculateStepWithDt(
+                    c.X, c.Y, c.TargetX, c.TargetY, speed, context.DtSeconds,
+                    acc.DistRemainder, -1, acc.HeadingRemX, acc.HeadingRemY);
+                _accumulators?.Update(c.ShipId, s =>
+                {
+                    s.DistRemainder = step.DistRemainder;
+                    s.HeadingRemX = step.RemainderX;
+                    s.HeadingRemY = step.RemainderY;
+                });
+            }
+
+            var moved = step.NewX != c.X || step.NewY != c.Y || step.Arrived;
+            if (moved)
+            {
+                context.ShipsMoved++;
+                await _navRepo.UpdateShipStepAsync(
+                    c.ShipId, step.NewX, step.NewY, step.Arrived,
+                    nextRemainingHours, nextRemainingSeconds, ct);
+                _grid?.Upsert(c.ShipId, step.NewX, step.NewY, "Ship");
+                EmitNav(context, c.ShipId, step.NewX, step.NewY,
+                    step.Arrived || c.Mode != "target" ? null : c.TargetX,
+                    step.Arrived || c.Mode != "target" ? null : c.TargetY,
+                    step.Arrived ? "idle" : c.Mode,
+                    step.Arrived ? null : c.HeadingDeg,
+                    step.Arrived ? null : nextRemainingHours,
+                    speed, speed);
+            }
+
+            if (!step.Arrived) continue;
+            context.ShipsArrived++;
+            if (_exploredRepo != null)
+                await _exploredRepo.MarkExploredAsync(step.NewX, step.NewY, null, context.CurrentTurn, ct);
+            var glyph = _codec?.EncodeStable(step.NewX, step.NewY);
+            if (_eventsRepo != null && glyph != null)
+            {
+                var msg = c.Mode == "heading"
+                    ? $"Полёт по азимуту {c.HeadingDeg}° завершён. Текущий сектор: {glyph}"
+                    : $"Прибытие в сектор {glyph}. Корабль перешёл в дрейф.";
+                await _eventsRepo.AppendByShipAsync(c.ShipId, context.CurrentTurn, "arrival", msg, ct);
+            }
+            if (_notifications != null && glyph != null)
+            {
+                var text = c.Mode == "heading"
+                    ? $"🛑 Корабль #{c.ShipId} остановился: полёт по азимуту {c.HeadingDeg}° завершён. Сектор {glyph}."
+                    : $"🏁 Корабль #{c.ShipId} достиг цели: прибытие в сектор {glyph}.";
+                _ = _notifications.NotifyAsync(text);
+            }
+        }
+    }
+
+    private async Task<bool> TryBurnDtAsync(
+        long shipId,
+        TurnTickContext context,
+        CancellationToken ct)
+    {
+        foreach (var burner in _fuelBurners)
+        {
+            if (burner is IRealtimeFlightFuelBurner realtimeBurner)
+            {
+                if (!await realtimeBurner.TryBurnForFlightDtAsync(
+                        shipId, context.CurrentTurn, context.DtSeconds,
+                        context.ServerUtc, _accumulators, ct))
+                    return false;
+            }
+            else if (!await burner.TryBurnForFlightAsync(shipId, context.CurrentTurn, ct))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     // Issue #9: расход через IFlightFuelBurner, не FuelTurnHandler

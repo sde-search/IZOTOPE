@@ -44,12 +44,26 @@ public sealed partial class AiMechanic
         var currentGlyph = _codec.EncodeStable(entity.X, entity.Y);
         var stuck = state.LastTickTurn > 0
             && string.Equals(state.LastPositionGlyph, currentGlyph, StringComparison.Ordinal);
-        state.StuckTicks = stuck ? state.StuckTicks + 1 : 0;
-        if (state.StuckTicks >= MaxStuckTicks)
+        if (runtime.DtSeconds != 3600)
         {
-            state.Status = "blocked";
-            state.Message = "Корабль не движется: проверьте топливо и скорость.";
-            return [Save(runtime, state, entity)];
+            state.StuckSeconds = stuck ? state.StuckSeconds + runtime.DtSeconds : 0;
+            state.StuckTicks = 0;
+            if (state.StuckSeconds >= 7200)
+            {
+                state.Status = "blocked";
+                state.Message = "Корабль не движется: проверьте топливо и скорость.";
+                return [Save(runtime, state, entity)];
+            }
+        }
+        else
+        {
+            state.StuckTicks = stuck ? state.StuckTicks + 1 : 0;
+            if (state.StuckTicks >= MaxStuckTicks)
+            {
+                state.Status = "blocked";
+                state.Message = "Корабль не движется: проверьте топливо и скорость.";
+                return [Save(runtime, state, entity)];
+            }
         }
 
         state.Status = "flying";
@@ -152,6 +166,28 @@ public sealed partial class AiMechanic
         WorldEntityRecord entity,
         AiStep step)
     {
+        if (runtime.DtSeconds != 3600)
+        {
+            if (state.WaitRemainingSeconds <= 0)
+                state.WaitRemainingSeconds = Math.Max(1, step.Hours) * 3600L;
+            state.WaitRemainingSeconds -= runtime.DtSeconds;
+            if (state.WaitRemainingSeconds < 0)
+                state.WaitRemainingSeconds = 0;
+            if (state.WaitRemainingSeconds > 0)
+            {
+                state.Status = "waiting";
+                state.Message = $"Ожидание: {(state.WaitRemainingSeconds + 3599) / 3600} ч.";
+                return [Save(runtime, state, entity)];
+            }
+
+            state.WaitRemainingSeconds = 0;
+            state.WaitTurns = 0;
+            state.StepIndex++;
+            state.Status = "idle";
+            state.Message = "";
+            return null;
+        }
+
         if (state.WaitTurns <= 0)
         {
             state.WaitTurns = step.Hours;

@@ -105,7 +105,9 @@ public abstract class MiningMechanicBase : IAsyncTurnMechanic
         if (numerator == UInt128.Zero)
             return [];
 
-        var (planned, newProgress) = MiningMath.Accumulate(state.Progress, numerator);
+        var (planned, newProgress) = runtime.DtSeconds == 3600
+            ? MiningMath.Accumulate(state.Progress, numerator)
+            : MiningMath.AccumulateDt(state.Progress, numerator, runtime.DtSeconds);
         // Обрезка planned по свободному трюму или остатку цели намеренная:
         // недополученные целые кванты — «несостоявшаяся добыча», в прогресс не возвращаются.
         var amount = planned;

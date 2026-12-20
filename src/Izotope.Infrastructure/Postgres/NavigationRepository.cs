@@ -165,8 +165,8 @@ public sealed class NavigationRepository : INavigationRepository
         await conn.OpenAsync(ct);
 
         const string sql = """
-            INSERT INTO ship_navigation (ship_entity_id, target_x, target_y, speed, mode, heading_deg, remaining_hours)
-            VALUES (@id, 0, 0, @sp, 'heading', @deg, @hours)
+            INSERT INTO ship_navigation (ship_entity_id, target_x, target_y, speed, mode, heading_deg, remaining_hours, remaining_seconds)
+            VALUES (@id, 0, 0, @sp, 'heading', @deg, @hours, @seconds)
             ON CONFLICT (ship_entity_id) DO NOTHING
             """;
 
@@ -175,6 +175,7 @@ public sealed class NavigationRepository : INavigationRepository
         cmd.Parameters.AddWithValue("sp", speed);
         cmd.Parameters.AddWithValue("deg", normalizedDeg);
         cmd.Parameters.AddWithValue("hours", hours);
+        cmd.Parameters.AddWithValue("seconds", hours * 3600L);
 
         var rows = await cmd.ExecuteNonQueryAsync(ct);
         if (rows == 0)
@@ -190,7 +191,7 @@ public sealed class NavigationRepository : INavigationRepository
         await conn.OpenAsync(ct);
 
         const string sql = """
-            SELECT e.id, e.x, e.y, n.target_x, n.target_y, n.speed, n.mode, n.heading_deg, n.remaining_hours
+            SELECT e.id, e.x, e.y, n.target_x, n.target_y, n.speed, n.mode, n.heading_deg, n.remaining_hours, n.remaining_seconds
             FROM world_entities e
             LEFT JOIN ship_navigation n ON n.ship_entity_id = e.id
             WHERE e.id = @id
@@ -215,6 +216,7 @@ public sealed class NavigationRepository : INavigationRepository
             Mode = hasCourse ? reader.GetString(6) : "idle",
             HeadingDeg = reader.IsDBNull(7) ? null : reader.GetInt32(7),
             RemainingHours = reader.IsDBNull(8) ? null : reader.GetInt64(8),
+            RemainingSeconds = reader.IsDBNull(9) ? null : reader.GetInt64(9),
         };
     }
 
@@ -227,7 +229,7 @@ public sealed class NavigationRepository : INavigationRepository
         await conn.OpenAsync(ct);
 
         const string sql = """
-            SELECT e.id, e.x, e.y, n.target_x, n.target_y, n.speed, n.mode, n.heading_deg, n.remaining_hours
+            SELECT e.id, e.x, e.y, n.target_x, n.target_y, n.speed, n.mode, n.heading_deg, n.remaining_hours, n.remaining_seconds
             FROM ship_navigation n
             JOIN world_entities e ON e.id = n.ship_entity_id
             """;
@@ -249,6 +251,7 @@ public sealed class NavigationRepository : INavigationRepository
                 Mode = reader.GetString(6),
                 HeadingDeg = reader.IsDBNull(7) ? null : reader.GetInt32(7),
                 RemainingHours = reader.IsDBNull(8) ? null : reader.GetInt64(8),
+                RemainingSeconds = reader.IsDBNull(9) ? null : reader.GetInt64(9),
             });
         }
 
@@ -258,8 +261,18 @@ public sealed class NavigationRepository : INavigationRepository
     /// <summary>
     /// Обновляет координаты корабля и оставшиеся часы (для режима heading) или закрывает курс при прибытии.
     /// </summary>
+    public Task UpdateShipStepAsync(
+        long shipEntityId, long newX, long newY, bool arrived, long? nextRemainingHours, CancellationToken ct = default) =>
+        UpdateShipStepAsync(shipEntityId, newX, newY, arrived, nextRemainingHours, null, ct);
+
     public async Task UpdateShipStepAsync(
-        long shipEntityId, long newX, long newY, bool arrived, long? nextRemainingHours, CancellationToken ct = default)
+        long shipEntityId,
+        long newX,
+        long newY,
+        bool arrived,
+        long? nextRemainingHours,
+        long? nextRemainingSeconds,
+        CancellationToken ct = default)
     {
         await using var conn = new NpgsqlConnection(_connectionString);
         await conn.OpenAsync(ct);
@@ -281,11 +294,12 @@ public sealed class NavigationRepository : INavigationRepository
             cmd.Parameters.AddWithValue("id", shipEntityId);
             await cmd.ExecuteNonQueryAsync(ct);
         }
-        else if (nextRemainingHours.HasValue)
+        else if (nextRemainingHours.HasValue || nextRemainingSeconds.HasValue)
         {
             await using var cmd = new NpgsqlCommand(
-                "UPDATE ship_navigation SET remaining_hours = @rem WHERE ship_entity_id = @id", conn, tx);
-            cmd.Parameters.AddWithValue("rem", nextRemainingHours.Value);
+                "UPDATE ship_navigation SET remaining_hours = COALESCE(@rem, remaining_hours), remaining_seconds = COALESCE(@sec, remaining_seconds) WHERE ship_entity_id = @id", conn, tx);
+            cmd.Parameters.AddWithValue("rem", nextRemainingHours.HasValue ? nextRemainingHours.Value : DBNull.Value);
+            cmd.Parameters.AddWithValue("sec", nextRemainingSeconds.HasValue ? nextRemainingSeconds.Value : DBNull.Value);
             cmd.Parameters.AddWithValue("id", shipEntityId);
             await cmd.ExecuteNonQueryAsync(ct);
         }

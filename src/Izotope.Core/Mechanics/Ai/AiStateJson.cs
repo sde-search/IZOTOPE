@@ -45,6 +45,10 @@ public static class AiStateJson
             state.StepIndex = 0;
         if (state.WaitTurns < 0)
             state.WaitTurns = 0;
+        if (state.WaitRemainingSeconds < 0)
+            state.WaitRemainingSeconds = 0;
+        if (state.StuckSeconds < 0)
+            state.StuckSeconds = 0;
         if (state.StuckTicks < 0)
             state.StuckTicks = 0;
         return state;

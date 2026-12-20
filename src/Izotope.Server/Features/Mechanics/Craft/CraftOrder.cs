@@ -12,4 +12,7 @@ public sealed class CraftOrder
     public string TotalMass { get; set; } = "0";
     public string Progress { get; set; } = "0";
     public long LastTickTurn { get; set; } = -1;
+    public long ProgressRemainder { get; set; }
+    public long FuelRemainder { get; set; }
+    public long ElapsedSeconds { get; set; }
 }

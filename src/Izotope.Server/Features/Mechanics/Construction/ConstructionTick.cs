@@ -33,7 +33,29 @@ internal static class ConstructionTick
 
         foreach (var order in state.Orders)
         {
-            if (!ConstructionMath.ShouldAdvance(settings.TickUnit, order.LastTickTurn, context.Turn))
+            if (context.DtSeconds != 3600)
+            {
+                order.ElapsedSeconds += context.DtSeconds;
+                var required = string.Equals(settings.TickUnit, "day", StringComparison.Ordinal) ? 86400L : 1L;
+                if (order.ElapsedSeconds < required)
+                {
+                    remaining.Add(order);
+                    changed = true;
+                    continue;
+                }
+
+                order.ElapsedSeconds = 0;
+                var dtStep = ConstructionMath.ProgressStepDt(
+                    settings.Rate, speed, slow,
+                    string.Equals(settings.TickUnit, "day", StringComparison.Ordinal) ? 3600 : context.DtSeconds,
+                    order.ProgressRemainder);
+                step = string.Equals(settings.TickUnit, "day", StringComparison.Ordinal)
+                    ? step
+                    : dtStep.WholeDelta;
+                if (!string.Equals(settings.TickUnit, "day", StringComparison.Ordinal))
+                    order.ProgressRemainder = dtStep.NewRemainder;
+            }
+            else if (!ConstructionMath.ShouldAdvance(settings.TickUnit, order.LastTickTurn, context.Turn))
             {
                 remaining.Add(order);
                 continue;

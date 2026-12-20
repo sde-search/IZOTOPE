@@ -16,6 +16,8 @@ public sealed class ConstructionOrder
     public long Y { get; set; }
     public long? ParentEntityId { get; set; }
     public long LastTickTurn { get; set; } = -1;
+    public long ProgressRemainder { get; set; }
+    public long ElapsedSeconds { get; set; }
 }
 
 /// <summary>Состояние механики `construction` в world_entities.state.construction.</summary>

@@ -7,6 +7,8 @@ public sealed class AiState
     public bool Enabled { get; set; }
     public int StepIndex { get; set; }
     public int WaitTurns { get; set; }
+    public long WaitRemainingSeconds { get; set; }
+    public long StuckSeconds { get; set; }
     public string Status { get; set; } = "idle";
     public string Message { get; set; } = "";
     public long LastTickTurn { get; set; }
