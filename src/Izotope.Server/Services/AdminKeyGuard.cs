@@ -32,9 +32,9 @@ public static class AdminKeyGuard
         if (string.IsNullOrWhiteSpace(provided))
             return Results.Unauthorized();
 
-        var a = Encoding.UTF8.GetBytes(provided);
-        var b = Encoding.UTF8.GetBytes(expected);
-        if (a.Length != b.Length || !CryptographicOperations.FixedTimeEquals(a, b))
+        var a = SHA256.HashData(Encoding.UTF8.GetBytes(provided));
+        var b = SHA256.HashData(Encoding.UTF8.GetBytes(expected));
+        if (!CryptographicOperations.FixedTimeEquals(a, b))
             return Results.Unauthorized();
         return null;
     }

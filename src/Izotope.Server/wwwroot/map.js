@@ -435,6 +435,7 @@ function draw() {
   // Активные летящие волны сканера и физического чата
   for (var wIdx = 0; wIdx < state.waves.length; wIdx++) {
     var wv = state.waves[wIdx];
+    if (typeof wv.originX !== 'number' || typeof wv.originY !== 'number') continue;
     var orig = worldToScreen(wv.originX, wv.originY);
     var curPx = wv.currentRadius * state.scale;
     var maxPx = wv.maxRadius * state.scale;
@@ -828,24 +829,32 @@ async function refreshShip() {
   });
   if (!res.ok) return;
   var d = await res.json();
+  var prev = state.ship || {};
+  var hasCoords = typeof d.currentX === 'number' && typeof d.currentY === 'number';
   state.ship = {
-    x: d.currentX,
-    y: d.currentY,
-    targetX: d.targetX,
-    targetY: d.targetY,
+    x: hasCoords ? d.currentX : prev.x,
+    y: hasCoords ? d.currentY : prev.y,
+    targetX: typeof d.targetX === 'number' ? d.targetX : prev.targetX,
+    targetY: typeof d.targetY === 'number' ? d.targetY : prev.targetY,
     isInTransit: d.isInTransit,
     speed: d.speed,
     currentTurn: d.currentTurn,
     remainingDistance: d.remainingDistance,
     estimatedTicks: d.estimatedTicks,
   };
-  // Обновляем точку корабля в общем списке
-  for (var i = 0; i < state.points.length; i++) {
-    if (state.points[i][1] === KIND_SHIP) {
-      state.points[i][3] = d.currentX;
-      state.points[i][4] = d.currentY;
-      if (d.currentGlyph) state.points[i][6] = d.currentGlyph;
-      break;
+  if (!hasCoords && !state.adminKey) {
+    var hint = document.getElementById('mapKeyHint');
+    if (hint) hint.textContent = "Координаты корабля и волн на карте скрыты: нужен X-Admin-Key (ключ в /admin.html → localStorage['izo_admin_key']).";
+  }
+  // Обновляем точку корабля в общем списке (только при наличии сырых координат)
+  if (hasCoords) {
+    for (var i = 0; i < state.points.length; i++) {
+      if (state.points[i][1] === KIND_SHIP) {
+        state.points[i][3] = d.currentX;
+        state.points[i][4] = d.currentY;
+        if (d.currentGlyph) state.points[i][6] = d.currentGlyph;
+        break;
+      }
     }
   }
   renderShipHud();
@@ -1024,10 +1033,14 @@ async function init() {
   resizeCanvas();
   await resolveApiKey();
   await resolveAdminKey();
+  var tick1 = document.getElementById('mapTick1');
+  var tick24 = document.getElementById('mapTick24');
+  if (tick1) tick1.disabled = !state.adminKey;
+  if (tick24) tick24.disabled = !state.adminKey;
   if (!state.adminKey && !state.apiKey) {
     var noKeyStats = document.getElementById('mapStats');
     if (noKeyStats) {
-      noKeyStats.textContent = 'Нужен вход игрока или ключ админки в localStorage.';
+      noKeyStats.textContent = 'Нужен вход игрока или ключ админки (X-Admin-Key) в localStorage. Ключ — в /admin.html, поле izo_admin_key.';
     }
     return;
   }
@@ -1038,7 +1051,7 @@ async function init() {
   if (!res.ok) {
     var statsEl = document.getElementById('mapStats');
     if (statsEl) {
-      statsEl.textContent = 'Карта недоступна (HTTP ' + res.status + '). Проверьте ключ админки.';
+      statsEl.textContent = "Карта недоступна (HTTP " + res.status + "). Проверьте ключ админки (X-Admin-Key в localStorage['izo_admin_key'], ключ — в /admin.html).";
     }
     return;
   }

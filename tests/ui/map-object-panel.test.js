@@ -196,6 +196,7 @@ describe('панель объекта на карте', () => {
     assert.ok(body.textContent.includes('bp_lab_x'));
     assert.ok(body.textContent.includes('Сектор:'));
     assert.ok(body.textContent.includes('⟨g-built⟩'));
+    assert.ok(body.querySelector('.glyph-unit .glyph-badge'), 'глиф имеет разметку glyph-unit/glyph-badge');
     assert.ok(!body.textContent.includes('Координаты'));
 
     document.querySelector('[data-obj-tab="mining"]').click();

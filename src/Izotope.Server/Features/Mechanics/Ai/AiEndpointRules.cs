@@ -105,8 +105,13 @@ public static class AiEndpointRules
             MechanicKey,
             StringComparison.Ordinal));
 
-    public static AiState LoadState(WorldEntityRecord entity) =>
-        AiStateJson.Parse(MechanicContextBuilder.ReadState(entity.State, MechanicKey));
+    public static AiState LoadState(WorldEntityRecord entity, GlyphCodec? codec = null)
+    {
+        var json = MechanicContextBuilder.ReadState(entity.State, MechanicKey);
+        return AiStateJson.Parse(
+            json,
+            codec == null ? null : (x, y) => codec.EncodeStable(x, y));
+    }
 
     public static IEnumerable<string> ValidateMineSteps(
         IReadOnlyList<AiStep> steps,

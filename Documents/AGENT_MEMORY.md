@@ -13,6 +13,7 @@
 - Перекачка #17: `POST /api/mechanics/tank/execute` `direction=to_tank|to_cargo` + `amount` (нужно свойство `tank`), `SetStateEffect` на `fuel.tank`, без Transfer. `FuelTankPump` в Core, `TankPumpCommand` в `Features/Mechanics/Tank`. UI/MCP — #18.
 - #18: мостик — поле + «В бак»/«В трюм», показывает `fill/capacity` и `cargoProtium`; MCP — `izotope_fuel_pump` (33 инструмента).
 - CI #14: `deploy-test.yml` гоняет `python3 -m unittest discover -s mcp/tests -v` до `deploy.sh`.
+- #8: легаси `fly_to x/y` мигрирует в глиф через `GlyphCodec` (Core-делегат, `AiStep` не пишет `x/y`); стили глифа в `map.css`; `AiMechanic` — partial (`AiMechanic.cs` + `.Steps.cs`); `AdminKeyGuard` сравнивает SHA-256; `/map.html` ведёт в `/admin.html`, подсказка про `izo_admin_key`, тики только с админ-ключом, публичные ссылки на карту убраны. Тесты: ядро 777, UI 159.
 - OpenCode MCP (#12): `opencode.jsonc` → test-игра `http://192.168.1.105:7778`, test-конструктор `http://192.168.1.105:5181`; ключ: `IZOTOPE_API_KEY` → `.agent_api_key` → `dev-key` на test-игре; дефолты клиентов `7777`/`5180` не тронуты. #13: `mcp/` — контракт, менять в том же шаге, что API; секции «Когда менять mcp» в README/playbook §8.
 
 ## Тестовые ключи в админке (`[Добавлено 2026-12-20]`)

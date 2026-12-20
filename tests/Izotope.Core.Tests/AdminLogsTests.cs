@@ -176,6 +176,12 @@ public sealed class AdminLogsTests
         ctx.Request.Headers["X-Admin-Key"] = "wrong";
         Assert.Equal(401, StatusOf(AdminEndpoint.AuthorizeWithKey(ctx.Request, "secret")!));
 
+        ctx.Request.Headers["X-Admin-Key"] = "secret-long";
+        Assert.Equal(401, StatusOf(AdminEndpoint.AuthorizeWithKey(ctx.Request, "secret")!));
+
+        ctx.Request.Headers["X-Admin-Key"] = "sec";
+        Assert.Equal(401, StatusOf(AdminEndpoint.AuthorizeWithKey(ctx.Request, "secret")!));
+
         ctx.Request.Headers["X-Admin-Key"] = "secret";
         Assert.Null(AdminEndpoint.AuthorizeWithKey(ctx.Request, "secret"));
 

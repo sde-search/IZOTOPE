@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Jura:wght@400;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/styles.css">
-  <link rel="stylesheet" href="/map.css?v=20261220-objects">
+  <link rel="stylesheet" href="/map.css?v=20261220-glyph">
   <link rel="stylesheet" href="/object-panel.css?v=20261220-mining">
 </head>
 <body class="map-page">
@@ -24,6 +24,7 @@
       <a class="map-link" href="/property-lab.html">Свойства</a>
       <a class="map-link" href="/ai.html">ИИ</a>
       <a class="map-link" href="/logs.html">Логи</a>
+      <a class="map-link" href="/admin.html">Админка</a>
     </div>
     <div class="map-toolbar">
       <button type="button" onclick="focusShip()">К кораблю</button>
@@ -73,8 +74,8 @@
       <span class="map-sep">|</span>
       <span class="map-turn" id="turnBadge">Ход —</span>
       <span class="map-turn" id="mapClock" title="До следующего автотика">⏱ --:--</span>
-      <button type="button" class="tick-btn" onclick="mapTick(1)" title="[DEV] +1 час">+1ч</button>
-      <button type="button" class="tick-btn" onclick="mapTick(24)" title="[DEV] +24 часа">+24ч</button>
+      <button type="button" class="tick-btn" id="mapTick1" onclick="mapTick(1)" title="[DEV] +1 час">+1ч</button>
+      <button type="button" class="tick-btn" id="mapTick24" onclick="mapTick(24)" title="[DEV] +24 часа">+24ч</button>
     </div>
   </header>
 
@@ -87,6 +88,7 @@
       <div class="hud-block">
         <div class="hud-title">Сводка</div>
         <div id="mapStats" class="hud-text">Загрузка галактики...</div>
+        <div id="mapKeyHint" class="hud-text" style="margin-top:0.4rem;color:var(--text-dim);font-size:0.72rem;">Карта — служебный инструмент: нужен X-Admin-Key (ключ в <a href="/admin.html">админке</a>, localStorage['izo_admin_key']) или вход игрока.</div>
         <div id="cursorCoords" class="hud-coords">X: — , Y: —</div>
       </div>
 

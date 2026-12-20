@@ -61,7 +61,7 @@ public static class AiProgramRules
         return errors;
     }
 
-    public static AiProgram? Normalize(AiProgram? program)
+    public static AiProgram? Normalize(AiProgram? program, Func<long, long, string>? legacyToGlyph = null)
     {
         if (program == null)
             return null;
@@ -70,10 +70,19 @@ public static class AiProgramRules
         foreach (var raw in program.Steps ?? [])
         {
             var step = raw ?? new AiStep();
+            var glyph = (step.Glyph ?? "").Trim();
+            if (glyph.Length == 0
+                && legacyToGlyph != null
+                && step.X.HasValue
+                && step.Y.HasValue)
+            {
+                glyph = (legacyToGlyph(step.X.Value, step.Y.Value) ?? "").Trim();
+            }
+
             steps.Add(new AiStep
             {
                 Type = (step.Type ?? "").Trim().ToLowerInvariant(),
-                Glyph = (step.Glyph ?? "").Trim(),
+                Glyph = glyph,
                 Hours = step.Hours,
                 Property = PropertyRules.NormalizeKey(step.Property),
             });
@@ -87,7 +96,7 @@ public static class AiProgramRules
         };
     }
 
-    public static AiProgram? Parse(string? json)
+    public static AiProgram? Parse(string? json, Func<long, long, string>? legacyToGlyph = null)
     {
         if (string.IsNullOrWhiteSpace(json))
             return null;
@@ -95,7 +104,7 @@ public static class AiProgramRules
         try
         {
             var program = JsonSerializer.Deserialize<AiProgram>(json, Json);
-            return Normalize(program);
+            return Normalize(program, legacyToGlyph);
         }
         catch (JsonException)
         {

@@ -325,7 +325,7 @@ function buildCockpitHtml() {
   return '' +
     '<div id="shipBanner" class="ship-banner">Загрузка статуса корабля...</div>' +
     '<div class="cockpit-grid">' +
-    '<section class="panel"><h3><span>01 // Статус и сектор</span><a class="panel-link" href="/map.html">Карта →</a></h3>' +
+    '<section class="panel"><h3><span>01 // Статус и сектор</span></h3>' +
       '<div class="panel-body" id="shipInfo"><p class="empty-state">Загрузка...</p></div></section>' +
     '<section class="panel"><h3><span>02 // Курс</span></h3><div class="panel-body">' +
       '<div id="navLockNotice" class="lock-notice" style="display:none;">Корабль в полёте — новый курс заблокирован до прибытия или исчерпания топлива.</div>' +

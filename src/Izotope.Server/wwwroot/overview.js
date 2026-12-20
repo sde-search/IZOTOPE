@@ -21,7 +21,7 @@ function renderOverview(data, el) {
   const parts = [];
 
   parts.push(
-    '<p class="service-note">Служебные страницы: <a href="/map.html">Карта галактики</a> · <a href="/substances.html">Реестр 58 веществ</a></p>'
+    '<p class="service-note">Служебные страницы: <a href="/substances.html">Реестр 58 веществ</a></p>'
   );
 
   if (data.isWorldGenerated) {

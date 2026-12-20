@@ -306,3 +306,32 @@ body.map-page {
   color: #88a4c7;
 }
 
+
+
+/* Issue #8: глиф в панели объекта на карте (fallback object-panel.js). */
+.glyph-unit { display: inline-flex; flex-direction: column; gap: 0.2rem; max-width: 100%; }
+.glyph-badge {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  line-height: 1.55;
+  color: var(--text-main);
+  background: var(--bg-void);
+  border: 1px solid var(--border-bright);
+  padding: 0.35rem 0.6rem;
+  letter-spacing: 0.06em;
+  word-break: break-word;
+}
+.glyph-badge.glyph-explored {
+  color: #8bf5c2;
+  border-color: #2f8f63;
+  background: rgba(47, 143, 99, 0.12);
+}
+.glyph-caption {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  user-select: none;
+}

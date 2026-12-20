@@ -132,6 +132,41 @@ public class AiProgramTests
     }
 
     [Fact]
+    public void Legacy_fly_to_xy_is_migrated_to_glyph_when_delegate_given()
+    {
+        var json = """
+            {"name":"Старая","steps":[{"type":"fly_to","x":10,"y":-20}]}
+            """;
+
+        var without = AiProgramRules.Parse(json);
+        Assert.NotNull(without);
+        Assert.Equal("", without!.Steps[0].Glyph);
+
+        var migrated = AiProgramRules.Parse(json, (x, y) => $"⟨{x},{y}⟩");
+        Assert.NotNull(migrated);
+        Assert.Equal("⟨10,-20⟩", migrated!.Steps[0].Glyph);
+
+        var serialized = AiProgramRules.Serialize(migrated);
+        Assert.DoesNotContain("\"x\":", serialized, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"y\":", serialized, StringComparison.Ordinal);
+        Assert.Contains("\"glyph\":\"⟨10,-20⟩\"", serialized, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void State_json_migrates_legacy_fly_to_xy_with_delegate()
+    {
+        var json = """
+            {"program":{"name":"Старая","steps":[{"type":"fly_to","x":7,"y":8}]},"enabled":true}
+            """;
+
+        var state = AiStateJson.Parse(json, (x, y) => $"⟨{x}:{y}⟩");
+
+        Assert.NotNull(state.Program);
+        Assert.True(state.Enabled);
+        Assert.Equal("⟨7:8⟩", state.Program!.Steps[0].Glyph);
+    }
+
+    [Fact]
     public void Parse_returns_null_for_null_empty_and_broken_json()
     {
         Assert.Null(AiProgramRules.Parse(null));

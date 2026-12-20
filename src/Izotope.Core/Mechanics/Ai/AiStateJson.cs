@@ -16,7 +16,7 @@ public static class AiStateJson
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
-    public static AiState Parse(string? json)
+    public static AiState Parse(string? json, Func<long, long, string>? legacyToGlyph = null)
     {
         if (string.IsNullOrWhiteSpace(json))
             return new AiState();
@@ -24,7 +24,7 @@ public static class AiStateJson
         try
         {
             var state = JsonSerializer.Deserialize<AiState>(json, Json);
-            return Normalize(state ?? new AiState());
+            return Normalize(state ?? new AiState(), legacyToGlyph);
         }
         catch (JsonException)
         {
@@ -35,9 +35,9 @@ public static class AiStateJson
     public static string Serialize(AiState state) =>
         JsonSerializer.Serialize(Normalize(state), Json);
 
-    private static AiState Normalize(AiState state)
+    private static AiState Normalize(AiState state, Func<long, long, string>? legacyToGlyph = null)
     {
-        state.Program = AiProgramRules.Normalize(state.Program);
+        state.Program = AiProgramRules.Normalize(state.Program, legacyToGlyph);
         state.Status = string.IsNullOrWhiteSpace(state.Status) ? "idle" : state.Status.Trim();
         state.Message ??= "";
         state.LastPositionGlyph ??= "";

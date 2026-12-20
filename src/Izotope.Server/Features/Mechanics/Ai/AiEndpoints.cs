@@ -19,6 +19,7 @@ public static class AiEndpoints
             string? entityId,
             WorldRepository? world,
             PropertyFileStore? properties,
+            GlyphCodec codec,
             CancellationToken ct) =>
         {
             if (!AiEndpointRules.TryGetPlayer(http, out var player))
@@ -31,7 +32,7 @@ public static class AiEndpoints
                 return error;
 
             var attached = AiEndpointRules.Attached(entity!, properties.Catalog());
-            var state = AiEndpointRules.LoadState(entity!);
+            var state = AiEndpointRules.LoadState(entity!, codec);
             return Results.Ok(AiStatusDescriber.DescribeStatus(entity!.Id, attached, state));
         });
 
@@ -66,7 +67,7 @@ public static class AiEndpoints
             if (!AiEndpointRules.HasAiProperty(attached))
                 return Results.BadRequest(new { error = "У сущности нет свойства механики 'ai'" });
 
-            var normalized = AiProgramRules.Normalize(req.Program);
+            var normalized = AiProgramRules.Normalize(req.Program, (x, y) => codec.EncodeStable(x, y));
             var errors = AiProgramRules.Validate(normalized).ToList();
             if (normalized != null && errors.Count == 0)
             {
@@ -76,7 +77,7 @@ public static class AiEndpoints
             if (errors.Count > 0)
                 return Results.BadRequest(new { error = errors[0], errors });
 
-            var state = AiEndpointRules.LoadState(entity!);
+            var state = AiEndpointRules.LoadState(entity!, codec);
             state.Program = normalized;
             state.Enabled = req.Enabled ?? state.Enabled;
             state.StepIndex = 0;
@@ -97,6 +98,7 @@ public static class AiEndpoints
             WorldRepository? world,
             PropertyFileStore? properties,
             EntityCommandGate gate,
+            GlyphCodec codec,
             CancellationToken ct) =>
         {
             if (!AiEndpointRules.TryGetPlayer(http, out var player))
@@ -125,7 +127,7 @@ public static class AiEndpoints
             if (!AiEndpointRules.HasAiProperty(attached))
                 return Results.BadRequest(new { error = "У сущности нет свойства механики 'ai'" });
 
-            var state = AiEndpointRules.LoadState(entity!);
+            var state = AiEndpointRules.LoadState(entity!, codec);
             switch (action)
             {
                 case "pause":
