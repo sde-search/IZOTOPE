@@ -1,4 +1,5 @@
 using Izotope.Core.Blueprints;
+using Izotope.Server.DI;
 using Izotope.Core.Constants;
 using Izotope.Core.Simulation;
 using Microsoft.AspNetCore.Builder;
@@ -13,6 +14,7 @@ namespace Izotope.Server.Features.Materials;
 /// </summary>
 public static class MaterialTraitEndpoint
 {
+    [EndpointMap(EndpointHost.Both)]
     public static IEndpointRouteBuilder MapMaterialTraitEndpoints(this IEndpointRouteBuilder app)
     {
         app.MapGet("/api/dev/materials", (MaterialTraitFileStore? store) =>

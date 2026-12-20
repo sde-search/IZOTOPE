@@ -1,4 +1,5 @@
 using Izotope.Core.Constants;
+using Izotope.Server.DI;
 using Izotope.Server.Services;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -12,6 +13,7 @@ namespace Izotope.Server.Features.Materials;
 /// </summary>
 public static class MaterialNameEndpoint
 {
+    [EndpointMap(EndpointHost.Both)]
     public static IEndpointRouteBuilder MapMaterialNameEndpoints(this IEndpointRouteBuilder app)
     {
         app.MapPut("/api/dev/materials/{ledgerId:int}/name", (

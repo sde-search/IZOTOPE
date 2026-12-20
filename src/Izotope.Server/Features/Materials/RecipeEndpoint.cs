@@ -1,4 +1,5 @@
 using Izotope.Core.Blueprints;
+using Izotope.Server.DI;
 using Izotope.Core.Constants;
 using Izotope.Core.Simulation;
 using Microsoft.AspNetCore.Builder;
@@ -12,6 +13,7 @@ namespace Izotope.Server.Features.Materials;
 /// </summary>
 public static class RecipeEndpoint
 {
+    [EndpointMap(EndpointHost.Both)]
     public static IEndpointRouteBuilder MapRecipeEndpoints(this IEndpointRouteBuilder app)
     {
         app.MapPut("/api/dev/recipes/{ledgerId:int}", (

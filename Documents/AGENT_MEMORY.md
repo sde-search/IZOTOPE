@@ -13,6 +13,7 @@
 - Сброс вещества — только канал `key`; шаг `mine` выбирает `selectedSubstance` и включает канал.
 - `auto-key` только на конструкторе; карта на игре — Bearer игрока (`MapAccessGuard`).
 - Полёт/топливо: issue #9. `ISpeedLaw`, `IFlightFuelBurner`, `IIdleFuelHarvester`, `FuelConversion`. Токен GitHub: `secret-tool lookup service github account izotope`.
+- Авто-Map*: issue #10. `EndpointMapper` + `EndpointHost`; админка явная.
 
 ## MCP конструктора `izotope_lab_*` — сделано (`[Добавлено 2026-12-17]`)
 

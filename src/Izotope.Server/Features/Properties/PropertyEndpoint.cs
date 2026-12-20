@@ -1,4 +1,5 @@
 using Izotope.Core.Blueprints;
+using Izotope.Server.DI;
 using Izotope.Core.Constants;
 using Izotope.Server.Services;
 using Microsoft.AspNetCore.Builder;
@@ -13,6 +14,7 @@ namespace Izotope.Server.Features.Properties;
 /// </summary>
 public static class PropertyEndpoint
 {
+    [EndpointMap(EndpointHost.Both)]
     public static IEndpointRouteBuilder MapPropertyEndpoints(this IEndpointRouteBuilder app)
     {
         app.MapGet("/api/dev/properties", (PropertyFileStore? store) =>

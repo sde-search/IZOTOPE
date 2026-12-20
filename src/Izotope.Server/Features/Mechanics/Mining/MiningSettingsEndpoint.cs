@@ -5,6 +5,7 @@ using Izotope.Core.Constants;
 using Izotope.Core.Mechanics;
 using Izotope.Core.Storage;
 using Izotope.Infrastructure.Postgres;
+using Izotope.Server.DI;
 using Izotope.Server.Services;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -15,6 +16,7 @@ namespace Izotope.Server.Features.Mechanics.Mining;
 /// <summary>Настройки добычи экземпляра: PUT /api/mechanics/mining/settings.</summary>
 public static partial class MiningSettingsEndpoint
 {
+    [EndpointMapIgnore]
     public static IEndpointRouteBuilder MapMiningSettingsEndpoints(this IEndpointRouteBuilder app)
     {
         app.MapPut("/api/mechanics/mining/settings", async (

@@ -1,4 +1,5 @@
 using Izotope.Core.Blueprints;
+using Izotope.Server.DI;
 using Izotope.Server.Services;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -13,6 +14,7 @@ namespace Izotope.Server.Features.Materials;
 /// </summary>
 public static class TraitAxisEndpoint
 {
+    [EndpointMap(EndpointHost.Both)]
     public static IEndpointRouteBuilder MapTraitAxisEndpoints(this IEndpointRouteBuilder app)
     {
         app.MapGet("/api/dev/trait-axes", (TraitAxisNameFileStore? store) =>

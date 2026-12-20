@@ -1,10 +1,8 @@
 using Izotope.Core.Blueprints;
 using Izotope.Core.Simulation;
 using Izotope.Server.Features.Admin;
-using Izotope.Server.Features.Blueprints;
 using Izotope.Server.Features.Materials;
 using Izotope.Server.DI;
-using Izotope.Server.Features.Properties;
 using Izotope.Server.Services;
 
 var root = ServerRoot(args);
@@ -58,14 +56,7 @@ app.UseSingleAdminPage();
 app.UseDefaultFiles();
 app.UseStaticFiles();
 app.MapGet("/", () => Results.Redirect("/constructors.html"));
-app.MapMaterialTraitEndpoints();
-app.MapMaterialNameEndpoints();
-app.MapTraitAxisEndpoints();
-app.MapRecipeEndpoints();
-app.MapPropertyEndpoints();
-app.MapMechanicEndpoints();
-app.MapCustomBlueprintEndpoints();
-app.MapVersionEndpoints();
+app.MapDiscoveredEndpoints(EndpointHost.Constructors);
 app.MapAdminEndpoints();
 app.Run();
 

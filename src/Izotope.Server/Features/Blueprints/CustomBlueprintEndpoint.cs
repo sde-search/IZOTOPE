@@ -5,6 +5,7 @@ using Izotope.Core.Mechanics;
 using Izotope.Core.Simulation;
 using Izotope.Infrastructure.Blueprints;
 using Izotope.Infrastructure.Postgres;
+using Izotope.Server.DI;
 using Izotope.Server.Services;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -19,6 +20,7 @@ namespace Izotope.Server.Features.Blueprints;
 /// </summary>
 public static class CustomBlueprintEndpoint
 {
+    [EndpointMap(EndpointHost.Both)]
     public static IEndpointRouteBuilder MapCustomBlueprintEndpoints(this IEndpointRouteBuilder app)
     {
         app.MapGet("/api/dev/blueprint-materials", () =>
