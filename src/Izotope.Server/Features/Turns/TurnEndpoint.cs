@@ -55,8 +55,17 @@ public static class TurnEndpoint
             var countStr = http.Request.Query["count"].FirstOrDefault() ?? "1";
             if (!int.TryParse(countStr, out var count) || count < 1 || count > 24)
                 count = 1;
+            long? dtSeconds = null;
+            var dtStr = http.Request.Query["dtSeconds"].FirstOrDefault();
+            if (!string.IsNullOrWhiteSpace(dtStr))
+            {
+                if (!long.TryParse(dtStr, out var parsedDt) || parsedDt < 1 || parsedDt > 86_400)
+                    return Results.BadRequest(new { error = "dtSeconds: целое от 1 до 86400." });
+                dtSeconds = parsedDt;
+            }
 
-            var result = await processor.ProcessTicksAsync(count, "manual-dev", ct);
+            var result = await processor.ProcessTicksAsync(
+                count, "manual-dev", ct, dtSeconds ?? 3600, forceClockTick: true);
             return Results.Ok(result);
         });
 

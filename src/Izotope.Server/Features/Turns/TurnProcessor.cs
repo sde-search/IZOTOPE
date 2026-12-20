@@ -22,7 +22,10 @@ public sealed class TurnProcessor
     private readonly ILogger<TurnProcessor> _logger;
     private readonly IServiceScopeFactory? _scopeFactory;
     private readonly IRealtimeDispatcher? _realtimeDispatcher;
+    private readonly TickMetrics? _metrics;
+    private readonly ActiveEntityTracker? _active;
     private long _nextAutoTickUnixMs;
+    private long _lastClockDispatchUnixMs;
 
     public TurnProcessor(
         TurnOptions options,
@@ -31,7 +34,9 @@ public sealed class TurnProcessor
         TurnStateRepository? turnRepo = null,
         TurnPhaseLogRepository? phaseLog = null,
         IServiceScopeFactory? scopeFactory = null,
-        IRealtimeDispatcher? realtimeDispatcher = null)
+        IRealtimeDispatcher? realtimeDispatcher = null,
+        TickMetrics? metrics = null,
+        ActiveEntityTracker? active = null)
     {
         _options = options;
         _logger = logger;
@@ -41,6 +46,8 @@ public sealed class TurnProcessor
         _phaseLog = phaseLog;
         _scopeFactory = scopeFactory;
         _realtimeDispatcher = realtimeDispatcher;
+        _metrics = metrics;
+        _active = active;
     }
 
     public void SetNextAutoTickUtc(DateTimeOffset nextUtc)
@@ -48,7 +55,12 @@ public sealed class TurnProcessor
         Interlocked.Exchange(ref _nextAutoTickUnixMs, nextUtc.ToUnixTimeMilliseconds());
     }
 
-    public async Task<TickResultDto> ProcessTicksAsync(int count, string source, CancellationToken ct = default)
+    public async Task<TickResultDto> ProcessTicksAsync(
+        int count,
+        string source,
+        CancellationToken ct = default,
+        long? dtSeconds = null,
+        bool forceClockTick = false)
     {
         if (_turnRepo == null)
             return new TickResultDto();
@@ -85,14 +97,28 @@ public sealed class TurnProcessor
                 using var scope = _scopeFactory?.CreateScope();
                 var realtime = scope?.ServiceProvider.GetService<IRealtimeBuffer>()
                     ?? new RealtimeBuffer();
-                var ctx = new TurnTickContext(currentTurn) { Realtime = realtime };
+                var tickDt = Math.Max(1, dtSeconds ?? _options.DtSeconds);
+                var tickUtc = DateTimeOffset.UtcNow;
+                var ctx = new TurnTickContext(currentTurn)
+                {
+                    Realtime = realtime,
+                    DtSeconds = tickDt,
+                    ServerUtc = tickUtc,
+                };
+                var phaseMs = new Dictionary<int, long>();
                 try
                 {
                     await TurnPhaseGate.RunPendingAsync(
                         _phases,
                         phase => phase.Order,
                         done,
-                        (phase, token) => phase.ExecuteAsync(ctx, token),
+                        async (phase, token) =>
+                        {
+                            var phaseWatch = Stopwatch.StartNew();
+                            await phase.ExecuteAsync(ctx, token);
+                            phaseWatch.Stop();
+                            phaseMs[phase.Order] = phaseWatch.ElapsedMilliseconds;
+                        },
                         async (order, token) =>
                         {
                             if (_phaseLog != null)
@@ -110,18 +136,38 @@ public sealed class TurnProcessor
                 var pending = realtime.Drain();
                 if (_realtimeDispatcher != null)
                 {
-                    try
+                    var nowUtc = DateTimeOffset.UtcNow;
+                    var lastClockMs = Interlocked.Read(ref _lastClockDispatchUnixMs);
+                    var clockDue = forceClockTick
+                        || string.Equals(source, "manual-dev", StringComparison.Ordinal)
+                        || lastClockMs == 0
+                        || nowUtc.ToUnixTimeMilliseconds() - lastClockMs >= 5000;
+                    if (pending.Count > 0 || clockDue)
                     {
-                        await _realtimeDispatcher.DispatchTickBundleAsync(
-                            BuildTickMeta(currentTurn, tickStarted.ElapsedMilliseconds),
-                            pending,
-                            ct);
+                        try
+                        {
+                            var meta = BuildTickMeta(currentTurn, tickStarted.ElapsedMilliseconds, clockDue);
+                            await _realtimeDispatcher.DispatchTickBundleAsync(meta, pending, ct);
+                            if (clockDue)
+                                Interlocked.Exchange(ref _lastClockDispatchUnixMs, nowUtc.ToUnixTimeMilliseconds());
+                        }
+                        catch (Exception ex)
+                        {
+                            _logger.LogError(ex,
+                                "Realtime tick bundle dispatch failed for turn #{Turn}", currentTurn);
+                        }
                     }
-                    catch (Exception ex)
-                    {
-                        _logger.LogError(ex,
-                            "Realtime tick bundle dispatch failed for turn #{Turn}", currentTurn);
-                    }
+                }
+
+                _metrics?.Record(
+                    tickStarted.ElapsedMilliseconds,
+                    phaseMs,
+                    activeEntities: _active?.Count ?? 0,
+                    dbWrites: pending.Count);
+                if (tickStarted.ElapsedMilliseconds > 500)
+                {
+                    _logger.LogWarning(
+                        "Slow tick #{Turn}: {Elapsed} ms", currentTurn, tickStarted.ElapsedMilliseconds);
                 }
 
                 totalShipsMoved += ctx.ShipsMoved;
@@ -170,10 +216,13 @@ public sealed class TurnProcessor
             NextTickUtc = nextIso,
             SecondsUntilNextTick = secondsLeft,
             AllowManualTick = _options.AllowManualTick,
+            SimulationMode = _options.SimulationMode,
+            DtSeconds = _options.DtSeconds,
+            Metrics = _metrics?.Snapshot(),
         };
     }
 
-    private TickBundleMeta BuildTickMeta(long currentTurn, long elapsedMs)
+    private TickBundleMeta BuildTickMeta(long currentTurn, long elapsedMs, bool includeClock)
     {
         var nextMs = Interlocked.Read(ref _nextAutoTickUnixMs);
         DateTimeOffset? nextTickUtc = nextMs > 0
@@ -184,6 +233,9 @@ public sealed class TurnProcessor
             DateTimeOffset.UtcNow,
             nextTickUtc,
             elapsedMs,
-            ConservationBalanced: null);
+            ConservationBalanced: null)
+        {
+            IncludeClock = includeClock,
+        };
     }
 }

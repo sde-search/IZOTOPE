@@ -115,10 +115,10 @@ builder.Services.AddSingleton(new RadarTimingOptions
 });
 builder.Services.AddSingleton(new SimulationOptions
 {
-    SimulationMode = builder.Configuration.GetValue("Simulation:SimulationMode", "hourly") ?? "hourly",
+    SimulationMode = builder.Configuration.GetValue("Simulation:SimulationMode", "realtime") ?? "realtime",
     AutoTickEnabled = builder.Configuration.GetValue("Simulation:AutoTickEnabled", true),
-    TickIntervalSeconds = builder.Configuration.GetValue("Simulation:TickIntervalSeconds", 3600),
-    DtSeconds = builder.Configuration.GetValue("Simulation:DtSeconds", 3600),
+    TickIntervalSeconds = builder.Configuration.GetValue("Simulation:TickIntervalSeconds", 1),
+    DtSeconds = builder.Configuration.GetValue("Simulation:DtSeconds", 1),
     FlushIntervalSeconds = builder.Configuration.GetValue("Simulation:FlushIntervalSeconds", 5),
     AgingIntervalSeconds = builder.Configuration.GetValue("Simulation:AgingIntervalSeconds", 60),
     AntennaSwitchSeconds = builder.Configuration.GetValue("Simulation:AntennaSwitchSeconds", 30),
@@ -132,6 +132,7 @@ builder.Services.AddSingleton<SimulationAccumulatorStore>(sp =>
     new SimulationAccumulatorStore(sp.GetService<SimulationAccumulatorRepository>()));
 builder.Services.AddHostedService<SimulationAccumulatorFlushService>();
 builder.Services.AddHostedService<SimulationWarmupService>();
+builder.Services.AddSingleton<TickMetrics>();
 builder.Services.AddSingleton<GlyphIdempotencyMemory>();
 builder.Services.AddSingleton<AntennaIdempotencyMemory>();
 var traitFile = Path.Combine(builder.Environment.ContentRootPath, "Data", "material_traits.json");
@@ -170,8 +171,11 @@ builder.Services.AddNavigation();
 // Issue #11: ITurnPhase не регистрировать — час идёт через IServerTurnPhase + ITurnMechanic.
 builder.Services.AddTurns(new TurnOptions
 {
+    SimulationMode = builder.Configuration.GetValue("Simulation:SimulationMode", "realtime") ?? "realtime",
     AutoTickEnabled = builder.Configuration.GetValue("Simulation:AutoTickEnabled", true),
-    TickIntervalSeconds = builder.Configuration.GetValue("Simulation:TickIntervalSeconds", 3600),
+    TickIntervalSeconds = builder.Configuration.GetValue("Simulation:TickIntervalSeconds", 1),
+    DtSeconds = builder.Configuration.GetValue("Simulation:DtSeconds", 1),
+    MaxCatchupDtSeconds = builder.Configuration.GetValue("Simulation:MaxCatchupDtSeconds", 60),
     AllowManualTick = builder.Configuration.GetValue("Simulation:AllowManualTick", true),
 });
 

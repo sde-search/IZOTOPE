@@ -7,7 +7,10 @@ namespace Izotope.Server.Features.Turns;
 /// </summary>
 public sealed class TurnOptions
 {
+    public string SimulationMode { get; init; } = "realtime";
     public bool AutoTickEnabled { get; init; } = true;
-    public int TickIntervalSeconds { get; init; } = 3600;
+    public int TickIntervalSeconds { get; init; } = 1;
+    public int DtSeconds { get; init; } = 1;
+    public int MaxCatchupDtSeconds { get; init; } = 60;
     public bool AllowManualTick { get; init; } = true;
 }

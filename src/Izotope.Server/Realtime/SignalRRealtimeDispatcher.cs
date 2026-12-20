@@ -46,23 +46,28 @@ public sealed class SignalRRealtimeDispatcher : IRealtimeDispatcher
         CancellationToken ct = default)
     {
         var envelopes = BuildEnvelopes(events, meta.ServerUtc);
-        var clockEnvelope = new RealtimeEventEnvelope
+        if (meta.IncludeClock)
         {
-            Stream = RealtimeStreams.WorldClock,
-            Seq = NextSequence(RealtimeStreams.WorldClock),
-            Turn = meta.Turn,
-            ServerUtc = meta.ServerUtc,
-            Type = RealtimeEventTypes.ClockTick,
-            Payload = new ClockTickPayload
+            var clockEnvelope = new RealtimeEventEnvelope
             {
+                Stream = RealtimeStreams.WorldClock,
+                Seq = NextSequence(RealtimeStreams.WorldClock),
                 Turn = meta.Turn,
                 ServerUtc = meta.ServerUtc,
-                NextTickUtc = meta.NextTickUtc,
-                TickDurationMs = meta.TickDurationMs,
-                ConservationBalanced = meta.ConservationBalanced,
-            },
-        };
-        envelopes.Add(clockEnvelope);
+                Type = RealtimeEventTypes.ClockTick,
+                Payload = new ClockTickPayload
+                {
+                    Turn = meta.Turn,
+                    ServerUtc = meta.ServerUtc,
+                    NextTickUtc = meta.NextTickUtc,
+                    TickDurationMs = meta.TickDurationMs,
+                    ConservationBalanced = meta.ConservationBalanced,
+                },
+            };
+            envelopes.Add(clockEnvelope);
+        }
+        if (envelopes.Count == 0)
+            return;
         foreach (var envelope in envelopes)
             _history.Append(envelope);
 

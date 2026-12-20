@@ -36,14 +36,14 @@ public sealed class HourlyTurnService : BackgroundService
             return;
         }
 
-        var intervalSec = Math.Max(10, _options.TickIntervalSeconds);
+        var intervalSec = Math.Max(1, _options.TickIntervalSeconds);
         var interval = TimeSpan.FromSeconds(intervalSec);
         var nextTickUtc = await ResolveInitialNextTickAsync(interval, stoppingToken);
 
         _processor.SetNextAutoTickUtc(nextTickUtc);
         _logger.LogInformation(
-            "Auto turn timer started: interval={IntervalSeconds}s, nextTickUtc={NextTickUtc:O}",
-            intervalSec, nextTickUtc);
+            "Auto turn timer started: mode={Mode}, interval={IntervalSeconds}s, dt={Dt}s, nextTickUtc={NextTickUtc:O}",
+            _options.SimulationMode, intervalSec, _options.DtSeconds, nextTickUtc);
 
         try
         {
@@ -56,14 +56,22 @@ public sealed class HourlyTurnService : BackgroundService
                 if (stoppingToken.IsCancellationRequested)
                     break;
 
-                nextTickUtc = DateTimeOffset.UtcNow.Add(interval);
+                var scheduled = nextTickUtc;
+                var now = DateTimeOffset.UtcNow;
+                nextTickUtc = now.Add(interval);
                 _processor.SetNextAutoTickUtc(nextTickUtc);
                 await SaveNextTickSafeAsync(nextTickUtc);
+                var lateSeconds = Math.Max(0, (long)Math.Floor((now - scheduled).TotalSeconds));
+                var dt = Math.Clamp(
+                    _options.DtSeconds + lateSeconds,
+                    1L,
+                    Math.Max(1, _options.MaxCatchupDtSeconds));
 
                 try
                 {
                     // Передаём CancellationToken.None, чтобы SIGTERM не оборвал уже начатый тик на середине
-                    await _processor.ProcessTicksAsync(1, "auto-timer", CancellationToken.None);
+                    await _processor.ProcessTicksAsync(
+                        1, "auto-timer", CancellationToken.None, dtSeconds: dt);
                 }
                 catch (Exception ex)
                 {

@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Izotope.Server.Realtime;
 
 namespace Izotope.Server.Features.Turns;
 
@@ -24,4 +25,13 @@ public sealed class TurnClockDto
 
     [JsonPropertyName("allowManualTick")]
     public bool AllowManualTick { get; init; }
+
+    [JsonPropertyName("simulationMode")]
+    public string SimulationMode { get; init; } = "realtime";
+
+    [JsonPropertyName("dtSeconds")]
+    public int DtSeconds { get; init; } = 1;
+
+    [JsonPropertyName("metrics")]
+    public TickMetricsSnapshot? Metrics { get; init; }
 }

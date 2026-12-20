@@ -6,4 +6,8 @@ public sealed record TickBundleMeta(
     DateTimeOffset ServerUtc,
     DateTimeOffset? NextTickUtc,
     long TickDurationMs,
-    bool? ConservationBalanced);
+    bool? ConservationBalanced)
+{
+    /// <summary>Добавлять ли clock.tick в world:clock (не чаще раза в 5 секунд).</summary>
+    public bool IncludeClock { get; init; } = true;
+}
