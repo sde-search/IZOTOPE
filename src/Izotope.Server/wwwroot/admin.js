@@ -250,6 +250,50 @@
     }
   }
 
+  async function generateTestKey() {
+    var input = document.getElementById('testPlayerKey');
+    var meta = document.getElementById('testKeyMeta');
+    if (!state.key) {
+      feedback('Сначала подключите ключ администратора.', 'err');
+      return;
+    }
+    try {
+      var data = await api('POST', '/api/admin/test-keys', {}, newIdem());
+      if (input) input.value = data.apiKey || '';
+      if (meta) {
+        meta.textContent = data.playerId
+          ? ('Игрок ' + data.playerId + ' · ' + (data.displayName || '') + ' · корабль ' + data.shipEntityId)
+          : '';
+      }
+      feedback('Ключ создан в test. Скопируйте — повторно сервер его не покажет.', 'ok');
+    } catch (err) {
+      feedback('Ошибка генерации ключа: ' + err.message, 'err');
+    }
+  }
+
+  function copyTestKey() {
+    var input = document.getElementById('testPlayerKey');
+    var key = input ? String(input.value || '').trim() : '';
+    if (!key) {
+      feedback('Сначала сгенерируйте ключ.', 'err');
+      return;
+    }
+    function done() { feedback('Ключ скопирован.', 'ok'); }
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      navigator.clipboard.writeText(key).then(done).catch(function () {
+        input.select();
+        try { document.execCommand('copy'); done(); } catch (e) {
+          feedback('Скопируйте ключ вручную.', 'err');
+        }
+      });
+      return;
+    }
+    input.select();
+    try { document.execCommand('copy'); done(); } catch (e) {
+      feedback('Скопируйте ключ вручную.', 'err');
+    }
+  }
+
   async function regenerate(envName) {
     var confirmText = window.prompt('Пересборка мира ' + envName.toUpperCase() +
       ' сбросит сущности, игроков, леджер и события. Введите REGENERATE для продолжения:');
@@ -293,6 +337,10 @@
       if (!btn || !state.key) return;
       saveNotifications(btn.dataset.notifyMode);
     });
+    var gen = document.getElementById('testKeyGenerate');
+    if (gen) gen.addEventListener('click', function () { generateTestKey(); });
+    var copy = document.getElementById('testKeyCopy');
+    if (copy) copy.addEventListener('click', function () { copyTestKey(); });
   }
 
   function applyKey(key) {

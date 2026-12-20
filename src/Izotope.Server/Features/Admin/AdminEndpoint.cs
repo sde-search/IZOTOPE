@@ -129,6 +129,8 @@ public static class AdminEndpoint
                 : Results.BadRequest(new { error = message });
         });
 
+        // Issue #15: тестовые ключи игрока (izotope_test).
+        app.MapAdminTestKeyEndpoints();
         return app;
     }
 

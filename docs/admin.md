@@ -95,7 +95,11 @@ CSS/JS: `/admin.css`, `/admin.js`, `/version.js`.
 - кнопка «Пересобрать мир» с подтверждением `REGENERATE` и блок статуса задачи;
 - карточка «Уведомления ntfy»: статусы TEST/PROD (включены/выключены) и кнопки
   «Только TEST», «Только PROD», «Оба сервера», «Выключить всё» (активная
-  подсвечивается классом `active` по текущему режиму).
+  подсвечивается классом `active` по текущему режиму);
+- карточка «Тестовые ключи (TEST)»: поле, «Сгенерировать», «Копировать».
+  `POST /api/admin/test-keys` создаёт игрока в `izotope_test` (`izo_`+32 hex,
+  имя `Тест {id}`, корабль как у 1001). Prod и файлы ключей не трогает.
+  Строка БД: `IZOTOPE_TEST_CONNECTION_STRING` или `/etc/izotope/test.env`.
 
 API (мутации требуют `X-Admin-Key` или `Authorization: Bearer <admin key>` и
 `Idempotency-Key`):
@@ -109,6 +113,7 @@ API (мутации требуют `X-Admin-Key` или `Authorization: Bearer <
 | PUT | `/api/admin/notifications` | `{test: bool, prod: bool}` — переключатели ntfy-уведомлений test/prod без рестарта |
 | POST | `/api/admin/service/{env}/{server\|constructors}/{start\|stop\|restart}` | управление юнитом через `systemctl --no-block` |
 | POST | `/api/admin/world/{env}/regenerate` | `{confirm:"REGENERATE", settings?}` — запуск `izotope-world-regen@<env>.service` |
+| POST | `/api/admin/test-keys` | новый тестовый игрок в `izotope_test`; ответ `{playerId, displayName, shipEntityId, apiKey, keyPrefix}` |
 
 `IZOTOPE_ADMIN_KEY` задаётся в `/etc/izotope/{test,prod}.env` и
 `{test,prod}-constructors.env` (один ключ для всех 4 сервисов). Если переменная

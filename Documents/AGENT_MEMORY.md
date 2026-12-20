@@ -7,6 +7,10 @@
 
 План, очередь и пометка в коде — только https://github.com/sde-search/IZOTOPE/issues (`sde-search/IZOTOPE`). OpenCode читает это из `AGENTS.md` (подключён в `opencode.jsonc` → `instructions`) и из промпта субагента `reviewer`. Новый файл в `Documents/plans/` не создавать. В коде: `// Issue #N: <суть>`. Старые планы не удалять. Агент, закончивший шаг, сам закрывает issue командой `gh issue close N --repo sde-search/IZOTOPE` после зелёных build/test. `Fixes #N` не закрывает: коммиты не попадают в `main`. `[Добавлено 2026-12-20]` Удалены 15 веток-предков на origin и local. Живые: `feature/cursor-postgres-ledger` и `main`.
 
+## Тестовые ключи в админке (`[Добавлено 2026-12-20]`)
+
+- `/admin.html` → `POST /api/admin/test-keys`: новый игрок test-БД, ключ `izo_…` один раз в ответе, корабль как у 1001. Issue #15.
+
 ## Порт добычи, ИИ mine, auto-key (`[Добавлено 2026-12-20]`)
 
 - Цель добычи не метод `IWorldView`: `IMiningTargetLookup`, `MiningTargetQuery`, SQL в `WorldView`.

@@ -162,4 +162,73 @@ describe('Админка', () => {
 
     page.dom.window.close();
   });
+
+  test('карточка тестовых ключей генерирует и копирует ключ', async () => {
+    const requests = [];
+    const copied = [];
+    const page = await createLab({
+      pageFile: 'admin.html',
+      settleMs: 80,
+      beforeScripts(window) {
+        window.navigator.clipboard = {
+          writeText: async (text) => { copied.push(text); }
+        };
+        window.fetch = async (url, opts) => {
+          const target = String(url);
+          const method = (opts && opts.method) || 'GET';
+          if (target.includes('/api/admin/auto-key')) {
+            return { ok: true, status: 200, json: async () => ({ adminKey: 'k' }) };
+          }
+          if (target.includes('/api/version')) {
+            return {
+              ok: true, status: 200,
+              json: async () => ({ name: 'IZOTOPE', version: '0.0.42', commitShort: 'abcdef1' })
+            };
+          }
+          if (target.includes('/api/admin/overview')) {
+            return { ok: true, status: 200, json: async () => ({ version: '0.0.42', commitShort: 'abcdef1', environments: {} }) };
+          }
+          if (target.includes('/api/admin/test-keys') && method === 'POST') {
+            requests.push({
+              method,
+              url: target,
+              headers: (opts && opts.headers) || {}
+            });
+            return {
+              ok: true, status: 200,
+              json: async () => ({
+                playerId: 1003,
+                displayName: 'Тест 1003',
+                shipEntityId: 33720,
+                apiKey: 'izo_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+                keyPrefix: 'izo_aaaa'
+              })
+            };
+          }
+          return { ok: true, status: 200, json: async () => ({}) };
+        };
+      }
+    });
+    const { document } = page;
+    const input = document.getElementById('testPlayerKey');
+    assert.ok(input);
+    assert.ok(document.getElementById('testKeyGenerate'));
+    assert.ok(document.getElementById('testKeyCopy'));
+
+    document.getElementById('testKeyGenerate').click();
+    await new Promise(resolve => setTimeout(resolve, 50));
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].method, 'POST');
+    assert.match(requests[0].url, /\/api\/admin\/test-keys$/);
+    assert.ok(requests[0].headers['X-Admin-Key']);
+    assert.ok(requests[0].headers['Idempotency-Key']);
+    assert.equal(input.value, 'izo_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
+    assert.match(document.getElementById('testKeyMeta').textContent, /1003/);
+
+    document.getElementById('testKeyCopy').click();
+    await new Promise(resolve => setTimeout(resolve, 30));
+    assert.deepEqual(copied, ['izo_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa']);
+
+    page.dom.window.close();
+  });
 });

@@ -36,6 +36,17 @@
       <div id="envLinks" class="env-links"></div>
     </section>
 
+    <section class="admin-card" id="testKeysCard">
+      <h2>Тестовые ключи (TEST)</h2>
+      <p class="admin-note">Новый игрок в базе test, корабль как у 1001. Ключ показывается один раз, в файлы не пишется.</p>
+      <div class="admin-row">
+        <input type="text" id="testPlayerKey" readonly placeholder="Ключ появится здесь" autocomplete="off" spellcheck="false" />
+        <button type="button" id="testKeyGenerate">Сгенерировать</button>
+        <button type="button" id="testKeyCopy">Копировать</button>
+      </div>
+      <div id="testKeyMeta" class="admin-note"></div>
+    </section>
+
     <section class="admin-card" id="notificationsCard">
       <h2>Уведомления ntfy</h2>
       <div id="notificationsPanel" class="admin-note">Нет данных.</div>
@@ -57,7 +68,7 @@
   </main>
 
   <script src="/idempotency.js?v=20261218-idem"></script>
-  <script src="/admin.js?v=20261219-version"></script>
+  <script src="/admin.js?v=20261220-test-keys"></script>
   <script src="/version.js?v=20261220-version"></script>
 </body>
 </html>
