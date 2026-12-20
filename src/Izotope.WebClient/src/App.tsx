@@ -10,6 +10,8 @@ import { CargoPanel } from './components/CargoPanel';
 import { EventConsole } from './components/EventConsole';
 import { Oscilloscope } from './components/Oscilloscope';
 import { LoginScreen } from './components/LoginScreen';
+import { BlueprintOverlay } from './components/BlueprintOverlay';
+import { AiOverlay } from './components/AiOverlay';
 
 export function App() {
   const sessionMe = useAppStore((s) => s.sessionMe);
@@ -129,17 +131,10 @@ export function App() {
               onPulse={(start, end) => void useAppStore.getState().sendPulse(start, end)}
               onChat={(start, end, message) => void useAppStore.getState().sendChat(message, start, end)}
             />
+          ) : overlay === 'blueprints' ? (
+            <BlueprintOverlay />
           ) : (
-            <div className="overlay-shell">
-              <div className="overlay-placeholder">
-                <span className="panel-index">{overlay === 'blueprints' ? '06' : '07'}</span>
-                <h2>{overlay === 'blueprints' ? 'ЧЕРТЕЖИ И ЦЕХ' : 'ИИ-СЕКВЕНСОР'}</h2>
-                <p className="hint">Инженерный оверлей подключается следующим шагом.</p>
-                <button className="btn" onClick={() => useAppStore.getState().setOverlay('bridge')}>
-                  ВЕРНУТЬСЯ НА МОСТИК
-                </button>
-              </div>
-            </div>
+            <AiOverlay />
           )}
         </section>
         <aside className="dock-right">

@@ -1,0 +1,278 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { api } from '../api/endpoints';
+import type {
+  BlueprintCatalogItem, ConstructionPlan, ConstructionStatus, SubstanceRow,
+} from '../api/types';
+import { useAppStore } from '../store';
+import { useAnimatedBigInt } from '../hooks/useAnimatedBigInt';
+import { formatDuration, formatExact, formatUInt128, parseBigInt } from '../realtime/bigint';
+
+const MAX_CELLS = 48;
+
+function tickSeconds(unit: string): number {
+  return unit === 'day' ? 86_400 : 3600;
+}
+
+function countdown(remainingTicks: string, unit: string, fetchedAt: number): string {
+  if (!remainingTicks) return '—';
+  const ticks = parseBigInt(remainingTicks);
+  if (ticks <= 0n) return '0 с';
+  const total = ticks * BigInt(tickSeconds(unit));
+  const elapsed = BigInt(Math.max(0, Math.floor((Date.now() - fetchedAt) / 1000)));
+  const left = total > elapsed ? total - elapsed : 0n;
+  const capped = left > 999_999_999n ? 999_999_999n : left;
+  return formatDuration(Number(capped));
+}
+
+function ProgressBar({ progress, total }: { progress: string; total: string }) {
+  const animated = useAnimatedBigInt(progress, 800);
+  const totalBig = parseBigInt(total);
+  const percent = totalBig > 0n
+    ? Number((animated * 1000n) / totalBig) / 10
+    : 0;
+  return (
+    <div className="progress">
+      <div className="progress-fill sonar" style={{ width: `${Math.min(100, percent)}%` }} />
+    </div>
+  );
+}
+
+export function ConstructionTab({ entityId }: { entityId: string }) {
+  const mechanicVersion = useAppStore((s) => s.mechanicVersion);
+  const buildOrder = useAppStore((s) => s.buildOrder);
+  const [blueprints, setBlueprints] = useState<BlueprintCatalogItem[]>([]);
+  const [blueprintId, setBlueprintId] = useState('');
+  const [plan, setPlan] = useState<ConstructionPlan | null>(null);
+  const [status, setStatus] = useState<ConstructionStatus | null>(null);
+  const [statusAt, setStatusAt] = useState(Date.now());
+  const [substances, setSubstances] = useState<SubstanceRow[]>([]);
+  const [extraLedger, setExtraLedger] = useState<number | null>(null);
+  const [extraPercent, setExtraPercent] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const [planError, setPlanError] = useState('');
+  const [, setTick] = useState(0);
+
+  useEffect(() => {
+    const timer = setInterval(() => setTick((value) => value + 1), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    void Promise.allSettled([
+      api.blueprintCatalog().then((rows) => setBlueprints(rows)),
+      api.substances().then((data) => setSubstances(data.substances)),
+    ]);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadStatus = async () => {
+      try {
+        const result = await api.constructionStatus(entityId);
+        if (!cancelled) {
+          setStatus(result);
+          setStatusAt(Date.now());
+        }
+      } catch {
+        if (!cancelled) setStatus(null);
+      }
+    };
+    void loadStatus();
+    const timer = setInterval(() => void loadStatus(), 3000);
+    return () => { cancelled = true; clearInterval(timer); };
+  }, [entityId, mechanicVersion]);
+
+  useEffect(() => {
+    if (!blueprintId) { setPlan(null); return; }
+    let cancelled = false;
+    const loadPlan = async () => {
+      setLoading(true);
+      setPlanError('');
+      try {
+        const result = await api.constructionPlan(entityId, blueprintId);
+        if (!cancelled) {
+          setPlan(result);
+          const first = result.required[0];
+          setExtraLedger((prev) => (
+            prev != null && result.required.some((item) => item.ledgerId === prev)
+              ? prev
+              : first?.ledgerId ?? null
+          ));
+          setExtraPercent(0);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setPlan(null);
+          setPlanError((error as Error).message);
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+    void loadPlan();
+    return () => { cancelled = true; };
+  }, [entityId, blueprintId, mechanicVersion]);
+
+  const entropySum = useMemo(
+    () => substances.reduce((sum, row) => sum + parseBigInt(row.entropy), 0n),
+    [substances],
+  );
+
+  const components = useMemo(() => {
+    const result: Record<string, string> = {};
+    for (const item of plan?.required ?? []) {
+      let amount = parseBigInt(item.minMass);
+      if (item.ledgerId === extraLedger && extraPercent > 0) {
+        amount += (parseBigInt(item.minMass) * BigInt(extraPercent)) / 100n;
+      }
+      result[String(item.ledgerId)] = amount.toString();
+    }
+    return result;
+  }, [plan, extraLedger, extraPercent]);
+
+  const extraMass = useMemo(() => {
+    const item = plan?.required.find((row) => row.ledgerId === extraLedger);
+    if (!item || extraPercent <= 0) return 0n;
+    return (parseBigInt(item.minMass) * BigInt(extraPercent)) / 100n;
+  }, [plan, extraLedger, extraPercent]);
+
+  const submit = async () => {
+    if (!plan || !blueprintId) return;
+    const ok = await buildOrder(entityId, blueprintId, components);
+    if (ok) {
+      try {
+        const result = await api.constructionStatus(entityId);
+        setStatus(result);
+        setStatusAt(Date.now());
+      } catch {
+        // ignore
+      }
+    }
+  };
+
+  return (
+    <div className="construction-tab">
+      <div className="workshop-controls">
+        <label className="field-label">ЧЕРТЁЖ ДЛЯ СТРОЙКИ</label>
+        <select value={blueprintId} onChange={(event) => setBlueprintId(event.target.value)}>
+          <option value="">— выберите чертёж —</option>
+          {blueprints.map((bp) => (
+            <option key={bp.blueprintId} value={bp.blueprintId}>
+              {bp.displayName || bp.name || bp.blueprintId} · {bp.category}
+            </option>
+          ))}
+        </select>
+        {plan && (
+          <div className="plan-meta">
+            <span className={`mini-tag ${plan.canBuild ? 'sonar' : 'amber'}`}>
+              {plan.canBuild ? 'ГОТОВО К ЗАКАЗУ' : 'НЕ ХВАТАЕТ РЕСУРСОВ'}
+            </span>
+            <span>Домен: {plan.domain}</span>
+            <span>Категория: {plan.category}</span>
+            <span>Тик: {plan.tickUnit}</span>
+            <span>Скорость: {plan.rate}/тик</span>
+            <span>Очередь: {plan.queue.used}/{plan.queue.max}</span>
+            <span>Оценка: {plan.estimatedTicks} тик.</span>
+          </div>
+        )}
+      </div>
+
+      {planError && <div className="overlay-error">{planError}</div>}
+      {loading && <div className="hint">Расчёт плана…</div>}
+
+      {plan && (
+        <div className="construction-grid">
+          <div className="workshop-card">
+            <div className="workshop-card-head">ПЛАН СТРОЙКИ · {plan.blueprintName}</div>
+            <table className="data-table">
+              <thead><tr><th>Вещество</th><th>Нужно</th><th>Есть</th><th>Статус</th></tr></thead>
+              <tbody>
+                {plan.required.map((item) => (
+                  <tr key={item.ledgerId}>
+                    <td>{item.name}<span className="ledger-id">{item.ledgerId}</span></td>
+                    <td className="mono" title={formatExact(item.minMass)}>{formatUInt128(item.minMass)}</td>
+                    <td className="mono" title={formatExact(item.available)}>{formatUInt128(item.available)}</td>
+                    <td>
+                      <span className={`mini-tag ${item.enough ? 'sonar' : 'danger'}`}>
+                        {item.enough ? 'ХВАТАЕТ' : 'НЕ ХВАТАЕТ'}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {plan.reasons.length > 0 && (
+              <div className="reasons">
+                {plan.reasons.map((reason) => <div key={reason}>⚠ {reason}</div>)}
+              </div>
+            )}
+
+            <div className="extra-mass-box">
+              <div className="extra-head">
+                <span>ЛИШНЯЯ МАССА ТОГО ЖЕ ВЕЩЕСТВА</span>
+                <span className="hint">MAX_CELLS = {MAX_CELLS}</span>
+              </div>
+              <div className="extra-row">
+                <select
+                  value={extraLedger ?? ''}
+                  onChange={(event) => { setExtraLedger(Number(event.target.value)); setExtraPercent(0); }}
+                >
+                  {(plan.required ?? []).map((item) => (
+                    <option key={item.ledgerId} value={item.ledgerId}>{item.name}</option>
+                  ))}
+                </select>
+                <input
+                  type="range" min={0} max={MAX_CELLS} value={extraPercent}
+                  onChange={(event) => setExtraPercent(Number(event.target.value))}
+                />
+                <span className="mono">+{extraPercent}%</span>
+              </div>
+              <div className="extra-summary">
+                <span>Лишняя масса: <b title={formatExact(extraMass)}>+{formatUInt128(extraMass)}</b> квантов</span>
+                <span className="hint">Тот же состав, больше массы — ТТХ и цена растут.</span>
+              </div>
+            </div>
+
+            <button
+              className="btn primary full"
+              disabled={!plan.canBuild || Object.keys(components).length === 0}
+              onClick={() => void submit()}
+            >
+              ПОСТРОИТЬ · {formatUInt128(plan.totalMinMass + extraMass)} квант
+            </button>
+          </div>
+
+          <div className="workshop-card">
+            <div className="workshop-card-head">ОЧЕРЕДЬ СТРОИТЕЛЬСТВА · {status?.queue.used ?? 0}/{status?.queue.max ?? '—'}</div>
+            {status?.orders.length === 0 && <div className="hint">Очередь пуста.</div>}
+            <div className="orders-list">
+              {status?.orders.map((order) => (
+                <div className="order-card" key={order.id}>
+                  <div className="order-head">
+                    <b>{order.name}</b>
+                    <span className="glyph">{order.blueprintId}</span>
+                  </div>
+                  <ProgressBar progress={order.progress} total={order.totalMass} />
+                  <div className="order-meta mono">
+                    <span title={formatExact(order.progress)}>{formatUInt128(order.progress)}</span>
+                    <span>/ {formatUInt128(order.totalMass)}</span>
+                    <span>осталось {formatUInt128(order.remainingMass)}</span>
+                  </div>
+                  <div className="order-timer">
+                    до окончания: <b>{countdown(order.remainingTicks, status.tickUnit, statusAt)}</b>
+                    <span className="hint">({order.remainingTicks || '—'} тик. × {status.tickUnit === 'day' ? '24ч' : '1ч'})</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="entropy-sink">
+              <span className="metric-label">ENTROPY_SINK · КОСМИЧЕСКАЯ ПЫЛЬ</span>
+              <b className="mono" title={formatExact(entropySum)}>{formatUInt128(entropySum)}</b>
+              <small className="hint">остатки деления и потери уходят в энтропию, вещество не исчезает</small>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
