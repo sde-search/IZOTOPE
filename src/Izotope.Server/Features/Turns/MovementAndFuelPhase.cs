@@ -1,8 +1,11 @@
 using Izotope.Core.Mechanics;
 using Izotope.Core.Simulation;
+using Izotope.Core.Storage;
 using Izotope.Infrastructure.Glyphs;
 using Izotope.Infrastructure.Postgres;
+using Izotope.Server.Realtime;
 using Izotope.Server.Services;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Izotope.Server.Features.Turns;
 
@@ -20,6 +23,7 @@ public sealed class MovementAndFuelPhase : IServerTurnPhase
     private readonly GlyphCodec? _codec;
     private readonly IShipStatsProvider? _shipStats;
     private readonly INotificationService? _notifications;
+    private readonly IServiceProvider? _services;
 
     public MovementAndFuelPhase(
         NavigationRepository? navRepo = null,
@@ -28,7 +32,8 @@ public sealed class MovementAndFuelPhase : IServerTurnPhase
         PlayerEventRepository? eventsRepo = null,
         GlyphCodec? codec = null,
         IShipStatsProvider? shipStats = null,
-        INotificationService? notifications = null)
+        INotificationService? notifications = null,
+        IServiceProvider? services = null)
     {
         _navRepo = navRepo;
         _fuelBurners = fuelBurners?.ToList() ?? [];
@@ -37,6 +42,7 @@ public sealed class MovementAndFuelPhase : IServerTurnPhase
         _codec = codec;
         _shipStats = shipStats;
         _notifications = notifications;
+        _services = services;
     }
 
     /// <summary>Актуальная скорость с учётом свойства; без провайдера — сохранённая в курсе.</summary>
@@ -65,6 +71,8 @@ public sealed class MovementAndFuelPhase : IServerTurnPhase
                 await _navRepo.UpdateShipStepAsync(c.ShipId, c.X, c.Y, arrived: true, nextRemainingHours: null, ct);
                 _ = _notifications?.NotifyAsync(
                     $"🛑 Корабль #{c.ShipId} остановился: топливо исчерпано, перешёл в дрейф.");
+                EmitNav(context, c.ShipId, c.X, c.Y, null, null, "idle", null, null, 0, 0);
+                await EmitFuelAsync(context, c.ShipId, ct);
                 continue;
             }
 
@@ -72,7 +80,12 @@ public sealed class MovementAndFuelPhase : IServerTurnPhase
 
             var speed = await ResolveSpeedAsync(c.ShipId, c.Speed, _shipStats, ct);
             if (!CanMove(speed))
+            {
+                EmitNav(context, c.ShipId, c.X, c.Y, c.TargetX, c.TargetY, c.Mode,
+                    c.HeadingDeg, c.RemainingHours, speed, speed);
+                await EmitFuelAsync(context, c.ShipId, ct);
                 continue;
+            }
 
             NavigationStepResult step;
             long? nextRemaining = null;
@@ -90,6 +103,19 @@ public sealed class MovementAndFuelPhase : IServerTurnPhase
 
             context.ShipsMoved++;
             await _navRepo.UpdateShipStepAsync(c.ShipId, step.NewX, step.NewY, step.Arrived, nextRemaining, ct);
+            if (step.Arrived)
+            {
+                EmitNav(context, c.ShipId, step.NewX, step.NewY, null, null,
+                    "idle", null, null, speed, speed);
+            }
+            else
+            {
+                EmitNav(context, c.ShipId, step.NewX, step.NewY,
+                    c.Mode == "target" ? c.TargetX : null,
+                    c.Mode == "target" ? c.TargetY : null,
+                    c.Mode, c.HeadingDeg, nextRemaining, speed, speed);
+            }
+            await EmitFuelAsync(context, c.ShipId, ct);
 
             if (step.Arrived)
             {
@@ -128,5 +154,51 @@ public sealed class MovementAndFuelPhase : IServerTurnPhase
         }
 
         return true;
+    }
+
+    private void EmitNav(
+        TurnTickContext context,
+        long shipId,
+        long x,
+        long y,
+        long? targetX,
+        long? targetY,
+        string mode,
+        int? headingDeg,
+        long? remainingHours,
+        long speed,
+        long maxSpeed)
+    {
+        if (context.Realtime == null || _codec == null)
+            return;
+        context.Realtime.Enqueue(
+            RealtimeStreams.Entity(shipId),
+            context.CurrentTurn,
+            RealtimeEventTypes.NavUpdated,
+            RealtimePayloadBuilder.BuildNavUpdated(
+                shipId, _codec, x, y, targetX, targetY, mode,
+                headingDeg, remainingHours, speed, maxSpeed));
+    }
+
+    private async Task EmitFuelAsync(TurnTickContext context, long shipId, CancellationToken ct)
+    {
+        if (context.Realtime == null || _services == null)
+            return;
+        var world = _services.GetService<WorldRepository>();
+        var ledger = _services.GetService<ILedgerService>();
+        if (world == null || ledger == null)
+            return;
+        var fuelProfile = _services.GetService<ShipFuelProfile>();
+        var antennaRepo = _services.GetService<AntennaRepository>();
+        var payload = await RealtimePayloadBuilder.BuildFuelUpdatedAsync(
+            shipId, world, ledger, null, _shipStats, fuelProfile, _navRepo, antennaRepo, ct);
+        if (payload != null)
+        {
+            context.Realtime.Enqueue(
+                RealtimeStreams.Entity(shipId),
+                context.CurrentTurn,
+                RealtimeEventTypes.FuelUpdated,
+                payload);
+        }
     }
 }

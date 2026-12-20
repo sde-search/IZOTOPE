@@ -1,4 +1,5 @@
 using Izotope.Core.Mechanics;
+using Izotope.Server.Realtime;
 
 namespace Izotope.Server.Features.Turns;
 
@@ -21,7 +22,16 @@ public sealed class IdleFuelHarvestPhase : IServerTurnPhase
     {
         // Issue #9: сбор через IIdleFuelHarvester
         foreach (var harvester in _harvesters)
+        {
             // Issue #19: сбор короны идёт в fill; при 0 fill и отсутствии 302 у звезды корабль остаётся в дрейфе.
+            if (context.Realtime != null && harvester is IRealtimeIdleHarvestReporter reporter)
+            {
+                await reporter.ProcessIdleHarvestRealtimeAsync(
+                    context.MovedShipIds, context.CurrentTurn, context.Realtime, ct);
+                continue;
+            }
+
             await harvester.ProcessIdleHarvestAsync(context.MovedShipIds, context.CurrentTurn, ct);
+        }
     }
 }

@@ -5,6 +5,7 @@ using Izotope.Core.Constants;
 using Izotope.Core.Simulation;
 using Izotope.Infrastructure.Blueprints;
 using Izotope.Infrastructure.Postgres;
+using Izotope.Server.Realtime;
 using Izotope.Server.Services;
 
 namespace Izotope.Server.Features.Fuel;
@@ -19,7 +20,7 @@ namespace Izotope.Server.Features.Fuel;
 /// Ёмкость бака (TankCapacity) берётся из ShipStatsProvider (свойство tank).
 /// Фазы 100/200 зовут IFlightFuelBurner / IIdleFuelHarvester, не этот тип.
 /// </summary>
-public sealed class FuelTurnHandler : IFlightFuelBurner, IIdleFuelHarvester
+public sealed class FuelTurnHandler : IFlightFuelBurner, IIdleFuelHarvester, IRealtimeIdleHarvestReporter
 {
     private readonly ILedgerService? _ledger;
     private readonly AntennaRepository? _antennaRepo;
@@ -147,9 +148,23 @@ public sealed class FuelTurnHandler : IFlightFuelBurner, IIdleFuelHarvester
     /// Накопление топлива на стоянке (со счёта ближайшей звезды в TigerBeetle).
     /// Ёмкость бака рассчитывается по свойству tank; радиус сбора — из свойства fuel.
     /// </summary>
-    public async Task ProcessIdleHarvestAsync(
+    public Task ProcessIdleHarvestAsync(
         IReadOnlySet<long> movingShipIds,
         long currentTurn,
+        CancellationToken ct = default) =>
+        ProcessIdleHarvestCoreAsync(movingShipIds, currentTurn, null, ct);
+
+    public Task ProcessIdleHarvestRealtimeAsync(
+        IReadOnlySet<long> movingShipIds,
+        long currentTurn,
+        IRealtimeBuffer buffer,
+        CancellationToken ct = default) =>
+        ProcessIdleHarvestCoreAsync(movingShipIds, currentTurn, buffer, ct);
+
+    private async Task ProcessIdleHarvestCoreAsync(
+        IReadOnlySet<long> movingShipIds,
+        long currentTurn,
+        IRealtimeBuffer? realtime,
         CancellationToken ct = default)
     {
         if (_ledger == null || _worldRepo == null) return;
@@ -215,6 +230,20 @@ public sealed class FuelTurnHandler : IFlightFuelBurner, IIdleFuelHarvester
                 nextFill = tankCap;
             await _worldRepo.UpdateMechanicStateAsync(
                 shipId, FuelTankFill.StateKey, new FuelTankFill(nextFill).ToJson(), ct);
+            if (realtime != null)
+            {
+                var updated = await RealtimePayloadBuilder.BuildFuelUpdatedAsync(
+                    shipId, _worldRepo, _ledger, null, _shipStats, _fuelProfile,
+                    null, _antennaRepo, ct);
+                if (updated != null)
+                {
+                    realtime.Enqueue(
+                        RealtimeStreams.Entity(shipId),
+                        currentTurn,
+                        RealtimeEventTypes.FuelUpdated,
+                        updated);
+                }
+            }
         }
     }
 

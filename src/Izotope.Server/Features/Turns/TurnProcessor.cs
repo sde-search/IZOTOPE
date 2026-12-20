@@ -1,5 +1,8 @@
+using System.Diagnostics;
 using Izotope.Core.Turns;
 using Izotope.Infrastructure.Postgres;
+using Izotope.Server.Realtime;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace Izotope.Server.Features.Turns;
@@ -17,6 +20,8 @@ public sealed class TurnProcessor
     private readonly int[] _phaseOrders;
     private readonly TurnOptions _options;
     private readonly ILogger<TurnProcessor> _logger;
+    private readonly IServiceScopeFactory? _scopeFactory;
+    private readonly IRealtimeDispatcher? _realtimeDispatcher;
     private long _nextAutoTickUnixMs;
 
     public TurnProcessor(
@@ -24,7 +29,9 @@ public sealed class TurnProcessor
         ILogger<TurnProcessor> logger,
         IEnumerable<IServerTurnPhase> phases,
         TurnStateRepository? turnRepo = null,
-        TurnPhaseLogRepository? phaseLog = null)
+        TurnPhaseLogRepository? phaseLog = null,
+        IServiceScopeFactory? scopeFactory = null,
+        IRealtimeDispatcher? realtimeDispatcher = null)
     {
         _options = options;
         _logger = logger;
@@ -32,6 +39,8 @@ public sealed class TurnProcessor
         _phaseOrders = _phases.Select(p => p.Order).ToArray();
         _turnRepo = turnRepo;
         _phaseLog = phaseLog;
+        _scopeFactory = scopeFactory;
+        _realtimeDispatcher = realtimeDispatcher;
     }
 
     public void SetNextAutoTickUtc(DateTimeOffset nextUtc)
@@ -54,6 +63,7 @@ public sealed class TurnProcessor
 
             for (var t = 0; t < safeCount; t++)
             {
+                var tickStarted = Stopwatch.StartNew();
                 var openTurn = await _turnRepo.GetCurrentTurnAsync(ct);
                 var logged = _phaseLog != null
                     ? await _phaseLog.GetCompletedOrdersAsync(openTurn, ct)
@@ -72,18 +82,47 @@ public sealed class TurnProcessor
                     done = new HashSet<int>();
                 }
 
-                var ctx = new TurnTickContext(currentTurn);
-                await TurnPhaseGate.RunPendingAsync(
-                    _phases,
-                    phase => phase.Order,
-                    done,
-                    (phase, token) => phase.ExecuteAsync(ctx, token),
-                    async (order, token) =>
+                using var scope = _scopeFactory?.CreateScope();
+                var realtime = scope?.ServiceProvider.GetService<IRealtimeBuffer>()
+                    ?? new RealtimeBuffer();
+                var ctx = new TurnTickContext(currentTurn) { Realtime = realtime };
+                try
+                {
+                    await TurnPhaseGate.RunPendingAsync(
+                        _phases,
+                        phase => phase.Order,
+                        done,
+                        (phase, token) => phase.ExecuteAsync(ctx, token),
+                        async (order, token) =>
+                        {
+                            if (_phaseLog != null)
+                                await _phaseLog.MarkCompletedAsync(currentTurn, order, token);
+                        },
+                        ct);
+                }
+                catch
+                {
+                    realtime.Clear();
+                    throw;
+                }
+
+                tickStarted.Stop();
+                var pending = realtime.Drain();
+                if (_realtimeDispatcher != null)
+                {
+                    try
                     {
-                        if (_phaseLog != null)
-                            await _phaseLog.MarkCompletedAsync(currentTurn, order, token);
-                    },
-                    ct);
+                        await _realtimeDispatcher.DispatchTickBundleAsync(
+                            BuildTickMeta(currentTurn, tickStarted.ElapsedMilliseconds),
+                            pending,
+                            ct);
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogError(ex,
+                            "Realtime tick bundle dispatch failed for turn #{Turn}", currentTurn);
+                    }
+                }
 
                 totalShipsMoved += ctx.ShipsMoved;
                 totalShipsArrived += ctx.ShipsArrived;
@@ -132,5 +171,19 @@ public sealed class TurnProcessor
             SecondsUntilNextTick = secondsLeft,
             AllowManualTick = _options.AllowManualTick,
         };
+    }
+
+    private TickBundleMeta BuildTickMeta(long currentTurn, long elapsedMs)
+    {
+        var nextMs = Interlocked.Read(ref _nextAutoTickUnixMs);
+        DateTimeOffset? nextTickUtc = nextMs > 0
+            ? DateTimeOffset.FromUnixTimeMilliseconds(nextMs)
+            : null;
+        return new TickBundleMeta(
+            currentTurn,
+            DateTimeOffset.UtcNow,
+            nextTickUtc,
+            elapsedMs,
+            ConservationBalanced: null);
     }
 }

@@ -18,7 +18,7 @@ public static class RealtimeCargoPayloadBuilder
         WorldRepository? world,
         PropertyFileStore? properties,
         ILedgerService? ledger,
-        ShipStatsProvider? shipStats,
+        IShipStatsProvider? shipStats,
         IReadOnlyList<MechanicEffect> effects,
         string reason,
         CancellationToken ct = default)

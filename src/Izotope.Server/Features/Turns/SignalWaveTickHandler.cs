@@ -1,7 +1,9 @@
+using System.Globalization;
 using Izotope.Core.Constants;
 using Izotope.Core.Simulation;
 using Izotope.Infrastructure.Glyphs;
 using Izotope.Infrastructure.Postgres;
+using Izotope.Server.Realtime;
 
 namespace Izotope.Server.Features.Turns;
 
@@ -36,18 +38,27 @@ public sealed class SignalWaveTickHandler : IServerTurnPhase
     }
 
     public Task ExecuteAsync(TurnTickContext context, CancellationToken ct = default) =>
-        ProcessTickAsync(context.CurrentTurn, ct);
+        ProcessTickAsync(context.CurrentTurn, context.Realtime, ct);
 
-    public async Task ProcessTickAsync(long currentTurn, CancellationToken ct = default)
+    public Task ProcessTickAsync(long currentTurn, CancellationToken ct = default) =>
+        ProcessTickAsync(currentTurn, null, ct);
+
+    public async Task ProcessTickAsync(
+        long currentTurn,
+        IRealtimeBuffer? realtime,
+        CancellationToken ct = default)
     {
         if (_waveRepo == null || _contactQuery == null)
             return;
 
-        await PropagateActiveWavesAsync(currentTurn, ct);
-        await DeliverArrivedEchoesAsync(currentTurn, ct);
+        await PropagateActiveWavesAsync(currentTurn, realtime, ct);
+        await DeliverArrivedEchoesAsync(currentTurn, realtime, ct);
     }
 
-    private async Task PropagateActiveWavesAsync(long currentTurn, CancellationToken ct)
+    private async Task PropagateActiveWavesAsync(
+        long currentTurn,
+        IRealtimeBuffer? realtime,
+        CancellationToken ct)
     {
         var waves = await _waveRepo!.GetActiveWavesAsync(ct);
         foreach (var wave in waves)
@@ -68,7 +79,7 @@ public sealed class SignalWaveTickHandler : IServerTurnPhase
                 if (wave.Kind == "scan_pulse")
                     await HandleScanHitAsync(wave, c, currentTurn, ct);
                 else if (wave.Kind == "chat_message" && EntityTemplates.HasCapability(c.TemplateName, EntityCapabilities.CanReceiveChat))
-                    await HandleChatHitAsync(wave, c, currentTurn, ct);
+                    await HandleChatHitAsync(wave, c, currentTurn, realtime, ct);
             }
 
             await _waveRepo.AdvanceOrDeleteWaveAsync(wave.Id, nextR, wave.MaxRadius, ct);
@@ -109,12 +120,33 @@ public sealed class SignalWaveTickHandler : IServerTurnPhase
         }
     }
 
-    private async Task HandleChatHitAsync(SignalWaveRecord wave, RadarCandidate targetShip, long currentTurn, CancellationToken ct)
+    private async Task HandleChatHitAsync(
+        SignalWaveRecord wave,
+        RadarCandidate targetShip,
+        long currentTurn,
+        IRealtimeBuffer? realtime,
+        CancellationToken ct)
     {
         if (!await IsShipReceivingAsync(targetShip.Id, currentTurn, ct))
             return;
 
         var fromBearing = WaveGeometry.ApproximateBearingDeg(targetShip.X, targetShip.Y, wave.OriginX, wave.OriginY);
+        if (realtime != null)
+        {
+            realtime.Enqueue(
+                RealtimeStreams.Entity(targetShip.Id),
+                currentTurn,
+                RealtimeEventTypes.CommsMessageReceived,
+                new CommsMessagePayload
+                {
+                    EntityId = targetShip.Id.ToString(CultureInfo.InvariantCulture),
+                    FromBearingDeg = fromBearing,
+                    OriginGlyph = _codec?.EncodeStable(wave.OriginX, wave.OriginY),
+                    Message = wave.Payload,
+                    Turn = currentTurn,
+                });
+        }
+
         if (_eventsRepo != null)
         {
             await _eventsRepo.AppendByShipAsync(
@@ -126,7 +158,10 @@ public sealed class SignalWaveTickHandler : IServerTurnPhase
         }
     }
 
-    private async Task DeliverArrivedEchoesAsync(long currentTurn, CancellationToken ct)
+    private async Task DeliverArrivedEchoesAsync(
+        long currentTurn,
+        IRealtimeBuffer? realtime,
+        CancellationToken ct)
     {
         var arrived = await _waveRepo!.PopArrivedEchoesAsync(currentTurn, ct);
         foreach (var echo in arrived)
@@ -134,16 +169,36 @@ public sealed class SignalWaveTickHandler : IServerTurnPhase
             var isNew = _exploredRepo != null
                 && await _exploredRepo.MarkExploredAsync(echo.TargetX, echo.TargetY, echo.SenderPlayerId, currentTurn, ct);
 
-            if (_eventsRepo != null && _codec != null)
+            var glyph = _codec?.EncodeStable(echo.TargetX, echo.TargetY);
+            if (glyph != null)
             {
-                var glyph = _codec.EncodeStable(echo.TargetX, echo.TargetY);
-                var note = isNew ? "новое открытие" : "исследован";
-                await _eventsRepo.AppendAsync(
-                    echo.SenderPlayerId,
-                    currentTurn,
-                    "echo",
-                    $"Получено эхо сканера: контакт {glyph} ({note})",
-                    ct);
+                if (realtime != null)
+                {
+                    realtime.Enqueue(
+                        RealtimeStreams.Player(echo.SenderPlayerId),
+                        currentTurn,
+                        RealtimeEventTypes.EchoReceived,
+                        new EchoReceivedPayload
+                        {
+                            EntityId = echo.SenderShipId.ToString(CultureInfo.InvariantCulture),
+                            PlayerId = echo.SenderPlayerId.ToString(CultureInfo.InvariantCulture),
+                            TargetEntityId = echo.TargetEntityId.ToString(CultureInfo.InvariantCulture),
+                            Glyph = glyph,
+                            NewDiscovery = isNew,
+                            Turn = currentTurn,
+                        });
+                }
+
+                if (_eventsRepo != null)
+                {
+                    var note = isNew ? "новое открытие" : "исследован";
+                    await _eventsRepo.AppendAsync(
+                        echo.SenderPlayerId,
+                        currentTurn,
+                        "echo",
+                        $"Получено эхо сканера: контакт {glyph} ({note})",
+                        ct);
+                }
             }
         }
     }

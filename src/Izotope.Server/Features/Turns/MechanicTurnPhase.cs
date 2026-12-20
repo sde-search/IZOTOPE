@@ -4,6 +4,7 @@ using Izotope.Core.Mechanics;
 using Izotope.Core.Storage;
 using Izotope.Infrastructure.Mechanics;
 using Izotope.Infrastructure.Postgres;
+using Izotope.Server.Realtime;
 using Izotope.Server.Services;
 
 namespace Izotope.Server.Features.Turns;
@@ -152,7 +153,7 @@ public sealed class MechanicTurnPhase : IServerTurnPhase
                     if (effects.Count == 0)
                         continue;
 
-                    await _effects.ExecuteAsync(effects, new EffectContext
+                    var effectContext = new EffectContext
                     {
                         Turn = context.CurrentTurn,
                         World = _world,
@@ -160,7 +161,24 @@ public sealed class MechanicTurnPhase : IServerTurnPhase
                         Players = _players,
                         Ledger = _ledger,
                         Navigation = _navigation,
-                    }, ct);
+                    };
+                    await _effects.ExecuteAsync(effects, effectContext, ct);
+                    if (context.Realtime != null)
+                    {
+                        context.Realtime.Enqueue(
+                            RealtimeStreams.Entity(entity.Id),
+                            context.CurrentTurn,
+                            RealtimeEventTypes.MechanicUpdated,
+                            new MechanicUpdatedPayload
+                            {
+                                EntityId = entity.Id.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                                MechanicKey = property.Reader,
+                                Turn = context.CurrentTurn,
+                                AppliedEffects = effects.Count,
+                                Status = "tick",
+                            });
+                        EnqueueLifecycle(context, effects, effectContext);
+                    }
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
@@ -181,6 +199,50 @@ public sealed class MechanicTurnPhase : IServerTurnPhase
                         // Ошибка записи события не должна ронять фазу целиком.
                     }
                 }
+            }
+        }
+    }
+
+    private static void EnqueueLifecycle(
+        TurnTickContext context,
+        IReadOnlyList<MechanicEffect> effects,
+        EffectContext effectContext)
+    {
+        if (context.Realtime == null)
+            return;
+        foreach (var effect in effects)
+        {
+            if (effect is BuildEntityEffect build
+                && effectContext.CreatedEntities.TryGetValue(effect, out var createdId))
+            {
+                context.Realtime.Enqueue(
+                    RealtimeStreams.Entity(createdId),
+                    context.CurrentTurn,
+                    RealtimeEventTypes.EntityLifecycle,
+                    new LifecyclePayload
+                    {
+                        EntityId = createdId.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                        Action = "created",
+                        Turn = context.CurrentTurn,
+                        BlueprintId = build.BlueprintId,
+                        Category = build.Category,
+                        DisplayName = build.DisplayName,
+                        ParentEntityId = build.Parent?.Value.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                        ControllerPlayerId = build.ControllerPlayerId?.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    });
+            }
+            else if (effect is DeleteEntityEffect deleted)
+            {
+                context.Realtime.Enqueue(
+                    RealtimeStreams.Entity(checked((long)deleted.Entity.Value)),
+                    context.CurrentTurn,
+                    RealtimeEventTypes.EntityLifecycle,
+                    new LifecyclePayload
+                    {
+                        EntityId = deleted.Entity.Value.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                        Action = "deleted",
+                        Turn = context.CurrentTurn,
+                    });
             }
         }
     }

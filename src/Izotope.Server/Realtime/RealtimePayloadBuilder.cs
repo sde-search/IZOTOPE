@@ -18,13 +18,13 @@ public static class RealtimePayloadBuilder
         WorldRepository? world,
         ILedgerService? ledger,
         PropertyFileStore? properties,
-        ShipStatsProvider? shipStats,
+        IShipStatsProvider? shipStats,
         ShipFuelProfile? fuelProfile,
         NavigationRepository? navRepo,
         AntennaRepository? antennaRepo,
         CancellationToken ct = default)
     {
-        if (world == null || ledger == null || properties == null)
+        if (world == null || ledger == null)
             return null;
 
         var shipEid = new EntityId((ulong)entityId);
