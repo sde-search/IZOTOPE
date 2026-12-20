@@ -572,7 +572,7 @@ async function loadDensity(ledgerId) {
   if (hud) hud.textContent = 'Расчёт слоя...';
   try {
     var res = await fetch('/api/world/map/density?ledgerId=' + encodeURIComponent(key), {
-      headers: { 'X-Admin-Key': state.adminKey || '' }
+      headers: mapAuthHeaders()
     });
     if (!res.ok) {
       if (hud) hud.textContent = 'Слой недоступен (HTTP ' + res.status + ').';
@@ -743,17 +743,22 @@ async function resolveApiKey() {
   }
 }
 
+function mapAuthHeaders() {
+  var headers = {};
+  if (state.adminKey) headers['X-Admin-Key'] = state.adminKey;
+  if (state.apiKey) headers.Authorization = 'Bearer ' + state.apiKey;
+  return headers;
+}
+
 async function resolveAdminKey() {
   try {
-    var res = await fetch('/api/admin/auto-key');
-    if (!res.ok) return '';
-    var d = await res.json();
-    if (d && d.adminKey) {
-      state.adminKey = String(d.adminKey);
+    var saved = localStorage.getItem('izo_admin_key');
+    if (saved) {
+      state.adminKey = String(saved);
       return state.adminKey;
     }
   } catch (err) {
-    // ключ админки недоступен — покажем понятную ошибку при старте
+    // localStorage недоступен
   }
   return '';
 }
@@ -819,10 +824,7 @@ async function loadOwnedObjects() {
 async function refreshShip() {
   if (!state.apiKey) return;
   var res = await fetch('/api/navigation/status', {
-    headers: {
-      Authorization: 'Bearer ' + state.apiKey,
-      'X-Admin-Key': state.adminKey || '',
-    },
+    headers: mapAuthHeaders(),
   });
   if (!res.ok) return;
   var d = await res.json();
@@ -850,7 +852,7 @@ async function refreshShip() {
   renderSelection();
   try {
     var wRes = await fetch('/api/scan/waves', {
-      headers: { 'X-Admin-Key': state.adminKey || '' },
+      headers: mapAuthHeaders(),
     });
     if (wRes.ok) state.waves = await wRes.json();
   } catch {}
@@ -1022,16 +1024,16 @@ async function init() {
   resizeCanvas();
   await resolveApiKey();
   await resolveAdminKey();
-  if (!state.adminKey) {
+  if (!state.adminKey && !state.apiKey) {
     var noKeyStats = document.getElementById('mapStats');
     if (noKeyStats) {
-      noKeyStats.textContent = 'Нет ключа админки (/api/admin/auto-key недоступен). Карта — админ-инструмент.';
+      noKeyStats.textContent = 'Нужен вход игрока или ключ админки в localStorage.';
     }
     return;
   }
 
   var res = await fetch('/api/world/map', {
-    headers: { 'X-Admin-Key': state.adminKey },
+    headers: mapAuthHeaders(),
   });
   if (!res.ok) {
     var statsEl = document.getElementById('mapStats');

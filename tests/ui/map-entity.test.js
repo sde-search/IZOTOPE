@@ -49,6 +49,8 @@ async function mapPage(t, options = {}) {
     pageFile: 'map.html',
     beforeScripts: installCanvas,
     settleMs: 120,
+    apiKey: 'izo_test',
+    authMe: { shipEntityId: '33720' },
     ...options
   });
   t.after(() => page.dom.window.close());
@@ -156,7 +158,8 @@ describe('Карточка состава на карте', () => {
       }
     });
     assert.ok(mapCalls.length >= 1);
-    assert.equal(mapCalls[0].opts.headers['X-Admin-Key'], 'test-admin-key');
+    assert.equal(mapCalls[0].opts.headers.Authorization, 'Bearer izo_test');
+    assert.ok(!mapCalls[0].opts.headers['X-Admin-Key']);
 
     page.window.state.selected = page.window.state.points[0];
     await page.window.plotSelectedCourse();
@@ -170,10 +173,60 @@ describe('Карточка состава на карте', () => {
     assert.deepEqual(call.body, { glyph: '⟨g-target⟩' });
   });
 
-  test('без ключа админки карта показывает понятную ошибку', async (t) => {
-    const page = await mapPage(t, { adminKeyError: true });
+  test('без входа игрока карта показывает понятную ошибку', async (t) => {
+    const page = await mapPage(t, { apiKey: '', adminKeyError: true });
     const stats = page.document.getElementById('mapStats').textContent;
-    assert.ok(stats.includes('Нет ключа админки'));
+    assert.ok(stats.includes('Нужен вход игрока') || stats.includes('ключ админки'));
+  });
+
+  test('карта не зовёт auto-key и грузится с Bearer', async (t) => {
+    const autoKeyCalls = [];
+    const mapCalls = [];
+    await mapPage(t, {
+      apiKey: 'izo_test',
+      authMe: { shipEntityId: '33720' },
+      worldMap: (target, opts) => {
+        mapCalls.push({ target, opts });
+        return {
+          defaultSpeed: 42,
+          bounds: { minX: -1000, maxX: 1000, minY: -1000, maxY: 1000 },
+          points: []
+        };
+      },
+      onRequest: (target) => {
+        if (String(target).includes('/api/admin/auto-key')) autoKeyCalls.push(target);
+      }
+    });
+    assert.equal(autoKeyCalls.length, 0);
+    assert.ok(mapCalls.length >= 1);
+    assert.equal(mapCalls[0].opts.headers.Authorization, 'Bearer izo_test');
+    assert.ok(!mapCalls[0].opts.headers['X-Admin-Key']);
+  });
+
+  test('карта берёт ключ админки из localStorage, не из auto-key', async (t) => {
+    const autoKeyCalls = [];
+    const mapCalls = [];
+    await mapPage(t, {
+      apiKey: '',
+      beforeScripts: (window) => {
+        installCanvas(window);
+        window.localStorage.setItem('izo_admin_key', 'stored-admin');
+      },
+      worldMap: (target, opts) => {
+        mapCalls.push({ target, opts });
+        return {
+          defaultSpeed: 42,
+          bounds: { minX: -1000, maxX: 1000, minY: -1000, maxY: 1000 },
+          points: []
+        };
+      },
+      onRequest: (target) => {
+        if (String(target).includes('/api/admin/auto-key')) autoKeyCalls.push(target);
+      }
+    });
+    assert.equal(autoKeyCalls.length, 0);
+    assert.ok(mapCalls.length >= 1);
+    assert.equal(mapCalls[0].opts.headers['X-Admin-Key'], 'stored-admin');
   });
 
   test('пустой состав объясняется, а не выглядит ошибкой', async (t) => {

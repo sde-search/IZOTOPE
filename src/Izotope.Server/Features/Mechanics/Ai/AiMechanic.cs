@@ -4,6 +4,7 @@ using Izotope.Core.Mechanics;
 using Izotope.Core.Mechanics.Ai;
 using Izotope.Core.Storage;
 using Izotope.Infrastructure.Glyphs;
+using Izotope.Server.Services;
 
 namespace Izotope.Server.Features.Mechanics.Ai;
 
@@ -159,9 +160,43 @@ public sealed class AiMechanic : IMechanic, IStatefulMechanic, IAsyncTurnMechani
                         return [Save(runtime, state, entity)];
                     }
 
+                    if (!MiningSubstances.TryTierOfKey(step.Property, out var tier, out var miningKey))
+                    {
+                        state.Status = "blocked";
+                        state.Message = $"Свойство {step.Property} не является каналом добычи.";
+                        return [Save(runtime, state, entity)];
+                    }
+
+                    // Issue: mining-port — шаг mine выбирает вещество канала
+                    var mining = MiningStateJson.Parse(
+                        MechanicContextBuilder.ReadState(entity.State, miningKey));
+                    var selected = MiningSubstances.ResolveSelected(tier, mining.SelectedSubstance);
+                    if (selected == null)
+                    {
+                        var picked = MiningSubstances.PickDefault(tier, property.Substances);
+                        if (picked == null)
+                        {
+                            state.Status = "blocked";
+                            state.Message = $"Нет допустимого вещества для {miningKey}.";
+                            return [Save(runtime, state, entity)];
+                        }
+
+                        selected = new LedgerId(picked.Value);
+                    }
+
+                    var miningJson = MiningStateJson.Serialize(
+                        mining with
+                        {
+                            SelectedSubstance = selected.Value.Value,
+                            Enabled = true,
+                        });
                     state.Status = "mining";
                     state.Message = $"Добыча: {step.Property}";
-                    return [Save(runtime, state, entity)];
+                    return
+                    [
+                        new SetStateEffect(runtime.EntityId, miningKey, miningJson),
+                        Save(runtime, state, entity),
+                    ];
                 }
 
                 case "wait":

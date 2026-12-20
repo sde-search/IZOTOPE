@@ -60,6 +60,8 @@ async function mapPage(t, options = {}) {
     settleMs: 120,
     worldMap: WORLD_MAP,
     worldEntity: () => DETAILS,
+    apiKey: 'izo_test',
+    authMe: { shipEntityId: '33720' },
     ...options
   });
   t.after(() => page.dom.window.close());

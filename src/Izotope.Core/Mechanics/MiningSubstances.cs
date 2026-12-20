@@ -36,6 +36,21 @@ public static class MiningSubstances
         return IsAllowed(tier, ledger) ? ledger : null;
     }
 
+    /// <summary>
+    /// Первое вещество свойства, допустимое для тира; иначе первое из белого списка тира.
+    /// </summary>
+    public static uint? PickDefault(int tier, IReadOnlyList<LedgerId> propertySubstances)
+    {
+        foreach (var substance in propertySubstances)
+        {
+            if (IsAllowed(tier, substance))
+                return substance.Value;
+        }
+
+        var allowed = Allowed(tier);
+        return allowed.Count > 0 ? allowed[0].Value : null;
+    }
+
     /// <summary>Тир добычи (1..3) для допустимого вещества реестра; шлак и T0 дают false.</summary>
     public static bool TryTierOf(uint ledgerId, out int tier)
     {

@@ -1085,7 +1085,7 @@ public class MiningMechanicTests
         ]);
 
         IWorldView worldView = world;
-        var target = await worldView.FindNearestAllowedTargetAsync(10, 0, 0, 100, "any", 1001);
+        var target = await MiningTargetQuery.FindAsync(worldView, 10, 0, 0, 100, "any", 1001);
 
         Assert.NotNull(target);
         Assert.Equal(21, target!.Id);
@@ -1774,34 +1774,6 @@ public class MiningMechanicTests
                 .Take(limit)
                 .ToList();
             return Task.FromResult<IReadOnlyList<WorldEntityRecord>>(results);
-        }
-
-        public Task<WorldEntityRecord?> FindNearestAllowedTargetAsync(
-            long minerId,
-            long x,
-            long y,
-            long radius,
-            string targetFilter,
-            long? minerControllerId,
-            LedgerId? substance = null,
-            CancellationToken ct = default)
-        {
-            LastRadius = radius;
-            var best = Nearby
-                .Where(entity => entity.Id != minerId)
-                .Where(entity => MiningMath.IsAllowedTarget(
-                    targetFilter,
-                    entity.TemplateName,
-                    entity.ControllerPlayerId,
-                    minerControllerId))
-                .Where(entity => radius <= 0 || InBox(entity, x, y, radius))
-                .Where(entity => substance == null
-                    || (Balances.TryGetValue(entity.Id, out var balances)
-                        && balances.GetValueOrDefault(substance.Value) > UInt128.Zero))
-                .OrderBy(entity => MiningMath.DistanceSquared(x, y, entity.X, entity.Y))
-                .ThenBy(entity => entity.Id)
-                .FirstOrDefault();
-            return Task.FromResult(best);
         }
 
         private static bool InBox(WorldEntityRecord entity, long x, long y, long radius)

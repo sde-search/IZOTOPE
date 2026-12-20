@@ -81,8 +81,9 @@ CSS/JS: `/admin.css`, `/admin.js`, `/version.js`.
 - раздел «Сервисы» — ссылки на все 4 сервиса (prod/test игра и prod/test
   конструктор); отдельных ссылок и формулировок про «Админку TEST/PROD» нет:
   страница одна и управляет обоими окружениями;
-- ключ администратора (`X-Admin-Key`) подставляется автоматически из
-  `GET /api/admin/auto-key` (пока проект рабочий; fallback — `localStorage['izo_admin_key']`);
+- ключ администратора (`X-Admin-Key`) на `/admin.html` и `/logs.html` (порт 5180)
+  подставляется из `GET /api/admin/auto-key`; на игровом сервере этот путь — `404`.
+  Fallback — `localStorage['izo_admin_key']`;
 - для test и prod: состояния systemd-юнитов, `deployed.sha`, версии игры и
   конструктора (`server.version`, `constructors.version` из `/api/version`),
   аптайм каждого сервиса (`server.uptimeSeconds`, `constructors.uptimeSeconds`
@@ -102,7 +103,7 @@ API (мутации требуют `X-Admin-Key` или `Authorization: Bearer <
 | Метод | Путь | Назначение |
 |---|---|---|
 | GET | `/api/version` | публичная версия |
-| GET | `/api/admin/auto-key` | авто-выдача ключа админки для страницы `/admin.html` |
+| GET | `/api/admin/auto-key` | авто-выдача ключа только на конструкторе (5180/5181); на игре `404` |
 | GET | `/api/admin/overview` | корень: `version`/`commit`/`commitShort`; по test/prod статусы, версии с `commitShort`, SHA, настройки, задача и `notifications: { enabled, fileExists }` |
 | PUT | `/api/admin/settings/{env}` | сохранить настройки мира `test`/`prod` |
 | PUT | `/api/admin/notifications` | `{test: bool, prod: bool}` — переключатели ntfy-уведомлений test/prod без рестарта |
@@ -144,7 +145,7 @@ API (мутации требуют `X-Admin-Key` или `Authorization: Bearer <
 ссылка «Логи» на `/logs.html`.
 
 Страница (`wwwroot/logs.html`, `logs.js`, `logs.css` + стили `admin.css`):
-- тот же доступ, что у админки: ключ `X-Admin-Key` подставляется автоматически из
+- тот же доступ, что у админки на `:5180`: ключ `X-Admin-Key` из
   `GET /api/admin/auto-key` (fallback — `localStorage['izo_admin_key']`), поле ключа
   остаётся для ручного ввода;
 - выбор источника, число строк (100/200/500/1000/2000), кнопка «Обновить»,

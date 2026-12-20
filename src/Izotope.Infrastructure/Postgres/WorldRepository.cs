@@ -599,8 +599,8 @@ public sealed class WorldRepository : IWorldRepository, IMechanicEntityStore
     }
 
     /// <summary>
-    /// Ближайшая разрешённая цель добычи в радиусе (0 — без ограничения радиуса).
-    /// При заданном веществе цель должна иметь положительный баланс этого вещества.
+    /// SQL-ускорение поиска цели добычи. Вызывается из WorldView как IMiningTargetLookup,
+    /// не из общего IWorldView.
     /// </summary>
     public async Task<WorldEntityRecord?> FindNearestAllowedTargetAsync(
         long minerId,

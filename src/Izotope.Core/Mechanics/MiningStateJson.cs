@@ -1,8 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
-using Izotope.Core.Mechanics;
 
-namespace Izotope.Server.Features.Mechanics.Mining;
+namespace Izotope.Core.Mechanics;
 
 /// <summary>Чтение и запись состояния добычи; прогресс хранится строкой UInt128.</summary>
 public static class MiningStateJson

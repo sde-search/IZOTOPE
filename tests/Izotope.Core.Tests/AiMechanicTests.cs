@@ -147,10 +147,13 @@ public class AiMechanicTests
         var effects = await new AiMechanic(Codec).OnTickAsync(runtime);
 
         Assert.Empty(effects.OfType<SetCourseEffect>());
-        var parsed = AiStateJson.Parse(Assert.Single(effects.OfType<SetStateEffect>()).Json);
+        var parsed = AiStateOf(effects);
         Assert.Equal(1, parsed.StepIndex);
         Assert.Equal("mining", parsed.Status);
         Assert.Equal("Добыча: mining.t1", parsed.Message);
+        var mining = MiningStateOf(effects, "mining.t1");
+        Assert.Equal(107u, mining.SelectedSubstance);
+        Assert.True(mining.Enabled);
         Assert.Equal(2, parsed.LastTickTurn);
         Assert.Equal(Glyph(100, 200), parsed.LastPositionGlyph);
     }
@@ -219,8 +222,23 @@ public class AiMechanicTests
         var effects = await new AiMechanic(Codec).OnTickAsync(
             Runtime(state, world, turn: 1, properties: properties));
 
-        var parsed = AiStateJson.Parse(Assert.Single(effects.OfType<SetStateEffect>()).Json);
+        var parsed = AiStateOf(effects);
         Assert.Equal("mining", parsed.Status);
+        Assert.Equal(107u, MiningStateOf(effects, "mining.t1").SelectedSubstance);
+    }
+
+    [Fact]
+    public async Task Mine_selects_property_substance_when_channel_has_none()
+    {
+        var world = new FakeWorld(Entity(10, EntityTemplates.PlayerShip, 0, 0));
+        var properties = new[] { AiProperty(), MiningProperty(automatable: true), CargoProperty("1000") };
+        var program = Program(new AiStep { Type = "mine", Property = "mining.t1" });
+        var state = AiStateJson.Serialize(new AiState { Program = program, Enabled = true });
+
+        var effects = await new AiMechanic(Codec).OnTickAsync(Runtime(state, world, turn: 1, properties: properties));
+
+        Assert.Equal(107u, MiningStateOf(effects, "mining.t1").SelectedSubstance);
+        Assert.Equal("mining", AiStateOf(effects).Status);
     }
 
     [Fact]
@@ -353,6 +371,18 @@ public class AiMechanicTests
 
         await handler.RollbackAsync(effect, context, default);
         Assert.Empty(context.AppliedCourses);
+    }
+
+    private static AiState AiStateOf(IReadOnlyList<MechanicEffect> effects)
+    {
+        var saved = Assert.Single(effects.OfType<SetStateEffect>(), item => item.MechanicKey == "ai");
+        return AiStateJson.Parse(saved.Json);
+    }
+
+    private static MiningState MiningStateOf(IReadOnlyList<MechanicEffect> effects, string key)
+    {
+        var saved = Assert.Single(effects.OfType<SetStateEffect>(), item => item.MechanicKey == key);
+        return MiningStateJson.Parse(saved.Json);
     }
 
     private static MechanicContext Context(string stateJson) => new()

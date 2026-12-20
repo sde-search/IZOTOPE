@@ -1,4 +1,5 @@
 using Izotope.Server.Features.WorldOverview;
+using Izotope.Server.Models;
 using Izotope.Server.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
@@ -8,7 +9,7 @@ namespace Izotope.Core.Tests;
 public class WorldMapAuthTests
 {
     [Fact]
-    public async Task World_map_and_density_require_admin_key()
+    public async Task World_map_and_density_accept_admin_or_player()
     {
         var previous = Environment.GetEnvironmentVariable(AdminKeyGuard.AdminKeyEnv);
         try
@@ -16,8 +17,13 @@ public class WorldMapAuthTests
             using var services = new ServiceCollection().BuildServiceProvider();
 
             Environment.SetEnvironmentVariable(AdminKeyGuard.AdminKeyEnv, null);
-            Assert.Equal(503, await Status(WorldMapEndpoint.HandleAsync(new DefaultHttpContext(), services)));
-            Assert.Equal(503, await Status(WorldMapDensityEndpoint.HandleAsync(new DefaultHttpContext(), services)));
+            Assert.Equal(401, await Status(WorldMapEndpoint.HandleAsync(new DefaultHttpContext(), services)));
+            Assert.Equal(401, await Status(WorldMapDensityEndpoint.HandleAsync(new DefaultHttpContext(), services)));
+
+            var playerOnly = new DefaultHttpContext();
+            playerOnly.Items["Player"] = new AuthenticatedPlayer { PlayerId = 1001, ShipEntityId = 10 };
+            Assert.Equal(200, await Status(WorldMapEndpoint.HandleAsync(playerOnly, services)));
+            Assert.Equal(200, await Status(WorldMapDensityEndpoint.HandleAsync(playerOnly, services)));
 
             Environment.SetEnvironmentVariable(AdminKeyGuard.AdminKeyEnv, "secret");
             Assert.Equal(401, await Status(WorldMapEndpoint.HandleAsync(new DefaultHttpContext(), services)));
@@ -37,6 +43,10 @@ public class WorldMapAuthTests
             bearer.Request.Headers.Authorization = "Bearer secret";
             Assert.Equal(200, await Status(WorldMapEndpoint.HandleAsync(bearer, services)));
             Assert.Equal(200, await Status(WorldMapDensityEndpoint.HandleAsync(bearer, services)));
+
+            var playerWithAdminEnv = new DefaultHttpContext();
+            playerWithAdminEnv.Items["Player"] = new AuthenticatedPlayer { PlayerId = 1001, ShipEntityId = 10 };
+            Assert.Equal(200, await Status(WorldMapEndpoint.HandleAsync(playerWithAdminEnv, services)));
         }
         finally
         {

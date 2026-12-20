@@ -13,18 +13,14 @@ namespace Izotope.Server.Features.Admin;
 /// </summary>
 public static class AdminEndpoint
 {
-    public static IEndpointRouteBuilder MapAdminEndpoints(this IEndpointRouteBuilder app)
+    public static IEndpointRouteBuilder MapAdminEndpoints(
+        this IEndpointRouteBuilder app,
+        bool allowAutoKey = true)
     {
         var control = new AdminControlService();
         var logs = new AdminLogsService();
 
-        app.MapGet("/api/admin/auto-key", () =>
-        {
-            var key = Environment.GetEnvironmentVariable(AdminKeyGuard.AdminKeyEnv);
-            if (string.IsNullOrWhiteSpace(key))
-                return Results.Json(new { error = "Администрирование не настроено (нет IZOTOPE_ADMIN_KEY)." }, statusCode: 503);
-            return Results.Ok(new { adminKey = key });
-        });
+        app.MapGet("/api/admin/auto-key", () => AutoKey(allowAutoKey));
 
         app.MapGet("/api/admin/overview", async (HttpRequest req, CancellationToken ct) =>
         {
@@ -134,6 +130,21 @@ public static class AdminEndpoint
         });
 
         return app;
+    }
+
+    /// <summary>
+    /// Авто-ключ только у конструктора (5180/5181). Игровой сервер отвечает 404.
+    /// </summary>
+    public static IResult AutoKey(bool allowAutoKey)
+    {
+        // Issue: mining-port — auto-key не с игрового порта
+        if (!allowAutoKey)
+            return Results.Json(new { error = "Авто-ключ админки доступен только на конструкторе." }, statusCode: 404);
+
+        var key = Environment.GetEnvironmentVariable(AdminKeyGuard.AdminKeyEnv);
+        if (string.IsNullOrWhiteSpace(key))
+            return Results.Json(new { error = "Администрирование не настроено (нет IZOTOPE_ADMIN_KEY)." }, statusCode: 503);
+        return Results.Ok(new { adminKey = key });
     }
 
     private static IResult? Authorize(HttpRequest request)

@@ -214,6 +214,6 @@ app.MapAiEndpoints();
 app.MapObjectsEndpoints();
 app.MapIconsEndpoints();
 app.MapVersionEndpoints();
-app.MapAdminEndpoints();
+app.MapAdminEndpoints(allowAutoKey: false);
 
 app.Run();

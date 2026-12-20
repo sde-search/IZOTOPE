@@ -404,8 +404,9 @@ async function objectPanelSetMiningSubstance(select, previous) {
   var value = select ? String(select.value || '') : '';
   var substance = value === '' ? null : Number(value);
   if (value !== '' && (!isFinite(substance) || substance <= 0)) return;
+  var miningKey = select ? String(select.getAttribute('data-mining-key') || '') : '';
   await objectPanelPutMining(
-    { substance: substance },
+    { substance: substance, key: miningKey },
     'Не удалось сохранить вещество добычи.',
     function (msg, text) {
       if (msg) {

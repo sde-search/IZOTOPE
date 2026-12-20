@@ -10,7 +10,8 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Izotope.Server.Features.WorldOverview;
 
 /// <summary>
-/// Служебный эндпоинт технической карты галактики: GET /api/world/map (только админ).
+/// Служебный эндпоинт технической карты галактики: GET /api/world/map
+/// (админ-ключ или Bearer игрока).
 /// Отдаёт все звёзды, планеты и корабль в компактном массиве [id, kind, name, x, y, blueprintId, glyph].
 /// </summary>
 public static class WorldMapEndpoint
@@ -24,7 +25,7 @@ public static class WorldMapEndpoint
     /// <summary>Обработчик GET /api/world/map: админ-авторизация, затем точки с глифами.</summary>
     public static async Task<IResult> HandleAsync(HttpContext http, IServiceProvider services)
     {
-        var denied = AdminKeyGuard.Authorize(http.Request);
+        var denied = MapAccessGuard.Authorize(http);
         if (denied != null)
             return denied;
 

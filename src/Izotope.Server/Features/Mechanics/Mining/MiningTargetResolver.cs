@@ -17,15 +17,27 @@ internal static class MiningTargetResolver
         bool ignoreRadius = false)
     {
         var queryRadius = ignoreRadius ? 0 : radiusUnits;
-        var nearest = await world.FindNearestAllowedTargetAsync(
-            miner.Id,
-            miner.X,
-            miner.Y,
-            queryRadius,
-            settings.Target,
-            miner.ControllerPlayerId,
-            substance,
-            ct);
+        // Issue: mining-port — SQL через IMiningTargetLookup, иначе MiningTargetQuery
+        var nearest = world is IMiningTargetLookup lookup
+            ? await lookup.FindNearestAllowedTargetAsync(
+                miner.Id,
+                miner.X,
+                miner.Y,
+                queryRadius,
+                settings.Target,
+                miner.ControllerPlayerId,
+                substance,
+                ct)
+            : await MiningTargetQuery.FindAsync(
+                world,
+                miner.Id,
+                miner.X,
+                miner.Y,
+                queryRadius,
+                settings.Target,
+                miner.ControllerPlayerId,
+                substance,
+                ct);
         if (nearest == null)
             return null;
 

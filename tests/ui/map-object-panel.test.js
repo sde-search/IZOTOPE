@@ -236,7 +236,11 @@ describe('панель объекта на карте', () => {
     const substancePut = calls.miningSettings[1];
     assert.equal(substancePut.opts.method, 'PUT');
     assert.match(substancePut.opts.headers['Idempotency-Key'] || '', /^[0-9a-f-]{36}$/);
-    assert.deepEqual(substancePut.body, { entityId: String(BUILT_ID), substance: 110 });
+    assert.deepEqual(substancePut.body, {
+      entityId: String(BUILT_ID),
+      substance: 110,
+      key: 'mining.t1'
+    });
 
     document.querySelector('[data-obj-tab="cargo"]').click();
     await settle(60);
@@ -260,6 +264,64 @@ describe('панель объекта на карте', () => {
     document.getElementById('objectPanelClose').click();
     assert.equal(panel.style.display, 'none');
     assert.equal(panel.getAttribute('aria-hidden'), 'true');
+  });
+
+  test('сброс вещества шлёт key только своего канала', async (t) => {
+    const calls = [];
+    const page = await mapPage(t, {
+      miningStatus: () => ({
+        entityId: String(BUILT_ID),
+        channels: [
+          {
+            key: 'mining.t1',
+            tier: 1,
+            covered: true,
+            selectedSubstance: 107,
+            selectedSubstanceName: 'T1_compound06',
+            allowedSubstances: [{ ledgerId: 107, name: 'T1_compound06' }],
+            blockedReasons: [],
+            enabled: true
+          },
+          {
+            key: 'mining.t2',
+            tier: 2,
+            covered: true,
+            selectedSubstance: 206,
+            selectedSubstanceName: 'T2_compound05',
+            allowedSubstances: [{ ledgerId: 206, name: 'T2_compound05' }],
+            blockedReasons: [],
+            enabled: true
+          }
+        ]
+      }),
+      miningSettings: (target, opts, body) => {
+        calls.push({ target, opts, body });
+        return { entityId: String(BUILT_ID), keys: ['mining.t1', 'mining.t2'] };
+      }
+    });
+    const { window, document } = page;
+    window.state.selected = [BUILT_ID, 4, 'Буровой автомат', 10, 20];
+    window.renderSelection();
+    document.getElementById('objectPanelBtn').click();
+    await settle();
+    document.querySelector('[data-obj-tab="mining"]').click();
+    await settle();
+
+    const selects = document.querySelectorAll('.mining-substance-select');
+    assert.equal(selects.length, 2);
+    assert.equal(selects[0].getAttribute('data-mining-key'), 'mining.t1');
+    assert.equal(selects[1].getAttribute('data-mining-key'), 'mining.t2');
+
+    selects[0].value = '';
+    selects[0].dispatchEvent(new window.Event('change', { bubbles: true }));
+    await settle(60);
+
+    assert.equal(calls.length, 1);
+    assert.deepEqual(calls[0].body, {
+      entityId: String(BUILT_ID),
+      substance: null,
+      key: 'mining.t1'
+    });
   });
 
   test('чужой объект: кнопка «Обзор объекта», вкладки настроек недоступны', async (t) => {

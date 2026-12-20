@@ -28,7 +28,7 @@ public static class WorldMapDensityEndpoint
     /// <summary>Обработчик GET /api/world/map/density: админ-авторизация, затем слой плотности.</summary>
     public static async Task<IResult> HandleAsync(HttpContext http, IServiceProvider services)
     {
-        var denied = AdminKeyGuard.Authorize(http.Request);
+        var denied = MapAccessGuard.Authorize(http);
         if (denied != null)
             return denied;
 

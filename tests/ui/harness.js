@@ -149,6 +149,7 @@ function installFetch(window, {
     const body = opts && opts.body ? JSON.parse(opts.body) : null;
 
     if (target.includes('/api/admin/auto-key')) {
+      if (onRequest) await onRequest(target, opts, method);
       if (adminKeyError) {
         return { ok: false, status: 503, json: async () => ({ error: 'Администрирование не настроено.' }) };
       }

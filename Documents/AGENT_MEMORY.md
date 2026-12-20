@@ -7,6 +7,13 @@
 
 План, очередь и пометка в коде — только https://github.com/sde-search/IZOTOPE/issues (`sde-search/IZOTOPE`). OpenCode читает это из `AGENTS.md` (подключён в `opencode.jsonc` → `instructions`) и из промпта субагента `reviewer`. Новый файл в `Documents/plans/` не создавать. В коде: `// Issue #N: <суть>`. Старые планы не удалять. Агент, закончивший шаг, сам закрывает issue командой `gh issue close N --repo sde-search/IZOTOPE` после зелёных build/test. `Fixes #N` не закрывает: коммиты не попадают в `main`. `[Добавлено 2026-12-20]` Удалены 15 веток-предков на origin и local. Живые: `feature/cursor-postgres-ledger` и `main`.
 
+## Порт добычи, ИИ mine, auto-key (`[Добавлено 2026-12-20]`)
+
+- Цель добычи не метод `IWorldView`: `IMiningTargetLookup`, `MiningTargetQuery`, SQL в `WorldView`.
+- Сброс вещества — только канал `key`; шаг `mine` выбирает `selectedSubstance` и включает канал.
+- `auto-key` только на конструкторе; карта на игре — Bearer игрока (`MapAccessGuard`).
+- Полёт/топливо не выносились. `gh` нет — GitHub Issue не открыт.
+
 ## MCP конструктора `izotope_lab_*` — сделано (`[Добавлено 2026-12-17]`)
 
 `[Устарело 2026-12-17]` Следующая задача сессии — MCP конструктора для слабой модели (код ещё не написан). `[Изменено 2026-12-17]` Задача выполнена, план `Documents/plans/2026-12-17_12-42_mcp_constructor_for_small_llm.md`.
@@ -312,7 +319,7 @@
 ## Добыча `mining.t1/t2/t3` — ближайшее тело, дистанция, прогресс, статус (`[Добавлено 2026-12-19]`, `[Устарело 2026-12-20]`) — заменено разделом «Добыча: выбор вещества и fallback цели» ниже.
 
 - Ключи/7 параметров свойств прежние; дефолты `rate` 10/50/100 квант/ч, `min_radius_days=1`, `max_radius_days` 1/5/10 (Вариант A: T3 100%, T2 50%, T1 10%; 1 день = `units_per_day=1000` ед.). Радиус = `min+(max−min)×PowerSharePermille/1000`; максимум при 1000‰ доли `power_substance` (110/206/321), при 0 — минимальный радиус 1 дн. Шлак 216 не выбирается `PickSubstance` и не разрешён как `power_substance`.
-- Цель — только одна ближайшая разрешённая: `MiningMath.IsAllowedTarget` (корабли нельзя; чужие не-небесные постройки нельзя; звёзды/планеты любого контроллера, свои постройки и нейтральные можно; фильтр `target`); выбор `WorldRepository.FindNearestAllowedTargetAsync` (SQL-фильтр до `LIMIT 1`, порядок `d², id`), в `IWorldView` есть дефолтная реализация для фейков.
+- Цель — только одна ближайшая разрешённая: `MiningMath.IsAllowedTarget` (корабли нельзя; чужие не-небесные постройки нельзя; звёзды/планеты любого контроллера, свои постройки и нейтральные можно; фильтр `target`); SQL `WorldRepository.FindNearestAllowedTargetAsync` через `IMiningTargetLookup`/`WorldView`, иначе `MiningTargetQuery` по `FindNearby`. `[Устарело 2026-12-20]` Дефолт на `IWorldView` снят.
 - Дистанция: `DistanceUnits=floor(sqrt(dx²+dy²))`, `DistanceFactorPermille=(R−d)×1000/R` (`d>=R`→0), `EffectiveNumerator=rate×efficiency‰×factor‰` (масштаб 1 000 000), `Accumulate` — новый partial-файл `MiningMath.Measure.cs`. В `state["mining.tN"]`: `lastTickTurn` + строковый `progress` 0..999999 (старое состояние без progress читается). Переносятся целые кванты 1:1; при `planned=0` пишется только `SetStateEffect`; при блокировке прогресс заморожен.
 - Назначение: своё `cargo` → свой трюм с лимитом (`CargoCapacity`, свободное место, резерв протия у корабля); без `cargo` → счёт основного корабля владельца (`players.ship_entity_id` через `IWorldView.FindPlayerShipIdAsync`/`WorldRepository.FindPlayerShipIdAsync`) без лимита ёмкости; нет владельца → добычи нет. Пустая цель (все 58 балансов 0) удаляется `DeleteEntityEffect`, только если это звезда/планета или нейтральная сущность без свойств; структуры с `properties` не удаляются.
 - Статус API: `GET /api/mechanics/mining/status?entityId=...` (`MiningEndpoints`, Bearer, свой корабль/сущность, 401/400/403/404/503, read-only), DTO в `Features/Mechanics/Mining/`; `MapMiningEndpoints()` в `Program.cs`. Причины: `not_covered/zero_rate/no_target/out_of_range/zero_distance_factor/target_no_substance/cargo_full/no_destination`.

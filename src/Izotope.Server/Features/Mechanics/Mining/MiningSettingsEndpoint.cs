@@ -61,11 +61,12 @@ public static partial class MiningSettingsEndpoint
                 return Results.BadRequest(new { error = "У сущности нет свойства механики 'mining'" });
 
             string? targetKey = null;
-            if (requestedSubstance is uint substance)
+            if (hasSubstance)
             {
-                var substanceError = ValidateSubstance(substance, keys, out targetKey);
-                if (substanceError != null)
-                    return substanceError;
+                // Issue: mining-port — сброс вещества только у канала key
+                var targetError = ResolveSubstanceTarget(requestedSubstance, req.Key, keys, out targetKey);
+                if (targetError != null)
+                    return targetError;
             }
 
             var states = BuildStates(

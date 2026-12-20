@@ -5,8 +5,8 @@ using Izotope.Infrastructure.Postgres;
 
 namespace Izotope.Server.Services;
 
-/// <summary>Реализация IWorldView поверх world_entities и TigerBeetle.</summary>
-public sealed class WorldView : IWorldView
+/// <summary>Реализация IWorldView и поиска цели добычи поверх world_entities и Postgres-леджера.</summary>
+public sealed class WorldView : IWorldView, IMiningTargetLookup
 {
     private readonly WorldRepository _world;
     private readonly ILedgerService? _ledger;

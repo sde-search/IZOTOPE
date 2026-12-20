@@ -99,6 +99,30 @@ public static partial class MiningSettingsEndpoint
         return null;
     }
 
+    public static IResult? ResolveSubstanceTarget(
+        uint? substance,
+        string? requestedKey,
+        IReadOnlyList<string> keys,
+        out string? targetKey)
+    {
+        if (substance is uint value)
+            return ValidateSubstance(value, keys, out targetKey);
+
+        var normalized = PropertyRules.NormalizeKey(requestedKey);
+        if (!MiningSubstances.TryTierOfKey(normalized, out _, out var key)
+            || !keys.Contains(key, StringComparer.Ordinal))
+        {
+            targetKey = null;
+            return Results.BadRequest(new
+            {
+                error = "key: нужен mining.t1, mining.t2 или mining.t3 этой сущности.",
+            });
+        }
+
+        targetKey = key;
+        return null;
+    }
+
     public static List<GameProperty> Attached(
         WorldEntityRecord entity,
         IReadOnlyDictionary<string, GameProperty> catalog)
@@ -149,7 +173,7 @@ public static partial class MiningSettingsEndpoint
             var updated = state;
             if (enabled is bool value)
                 updated = updated with { Enabled = value };
-            if (hasSubstance && (substance == null || string.Equals(key, targetKey, StringComparison.Ordinal)))
+            if (hasSubstance && string.Equals(key, targetKey, StringComparison.Ordinal))
                 updated = updated with { SelectedSubstance = substance };
             result.Add((key, MiningStateJson.Serialize(updated)));
         }

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Izotope.Core.Blueprints;
 using Izotope.Core.Constants;
+using Izotope.Core.Mechanics;
 using Izotope.Core.Storage;
 using Izotope.Server.Features.Mechanics.Mining;
 using Izotope.Server.Models;
@@ -156,7 +157,7 @@ public class MiningSettingsEndpointTests
     }
 
     [Fact]
-    public void BuildStates_clears_substance_on_all_channels_when_null()
+    public void BuildStates_clears_substance_only_on_target_key()
     {
         var entity = new WorldEntityRecord
         {
@@ -166,15 +167,22 @@ public class MiningSettingsEndpointTests
 
         var states = MiningSettingsEndpoint.BuildStates(
             entity, ["mining.t1", "mining.t2"], enabled: null, hasSubstance: true,
-            substance: null, targetKey: null);
+            substance: null, targetKey: "mining.t1");
+        var byKey = states.ToDictionary(pair => pair.Key, pair => MiningStateJson.Parse(pair.Json));
 
-        foreach (var (_, json) in states)
-        {
-            var parsed = MiningStateJson.Parse(json);
-            Assert.Null(parsed.SelectedSubstance);
-        }
+        Assert.Null(byKey["mining.t1"].SelectedSubstance);
+        Assert.Equal(206u, byKey["mining.t2"].SelectedSubstance);
+        Assert.False(byKey["mining.t1"].Enabled);
+    }
 
-        Assert.False(MiningStateJson.Parse(states.Single(pair => pair.Key == "mining.t1").Json).Enabled);
+    [Fact]
+    public void ResolveSubstanceTarget_requires_key_when_clearing()
+    {
+        var missing = MiningSettingsEndpoint.ResolveSubstanceTarget(null, null, ["mining.t1"], out _);
+        Assert.Equal(400, Assert.IsAssignableFrom<IStatusCodeHttpResult>(missing!).StatusCode);
+
+        Assert.Null(MiningSettingsEndpoint.ResolveSubstanceTarget(null, "mining.t1", ["mining.t1"], out var key));
+        Assert.Equal("mining.t1", key);
     }
 
     [Fact]
