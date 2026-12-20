@@ -231,4 +231,43 @@ describe('Админка', () => {
 
     page.dom.window.close();
   });
+
+  test('ошибка генерации тестового ключа показывается в adminFeedback', async () => {
+    const page = await createLab({
+      pageFile: 'admin.html',
+      settleMs: 80,
+      beforeScripts(window) {
+        window.fetch = async (url, opts) => {
+          const target = String(url);
+          const method = (opts && opts.method) || 'GET';
+          if (target.includes('/api/admin/auto-key')) {
+            return { ok: true, status: 200, json: async () => ({ adminKey: 'k' }) };
+          }
+          if (target.includes('/api/version')) {
+            return {
+              ok: true, status: 200,
+              json: async () => ({ name: 'IZOTOPE', version: '0.0.42', commitShort: 'abcdef1' })
+            };
+          }
+          if (target.includes('/api/admin/overview')) {
+            return { ok: true, status: 200, json: async () => ({ version: '0.0.42', commitShort: 'abcdef1', environments: {} }) };
+          }
+          if (target.includes('/api/admin/test-keys') && method === 'POST') {
+            return {
+              ok: false, status: 503,
+              json: async () => ({ error: 'Нет строки подключения к test-БД.' })
+            };
+          }
+          return { ok: true, status: 200, json: async () => ({}) };
+        };
+      }
+    });
+    const { document } = page;
+    document.getElementById('testKeyGenerate').click();
+    await new Promise(resolve => setTimeout(resolve, 50));
+    const feedback = document.getElementById('adminFeedback').textContent;
+    assert.match(feedback, /Ошибка генерации ключа/);
+    assert.match(feedback, /Нет строки подключения/);
+    page.dom.window.close();
+  });
 });

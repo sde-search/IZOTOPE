@@ -250,6 +250,31 @@ else
     echo "[deploy]   Первый генезис выполняется вручную (см. docs/ci_cd.md) — пропускаем."
 fi
 
+# --- 2b. Читаемая строка подключения к test-БД для админки на конструкторе ---
+# /etc/izotope/test.env — root 0600 и процессу pppo недоступен; кладём копию
+# в /opt/izotope/test/test-db.env (0600, владелец pppo), её читает TestEnvConnectionString.
+TEST_DB_ENV="/opt/izotope/test/test-db.env"
+TEST_CS=""
+TEST_PID=$(systemctl show -p MainPID --value izotope-test-server 2>/dev/null || true)
+if [[ -n "$TEST_PID" && "$TEST_PID" != "0" && -r "/proc/$TEST_PID/environ" ]]; then
+    TEST_CS=$(tr '\0' '\n' < "/proc/$TEST_PID/environ" | sed -n 's/^ConnectionStrings__Izotope=//p' | head -1)
+    if [[ -z "$TEST_CS" ]]; then
+        TEST_CS=$(tr '\0' '\n' < "/proc/$TEST_PID/environ" | sed -n 's/^IZOTOPE_CONNECTION_STRING=//p' | head -1)
+    fi
+fi
+if [[ -z "$TEST_CS" && -f "$TEST_DB_ENV" ]]; then
+    TEST_CS=$(sed -n 's/^ConnectionStrings__Izotope=//p' "$TEST_DB_ENV" | head -1)
+fi
+if [[ -z "$TEST_CS" && -f "$SRC_DIR/src/Izotope.Server/appsettings.json" ]]; then
+    TEST_CS=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1],encoding="utf-8")); cs=(d.get("ConnectionStrings") or {}).get("Izotope",""); print(cs.replace("Database=izotope;","Database=izotope_test;"))' "$SRC_DIR/src/Izotope.Server/appsettings.json")
+fi
+if [[ -n "$TEST_CS" ]]; then
+    mkdir -p /opt/izotope/test
+    (umask 077; printf 'ConnectionStrings__Izotope=%s\n' "$TEST_CS" > "$TEST_DB_ENV")
+    chmod 600 "$TEST_DB_ENV"
+    echo "[deploy]   test-db.env обновлён: $TEST_DB_ENV"
+fi
+
 # --- 3. Переключение релиза --------------------------------------------------
 DEPLOYED_OLD=""
 if [[ -f "$DEPLOYED_FILE" ]]; then

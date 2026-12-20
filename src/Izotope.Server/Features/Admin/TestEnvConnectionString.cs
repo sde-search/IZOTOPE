@@ -7,17 +7,60 @@ public static class TestEnvConnectionString
 {
     public const string EnvVar = "IZOTOPE_TEST_CONNECTION_STRING";
     public const string DefaultEnvFile = "/etc/izotope/test.env";
+    public const string FallbackEnvFile = "/opt/izotope/test/test-db.env";
 
-    public static string? Resolve(string? envFilePath = null)
+    public static string? Resolve(string? envFilePath = null, IEnumerable<string>? fallbackPaths = null)
     {
         var fromEnv = Environment.GetEnvironmentVariable(EnvVar);
         if (!string.IsNullOrWhiteSpace(fromEnv))
             return fromEnv.Trim();
 
-        var path = string.IsNullOrWhiteSpace(envFilePath) ? DefaultEnvFile : envFilePath;
-        if (!File.Exists(path))
-            return null;
-        return FromFileContent(File.ReadAllText(path));
+        var candidates = new List<string>();
+        if (!string.IsNullOrWhiteSpace(envFilePath))
+        {
+            candidates.Add(envFilePath);
+        }
+        else
+        {
+            candidates.Add(DefaultEnvFile);
+            candidates.Add(FallbackEnvFile);
+        }
+
+        if (fallbackPaths != null)
+            candidates.AddRange(fallbackPaths);
+
+        foreach (var path in candidates)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+                continue;
+            if (TryReadFile(path, out var cs))
+                return cs;
+        }
+
+        return null;
+    }
+
+    private static bool TryReadFile(string path, out string? connectionString)
+    {
+        connectionString = null;
+        try
+        {
+            if (!File.Exists(path))
+                return false;
+            var value = FromFileContent(File.ReadAllText(path));
+            if (string.IsNullOrWhiteSpace(value))
+                return false;
+            connectionString = value;
+            return true;
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException
+            or IOException
+            or ArgumentException
+            or NotSupportedException)
+        {
+            // /etc/izotope/test.env — root 0600 и процессу pppo недоступен: идём к читаемому fallback.
+            return false;
+        }
     }
 
     public static string? FromFileContent(string content)

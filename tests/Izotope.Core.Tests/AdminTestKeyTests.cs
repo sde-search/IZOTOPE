@@ -25,6 +25,43 @@ public sealed class AdminTestKeyTests
     }
 
     [Fact]
+    public void Unreadable_env_file_does_not_throw_and_falls_back()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "izo-test-dir-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        var fallback = Path.Combine(Path.GetTempPath(), "izo-test-fallback-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            File.WriteAllText(fallback, "ConnectionStrings__Izotope=Host=fallback;Database=izotope_test\n");
+
+            Assert.Null(Izotope.Server.Features.Admin.TestEnvConnectionString.Resolve(dir));
+            Assert.Equal(
+                "Host=fallback;Database=izotope_test",
+                Izotope.Server.Features.Admin.TestEnvConnectionString.Resolve(dir, [fallback]));
+        }
+        finally
+        {
+            if (File.Exists(fallback)) File.Delete(fallback);
+            if (Directory.Exists(dir)) Directory.Delete(dir);
+        }
+    }
+
+    [Fact]
+    public void TryCreate_returns_null_when_connection_is_unavailable()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "izo-test-dir-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            Assert.Null(Izotope.Server.Features.Admin.AdminTestKeyService.TryCreate(dir));
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir);
+        }
+    }
+
+    [Fact]
     public void Env_var_overrides_file()
     {
         var previous = Environment.GetEnvironmentVariable(

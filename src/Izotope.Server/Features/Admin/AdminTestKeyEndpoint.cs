@@ -23,14 +23,26 @@ public static class AdminTestKeyEndpoint
             if (service is null)
             {
                 return Results.Json(
-                    new { error = "Нет строки подключения к test-БД (IZOTOPE_TEST_CONNECTION_STRING или /etc/izotope/test.env)." },
+                    new
+                    {
+                        error = "Нет строки подключения к test-БД (IZOTOPE_TEST_CONNECTION_STRING, /etc/izotope/test.env или /opt/izotope/test/test-db.env).",
+                    },
                     statusCode: StatusCodes.Status503ServiceUnavailable);
             }
 
-            var (created, error) = await service.CreateAsync(ct);
-            if (error != null)
-                return Results.BadRequest(new { error });
-            return Results.Ok(created);
+            try
+            {
+                var (created, error) = await service.CreateAsync(ct);
+                if (error != null)
+                    return Results.BadRequest(new { error });
+                return Results.Ok(created);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                return Results.Json(
+                    new { error = "Не удалось обратиться к test-БД: " + ex.Message },
+                    statusCode: StatusCodes.Status503ServiceUnavailable);
+            }
         });
         return app;
     }

@@ -226,3 +226,12 @@ sudo systemctl daemon-reload
 (порты 5180/5181). Игровой сервер отклоняет мутации `/api/dev/*` ответом `403`
 (`DevWriteGuard`), разрешая чтение и read-only превью/калькулятор. Подробности —
 `docs/data_editing.md`.
+
+
+## Генерация тестовых ключей: строка подключения (`[Исправлено 2026-12-20]`)
+
+`POST /api/admin/test-keys` работает на конструкторе (5180/5181) и пишет только в `izotope_test`.
+Строка подключения берётся из `IZOTOPE_TEST_CONNECTION_STRING`, затем из `/etc/izotope/test.env`
+(если файл читаем), затем из `/opt/izotope/test/test-db.env` — читаемой копии 0600 (pppo), которую
+обновляет `scripts/ci/deploy.sh` из env test-сервера. Нечитаемый `/etc/izotope/test.env` больше не
+даёт HTTP 500: при отсутствии строки или ошибке test-БД API отвечает `503` JSON с текстом ошибки.

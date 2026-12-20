@@ -16,9 +16,11 @@ public sealed class AdminTestKeyService
         _players = players;
     }
 
-    public static AdminTestKeyService? TryCreate(string? envFilePath = null)
+    public static AdminTestKeyService? TryCreate(
+        string? envFilePath = null,
+        IEnumerable<string>? fallbackPaths = null)
     {
-        var cs = TestEnvConnectionString.Resolve(envFilePath);
+        var cs = TestEnvConnectionString.Resolve(envFilePath, fallbackPaths);
         if (string.IsNullOrWhiteSpace(cs))
             return null;
         return new AdminTestKeyService(new PlayerRepository(cs));
