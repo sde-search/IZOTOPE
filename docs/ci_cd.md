@@ -69,6 +69,14 @@
 - **Обязательные input:** `sha` (полный 40-hex), `confirm` (должно быть `DEPLOY`)
 - Шаги: проверка confirm → проверка что SHA == `/opt/izotope/test/deployed.sha` и healthcheck test зелёный → deploy prod → healthcheck prod
 
+### `.gitea/workflows/sync-prod.yml` и `scripts/ci/sync-test-to-prod.sh`
+- **Триггер:** `workflow_dispatch` (`confirm=SYNC`, `sha` опционален; пусто — взять `/opt/izotope/test/deployed.sha`).
+- Копирует **готовый** релиз `/opt/izotope/test/current` (`src` + `scripts`) в новый релиз prod, не пересобирая; ключи prod (`.api_key`/`.agent_api_key`) и общий `/opt/izotope/data` не трогает.
+- Перед переключением и после него сверяет `sha256sum` всех файлов и symlink-цели test и prod (`diff` манифестов); любое расхождение — отказ/откат.
+- Переключает `current`/`previous`/`deployed.sha`, перезапускает `izotope-prod-server` и `izotope-prod-constructors`, гоняет `healthcheck.sh prod`; при ошибке возвращает предыдущий релиз.
+- Причина: отдельные `dotnet publish` на test и prod дают разные байты DLL/PDB; синхронизация гарантирует, что интерфейс и бекенд prod байт-в-байт равны test.
+- Статика HTML/JS/CSS/JSON отдаётся с `Cache-Control: no-cache, must-revalidate` (`StaticFileCachePolicy`), чтобы браузер не показывал старый интерфейс после синхронизации.
+
 ### `.gitea/workflows/rollback.yml`
 - **Триггер:** `workflow_dispatch` (только вручную)
 - **Обязательные input:** `env` (`test` или `prod`), `confirm` (должно быть `ROLLBACK`)

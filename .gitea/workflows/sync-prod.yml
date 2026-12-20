@@ -1,0 +1,44 @@
+# IZOTOPE — Побайтовая синхронизация test -> prod. Только вручную.
+# Копирует готовый релиз /opt/izotope/test/current в prod (src + scripts), сверяет
+# sha256 всех файлов и перезапускает prod. Не трогает БД, ключи и /opt/izotope/data.
+name: Sync test to production
+
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: "Полный SHA test-выкладки (пусто — взять /opt/izotope/test/deployed.sha)"
+        required: false
+        default: ""
+      confirm:
+        description: "Напиши SYNC для подтверждения"
+        required: true
+
+jobs:
+  sync-prod:
+    runs-on: izotope-host
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Проверка confirm
+        run: |
+          if [ "${{ inputs.confirm }}" != "SYNC" ]; then
+            echo "Отменено: в поле confirm не написано SYNC." >&2
+            exit 1
+          fi
+          echo "confirm OK"
+
+      - name: Синхронизация test -> prod (байт-в-байт)
+        run: |
+          if [ -n "${{ inputs.sha }}" ]; then
+            bash scripts/ci/sync-test-to-prod.sh "${{ inputs.sha }}"
+          else
+            bash scripts/ci/sync-test-to-prod.sh
+          fi
+
+      - name: Итог
+        run: |
+          echo "prod deployed.sha = $(cat /opt/izotope/prod/deployed.sha 2>/dev/null)"
+          echo "test deployed.sha = $(cat /opt/izotope/test/deployed.sha 2>/dev/null)"

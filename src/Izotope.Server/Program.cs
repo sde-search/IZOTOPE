@@ -162,7 +162,7 @@ app.UseSingleAdminPage();
 
 // Статика
 app.UseDefaultFiles();
-app.UseStaticFiles();
+app.UseStaticFiles(StaticFileCachePolicy.Options);
 
 // API: Map* сканируются; админка с allowAutoKey остаётся явной.
 app.MapDiscoveredEndpoints(EndpointHost.Game);

@@ -54,7 +54,7 @@ var app = builder.Build();
 // Единая админка только на порту 5180, остальные порты редиректят на неё.
 app.UseSingleAdminPage();
 app.UseDefaultFiles();
-app.UseStaticFiles();
+app.UseStaticFiles(StaticFileCachePolicy.Options);
 app.MapGet("/", () => Results.Redirect("/constructors.html"));
 app.MapDiscoveredEndpoints(EndpointHost.Constructors);
 app.MapAdminEndpoints();
