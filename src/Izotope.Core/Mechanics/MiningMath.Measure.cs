@@ -65,6 +65,23 @@ public static partial class MiningMath
         return (total / scale, total % scale);
     }
 
+    /// <summary>
+    /// Шаг добычи за dtSeconds: effectiveNumeratorPerHour масштабируется 1/(AccumulatorScale*3600).
+    /// Остаток хранится до накопления целого кванта.
+    /// </summary>
+    public static (UInt128 Planned, UInt128 Progress) AccumulateDt(
+        UInt128 progress,
+        UInt128 effectiveNumeratorPerHour,
+        long dtSeconds)
+    {
+        if (dtSeconds <= 0 || effectiveNumeratorPerHour == UInt128.Zero)
+            return (UInt128.Zero, progress);
+
+        var scale = (UInt128)AccumulatorScale * (UInt128)IntegerRateAccumulator.SecondsPerHour;
+        var total = progress + effectiveNumeratorPerHour * (UInt128)dtSeconds;
+        return (total / scale, total % scale);
+    }
+
     public static bool IsAllowedTarget(
         string targetFilter,
         string templateName,

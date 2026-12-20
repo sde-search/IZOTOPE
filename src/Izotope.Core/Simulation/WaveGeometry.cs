@@ -102,6 +102,26 @@ public static class WaveGeometry
         return bestDeg;
     }
 
+    /// <summary>
+    /// Продвижение радиуса волны за dtSeconds с сохранением остатка (при dt=3600 — ровно +speed).
+    /// </summary>
+    public static (long NewRadius, long NewRemainder) AdvanceRadius(
+        long currentRadius,
+        long maxRadius,
+        long speedPerHour,
+        long dtSeconds,
+        long radiusRemainder = 0)
+    {
+        var step = IntegerRateAccumulator.Advance(
+            new UInt128(0, (ulong)Math.Max(0L, speedPerHour)),
+            dtSeconds,
+            Math.Max(0L, radiusRemainder));
+        var next = currentRadius + (long)step.WholeDelta;
+        if (next > maxRadius)
+            next = maxRadius;
+        return (next, step.NewRemainder);
+    }
+
     public static UInt128 DistSq(long x1, long y1, long x2, long y2)
     {
         var dx = x2 - x1;

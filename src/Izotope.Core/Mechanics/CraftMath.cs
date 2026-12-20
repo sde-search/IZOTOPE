@@ -87,6 +87,17 @@ public static class CraftMath
         return baseStep * factor / (UInt128)Scale;
     }
 
+    public static AccumulatorStep ProgressStepDt(
+        CraftSettings settings,
+        PropertyChannel channel,
+        int speedSharePermille,
+        long dtSeconds,
+        long progressRemainder) =>
+        IntegerRateAccumulator.Advance(
+            ProgressStep(settings, channel, speedSharePermille),
+            dtSeconds,
+            progressRemainder);
+
     public static long EffectiveRatePerHour(
         CraftSettings settings,
         PropertyChannel channel,

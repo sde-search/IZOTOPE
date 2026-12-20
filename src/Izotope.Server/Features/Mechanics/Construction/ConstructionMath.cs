@@ -108,6 +108,17 @@ public static class ConstructionMath
             ? UInt128.Zero
             : (UInt128)rate * (UInt128)ModifierPermille(speed, slow) / (UInt128)1000;
 
+    public static AccumulatorStep ProgressStepDt(
+        long rate,
+        int speed,
+        int slow,
+        long dtSeconds,
+        long progressRemainder) =>
+        IntegerRateAccumulator.Advance(
+            ProgressStep(rate, speed, slow),
+            dtSeconds,
+            progressRemainder);
+
     public static bool ShouldAdvance(string tickUnit, long lastTickTurn, long turn) =>
         !string.Equals(tickUnit, "day", StringComparison.Ordinal)
         || lastTickTurn < 0

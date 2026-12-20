@@ -97,6 +97,39 @@ public static class FuelMath
         };
     }
 
+    /// <summary>Расход за dtSeconds с накопителем суб-квантового остатка (rate — квант/ч).</summary>
+    public static AccumulatorStep ComputeFlightBurnDt(
+        FuelSettings settings,
+        string antennaMode,
+        IEnumerable<IFuelConsumptionModifier>? modifiers,
+        UInt128 mass,
+        UInt128 totalMass,
+        UInt128 cargoMass,
+        long dtSeconds,
+        long burnRemainder) =>
+        IntegerRateAccumulator.Advance(
+            ComputeFlightBurn(settings, antennaMode, modifiers, mass, totalMass, cargoMass).FuelToBurn,
+            dtSeconds,
+            burnRemainder);
+
+    /// <summary>Сбор за dtSeconds с накопителем остатка и ограничением свободного бака.</summary>
+    public static AccumulatorStep ComputeIdleHarvestDt(
+        FuelSettings settings,
+        UInt128 currentFuel,
+        UInt128 tankCapacity,
+        string antennaMode,
+        long dtSeconds,
+        long harvestRemainder)
+    {
+        var rate = string.Equals(antennaMode, "silence", StringComparison.Ordinal)
+            ? new UInt128(0, settings.HarvestSilence)
+            : new UInt128(0, settings.HarvestActive);
+        var step = IntegerRateAccumulator.Advance(rate, dtSeconds, harvestRemainder);
+        var free = currentFuel >= tankCapacity ? UInt128.Zero : tankCapacity - currentFuel;
+        var whole = step.WholeDelta <= free ? step.WholeDelta : free;
+        return new AccumulatorStep(whole, step.NewRemainder);
+    }
+
     /// <summary>Сколько топлива собирается за час стоянки с учётом потолка бака.</summary>
     public static UInt128 ComputeIdleHarvest(
         FuelSettings settings,
