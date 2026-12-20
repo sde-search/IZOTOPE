@@ -20,4 +20,17 @@ public class EntityIconRecipeTests
         var planet = PngEncoder.Encode(EntityIconRecipe.Render(EntityTemplates.MapKindRockyPlanet, 17));
         Assert.NotEqual(star, planet);
     }
+
+    [Fact]
+    public void Built_object_icon_is_deterministic_and_differs_from_ship_and_star()
+    {
+        var builtA = PngEncoder.Encode(EntityIconRecipe.Render(EntityTemplates.MapKindBuiltObject, 17));
+        var builtB = PngEncoder.Encode(EntityIconRecipe.Render(EntityTemplates.MapKindBuiltObject, 17));
+        var ship = PngEncoder.Encode(EntityIconRecipe.Render(EntityTemplates.MapKindPlayerShip, 17));
+        var star = PngEncoder.Encode(EntityIconRecipe.Render(EntityTemplates.MapKindStar, 17));
+
+        Assert.Equal(builtA, builtB);
+        Assert.NotEqual(builtA, ship);
+        Assert.NotEqual(builtA, star);
+    }
 }

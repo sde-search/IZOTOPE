@@ -48,7 +48,7 @@ public sealed class WorldEntityRecord
 
 /// <summary>
 /// Точка на технической карте.
-/// Kind: 0 = Star, 1 = RockyPlanet, 2 = GasPlanet, 3 = PlayerShip, 255 = Other.
+/// Kind: 0 = Star, 1 = RockyPlanet, 2 = GasPlanet, 3 = PlayerShip, 4 = BuiltObject, 255 = Other.
 /// </summary>
 public readonly record struct WorldMapPoint(
     long Id,

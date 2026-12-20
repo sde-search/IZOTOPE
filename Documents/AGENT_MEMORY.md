@@ -316,6 +316,13 @@
 - План: `Documents/plans/2026-12-19_21-46_mining_implementation_plan.md`. Данные: `Data/*.json` не коммитились; существующие свойства в `/opt/izotope/data` пока со старыми параметрами (60/40/20, 1..3/1..5/1..8) — обновить через конструктор `5181`/MCP (10/50/100, 1..1/1..5/1..10) после согласования (каталог общий с prod).
 - Live test `38d9915` (`0.0.226`): Deploy test OK; `/api/version` test `7778`/`5181` — `0.0.226 · 38d9915`; `/api/mechanics` отдаёт `mining.t1/t2/t3` с новыми дефолтами/подписями; `GET /api/mechanics/mining/status` без токена `401`, с ключом `200` `{entityId:"33720", channels:[]}`, `?entityId=abc` → `400`; `/api/world/overview` — `isWorldGenerated: true`, `isBalanced: true`.
 
+## Треугольная иконка построек на карте (`[Добавлено 2026-12-20]`)
+
+- `EntityTemplates.MapKindBuiltObject = 4`: `PlayerShip` (построенные/скрафченные корабли), `Base`, `ShipModule` → kind 4; стартовый/агентский `Ship` остаётся `MapKindPlayerShip = 3`; `FromMapKind(4) => PlayerShip`.
+- `ObjectIcon.Shapes["triangle"]` (14×12), `EntityIconRecipe.Render` для kind 4 рисует треугольник цветами `entityId`; `/api/icon/{id}` отдаёт его автоматически.
+- `map.js`: `KIND_BUILT = 4`, подпись «Постройка игрока», отрисовка kind 4 иконками с треугольным фолбэком, подписи, счётчик «Построек: N»; `map.html`/`map.css`: легенда `dot-built`, `?v=20261220-built`.
+- Тесты: `EntityIconRecipeTests` (+1), `WorldEntityPropertiesTests`, `tests/ui/map-built.test.js` (2); ядро 642/642, UI 131/131. План: `Documents/plans/2026-12-20_11-02_map_built_objects_triangle_icon.md`.
+
 ## Проверки
 
 ```

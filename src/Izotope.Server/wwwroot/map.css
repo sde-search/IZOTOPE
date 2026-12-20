@@ -207,6 +207,11 @@ body.map-page {
 .dot-rocky { background: #c48f65; }
 .dot-gas { background: #64b5ff; }
 .dot-ship { background: #4cff9c; }
+.dot-built {
+  background: #e0b05a;
+  border-radius: 0;
+  clip-path: polygon(50% 0%, 100% 100%, 0% 100%);
+}
 
 .map-select {
   background: #10192b;

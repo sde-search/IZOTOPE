@@ -22,6 +22,7 @@ public static class EntityTemplates
     public const byte MapKindRockyPlanet = 1;
     public const byte MapKindGasPlanet   = 2;
     public const byte MapKindPlayerShip  = 3;
+    public const byte MapKindBuiltObject = 4;
     public const byte MapKindOther       = 255;
 
     private static readonly Dictionary<string, EntityCapabilities> CapabilitiesMap = new(StringComparer.Ordinal)
@@ -48,7 +49,8 @@ public static class EntityTemplates
         RockyPlanet => MapKindRockyPlanet,
         GasPlanet   => MapKindGasPlanet,
         Planet      => MapKindRockyPlanet,
-        PlayerShip or Ship or Base => MapKindPlayerShip,
+        Ship        => MapKindPlayerShip,
+        PlayerShip or Base or ShipModule => MapKindBuiltObject,
         _           => MapKindOther,
     };
 
@@ -58,6 +60,7 @@ public static class EntityTemplates
         MapKindRockyPlanet => RockyPlanet,
         MapKindGasPlanet   => GasPlanet,
         MapKindPlayerShip  => PlayerShip,
+        MapKindBuiltObject => PlayerShip,
         _                  => null,
     };
 }

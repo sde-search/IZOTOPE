@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Jura:wght@400;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/styles.css">
-  <link rel="stylesheet" href="/map.css">
+  <link rel="stylesheet" href="/map.css?v=20261220-built">
 </head>
 <body class="map-page">
   <header class="map-header">
@@ -95,7 +95,7 @@
 
       <div class="hud-block" id="selectionBlock">
         <div class="hud-title">Выбранная цель</div>
-        <div id="selectionInfo" class="hud-text">Кликните по звезде или планете на карте.</div>
+        <div id="selectionInfo" class="hud-text">Кликните по звезде, планете или постройке на карте.</div>
         <div class="hud-actions" id="selectionActions" style="display:none;">
           <button type="button" class="primary" id="plotCourseBtn" onclick="plotSelectedCourse()">Проложить курс</button>
         </div>
@@ -113,11 +113,12 @@
         <span><i class="dot dot-rocky"></i>Каменная</span>
         <span><i class="dot dot-gas"></i>Газовая</span>
         <span><i class="dot dot-ship"></i>Корабль</span>
+        <span><i class="dot dot-built"></i>Постройка</span>
       </div>
     </aside>
   </div>
 
-  <script src="/map.js?v=20261211-fitall"></script>
+  <script src="/map.js?v=20261220-built"></script>
   <script src="/version.js?v=20261219-version"></script>
 </body>
 </html>

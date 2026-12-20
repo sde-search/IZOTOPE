@@ -6,12 +6,14 @@ var KIND_STAR = 0;
 var KIND_ROCKY = 1;
 var KIND_GAS = 2;
 var KIND_SHIP = 3;
+var KIND_BUILT = 4;
 
 var KIND_LABELS = {
   0: 'Звезда',
   1: 'Каменная планета',
   2: 'Газовая планета',
   3: 'Корабль игрока',
+  4: 'Постройка игрока',
 };
 
 var state = {
@@ -344,6 +346,28 @@ function draw() {
     }
   }
 
+  // Построенные объекты игроков (корабли, базы, модули): треугольник
+  for (var bIdx = 0; bIdx < state.points.length; bIdx++) {
+    var bp = state.points[bIdx];
+    if (bp[1] !== KIND_BUILT) continue;
+    if (bp[3] < minX || bp[3] > maxX || bp[4] < minY || bp[4] > maxY) continue;
+    var bs = worldToScreen(bp[3], bp[4]);
+    if (!drawMapIcon(bp[0], bs.x, bs.y, 12, showLabels || state.scale > 0.002)) {
+      ctx.fillStyle = '#e0b05a';
+      ctx.beginPath();
+      ctx.moveTo(bs.x, bs.y - 5);
+      ctx.lineTo(bs.x + 5, bs.y + 4);
+      ctx.lineTo(bs.x - 5, bs.y + 4);
+      ctx.closePath();
+      ctx.fill();
+    }
+    if (showLabels) {
+      ctx.fillStyle = '#e0b05a';
+      ctx.font = '10px JetBrains Mono, monospace';
+      ctx.fillText(bp[2], bs.x + 7, bs.y + 3);
+    }
+  }
+
   // Корабль, сканер и маршруты
   if (state.ship) {
     var sh = worldToScreen(state.ship.x, state.ship.y);
@@ -644,7 +668,7 @@ function renderSelection() {
   msg.className = 'hud-msg';
 
   if (!state.selected) {
-    info.textContent = 'Кликните по звезде или планете на карте.';
+    info.textContent = 'Кликните по звезде, планете или постройке на карте.';
     actions.style.display = 'none';
     return;
   }
@@ -890,15 +914,17 @@ async function init() {
   if (data.bounds) state.bounds = data.bounds;
   if (data.defaultSpeed) state.speed = data.defaultSpeed;
 
-  var stars = 0, rocky = 0, gas = 0;
+  var stars = 0, rocky = 0, gas = 0, built = 0;
   for (var i = 0; i < state.points.length; i++) {
     var k = state.points[i][1];
     if (k === KIND_STAR) stars++;
     else if (k === KIND_ROCKY) rocky++;
     else if (k === KIND_GAS) gas++;
+    else if (k === KIND_BUILT) built++;
   }
   document.getElementById('mapStats').innerHTML =
-    'Звёзд: ' + fmt(stars) + '<br>Каменных: ' + fmt(rocky) + '<br>Газовых: ' + fmt(gas);
+    'Звёзд: ' + fmt(stars) + '<br>Каменных: ' + fmt(rocky) + '<br>Газовых: ' + fmt(gas) +
+    '<br>Построек: ' + fmt(built);
 
   await refreshShip();
   await syncMapClock(false);

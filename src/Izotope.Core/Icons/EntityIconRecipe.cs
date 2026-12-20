@@ -31,6 +31,18 @@ public static class EntityIconRecipe
             });
         }
 
+        if (mapKind == EntityTemplates.MapKindBuiltObject)
+        {
+            return ObjectIcon.Render(new ObjectParams
+            {
+                Base = "triangle",
+                Tier = 2,
+                Primary = primary,
+                Accent = accent,
+                BgIndex = 232,
+            });
+        }
+
         var star = mapKind == EntityTemplates.MapKindStar;
         var gas = mapKind == EntityTemplates.MapKindGasPlanet;
         return CelestialIcon.Render(new CelestialParams
