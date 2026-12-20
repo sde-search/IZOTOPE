@@ -477,6 +477,177 @@ public class PolarRadarTests
     }
 
     [Fact]
+    public async Task PolarRadar_target_heading_eta_and_idle_speed_contract()
+    {
+        await using var test = await PostgresLedgerTestContext.TryCreateAsync();
+        if (test is null) return;
+
+        var world = new WorldRepository(test.ConnectionString);
+        await world.BulkInsertAsync(
+        [
+            Entity(10, EntityTemplates.PlayerShip, 0, 0, controller: 1001),
+        ]);
+
+        var nav = new NavigationRepository(test.ConnectionString);
+        var antenna = new AntennaRepository(test.ConnectionString);
+        await antenna.SetWithUtcAsync(10, "silence", 0, null);
+        var waves = new SignalWaveRepository(test.ConnectionString);
+        var echoes = new RadarEchoRepository(test.ConnectionString);
+        var query = new RadarContactQuery(test.ConnectionString);
+        var turnRepo = new TurnStateRepository(test.ConnectionString);
+        var stats = new ShipStatsProvider(world);
+        var options = new RadarOptions();
+        var timing = new RadarTimingOptions { TickIntervalSeconds = 1 };
+        var http = new DefaultHttpContext();
+        http.Items["Player"] = Player;
+
+        // Цель (300, 400): пеленг ~53.13°, дистанция 500.
+        await nav.SetCourseAsync(10, 300, 400, 5, CancellationToken.None);
+        var before = DateTimeOffset.UtcNow;
+        var moving = Snapshot(await PolarRadarEndpoint.HandleAsync(
+            http, null, world, query, nav, antenna, waves, echoes, null, turnRepo,
+            options, timing, Codec, stats));
+        Assert.True(moving.Observer.InTransit);
+        Assert.Equal("target", moving.Observer.CourseMode);
+        Assert.Equal(53, moving.Observer.HeadingDeg);
+        Assert.Equal("500", moving.Observer.RemainingDistance);
+        Assert.Equal(moving.Observer.MaxSpeed, moving.Observer.Speed);
+        Assert.True(moving.Observer.MaxSpeed > 0);
+        Assert.NotNull(moving.Observer.EstimatedArrivalUtc);
+        var expectedSeconds = Math.Ceiling(500.0 * 3600.0 / moving.Observer.MaxSpeed);
+        var delta = (moving.Observer.EstimatedArrivalUtc!.Value - before).TotalSeconds;
+        Assert.InRange(delta, expectedSeconds - 60, expectedSeconds + 60);
+        Assert.True(delta > 3600); // часы, а не секунды/тики
+        AssertNoRawCoordinates(JsonSerializer.SerializeToElement(moving, Json));
+
+        // Стоянка: inTransit=false => текущая скорость 0 при maxSpeed > 0.
+        await nav.UpdateShipPositionAsync(10, 0, 0, arrived: true, CancellationToken.None);
+        var idle = Snapshot(await PolarRadarEndpoint.HandleAsync(
+            http, null, world, query, nav, antenna, waves, echoes, null, turnRepo,
+            options, timing, Codec, stats));
+        Assert.False(idle.Observer.InTransit);
+        Assert.Equal("idle", idle.Observer.CourseMode);
+        Assert.Equal(0, idle.Observer.Speed);
+        Assert.True(idle.Observer.MaxSpeed > 0);
+        Assert.Null(idle.Observer.HeadingDeg);
+        Assert.Null(idle.Observer.EstimatedArrivalUtc);
+
+        // Режим heading: остаток часов * 3600 секунд.
+        await nav.SetHeadingCourseAsync(10, 90, 2, 5, CancellationToken.None);
+        var heading = Snapshot(await PolarRadarEndpoint.HandleAsync(
+            http, null, world, query, nav, antenna, waves, echoes, null, turnRepo,
+            options, timing, Codec, stats));
+        Assert.Equal("heading", heading.Observer.CourseMode);
+        Assert.Equal(90, heading.Observer.HeadingDeg);
+        Assert.Equal(2 * heading.Observer.MaxSpeed, long.Parse(heading.Observer.RemainingDistance!));
+        var headingDelta = (heading.Observer.EstimatedArrivalUtc!.Value - before).TotalSeconds;
+        Assert.InRange(headingDelta, 7200 - 60, 7200 + 60);
+    }
+
+    [Fact]
+    public void PolarWave_mapper_exposes_realtime_speed_in_units_per_second_and_seconds_to_expiry()
+    {
+        var before = DateTimeOffset.UtcNow;
+        var wave = new SignalWaveRecord
+        {
+            SenderShipId = 10,
+            SenderPlayerId = 1001,
+            Kind = "scan_pulse",
+            OriginX = 0,
+            OriginY = 0,
+            AngleStart = 0,
+            AngleEnd = 360,
+            Speed = 300 * 3600,
+            MaxRadius = 1300,
+            CurrentRadius = 100,
+            Payload = "",
+            CreatedTurn = 0,
+            EmittedAtUtc = before,
+        };
+        var dto = PolarRadarMapper.ToWaveDto(wave, 10, 0, 0, Codec, 1, before);
+        Assert.Equal(300.0, dto.WaveSpeedUnitsPerSec, 6);
+        Assert.Equal((1300 - 100) / 300.0, (dto.ExpiresAtUtc - before).TotalSeconds, 3);
+
+        var hourly = SignalEndpoint.ResolveWaveSpeedPerHour(
+            8, new RadarOptions { SimulationMode = "hourly" }, out var hourlySec);
+        Assert.Equal(8, hourly);
+        Assert.Equal(0, hourlySec);
+        var realtime = SignalEndpoint.ResolveWaveSpeedPerHour(
+            8,
+            new RadarOptions
+            {
+                SimulationMode = "realtime",
+                WaveRealtimeMinSpeedUnitsPerSec = 300,
+                WaveRealtimeSpeedMultiplier = 8,
+            },
+            out var realtimeSec);
+        Assert.Equal(300, realtimeSec);
+        Assert.Equal(300L * 3600L, realtime);
+
+        // 300 ед./с: 1000 ед. проходятся за 4 секунды.
+        var (radius, rem) = WaveGeometry.AdvanceRadius(0, 5000, realtime, 4, 0);
+        Assert.Equal(1200, radius);
+        Assert.Equal(0, rem);
+        Assert.True(radius >= 1000);
+    }
+
+    [Fact]
+    public async Task Realtime_wave_reaches_1000_units_in_4_seconds_and_schedules_echo_in_real_seconds()
+    {
+        await using var test = await PostgresLedgerTestContext.TryCreateAsync();
+        if (test is null) return;
+
+        var world = new WorldRepository(test.ConnectionString);
+        await world.BulkInsertAsync(
+        [
+            Entity(10, EntityTemplates.PlayerShip, 0, 0, controller: 1001),
+            Entity(40, EntityTemplates.RockyPlanet, 1000, 0, controller: null),
+        ]);
+        var waves = new SignalWaveRepository(test.ConnectionString);
+        var echoes = new RadarEchoRepository(test.ConnectionString);
+        var query = new RadarContactQuery(test.ConnectionString);
+        var antenna = new AntennaRepository(test.ConnectionString);
+        await antenna.SetWithUtcAsync(10, "transmit", 0, null);
+        var discovery = new PlayerDiscoveryRepository(test.ConnectionString);
+        var timing = new RadarTimingOptions { TickIntervalSeconds = 1 };
+        var waveId = await waves.CreateWaveAsync(new SignalWaveRecord
+        {
+            SenderShipId = 10,
+            SenderPlayerId = 1001,
+            Kind = "scan_pulse",
+            OriginX = 0,
+            OriginY = 0,
+            AngleStart = 0,
+            AngleEnd = 360,
+            Speed = 300 * 3600,
+            MaxRadius = 5000,
+            CurrentRadius = 0,
+            Payload = "",
+            CreatedTurn = 1,
+            EmittedAtUtc = DateTimeOffset.UtcNow,
+            RadiusRemainder = 0,
+        });
+        var handler = new SignalWaveTickHandler(
+            waves, query, antenna, null, null, Codec, echoes, timing, world, null, discovery);
+        var now = DateTimeOffset.UtcNow;
+        await handler.ProcessTickAsync(1, null, 4, now, CancellationToken.None);
+
+        var active = await waves.GetActiveWavesAsync(CancellationToken.None);
+        var wave = Assert.Single(active, w => w.Id == waveId);
+        Assert.True(wave.CurrentRadius >= 1000);
+
+        // Эхо от планеты на 1000 ед.: ceil(1000 * 3600 / 1_080_000) = 4 с.
+        var notYet = await waves.PopArrivedEchoesAsync(1, now.AddSeconds(3), CancellationToken.None);
+        Assert.Empty(notYet);
+        var arrived = await waves.PopArrivedEchoesAsync(1, now.AddSeconds(4) + TimeSpan.FromMilliseconds(500), CancellationToken.None);
+        var echo = Assert.Single(arrived, e => e.TargetEntityId == 40);
+        Assert.Equal(waveId, echo.WaveId);
+        Assert.NotNull(echo.ArrivalUtc);
+        Assert.InRange((echo.ArrivalUtc!.Value - now).TotalSeconds, 3.5, 40.0);
+        Assert.True((echo.ArrivalUtc!.Value - now).TotalSeconds < 60.0);
+    }
+
+    [Fact]
     public void Radar_contact_card_and_scanner_contracts_have_no_raw_coordinates()
     {
         var now = DateTimeOffset.UtcNow;

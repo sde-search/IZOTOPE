@@ -29,4 +29,13 @@ public sealed class RadarOptions
 
     /// <summary>Потолок строк из квадрата индекса, чтобы плотный сектор не читал всю галактику.</summary>
     public int CandidateCap { get; init; } = 2_000;
+
+    /// <summary>Режим симуляции: realtime (1 Гц) или hourly (наследие).</summary>
+    public string SimulationMode { get; init; } = "realtime";
+
+    /// <summary>Минимальная скорость импульса в realtime, ед./с.</summary>
+    public long WaveRealtimeMinSpeedUnitsPerSec { get; init; } = 300;
+
+    /// <summary>Множитель скорости импульса в realtime: baseSignalSpeed(ед./ч) × множитель, ед./с.</summary>
+    public long WaveRealtimeSpeedMultiplier { get; init; } = 8;
 }

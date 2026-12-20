@@ -136,6 +136,9 @@ builder.Services.AddSingleton(new RadarOptions
     ScannerPowerPercent = builder.Configuration.GetValue("Radar:ScannerPowerPercent", 100),
     MaxContacts = builder.Configuration.GetValue("Radar:MaxContacts", 24),
     CandidateCap = builder.Configuration.GetValue("Radar:CandidateCap", 2_000),
+    SimulationMode = builder.Configuration.GetValue("Simulation:SimulationMode", "realtime") ?? "realtime",
+    WaveRealtimeMinSpeedUnitsPerSec = builder.Configuration.GetValue("Radar:WaveRealtimeMinSpeedUnitsPerSec", 300L),
+    WaveRealtimeSpeedMultiplier = builder.Configuration.GetValue("Radar:WaveRealtimeSpeedMultiplier", 8L),
 });
 builder.Services.AddSingleton(new RadarTimingOptions
 {

@@ -33,8 +33,8 @@ internal static class PolarRadarPayloads
                     continue;
             }
 
-            var remainingTicks = Math.Ceiling(
-                Math.Max(0, wave.MaxRadius - wave.CurrentRadius) / (double)Math.Max(1, wave.Speed));
+            var speedPerHour = Math.Max(1L, wave.Speed);
+            var remainingSeconds = Math.Max(0L, wave.MaxRadius - wave.CurrentRadius) * 3600.0 / speedPerHour;
             result.Add(new PolarWaveDto
             {
                 WaveId = wave.Id,
@@ -48,10 +48,10 @@ internal static class PolarRadarPayloads
                 CurrentRadius = wave.CurrentRadius,
                 MaxRadius = wave.MaxRadius,
                 SpeedPerTick = wave.Speed,
-                WaveSpeedUnitsPerSec = (double)wave.Speed / interval,
+                WaveSpeedUnitsPerSec = wave.Speed / 3600.0,
                 EmittedAtUtc = wave.EmittedAtUtc,
                 AnchorUtc = anchorUtc,
-                ExpiresAtUtc = anchorUtc.AddSeconds(remainingTicks * interval),
+                ExpiresAtUtc = anchorUtc.AddSeconds(remainingSeconds),
             });
         }
 

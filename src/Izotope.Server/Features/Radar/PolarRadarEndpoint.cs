@@ -69,21 +69,22 @@ public static class PolarRadarEndpoint
             ? codec.EncodeStable(status.TargetX, status.TargetY)
             : null;
         var remaining = RemainingDistance(status, x, y, maxSpeed);
-        var estimatedTicks = RemainingTicks(status, x, y, maxSpeed);
+        var remainingSeconds = RemainingSeconds(status, x, y, maxSpeed);
+        var inTransit = mode != "idle";
         var observer = new PolarObserverDto
         {
             EntityId = shipId.ToString(CultureInfo.InvariantCulture),
             CurrentGlyph = codec.EncodeStable(x, y),
-            InTransit = mode != "idle",
+            InTransit = inTransit,
             CourseMode = mode,
             TargetGlyph = targetGlyph,
-            HeadingDeg = status?.HeadingDeg,
-            Speed = maxSpeed,
+            HeadingDeg = ResolveHeadingDeg(status, x, y),
+            Speed = inTransit ? maxSpeed : 0,
             MaxSpeed = maxSpeed,
             SpeedUnit = "ед./ч",
             RemainingDistance = remaining.ToString(CultureInfo.InvariantCulture),
-            EstimatedArrivalUtc = estimatedTicks > 0
-                ? serverUtc.AddSeconds((double)estimatedTicks * Math.Max(1, timing.TickIntervalSeconds))
+            EstimatedArrivalUtc = remainingSeconds > 0
+                ? serverUtc.AddSeconds(remainingSeconds)
                 : null,
             Antenna = new PolarAntennaDto
             {
@@ -155,13 +156,41 @@ public static class PolarRadarEndpoint
             * (ulong)Math.Max(0L, speed);
     }
 
-    private static long RemainingTicks(ActiveCourseRecord? status, long x, long y, long speed)
+    private static int? ResolveHeadingDeg(ActiveCourseRecord? status, long x, long y)
     {
-        if (status == null || status.Mode == "idle" || speed <= 0)
+        if (status == null || status.Mode == "idle")
+            return null;
+        if (status.Mode == "heading")
+            return status.HeadingDeg is { } heading ? ((heading % 360) + 360) % 360 : null;
+        if (status.Mode != "target")
+            return null;
+
+        var (bearing, _) = PolarProjection.Compute(x, y, status.TargetX, status.TargetY);
+        var rounded = (int)Math.Round(bearing, MidpointRounding.AwayFromZero);
+        return ((rounded % 360) + 360) % 360;
+    }
+
+    private static long RemainingSeconds(ActiveCourseRecord? status, long x, long y, long speed)
+    {
+        if (status == null || status.Mode == "idle")
             return 0;
-        var distance = RemainingDistance(status, x, y, speed);
-        return (long)(distance / (ulong)speed)
-            + (distance % (ulong)speed == UInt128.Zero ? 0 : 1);
+        if (status.Mode == "heading")
+        {
+            if (status.RemainingSeconds.HasValue)
+                return Math.Max(0L, status.RemainingSeconds.Value);
+            return Math.Max(0L, (status.RemainingHours ?? 0) * 3600L);
+        }
+        if (status.Mode == "target")
+        {
+            if (speed <= 0)
+                return 0;
+            var distance = RemainingDistance(status, x, y, speed);
+            var scaled = distance * (UInt128)3600 + ((UInt128)(ulong)speed - 1);
+            var seconds = scaled / (UInt128)(ulong)speed;
+            return seconds > (UInt128)long.MaxValue ? long.MaxValue : (long)seconds;
+        }
+
+        return 0;
     }
 
     private static bool Hears(string mode) =>

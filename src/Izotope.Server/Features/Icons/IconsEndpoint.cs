@@ -2,6 +2,8 @@ using System.Collections.Concurrent;
 using Izotope.Core.Constants;
 using Izotope.Core.Icons;
 using Izotope.Infrastructure.Postgres;
+using Izotope.Server.DI;
+using Izotope.Server.Models;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -21,6 +23,7 @@ public static class IconsEndpoint
     /// <summary>Кеш иконок веществ (58 шт). Вычисляются один раз при старте.</summary>
     private static readonly ConcurrentDictionary<uint, byte[]> SubstancePngCache = new();
     private static readonly ConcurrentDictionary<long, byte[]> EntityPngCache = new();
+    private static readonly ConcurrentDictionary<long, byte[]> PortraitPngCache = new();
     private static readonly byte[] FallbackPng;
 
     static IconsEndpoint()
@@ -31,6 +34,7 @@ public static class IconsEndpoint
         FallbackPng = PngEncoder.Encode(empty);
     }
 
+    [EndpointMap(EndpointHost.Both)]
     public static IEndpointRouteBuilder MapIconsEndpoints(this IEndpointRouteBuilder app)
     {
         // GET /api/icon/{id} — универсальный эндпоинт
@@ -66,23 +70,25 @@ public static class IconsEndpoint
                 entityTag: new Microsoft.Net.Http.Headers.EntityTagHeaderValue($"\"{HashPng(png)}\"", isWeak: false));
         });
 
-        // GET /api/player/portrait — пока заглушка (портреты будут позже)
-        app.MapGet("/api/player/portrait", () =>
+        // GET /api/player/portrait — портрет текущего игрока (или детерминированный для id=1 без сессии).
+        app.MapGet("/api/player/portrait", (HttpContext http) =>
         {
-            var png = FallbackPng;
-            return Results.File(png, "image/png",
-                lastModified: DateTimeOffset.UnixEpoch);
+            var playerId = http.Items["Player"] is AuthenticatedPlayer player ? player.PlayerId : 1L;
+            return PortraitFile(playerId);
         });
 
-        // GET /api/player/{id}/portrait — пока заглушка
-        app.MapGet("/api/player/{id:long}/portrait", (long id) =>
-        {
-            var png = FallbackPng;
-            return Results.File(png, "image/png",
-                lastModified: DateTimeOffset.UnixEpoch);
-        });
+        // GET /api/player/{id}/portrait — детерминированный портрет игрока по ID.
+        app.MapGet("/api/player/{id:long}/portrait", (long id) => PortraitFile(id));
 
         return app;
+    }
+
+    private static IResult PortraitFile(long playerId)
+    {
+        var png = PortraitPngCache.GetOrAdd(playerId, PortraitRenderer.RenderPng);
+        return Results.File(png, "image/png",
+            lastModified: DateTimeOffset.UnixEpoch,
+            entityTag: new Microsoft.Net.Http.Headers.EntityTagHeaderValue($"\"{HashPng(png)}\"", isWeak: false));
     }
 
     private static async Task<byte[]?> GetEntityPngAsync(long id, WorldRepository? world, CancellationToken ct)

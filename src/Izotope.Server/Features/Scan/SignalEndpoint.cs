@@ -93,7 +93,32 @@ public static class SignalEndpoint
         return app;
     }
 
-    private static async Task<IResult> LaunchWaveAsync(
+    /// <summary>
+    /// Скорость волны для записи в signal_waves. В realtime импульс летит 300–600 ед./с
+    /// (в БД хранится в ед./ч: speedPerSec × 3600); в hourly — прежние ед./ч.
+    /// </summary>
+    public static long ResolveWaveSpeedPerHour(
+        long baseSignalSpeedPerHour,
+        RadarOptions options,
+        out long speedPerSec)
+    {
+        var realtime = !string.Equals(options.SimulationMode, "hourly", StringComparison.OrdinalIgnoreCase);
+        if (!realtime)
+        {
+            speedPerSec = Math.Max(0, baseSignalSpeedPerHour) / 3600;
+            return Math.Max(1L, baseSignalSpeedPerHour);
+        }
+
+        var min = Math.Max(1L, options.WaveRealtimeMinSpeedUnitsPerSec);
+        var mult = Math.Max(1L, options.WaveRealtimeSpeedMultiplier);
+        var baseSpeed = Math.Max(1L, baseSignalSpeedPerHour);
+        var scaled = baseSpeed > long.MaxValue / mult ? long.MaxValue : baseSpeed * mult;
+        speedPerSec = Math.Max(min, scaled);
+        Int128 perHour = (Int128)speedPerSec * 3600;
+        return perHour > long.MaxValue ? long.MaxValue : (long)perHour;
+    }
+
+    public static async Task<IResult> LaunchWaveAsync(
         HttpContext http,
         PulseRequest req,
         string kind,
@@ -159,7 +184,8 @@ public static class SignalEndpoint
         var stats = await shipStats.GetShipStatsAsync(targetId, ct);
         var spec = stats.ScannerSpec;
         var baseShipSpeed = stats.MaxSpeed;
-        var speed = ScannerPhysics.ComputeSignalSpeed(baseShipSpeed, spec);
+        var baseSignalSpeed = ScannerPhysics.ComputeSignalSpeed(baseShipSpeed, spec);
+        var speed = ResolveWaveSpeedPerHour(baseSignalSpeed, options, out var speedPerSec);
         var maxRange = ScannerPowerMath.ComputeBeamRange(
             options.BaseRange360, width, options.ScannerPowerPercent, options.MaxBeamRange);
         var profile = await fuelProfile.GetAsync(targetId, ct);
@@ -206,9 +232,12 @@ public static class SignalEndpoint
         tracker?.Add(targetId, ActiveFlags.HasWave);
 
         var sectorLabel = width >= 360 ? "360° (круг)" : $"{req.AngleStart}°–{req.AngleEnd}° (ширина {width}°)";
+        var speedLabel = string.Equals(options.SimulationMode, "hourly", StringComparison.OrdinalIgnoreCase)
+            ? $"{baseSignalSpeed} ед./ч"
+            : $"{speedPerSec} ед./с";
         var logText = kind == "chat_message"
-            ? $"Отправлено сообщение в сектор {sectorLabel} (дальность {maxRange}, скорость {speed} ед/ч): «{req.Message.Trim()}»"
-            : $"Запущен импульс сканера в сектор {sectorLabel} (дальность {maxRange}, скорость {speed} ед/ч, эхо вернётся по мере отражения)";
+            ? $"Отправлено сообщение в сектор {sectorLabel} (дальность {maxRange}, скорость {speedLabel}): «{req.Message.Trim()}»"
+            : $"Запущен импульс сканера в сектор {sectorLabel} (дальность {maxRange}, скорость {speedLabel}, эхо вернётся по мере отражения)";
         await eventsRepo.AppendAsync(player.PlayerId, turn, kind, logText);
         var stream = RealtimeStreams.Entity(targetId);
         var emittedWave = new SignalWaveRecord
@@ -250,6 +279,7 @@ public static class SignalEndpoint
             sectorWidth = width,
             scannerPowerPercent = options.ScannerPowerPercent,
             speed,
+            speedPerSec,
             maxRadius = maxRange,
             energyCostStub = energyCost.ToString(),
         });

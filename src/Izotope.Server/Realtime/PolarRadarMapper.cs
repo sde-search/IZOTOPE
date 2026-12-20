@@ -15,11 +15,10 @@ public static class PolarRadarMapper
         int tickIntervalSeconds,
         DateTimeOffset anchorUtc)
     {
-        var interval = Math.Max(1, tickIntervalSeconds);
+        var speedPerHour = Math.Max(1L, wave.Speed);
         var (bearing, distance) =
             PolarProjection.Compute(observerX, observerY, wave.OriginX, wave.OriginY);
-        var remainingTicks = Math.Ceiling(
-            Math.Max(0, wave.MaxRadius - wave.CurrentRadius) / (double)Math.Max(1, wave.Speed));
+        var remainingSeconds = Math.Max(0L, wave.MaxRadius - wave.CurrentRadius) * 3600.0 / speedPerHour;
         return new PolarWaveDto
         {
             WaveId = wave.Id,
@@ -33,10 +32,10 @@ public static class PolarRadarMapper
             CurrentRadius = wave.CurrentRadius,
             MaxRadius = wave.MaxRadius,
             SpeedPerTick = wave.Speed,
-            WaveSpeedUnitsPerSec = (double)wave.Speed / interval,
+            WaveSpeedUnitsPerSec = wave.Speed / 3600.0,
             EmittedAtUtc = wave.EmittedAtUtc,
             AnchorUtc = anchorUtc,
-            ExpiresAtUtc = anchorUtc.AddSeconds(remainingTicks * interval),
+            ExpiresAtUtc = anchorUtc.AddSeconds(remainingSeconds),
         };
     }
 
