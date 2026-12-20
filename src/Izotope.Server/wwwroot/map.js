@@ -27,6 +27,9 @@ var state = {
   speed: 42,
   ship: null,       // { x, y, targetX, targetY, isInTransit, speed, currentTurn, remainingDistance, estimatedTicks }
   apiKey: '',
+  ownedObjects: [], // сущности игрока из /api/mechanics/objects
+  ownedMap: {},     // entityId (строка) -> объект списка
+  ownedLoaded: false,
   camX: 0,
   camY: 0,
   scale: 0.0001,    // pixels per world unit
@@ -671,6 +674,7 @@ function renderSelection() {
     info.textContent = 'Кликните по звезде, планете или постройке на карте.';
     actions.style.display = 'none';
     btn.style.display = '';
+    updateObjectPanelButton();
     return;
   }
 
@@ -688,6 +692,7 @@ function renderSelection() {
 
   var aiLink = document.getElementById('aiSelectionLink');
   if (aiLink) aiLink.href = '/ai.html?entityId=' + encodeURIComponent(String(p[0]));
+  updateObjectPanelButton();
 
   actions.style.display = 'block';
   if (p[1] === KIND_SHIP) {
@@ -730,6 +735,64 @@ async function resolveApiKey() {
       localStorage.setItem('izo_api_key', d.apiKey);
     }
   }
+}
+
+function updateObjectPanelButton() {
+  var btn = document.getElementById('objectPanelBtn');
+  if (!btn) return;
+  if (!state.selected) {
+    btn.style.display = 'none';
+    return;
+  }
+  var id = String(state.selected[0]);
+  var owned = typeof objectPanelIsOwned === 'function'
+    ? objectPanelIsOwned(id)
+    : !!state.ownedMap[id];
+  btn.style.display = 'block';
+  btn.textContent = owned ? 'Настройки объекта' : 'Обзор объекта';
+}
+
+async function loadOwnedObjects() {
+  var select = document.getElementById('myObjectsSelect');
+  state.ownedObjects = [];
+  state.ownedMap = {};
+  state.ownedLoaded = false;
+  if (select) select.innerHTML = '<option value="">— выберите —</option>';
+  if (!state.apiKey) {
+    updateObjectPanelButton();
+    return;
+  }
+  try {
+    var res = await fetch('/api/mechanics/objects', {
+      headers: { Authorization: 'Bearer ' + state.apiKey }
+    });
+    if (!res.ok) {
+      updateObjectPanelButton();
+      return;
+    }
+    var data = await res.json();
+    var list = data && Array.isArray(data.objects) ? data.objects : [];
+    state.ownedLoaded = true;
+    for (var i = 0; i < list.length; i++) {
+      var o = list[i];
+      if (!o || o.id === undefined || o.id === null) continue;
+      var id = String(o.id);
+      state.ownedObjects.push(o);
+      state.ownedMap[id] = o;
+      if (!select) continue;
+      var label = o.name || o.displayName || ('Объект #' + id);
+      if (o.isShip) label += ' · корабль';
+      else if (o.templateName) label += ' · ' + o.templateName;
+      if (o.hasAi) label += ' · ИИ';
+      var option = document.createElement('option');
+      option.value = id;
+      option.textContent = label;
+      select.appendChild(option);
+    }
+  } catch (err) {
+    // сеть недоступна — карта продолжает работать без списка объектов
+  }
+  updateObjectPanelButton();
 }
 
 async function refreshShip() {
@@ -931,7 +994,7 @@ async function init() {
     'Звёзд: ' + fmt(stars) + '<br>Каменных: ' + fmt(rocky) + '<br>Газовых: ' + fmt(gas) +
     '<br>Построек: ' + fmt(built);
 
-  await refreshShip();
+  await Promise.all([refreshShip(), loadOwnedObjects()]);
   await syncMapClock(false);
   setInterval(renderMapClock, 1000);
   setInterval(function() { syncMapClock(true); }, 30000);

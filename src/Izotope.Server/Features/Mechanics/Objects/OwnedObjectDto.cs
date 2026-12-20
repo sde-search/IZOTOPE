@@ -1,0 +1,18 @@
+namespace Izotope.Server.Features.Mechanics.Objects;
+
+/// <summary>Элемент списка своих объектов: корабль игрока и сущности с его контроллером.</summary>
+public sealed class OwnedObjectDto
+{
+    public string Id { get; init; } = "";
+    public string Name { get; init; } = "";
+    public string DisplayName { get; init; } = "";
+    public string TemplateName { get; init; } = "";
+    public string? BlueprintId { get; init; }
+    public long X { get; init; }
+    public long Y { get; init; }
+    public bool IsShip { get; init; }
+    public bool HasAi { get; init; }
+    public bool HasMining { get; init; }
+    public bool HasCargo { get; init; }
+    public IReadOnlyList<string> Mechanics { get; init; } = [];
+}

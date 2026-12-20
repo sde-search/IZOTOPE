@@ -335,6 +335,17 @@
 - Правки после ревью: `AiEndpoints.cs` (200 строк) разделён на `AiEndpoints`/`AiEndpointRules`/`AiStatusDescriber`; `EntityCommandGate` в `AiEndpoints` и `MechanicTurnPhase`; `IdempotencyMiddleware` перехватывает `DELETE`; `INavigationRepository` + тесты `SetCourseEffectHandlerTests`; `AiEndpointTests` (16); чекбокс «Включена» в `/ai.html` передаёт `enabled`; MCP проверяет префикс `mining.`.
 - Тесты: ядро 685/685, UI 142/142, Python 40/40. План: `Documents/plans/2026-12-20_11-35_ai_automation_hybrid.md`.
 
+## Панель объекта на карте, список объектов ИИ и тумблер добычи (`[Добавлено 2026-12-20]`)
+
+- План: `Documents/plans/2026-12-20_12-51_object_panel_and_ai_objects.md`.
+- `GET /api/mechanics/objects` (Bearer) — `Features/Mechanics/Objects/ObjectsEndpoint.cs`, `WorldRepository.GetOwnedEntitiesAsync(playerId, shipId)`; возвращает корабль + сущности с `controller_player_id == player_id`: `id` строкой, `name/displayName/templateName/blueprintId/x/y/isShip/hasAi/hasMining/hasCargo/mechanics[]`.
+- `PUT /api/mechanics/mining/settings` (`MiningSettingsEndpoint.cs`, Bearer, `Idempotency-Key`, `{entityId?, enabled}`) — доступ как в статусе (400/401/403/404/503), `EntityCommandGate`, меняет `enabled` у всех `mining.t1/t2/t3` сущности, сохраняя `lastTickTurn/progress`.
+- `MiningState.Enabled = true`; `MiningStateJson` понимает `enabled` (false → false, отсутствие → true), сериализует `enabled:false` только при выключении; `MiningMechanicBase` при `enabled=false` возвращает `[]` без списания/прогресса; `MiningChannelStatus.Enabled` в `GET /api/mechanics/mining/status`, при выключении в `blockedReasons` — `disabled`. Состояние всех ключей `mining.tN` пишется одной SQL-операцией `WorldRepository.UpdateMechanicStatesAsync` (COALESCE || patch); gate захватывается после проверки доступа.
+- `GET /api/ship/cargo?entityId=` и `GET /api/ship/fuel?entityId=` — `CargoEndpoint`/`FuelEndpoint` проверяют владельца (400/403/404), без параметра работают для корабля игрока.
+- UI `/ai.html`: секция «Мои объекты с ИИ» (`#aiObjects`), фильтр `hasAi === true`, выбор объекта грузит статус; `?embed=1` скрывает шапку (`body.ai-embed`).
+- UI `/map.html`: HUD `#myObjectsSelect` «Мои объекты», кнопка `#objectPanelBtn` (свой — «Настройки объекта», чужой — «Обзор объекта»), панель `#objectPanel` (`object-panel.js|css`) с вкладками Обзор / ИИ (iframe `?embed=1`) / Добыча (статус + тумблер) / Трюм-Топливо; `idempotency.js` подключён на карте; статика `?v=20261220-objects`. `state.ownedLoaded` + fallback `objectPanelIsOwned` (если список не загрузился, вкладки не блокируются — сервер проверит 403).
+- Тесты: ядро **720/720** (`MiningMechanicTests`, `MiningStatusTests`, `MiningSettingsEndpointTests`, `ObjectsEndpointTests`, `CargoEndpointTests`, `FuelEndpointTests`), UI **148/148** (`ai-objects.test.js`, `map-object-panel.test.js`, harness). `docs/ai_automation.md` §Интерфейс обновлён.
+
 ## Проверки
 
 ```
@@ -344,6 +355,7 @@ cd tests/ui && npm test     # 101 на момент записи
 # 2026-12-18: dotnet test — 468 (после механики mining); UI не менялся
 # 2026-12-18: dotnet test — 506 (после полного закона mining.t1/t2/t3); UI не менялся
 # 2026-12-19: dotnet test — 641 (добыча: ближайшее тело/дистанция/прогресс/статус); UI 129
+# 2026-12-20: dotnet test — 720 (панель объекта/объекты ИИ/тумблер добычи); UI 148
 ```
 
 Индекс символов: `grep -P '^Имя\t' .tags`; пересборка:

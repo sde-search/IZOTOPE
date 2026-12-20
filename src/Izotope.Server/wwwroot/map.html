@@ -8,7 +8,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Jura:wght@400;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/styles.css">
-  <link rel="stylesheet" href="/map.css?v=20261220-built">
+  <link rel="stylesheet" href="/map.css?v=20261220-objects">
+  <link rel="stylesheet" href="/object-panel.css?v=20261220-objects">
 </head>
 <body class="map-page">
   <header class="map-header">
@@ -94,11 +95,19 @@
         <div id="shipHud" class="hud-text">Загрузка...</div>
       </div>
 
+      <div class="hud-block">
+        <div class="hud-title">Мои объекты</div>
+        <select id="myObjectsSelect" class="map-select" style="width:100%;">
+          <option value="">— выберите —</option>
+        </select>
+      </div>
+
       <div class="hud-block" id="selectionBlock">
         <div class="hud-title">Выбранная цель</div>
         <div id="selectionInfo" class="hud-text">Кликните по звезде, планете или постройке на карте.</div>
         <div class="hud-actions" id="selectionActions" style="display:none;">
           <button type="button" class="primary" id="plotCourseBtn" onclick="plotSelectedCourse()">Проложить курс</button>
+          <button type="button" id="objectPanelBtn" class="map-link" style="display:block;margin-top:0.4rem;">Настройки объекта</button>
           <a class="map-link" id="aiSelectionLink" href="/ai.html" style="display:block;margin-top:0.4rem;">ИИ</a>
         </div>
         <div id="courseMsg" class="hud-msg"></div>
@@ -118,9 +127,25 @@
         <span><i class="dot dot-built"></i>Постройка</span>
       </div>
     </aside>
+
+    <aside id="objectPanel" class="object-panel" style="display:none;" aria-hidden="true">
+      <div class="object-panel-head">
+        <strong id="objectPanelTitle">Объект</strong>
+        <button id="objectPanelClose" type="button" aria-label="Закрыть">×</button>
+      </div>
+      <div class="object-panel-tabs">
+        <button type="button" data-obj-tab="overview" class="active">Обзор</button>
+        <button type="button" data-obj-tab="ai">ИИ</button>
+        <button type="button" data-obj-tab="mining">Добыча</button>
+        <button type="button" data-obj-tab="cargo">Трюм-Топливо</button>
+      </div>
+      <div id="objectPanelBody" class="object-panel-body"></div>
+    </aside>
   </div>
 
-  <script src="/map.js?v=20261220-ai"></script>
+  <script src="/idempotency.js?v=20261218-idem"></script>
+  <script src="/object-panel.js?v=20261220-objects"></script>
+  <script src="/map.js?v=20261220-objects"></script>
   <script src="/version.js?v=20261219-version"></script>
 </body>
 </html>

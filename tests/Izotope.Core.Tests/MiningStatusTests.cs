@@ -39,6 +39,7 @@ public class MiningStatusTests
         var channel = Assert.Single(response.Channels);
         Assert.Equal("mining.t1", channel.Key);
         Assert.Equal(1, channel.Tier);
+        Assert.True(channel.Enabled);
         Assert.True(channel.Covered);
         Assert.Equal(1000, channel.EfficiencyPermille);
         Assert.Equal(110u, channel.PowerSubstance);
@@ -265,6 +266,28 @@ public class MiningStatusTests
         Assert.Empty(response.Channels);
         Assert.Equal(new UInt128(0, 450), balances[10][new LedgerId(1)]);
         Assert.Equal(new UInt128(0, 1000), balances[20][PowerTier1]);
+    }
+
+    [Fact]
+    public async Task Status_reports_channel_enabled_flag_from_state()
+    {
+        var miner = Miner(
+            slots: Slots((PowerTier1, 500), (OtherTier1, 500)),
+            state: "{\"mining.t1\":{\"lastTickTurn\":4,\"progress\":\"250000\",\"enabled\":false}}");
+        var target = Planet(20, 100, 1700);
+        var world = WorldWithMinerAndTarget(miner, target, (PowerTier1, 1000));
+        var attached = new GameProperty[]
+        {
+            CargoProp(),
+            MiningProp(1, ("rate", "50"), ("min_radius_days", "1"), ("max_radius_days", "5")),
+        };
+
+        var channel = Assert.Single(
+            (await new MiningStatusService(world).BuildAsync(miner, attached)).Channels);
+
+        Assert.False(channel.Enabled);
+        Assert.Equal("250000", channel.Progress.Value);
+        Assert.Contains("disabled", channel.BlockedReasons);
     }
 
     private static FakeStatusWorld WorldWithMinerAndTarget(

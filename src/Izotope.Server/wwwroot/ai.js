@@ -8,6 +8,8 @@ var AI = {
   entityId: '',
   status: null,
   statusNote: '',
+  objects: [],
+  objectsNote: '',
   loading: false,
   busy: false,
   message: '',
@@ -175,6 +177,79 @@ function aiRenderAutomatable() {
   }).join('') + '</ul>';
 }
 
+function aiRenderObjects() {
+  var box = document.getElementById('aiObjects');
+  if (!box) return;
+  if (AI.objectsNote) {
+    box.innerHTML = '<div class="ai-hint">' + aiEscape(AI.objectsNote) + '</div>';
+    return;
+  }
+  var list = Array.isArray(AI.objects) ? AI.objects : [];
+  if (!list.length) {
+    box.innerHTML = '<div class="ai-hint">Нет объектов со свойством ИИ.</div>';
+    return;
+  }
+  box.innerHTML = list.map(function (obj) {
+    var id = String(obj.id);
+    var name = obj.name || obj.displayName || ('Объект #' + id);
+    var kind = obj.isShip ? 'корабль' : (obj.templateName || 'объект');
+    var meta = kind + ' · #' + id + ' · X ' + obj.x + ', Y ' + obj.y;
+    var active = String(AI.entityId || '') === id;
+    return '<button type="button" class="ai-object-item' + (active ? ' active' : '') +
+      '" data-ai-object="' + aiEscape(id) + '">' +
+      '<span class="ai-object-name">' + aiEscape(name) + '</span>' +
+      '<span class="ai-object-meta">' + aiEscape(meta) + '</span></button>';
+  }).join('');
+  box.querySelectorAll('[data-ai-object]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var id = btn.getAttribute('data-ai-object');
+      var found = list.filter(function (o) { return String(o.id) === String(id); })[0];
+      var name = found ? (found.name || found.displayName || '') : '';
+      selectAiObject(id, name);
+    });
+  });
+}
+
+async function loadAiObjects() {
+  var box = document.getElementById('aiObjects');
+  if (!box) return;
+  var key = await aiResolveKey();
+  if (!key) {
+    AI.objects = [];
+    AI.objectsNote = 'Нужен API-ключ, чтобы загрузить ваши объекты.';
+    aiRenderObjects();
+    return;
+  }
+  try {
+    var res = await aiApi('/api/mechanics/objects', { headers: aiAuthHeaders() });
+    if (!res.ok) {
+      AI.objects = [];
+      AI.objectsNote = 'Не удалось загрузить объекты.';
+      aiRenderObjects();
+      return;
+    }
+    var list = res.data && Array.isArray(res.data.objects) ? res.data.objects : [];
+    AI.objects = list.filter(function (obj) { return obj && obj.hasAi === true; });
+    AI.objectsNote = '';
+    aiRenderObjects();
+  } catch (err) {
+    AI.objects = [];
+    AI.objectsNote = 'Не удалось загрузить объекты.';
+    aiRenderObjects();
+  }
+}
+
+async function selectAiObject(id, name) {
+  var value = String(id === null || id === undefined ? '' : id).trim();
+  if (!value) return;
+  var input = document.getElementById('aiEntityId');
+  if (input) input.value = value;
+  AI.entityId = value;
+  aiRenderObjects();
+  await loadAiStatus(value);
+  aiRenderObjects();
+}
+
 function aiStepTitle(type) {
   if (type === 'fly_to') return 'Полёт к координатам';
   if (type === 'mine') return 'Добыча';
@@ -320,6 +395,7 @@ async function loadAiStatus(entityId) {
   AI.entityId = id;
   var input = document.getElementById('aiEntityId');
   if (input && input.value.trim() !== id) input.value = id;
+  aiRenderObjects();
 
   AI.loading = true;
   AI.statusNote = 'Загрузка статуса...';
@@ -595,6 +671,7 @@ async function clearAiProgram() {
 async function initAi() {
   aiRenderSteps();
   var params = new URLSearchParams(window.location.search || '');
+  if (params.get('embed') === '1') document.body.classList.add('ai-embed');
   var urlEntity = (params.get('entityId') || '').trim();
   var input = document.getElementById('aiEntityId');
   if (urlEntity && input) input.value = urlEntity;
@@ -602,8 +679,10 @@ async function initAi() {
   var key = await aiResolveKey();
   if (!key) {
     aiShowNoKey();
+    loadAiObjects();
     return;
   }
+  loadAiObjects();
 
   var entityId = urlEntity;
   if (!entityId) {

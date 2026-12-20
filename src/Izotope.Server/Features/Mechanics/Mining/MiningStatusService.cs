@@ -56,6 +56,8 @@ public sealed class MiningStatusService
             var covered = built.Channel.CellsMass > UInt128.Zero
                 && built.Channel.EfficiencyPermille > 0;
             var reasons = new List<string>();
+            if (!state.Enabled)
+                reasons.Add("disabled");
             if (!covered)
                 reasons.Add("not_covered");
             if (settings.RatePerHour <= 0)
@@ -105,6 +107,7 @@ public sealed class MiningStatusService
             {
                 Key = key,
                 Tier = tier,
+                Enabled = state.Enabled,
                 Covered = covered,
                 EfficiencyPermille = built.Channel.EfficiencyPermille,
                 PowerSubstance = settings.PowerSubstance,

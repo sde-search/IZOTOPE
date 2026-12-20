@@ -119,6 +119,20 @@ public class MiningMechanicTests
         var serialized = MiningStateJson.Serialize(9, new UInt128(0, 42));
         Assert.Equal("{\"lastTickTurn\":9,\"progress\":\"42\"}", serialized);
         Assert.Equal(new MiningState(9, new UInt128(0, 42)), MiningStateJson.Parse(serialized));
+
+        var disabled = MiningStateJson.Parse(
+            "{\"lastTickTurn\":1,\"progress\":\"5\",\"enabled\":false}");
+        Assert.Equal(new MiningState(1, new UInt128(0, 5), false), disabled);
+        Assert.False(disabled.Enabled);
+        var disabledJson = MiningStateJson.Serialize(disabled);
+        Assert.Equal(
+            "{\"lastTickTurn\":1,\"progress\":\"5\",\"enabled\":false}", disabledJson);
+        Assert.Equal(disabled, MiningStateJson.Parse(disabledJson));
+
+        var enabledJson = MiningStateJson.Serialize(new MiningState(3, new UInt128(0, 7), true));
+        Assert.Equal("{\"lastTickTurn\":3,\"progress\":\"7\"}", enabledJson);
+        Assert.DoesNotContain("enabled", enabledJson);
+        Assert.True(MiningStateJson.Parse("{\"lastTickTurn\":2}").Enabled);
     }
 
     [Fact]
@@ -734,6 +748,25 @@ public class MiningMechanicTests
         Assert.Equal("mining.t1", state.MechanicKey);
         Assert.Contains("\"lastTickTurn\":6", state.Json);
         Assert.Contains("\"progress\":\"0\"", state.Json);
+    }
+
+    [Fact]
+    public async Task Tick_is_empty_when_mining_is_disabled()
+    {
+        var world = World(
+            [Planet(20, 100, 200)],
+            targetBalances: Targets((20, Balances((OtherTier1, 1000)))));
+        var properties = WithCargo(MiningProp(1, ("rate", "100")));
+        var cells = new[] { new MaterialFill(Tier1Substance, new UInt128(0, 1000)) };
+
+        var runtime = Runtime(
+            properties,
+            cells,
+            world,
+            turn: 5,
+            state: "{\"lastTickTurn\":-1,\"progress\":\"0\",\"enabled\":false}");
+
+        Assert.Empty(await new MiningT1Mechanic().OnTickAsync(runtime));
     }
 
     [Fact]

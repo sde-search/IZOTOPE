@@ -20,6 +20,8 @@ public static class FuelEndpoint
     {
         app.MapGet("/api/ship/fuel", async (
             HttpContext http,
+            string? entityId,
+            WorldRepository world,
             NavigationRepository navRepo,
             AntennaRepository antennaRepo,
             IServiceProvider services,
@@ -30,8 +32,20 @@ public static class FuelEndpoint
             if (http.Items["Player"] is not AuthenticatedPlayer player)
                 return Results.Unauthorized();
 
+            var shipId = player.ShipEntityId;
+            if (!string.IsNullOrWhiteSpace(entityId))
+            {
+                if (!TryResolveEntityId(entityId, out var requestedId))
+                    return Results.BadRequest(new { error = "entityId: нужен EntityId строкой." });
+                var entity = await world.GetEntityWithSlotsAsync(requestedId, ct);
+                var denied = CheckEntityAccess(requestedId, player, entity);
+                if (denied != null)
+                    return denied;
+                shipId = requestedId;
+            }
+
             var ledger = services.GetService<ILedgerService>();
-            var shipEid = new EntityId((ulong)player.ShipEntityId);
+            var shipEid = new EntityId((ulong)shipId);
 
             UInt128 protium = UInt128.Zero;
             UInt128 slag = UInt128.Zero;
@@ -44,12 +58,12 @@ public static class FuelEndpoint
                 if (posted.TryGetValue(slagAcc, out var s)) slag = s.Balance;
             }
 
-            var status = await navRepo.GetFullStatusAsync(player.ShipEntityId, ct);
+            var status = await navRepo.GetFullStatusAsync(shipId, ct);
             var inTransit = status != null && status.Mode != "idle";
-            var (antennaMode, _) = await antennaRepo.GetAsync(player.ShipEntityId, ct);
-            var stats = await shipStats.GetShipStatsAsync(player.ShipEntityId, ct);
+            var (antennaMode, _) = await antennaRepo.GetAsync(shipId, ct);
+            var stats = await shipStats.GetShipStatsAsync(shipId, ct);
             var tankCap = stats.TankCapacity;
-            var profile = await fuelProfile.GetAsync(player.ShipEntityId, ct);
+            var profile = await fuelProfile.GetAsync(shipId, ct);
             var settings = profile.Settings;
 
             var burnPerHour = inTransit
@@ -87,5 +101,39 @@ public static class FuelEndpoint
         });
 
         return app;
+    }
+
+    public static bool TryResolveEntityId(string? raw, out long entityId)
+    {
+        entityId = 0;
+        if (string.IsNullOrWhiteSpace(raw))
+            return false;
+
+        if (!ulong.TryParse(raw.Trim(), out var requested)
+            || requested == 0
+            || requested > (ulong)long.MaxValue)
+            return false;
+
+        entityId = (long)requested;
+        return true;
+    }
+
+    public static IResult? CheckEntityAccess(
+        long entityId,
+        AuthenticatedPlayer player,
+        WorldEntityRecord? entity)
+    {
+        if (entity == null)
+            return Results.NotFound(new { error = "Сущность не найдена." });
+
+        if (entityId != player.ShipEntityId
+            && entity.ControllerPlayerId != player.PlayerId)
+        {
+            return Results.Json(
+                new { error = "Нет доступа к сущности." },
+                statusCode: 403);
+        }
+
+        return null;
     }
 }

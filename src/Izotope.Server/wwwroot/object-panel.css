@@ -1,0 +1,199 @@
+/* Панель объекта на карте (/map.html): фиксированная колонка справа поверх HUD. */
+
+.object-panel {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(480px, 94vw);
+  display: flex;
+  flex-direction: column;
+  background: #0e1524;
+  border-left: 1px solid #22344f;
+  color: #d6e3f5;
+  z-index: 40;
+  box-shadow: -8px 0 24px rgba(0, 0, 0, 0.45);
+  font-family: var(--font-mono, 'JetBrains Mono', monospace);
+  font-size: 0.76rem;
+}
+
+.object-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.6rem 0.75rem;
+  background: #111b2d;
+  border-bottom: 1px solid #22344f;
+}
+
+.object-panel-head strong {
+  font-size: 0.86rem;
+  color: #e4eefc;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.object-panel-head button {
+  padding: 0.15rem 0.5rem;
+  background: transparent;
+  border: 1px solid #2b4163;
+  color: #b7c8df;
+  cursor: pointer;
+  font-size: 1rem;
+  line-height: 1.2;
+}
+
+.object-panel-head button:hover {
+  border-color: #7cc4ff;
+  color: #e4eefc;
+}
+
+.object-panel-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  padding: 0.45rem 0.6rem;
+  border-bottom: 1px solid #22344f;
+  background: #0b111d;
+}
+
+.object-panel-tabs button {
+  padding: 0.28rem 0.55rem;
+  background: transparent;
+  border: 1px solid #22344f;
+  color: #9ab2cf;
+  cursor: pointer;
+  font-family: var(--font-mono, monospace);
+  font-size: 0.72rem;
+}
+
+.object-panel-tabs button:hover {
+  border-color: #3c6ea8;
+  color: #d6e3f5;
+}
+
+.object-panel-tabs button.active {
+  background: rgba(124, 196, 255, 0.12);
+  border-color: #7cc4ff;
+  color: #e4eefc;
+}
+
+.object-panel-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0.65rem 0.75rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.object-panel-frame {
+  flex: 1;
+  width: 100%;
+  border: 0;
+  min-height: 420px;
+  background: transparent;
+}
+
+.object-panel-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 0.22rem;
+}
+
+.object-panel-row {
+  line-height: 1.45;
+  color: #d6e3f5;
+  word-break: break-word;
+}
+
+.object-panel-k {
+  color: #7da1ce;
+}
+
+.object-panel-title {
+  margin-top: 0.5rem;
+  padding-top: 0.4rem;
+  border-top: 1px dashed #22344f;
+  color: #ffe999;
+  font-size: 0.74rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.object-panel-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.object-panel-item {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  padding: 0.1rem 0;
+  font-size: 0.74rem;
+  color: #d6e3f5;
+}
+
+.object-panel-item .composition-amount {
+  margin-left: auto;
+  color: #9ce6b0;
+  white-space: nowrap;
+}
+
+.object-panel-hint {
+  color: #88a4c7;
+  font-size: 0.73rem;
+  line-height: 1.45;
+}
+
+.object-panel-msg {
+  min-height: 0;
+  font-size: 0.74rem;
+  line-height: 1.4;
+}
+
+.object-panel-msg:empty {
+  display: none;
+}
+
+.object-panel-msg.ok { color: #6ce59f; }
+.object-panel-msg.err { color: #ff7b7b; }
+.object-panel-msg.warn { color: #f3b34c; }
+
+.object-panel-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid #22344f;
+  background: #111b2d;
+  color: #d6e3f5;
+  cursor: pointer;
+  font-size: 0.76rem;
+  align-self: flex-start;
+}
+
+.object-panel-toggle input {
+  cursor: pointer;
+}
+
+.object-panel-channel {
+  border: 1px solid #22344f;
+  background: #0b1424;
+  padding: 0.45rem 0.55rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.18rem;
+}
+
+@media (max-width: 600px) {
+  .object-panel {
+    width: 100vw;
+    border-left: 0;
+  }
+}

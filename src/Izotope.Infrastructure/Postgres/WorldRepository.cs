@@ -158,6 +158,49 @@ public sealed class WorldRepository : IWorldRepository, IMechanicEntityStore
     }
 
     /// <summary>
+    /// Возвращает корабль игрока и все сущности под его управлением (controller_player_id).
+    /// </summary>
+    public async Task<IReadOnlyList<WorldEntityRecord>> GetOwnedEntitiesAsync(
+        long playerId, long shipId, CancellationToken ct = default)
+    {
+        await using var conn = new NpgsqlConnection(_connectionString);
+        await conn.OpenAsync(ct);
+
+        const string sql = """
+            SELECT id, template_name, display_name, x, y, slots::text, blueprint_id, properties::text, state::text, controller_player_id
+            FROM world_entities
+            WHERE id = @shipId OR controller_player_id = @playerId
+            ORDER BY CASE WHEN id = @shipId THEN 0 ELSE 1 END, id
+            """;
+
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("playerId", playerId);
+        cmd.Parameters.AddWithValue("shipId", shipId);
+
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+
+        var results = new List<WorldEntityRecord>();
+        while (await reader.ReadAsync(ct))
+        {
+            results.Add(new WorldEntityRecord
+            {
+                Id = reader.GetInt64(0),
+                TemplateName = reader.GetString(1),
+                DisplayName = reader.GetString(2),
+                X = reader.GetInt64(3),
+                Y = reader.GetInt64(4),
+                SlotsJson = reader.GetString(5),
+                BlueprintId = reader.IsDBNull(6) ? null : reader.GetString(6),
+                Properties = ReadProperties(reader.GetString(7)),
+                State = reader.GetString(8),
+                ControllerPlayerId = reader.IsDBNull(9) ? null : reader.GetInt64(9),
+            });
+        }
+
+        return results;
+    }
+
+    /// <summary>
     /// Возвращает все записи мира (для агрегатов обзора).
     /// </summary>
     public async Task<IReadOnlyList<WorldEntityRecord>> GetAllEntitiesAsync(CancellationToken ct = default)
@@ -479,6 +522,30 @@ public sealed class WorldRepository : IWorldRepository, IMechanicEntityStore
         cmd.Parameters.AddWithValue("id", entityId);
         cmd.Parameters.AddWithValue("key", mechanicKey);
         cmd.Parameters.AddWithValue("json", json);
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    /// <summary>Атомарно обновляет несколько ключей механик в world_entities.state одним UPDATE.</summary>
+    public async Task UpdateMechanicStatesAsync(
+        long entityId, IReadOnlyDictionary<string, string> states, CancellationToken ct = default)
+    {
+        if (states.Count == 0)
+            return;
+
+        await using var conn = new NpgsqlConnection(_connectionString);
+        await conn.OpenAsync(ct);
+
+        var patch = "{" + string.Join(",", states.Select(pair =>
+            JsonSerializer.Serialize(pair.Key) + ":" + pair.Value)) + "}";
+        const string sql = """
+            UPDATE world_entities
+            SET state = COALESCE(state, '{}'::jsonb) || @patch::jsonb
+            WHERE id = @id
+            """;
+
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("id", entityId);
+        cmd.Parameters.AddWithValue("patch", patch);
         await cmd.ExecuteNonQueryAsync(ct);
     }
 

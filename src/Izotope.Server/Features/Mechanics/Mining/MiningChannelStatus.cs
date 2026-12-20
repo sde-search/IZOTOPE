@@ -5,6 +5,7 @@ public sealed class MiningChannelStatus
 {
     public string Key { get; init; } = "";
     public int Tier { get; init; }
+    public bool Enabled { get; init; } = true;
     public bool Covered { get; init; }
     public int EfficiencyPermille { get; init; }
     public uint PowerSubstance { get; init; }

@@ -138,6 +138,7 @@ function installFetch(window, {
   authMe, catalog, constructionPlan, constructionStatus, onConstructionExecute, speedCalc, events,
   craftBlueprints, craftPlan, craftStatus, onCraftExecute,
   aiStatus, aiProgram, aiControl, aiClear,
+  ownedObjects, miningStatus, miningSettings,
   shipCargo, shipFuel, serverClock,
   blueprintSamples, worldMap, worldEntity, traitAxes, versionInfo
 }) {
@@ -190,13 +191,44 @@ function installFetch(window, {
     }
 
     if (target.includes('/api/ship/cargo')) {
-      const answer = typeof shipCargo === 'function' ? await shipCargo(target) : shipCargo;
+      const answer = typeof shipCargo === 'function' ? await shipCargo(target, opts) : shipCargo;
       return jsonResponse(true, answer || { lines: [], capacity: '0', used: '0' });
     }
 
     if (target.includes('/api/ship/fuel')) {
-      const answer = typeof shipFuel === 'function' ? await shipFuel(target) : shipFuel;
+      const answer = typeof shipFuel === 'function' ? await shipFuel(target, opts) : shipFuel;
       return jsonResponse(true, answer || {});
+    }
+
+    if (target.includes('/api/mechanics/objects') && method === 'GET') {
+      const answer = typeof ownedObjects === 'function'
+        ? await ownedObjects(target, opts)
+        : ownedObjects;
+      const error = statusError(answer);
+      if (error) return error;
+      return jsonResponse(true, answer || { objects: [] });
+    }
+
+    if (target.includes('/api/mechanics/mining/status') && method === 'GET') {
+      const answer = typeof miningStatus === 'function'
+        ? await miningStatus(target, opts)
+        : miningStatus;
+      const error = statusError(answer);
+      if (error) return error;
+      return jsonResponse(true, answer || { entityId: '', channels: [] });
+    }
+
+    if (target.includes('/api/mechanics/mining/settings')) {
+      const answer = typeof miningSettings === 'function'
+        ? await miningSettings(target, opts, body)
+        : miningSettings;
+      const error = statusError(answer);
+      if (error) return error;
+      return jsonResponse(true, answer || {
+        entityId: body && body.entityId ? String(body.entityId) : '',
+        enabled: !!(body && body.enabled),
+        keys: []
+      });
     }
 
     if (target.includes('/api/turns/clock')) {
@@ -410,6 +442,9 @@ async function createLab(options = {}) {
     aiProgram = null,
     aiControl = null,
     aiClear = null,
+    ownedObjects = null,
+    miningStatus = null,
+    miningSettings = null,
     shipCargo = null,
     shipFuel = null,
     serverClock = null,
@@ -424,14 +459,20 @@ async function createLab(options = {}) {
     beforeScripts = null,
     // jsdom не реализует confirm(): по умолчанию соглашаемся, а тест может отказать.
     confirmResult = true,
+    // Необязательная query-строка страницы (например '?embed=1'); можно задать и в pageFile.
+    query = '',
     settleMs = 300
   } = options;
 
-  const html = fs.readFileSync(path.join(WWWROOT, pageFile), 'utf8');
+  const rawFile = String(pageFile);
+  const qIndex = rawFile.indexOf('?');
+  const pagePath = qIndex >= 0 ? rawFile.slice(0, qIndex) : rawFile;
+  const pageSearch = qIndex >= 0 ? rawFile.slice(qIndex) : '';
+  const html = fs.readFileSync(path.join(WWWROOT, pagePath), 'utf8');
 
   const dom = new JSDOM(html, {
     runScripts: 'dangerously',
-    url: 'http://localhost:5180/' + pageFile
+    url: 'http://localhost:5180/' + pagePath + (query || pageSearch)
   });
 
   const { window } = dom;
@@ -442,6 +483,7 @@ async function createLab(options = {}) {
     authMe, catalog, constructionPlan, constructionStatus, onConstructionExecute, speedCalc, events,
     craftBlueprints, craftPlan, craftStatus, onCraftExecute,
     aiStatus, aiProgram, aiControl, aiClear,
+    ownedObjects, miningStatus, miningSettings,
     shipCargo, shipFuel, serverClock,
     blueprintSamples, worldMap, worldEntity, traitAxes, versionInfo
   });

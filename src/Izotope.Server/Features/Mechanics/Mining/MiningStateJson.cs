@@ -11,6 +11,7 @@ public static class MiningStateJson
     {
         var turn = -1L;
         var progress = UInt128.Zero;
+        var enabled = true;
         if (!string.IsNullOrWhiteSpace(json))
         {
             try
@@ -25,21 +26,36 @@ public static class MiningStateJson
                     if (document.RootElement.TryGetProperty("progress", out var progressElement)
                         && TryReadUInt128(progressElement, out var parsedProgress))
                         progress = parsedProgress;
+
+                    if (document.RootElement.TryGetProperty("enabled", out var enabledElement)
+                        && enabledElement.ValueKind == JsonValueKind.False)
+                        enabled = false;
                 }
             }
             catch (JsonException)
             {
                 turn = -1L;
                 progress = UInt128.Zero;
+                enabled = true;
             }
         }
 
-        return new MiningState(turn, progress % (UInt128)MiningMath.AccumulatorScale);
+        return new MiningState(
+            turn,
+            progress % (UInt128)MiningMath.AccumulatorScale,
+            enabled);
     }
 
     public static string Serialize(long lastTickTurn, UInt128 progress) =>
-        "{\"lastTickTurn\":" + lastTickTurn.ToString(CultureInfo.InvariantCulture)
-        + ",\"progress\":\"" + progress.ToString(CultureInfo.InvariantCulture) + "\"}";
+        Serialize(new MiningState(lastTickTurn, progress, true));
+
+    public static string Serialize(long lastTickTurn, UInt128 progress, bool enabled) =>
+        Serialize(new MiningState(lastTickTurn, progress, enabled));
+
+    public static string Serialize(MiningState state) =>
+        "{\"lastTickTurn\":" + state.LastTickTurn.ToString(CultureInfo.InvariantCulture)
+        + ",\"progress\":\"" + state.Progress.ToString(CultureInfo.InvariantCulture) + "\""
+        + (state.Enabled ? "" : ",\"enabled\":false") + "}";
 
     private static bool TryReadInt64(JsonElement element, out long value)
     {

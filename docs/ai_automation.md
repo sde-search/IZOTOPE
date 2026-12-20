@@ -29,10 +29,21 @@ JSON-программа (`AiProgram`): `name` (≤ 80 символов), `repeat
 
 Доступ: свой корабль игрока или сущность с `controller_player_id == player_id` (иначе `403`); ошибки `400/401/403/404/503` в общем стиле.
 
+## API объектов и добычи (`[Добавлено 2026-12-20]`)
+
+- `GET /api/mechanics/objects` (Bearer) — свои сущности: корабль игрока и все с `controller_player_id == player_id`. Поля: `id` строкой, `name`, `displayName`, `templateName`, `blueprintId`, `x`, `y`, `isShip`, `hasAi`, `hasMining`, `hasCargo`, `mechanics[]` (нормализованные ключи свойств). Используется `/ai.html` (фильтр `hasAi`) и картой (список «Мои объекты»).
+- `PUT /api/mechanics/mining/settings` (Bearer + `Idempotency-Key`, `{entityId?, enabled}`) — выключает/включает добычу экземпляра у всех его свойств `mining.t1/t2/t3`; состояние пишется атомарно (`WorldRepository.UpdateMechanicStatesAsync`), сохраняя `lastTickTurn`/`progress`. При `enabled=false` `MiningMechanicBase.OnTickAsync` не переносит вещество и не двигает прогресс (часы простоя не догоняются), а `GET /api/mechanics/mining/status` отдаёт `enabled:false` и причину `disabled` в `blockedReasons`. Ошибки: 400 (нет `Idempotency-Key`/`enabled`, нет свойств mining), 401, 403 (чужая сущность), 404, 503.
+- `GET /api/ship/cargo?entityId=...` и `GET /api/ship/fuel?entityId=...` (Bearer) — трюм и топливо указанной своей сущности; без параметра — корабль игрока. Проверка владения: 400/403/404.
+
 ## Интерфейс
 
+`[Изменено 2026-12-20]` См. план `Documents/plans/2026-12-20_12-51_object_panel_and_ai_objects.md`.
+
 - `/ai.html` — выбор сущности, статус, список автоматизируемых свойств, редактор шагов (полёт к X/Y, добыча, ожидание), имя/повтор/включение, кнопки «Сохранить и запустить», «Пауза», «Продолжить», «Перезапустить», «Очистить программу».
+- Секция «Мои объекты с ИИ» (`#aiObjects`) загружает `GET /api/mechanics/objects` и показывает только объекты с `hasAi: true`; клик по объекту подставляет его `id` и загружает статус/программу. Пустой список — «Нет объектов со свойством ИИ.», ошибка загрузки не ломает страницу.
+- Режим встраивания `/ai.html?entityId=...&embed=1` добавляет `body.ai-embed` и скрывает шапку страницы (используется панелью объекта на карте).
 - Ссылки «ИИ» добавлены на карту, мостик и страницу конструкторов; из карточки выбранной цели на карте открывается `/ai.html?entityId=...`.
+- Панель объекта на `/map.html` (`object-panel.js|css`): в HUD список «Мои объекты» (`#myObjectsSelect`), в карточке выбранной цели кнопка «Настройки объекта» (для своего объекта; для чужого — «Обзор объекта»). Вкладки: «Обзор» (`GET /api/world/entity/{id}`), «ИИ» (iframe `/ai.html?entityId=...&embed=1`), «Добыча» (`GET /api/mechanics/mining/status?entityId=`, переключатель `PUT /api/mechanics/mining/settings` с `Idempotency-Key`, причины блокировки), «Трюм-Топливо» (`GET /api/ship/cargo|fuel?entityId=`). Доступ к настройкам — только у своих объектов (`controller_player_id`), для чужих вкладки показывают «объект не ваш».
 
 ## Python/MCP-клиент
 

@@ -45,6 +45,8 @@ public static class MiningEndpoints
             return Results.Ok(await service.BuildAsync(entity, attached, ct));
         });
 
+        app.MapMiningSettingsEndpoints();
+
         return app;
     }
 

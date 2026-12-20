@@ -21,6 +21,7 @@ public static class CargoEndpoint
     {
         app.MapGet("/api/ship/cargo", async (
             HttpContext http,
+            string? entityId,
             WorldRepository world,
             ShipStatsProvider shipStats,
             PropertyFileStore properties,
@@ -30,7 +31,20 @@ public static class CargoEndpoint
             if (http.Items["Player"] is not AuthenticatedPlayer player)
                 return Results.Unauthorized();
 
-            var record = await world.GetEntityWithSlotsAsync(player.ShipEntityId, ct);
+            var shipId = player.ShipEntityId;
+            WorldEntityRecord? record = null;
+            if (!string.IsNullOrWhiteSpace(entityId))
+            {
+                if (!TryResolveEntityId(entityId, out var requestedId))
+                    return Results.BadRequest(new { error = "entityId: нужен EntityId строкой." });
+                record = await world.GetEntityWithSlotsAsync(requestedId, ct);
+                var denied = CheckEntityAccess(requestedId, player, record);
+                if (denied != null)
+                    return denied;
+                shipId = requestedId;
+            }
+
+            record ??= await world.GetEntityWithSlotsAsync(shipId, ct);
             var node = BlueprintSerializer.Deserialize(record?.SlotsJson);
             var installed = node == null
                 ? new Dictionary<LedgerId, UInt128>()
@@ -48,14 +62,14 @@ public static class CargoEndpoint
                     .ToList();
             var resolved = CargoCapacity.Resolve(
                 attached, hullCapacity, Izotope.Core.Mechanics.Randomizer.Default,
-                (ulong)player.ShipEntityId);
+                (ulong)shipId);
             var capacity = resolved.Capacity;
 
             var balances = new Dictionary<LedgerId, UInt128>();
             var ledger = services.GetService<ILedgerService>();
             if (ledger != null)
             {
-                var ship = new EntityId((ulong)player.ShipEntityId);
+                var ship = new EntityId((ulong)shipId);
                 var accounts = SubstanceLedgers.AllSubstances
                     .Select(id => AccountId.From(ship, id))
                     .ToList();
@@ -67,7 +81,7 @@ public static class CargoEndpoint
                 }
             }
 
-            var stats = await shipStats.GetShipStatsAsync(player.ShipEntityId, ct);
+            var stats = await shipStats.GetShipStatsAsync(shipId, ct);
             var protium = balances.GetValueOrDefault(SubstanceLedgers.Protium);
             var fuel = protium < stats.TankCapacity ? protium : stats.TankCapacity;
             var stacks = CargoBook.Stacks(balances, installed, fuel);
@@ -89,5 +103,39 @@ public static class CargoEndpoint
         });
 
         return app;
+    }
+
+    public static bool TryResolveEntityId(string? raw, out long entityId)
+    {
+        entityId = 0;
+        if (string.IsNullOrWhiteSpace(raw))
+            return false;
+
+        if (!ulong.TryParse(raw.Trim(), out var requested)
+            || requested == 0
+            || requested > (ulong)long.MaxValue)
+            return false;
+
+        entityId = (long)requested;
+        return true;
+    }
+
+    public static IResult? CheckEntityAccess(
+        long entityId,
+        AuthenticatedPlayer player,
+        WorldEntityRecord? entity)
+    {
+        if (entity == null)
+            return Results.NotFound(new { error = "Сущность не найдена." });
+
+        if (entityId != player.ShipEntityId
+            && entity.ControllerPlayerId != player.PlayerId)
+        {
+            return Results.Json(
+                new { error = "Нет доступа к сущности." },
+                statusCode: 403);
+        }
+
+        return null;
     }
 }

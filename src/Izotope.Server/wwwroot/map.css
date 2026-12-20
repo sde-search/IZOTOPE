@@ -51,6 +51,15 @@ body.map-page {
   text-decoration: underline;
 }
 
+#objectPanelBtn {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  font-family: inherit;
+  text-align: left;
+}
+
 .map-toolbar {
   display: flex;
   flex-wrap: wrap;

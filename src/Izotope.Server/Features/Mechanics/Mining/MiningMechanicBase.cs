@@ -33,6 +33,8 @@ public abstract class MiningMechanicBase : IAsyncTurnMechanic
         CancellationToken ct = default)
     {
         var state = MiningStateJson.Parse(runtime.StateJson);
+        if (!state.Enabled)
+            return [];
         if (state.LastTickTurn >= runtime.Turn)
             return [];
 
@@ -92,7 +94,7 @@ public abstract class MiningMechanicBase : IAsyncTurnMechanic
                 new SetStateEffect(
                     runtime.EntityId,
                     Key,
-                    MiningStateJson.Serialize(runtime.Turn, state.Progress)),
+                    MiningStateJson.Serialize(new MiningState(runtime.Turn, state.Progress, state.Enabled))),
                 new DeleteEntityEffect(new EntityId((ulong)target.Target.Id)),
             ];
         }
@@ -125,7 +127,7 @@ public abstract class MiningMechanicBase : IAsyncTurnMechanic
                 ? [new SetStateEffect(
                     runtime.EntityId,
                     Key,
-                    MiningStateJson.Serialize(runtime.Turn, newProgress))]
+                    MiningStateJson.Serialize(new MiningState(runtime.Turn, newProgress, state.Enabled)))]
                 : [];
         }
 
@@ -139,7 +141,7 @@ public abstract class MiningMechanicBase : IAsyncTurnMechanic
             new SetStateEffect(
                 runtime.EntityId,
                 Key,
-                MiningStateJson.Serialize(runtime.Turn, newProgress)),
+                MiningStateJson.Serialize(new MiningState(runtime.Turn, newProgress, state.Enabled))),
         };
 
         if (available == amount
