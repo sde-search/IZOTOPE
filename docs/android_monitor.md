@@ -92,27 +92,30 @@ bash scripts/build-android-apk.sh
 - `IZOTOPE_APK_OVERWRITE=1` — разрешить перезапись существующего файла версии;
 - `VERSION_NAME`, `VERSION_CODE` — по умолчанию `0.0.<git rev-list --count HEAD>`.
 
-### Публикация в Gitea Releases
+### Автоматическая сборка и публикация в Gitea Releases (CI/CD)
 
-1. Сборка складывает APK в `artifacts/android/izotope-monitor-<version>.apk` (gitignored).
-2. Для автоматической публикации скопируй файл на host-runner (сервер `192.168.1.105`) в `/opt/izotope/android/izotope-monitor-<version>.apk`:
-   ```bash
-   scp artifacts/android/izotope-monitor-0.0.315.apk \
-     ~/.ssh/HOR-DOM ... # см. доступ к серверу в AGENTS.md
-   ```
-   (на сервере: `mkdir -p /opt/izotope/android` и файл с тем же именем).
-3. Поставь и запушь тег версии (workflow `.gitea/workflows/android-release.yml` сработает на `push.tags: android-v*`):
-   ```bash
-   git tag android-v0.0.315
-   git push local android-v0.0.315
-   ```
-   Workflow берёт `/opt/izotope/android/izotope-monitor-0.0.315.apk`, создаёт (или находит) релиз `android-v0.0.315` и загружает ассет через `scripts/publish-android-apk.sh` с `secrets.GITHUB_TOKEN`. Повторный запуск для того же тега/ассета идемпотентен и файл не дублирует.
-4. Страница релиза: `http://192.168.1.105:3030/enot/IZOTOPE/releases/tag/android-v<version>`; APK доступен как ассет релиза. Проверено на теге `android-v0.0.315`: workflow `Android APK release` завершился успешно, релиз и ассет `izotope-monitor-0.0.315.apk` созданы. Также можно опубликовать вручную с токеном:
-   ```bash
-   GITEA_TOKEN=... bash scripts/publish-android-apk.sh artifacts/android/izotope-monitor-0.0.315.apk android-v0.0.315
-   ```
-   (`GITEA_URL` по умолчанию `http://192.168.1.105:3030`, `GITEA_REPO` — `enot/IZOTOPE`; токен в git не хранить).
-5. Ручной запуск workflow: `Android APK release` → `workflow_dispatch` с полем `version` (без `android-v`).
+Workflow `.gitea/workflows/android-release.yml` запускается автоматически на **push в ветку `feature/cursor-android-monitor`** (и вручную `workflow_dispatch`):
+
+1. `actions/checkout@v4` с `fetch-depth: 0` (нужен полный счётчик коммитов для версии).
+2. Runner `izotope-host` считает версию `0.0.<git rev-list --count HEAD>`, собирает APK командой `bash scripts/build-android-apk.sh` в `artifacts/android/izotope-monitor-<version>.apk`.
+3. `scripts/publish-android-apk.sh` с `secrets.GITHUB_TOKEN` создаёт (или переиспользует) релиз `android-v<version>` с `target_commitish = GITHUB_SHA` и загружает APK-ассет; повторный запуск для того же коммита идемпотентен.
+4. Страница релиза: `http://192.168.1.105:3030/enot/IZOTOPE/releases/tag/android-v<version>`; ассет `izotope-monitor-<version>.apk` доступен для скачивания.
+
+Что должно быть на host-runner вне git (установлено на `192.168.1.105`):
+
+- `~/.cache/izotope-android-tools/{jdk,sdk}` — JDK 21 + Android SDK (`platforms;android-35`, `build-tools;35.0.0`), ~783 МБ;
+- `~/.izotope-android/izotope-monitor.keystore` и `~/.izotope-android/keystore.pass` (chmod 600) — тот же keystore, что и для локальных APK, иначе обновления не установятся поверх существующего приложения;
+- на сервере уже есть `zip`, `unzip`, `openssl`, `python3`, `curl`.
+
+Локальная сборка (`bash scripts/build-android-apk.sh`) по-прежнему пишет версионированный APK в `artifacts/android/` (gitignored) и не перезаписывает существующую версию. Ручная публикация готового APK с токеном:
+
+```bash
+GITEA_TOKEN=... bash scripts/publish-android-apk.sh artifacts/android/izotope-monitor-0.0.315.apk android-v0.0.315
+```
+
+(`GITEA_URL` по умолчанию `http://192.168.1.105:3030`, `GITEA_REPO` — `enot/IZOTOPE`; токен в git не хранить). Проверено на теге `android-v0.0.315`: workflow `Android APK release` создал релиз и загрузил ассет; после перевода workflow на автозапуск по push каждый новый коммит ветки получает свой релиз `android-v<version>`.
+
+Раньше использовавшаяся ручная схема «скопировать APK в `/opt/izotope/android/` и запушить тег `android-v*`» больше не нужна для релиза (workflow сам собирает APK из исходников); старые файлы в `/opt/izotope/android/` оставлены как архив.
 
 Keystore и пароль создаются один раз вне git:
 

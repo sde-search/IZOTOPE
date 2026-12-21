@@ -35,8 +35,9 @@
 
 - Папка `artifacts/android/` в корне проекта добавлена в `.gitignore` (`/artifacts/`); APK не коммитятся, имена версионированные: `izotope-monitor-<version>.apk` (например `izotope-monitor-0.0.314.apk`, `0.0.315.apk`).
 - `scripts/build-android-apk.sh` пишет APK в `artifacts/android/izotope-monitor-<version>.apk`; повторная сборка той же версии блокируется, если не задан `IZOTOPE_APK_OVERWRITE=1` (или новый `VERSION_NAME`/`OUT_APK`).
-- Публикация: `scripts/publish-android-apk.sh` (Gitea API, `GITEA_TOKEN`, идемпотентно) + workflow `.gitea/workflows/android-release.yml` (push тега `android-v<version>` или `workflow_dispatch` с `version`; APK ожидается в `/opt/izotope/android/izotope-monitor-<version>.apk` на host-runner). Релиз доступен по `http://192.168.1.105:3030/enot/IZOTOPE/releases/tag/android-v<version>`.
-- Проверено на теге `android-v0.0.315`: workflow `Android APK release` завершился успешно, релиз и ассет созданы; локальные версии `0.0.314` и `0.0.315` лежат в `/home/pppo/SYNC/SYNC/IZOTOPE/artifacts/android/` (папка в `.gitignore`).
+- CI/CD: workflow `.gitea/workflows/android-release.yml` запускается на **push в `feature/cursor-android-monitor`** (и `workflow_dispatch`): checkout `fetch-depth: 0`, версия `0.0.<count>`, сборка на host-runner через `scripts/build-android-apk.sh`, публикация `scripts/publish-android-apk.sh` с `secrets.GITHUB_TOKEN` и `target_commitish=GITHUB_SHA` (идемпотентно).
+- На сервере `192.168.1.105` вне git: `~/.cache/izotope-android-tools` (JDK 21 + Android SDK `platforms;android-35`, `build-tools;35.0.0`, ~783 МБ) и `~/.izotope-android` (keystore+пароль chmod 600, тот же, что локально). Старый каталог `/opt/izotope/android` с APK 0.0.314/0.0.315 оставлен как архив; для автосборки больше не нужен.
+- Релиз доступен по `http://192.168.1.105:3030/enot/IZOTOPE/releases/tag/android-v<version>`; ручная публикация — `GITEA_TOKEN=... bash scripts/publish-android-apk.sh <apk> android-v<version>`.
 ## NPC-цивилизации — проект (`[Добавлено 2026-12-21]`)
 
 Документ: `docs/npc_civilizations.md` (код не написан; `Documents/planetary_civilizations.md` помечен как исторический).

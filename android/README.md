@@ -31,12 +31,11 @@ bash scripts/build-android-apk.sh
 Keystore и пароль создаются один раз в `$HOME/.izotope-android/` (вне git).
 Переменные: `IZOTOPE_APK_DIR`, `OUT_APK`, `BUILD_DIR`, `VERSION_NAME`, `VERSION_CODE`, `IZOTOPE_APK_OVERWRITE`.
 
-## Публикация в Gitea Releases
+## Публикация в Gitea Releases (CI/CD)
 
-1. Скопировать APK на сервер в `/opt/izotope/android/izotope-monitor-<version>.apk`.
-2. Поставить и запушить тег `android-v<version>` в Gitea (`local`).
-3. Workflow `.gitea/workflows/android-release.yml` создаст релиз `android-v<version>` и прикрепит APK (идемпотентно, через `scripts/publish-android-apk.sh` и `secrets.GITHUB_TOKEN`).
-4. Ручной вариант: `GITEA_TOKEN=... bash scripts/publish-android-apk.sh <apk> android-v<version>`.
+- Автоматически: workflow `.gitea/workflows/android-release.yml` на **push в `feature/cursor-android-monitor`** (или `workflow_dispatch`) сам собирает APK на host-runner и создаёт релиз `android-v<version>` с ассетом `izotope-monitor-<version>.apk`.
+- На runner вне git должны быть JDK/SDK в `~/.cache/izotope-android-tools` и тот же keystore с паролем в `~/.izotope-android` (chmod 600).
+- Ручная публикация готового локального APK: `GITEA_TOKEN=... bash scripts/publish-android-apk.sh <apk> android-v<version>`.
 
 Ссылка на релиз: `http://192.168.1.105:3030/enot/IZOTOPE/releases/tag/android-v<version>`.
 

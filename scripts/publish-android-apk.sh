@@ -56,11 +56,14 @@ code="$(api_call GET "/api/v1/repos/$REPO/releases/tags/$TAG" "$TMP_DIR/release.
 if [[ "$code" == "200" ]]; then
   release_id="$(json_get "$TMP_DIR/release.json" 'd["id"]')"
 elif [[ "$code" == "404" ]]; then
-  python3 - "$TMP_DIR/payload.json" "$TAG" "$TITLE" "$BODY" <<'PY'
+  python3 - "$TMP_DIR/payload.json" "$TAG" "$TITLE" "$BODY" "${GITEA_RELEASE_TARGET:-${GITHUB_SHA:-}}" <<'PY'
 import json, sys
-out, tag, title, body = sys.argv[1:5]
+out, tag, title, body, target = sys.argv[1:6]
+payload = {"tag_name": tag, "name": title, "body": body, "draft": False, "prerelease": False}
+if target:
+    payload["target_commitish"] = target
 with open(out, "w", encoding="utf-8") as f:
-    json.dump({"tag_name": tag, "name": title, "body": body, "draft": False, "prerelease": False}, f)
+    json.dump(payload, f)
 PY
   code="$(api_call POST "/api/v1/repos/$REPO/releases" "$TMP_DIR/release.json" \
     -H 'Content-Type: application/json' --data-binary "@$TMP_DIR/payload.json" || true)"
