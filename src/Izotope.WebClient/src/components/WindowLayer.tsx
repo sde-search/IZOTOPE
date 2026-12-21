@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { useAppStore } from '../store';
-import { MODULE_DEFS, type ModuleId } from '../windows/WindowManager';
+import { MODULE_DEFS, topWindowId, type ModuleId } from '../windows/WindowManager';
 import { MAX_ZOOM, MIN_ZOOM } from '../radar/panMath';
 import { FloatingWindow, type WindowZoomOverride } from './FloatingWindow';
 import { ShipStatusPanel } from './ShipStatusPanel';
@@ -107,6 +107,7 @@ export function WindowLayer() {
     onReset: () => setMapZoom(1),
     format: (value) => `×${value.toFixed(2)}`,
   }), [mapZoom, stepMapZoom, setMapZoom]);
+  const topId = topWindowId(windows);
 
   return (
     <div className="window-layer" aria-label="Модульные мини-окна">
@@ -120,6 +121,7 @@ export function WindowLayer() {
             title={title}
             win={win}
             viewport={viewport}
+            focused={topId === id}
             attrs={id === 'antenna' ? antennaAttrs : undefined}
             disableContentZoom={id === 'map'}
             zoomOverride={id === 'map' ? mapZoomOverride : undefined}

@@ -27,6 +27,7 @@ export function ShipStatusPanel() {
   const pending = useAppStore((s) => s.pending);
   const saveMiningSettings = useAppStore((s) => s.saveMiningSettings);
   const aiControl = useAppStore((s) => s.aiControl);
+  const stopCourse = useAppStore((s) => s.stopCourse);
   const setAudioCue = useAppStore((s) => s.setAudioCue);
 
   const [now, setNow] = useState(() => Date.now());
@@ -107,6 +108,7 @@ export function ShipStatusPanel() {
 
   const miningBusy = busy === 'mining' || pending.some((item) => item.label === 'Настройки добычи');
   const aiBusy = busy === 'ai';
+  const stoppingPending = pending.some((item) => item.label === 'Остановка корабля');
 
   const toggleMining = async () => {
     if (!entityId || !focusMining) return;
@@ -158,7 +160,10 @@ export function ShipStatusPanel() {
         clockTurn={clock?.currentTurn ?? null}
         inTransit={inTransit}
         etaSeconds={etaSeconds}
-        busy={!entityId}
+        busy={!entityId || stoppingPending}
+        aiRunning={aiRunning}
+        onStop={entityId ? () => stopCourse(entityId) : undefined}
+        onPauseAi={entityId ? () => aiControl(entityId, 'pause') : undefined}
       />
       <ShipFuelSection
         fuel={fuel}

@@ -6,6 +6,7 @@ import type {
   MiningStatus, OwnedObject, PlayerMe, PolarContact, PolarEcho, PolarSnapshot, PolarWave,
   PropertyCatalogItem, PulseResponse, RadarContactDetails, ShipBlueprintNode,
   SubstanceRow, TurnClock, WorldOverview,
+  StopNavigationResponse,
 } from './types';
 
 export const api = {
@@ -113,6 +114,12 @@ export const api = {
         body: { entityId, headingDeg, hours },
       },
     ),
+  stopNavigation: (entityId: string, idempotencyKey: string) =>
+    request<StopNavigationResponse>('/api/navigation/stop', {
+      method: 'POST',
+      idempotencyKey,
+      body: { entityId },
+    }),
   pulse: (entityId: string, angleStart: number, angleEnd: number, idempotencyKey: string) =>
     request<PulseResponse>('/api/scan/pulse', {
       method: 'POST',

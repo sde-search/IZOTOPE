@@ -31,13 +31,14 @@ interface Props {
   attrs?: Record<string, string>;
   disableContentZoom?: boolean;
   zoomOverride?: WindowZoomOverride;
+  focused?: boolean;
   children: ReactNode;
 }
 
 /** Перетаскиваемое независимое мини-окно поверх рабочего стола с сеткой. */
 export function FloatingWindow({
   id, title, win, viewport, onFocus, onClose, onMove, onResize,
-  onStepScale, onResetScale, attrs, disableContentZoom = false, zoomOverride, children,
+  onStepScale, onResetScale, attrs, disableContentZoom = false, zoomOverride, focused = false, children,
 }: Props) {
   const sectionRef = useRef<HTMLElement | null>(null);
   const dragRef = useRef<{ dx: number; dy: number } | null>(null);
@@ -81,6 +82,7 @@ export function FloatingWindow({
       ref={sectionRef}
       className="floating-window"
       data-window-id={id}
+      data-focused={focused ? 'true' : 'false'}
       {...attrs}
       style={{
         left: win.x,

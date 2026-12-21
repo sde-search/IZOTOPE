@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { api } from './api/endpoints';
 import { AuthError, loginWithKey, resolveSession, setApiKey } from './api/client';
-import { ApiError, type AiProgram, type AntennaStatus, type CargoState, type EntityDetails, type FuelState, type OwnedObject, type PlayerMe, type PolarContact, type PolarEcho, type PolarSnapshot, type PolarWave, type PulseResponse, type SubstanceRow, type TurnClock, type WorldOverview } from './api/types';
+import { ApiError, type AiProgram, type AntennaStatus, type CargoState, type EntityDetails, type FuelState, type OwnedObject, type PlayerMe, type PolarContact, type PolarEcho, type PolarSnapshot, type PolarWave, type PulseResponse, type StopNavigationResponse, type SubstanceRow, type TurnClock, type WorldOverview } from './api/types';
 import { PendingTable, type PendingCommand } from './api/pending';
 import { generateIdempotencyKey } from './realtime/idempotency';
 import type { ConnectionStatus, RealtimeEnvelope, TickBundleEnvelope } from './realtime/signalr';
@@ -248,6 +248,7 @@ export interface AppState {
   pumpTank: (entityId: string, direction: 'to_tank' | 'to_cargo', amount: string) => Promise<void>;
   setCourse: (glyph: string, entityId?: string) => Promise<void>;
   setHeading: (headingDeg: number, hours: number, entityId?: string) => Promise<void>;
+  stopCourse: (entityId?: string) => Promise<StopNavigationResponse | null>;
   sendPulse: (angleStart: number, angleEnd: number, entityId?: string) => Promise<PulseResponse | null>;
   sendChat: (message: string, angleStart: number, angleEnd: number, entityId?: string) => Promise<void>;
   saveMiningSettings: (
@@ -868,6 +869,22 @@ export const useAppStore = create<AppState>()((set, get) => {
         void get().refreshFuel();
         return result;
       });
+    },
+
+    stopCourse: async (entityId) => {
+      const id = entityId ?? get().selectedEntityId;
+      if (!id) return null;
+      const result = await runCommand('Остановка корабля', (key) => api.stopNavigation(id, key));
+      if (result) {
+        pushLive('stop', `Корабль остановлен: сожжено ${result.fuelBurned} топлива, шлак ${result.slagProduced}`);
+        triggerOsc('danger');
+        void get().refreshRadar();
+        void get().refreshFuel();
+        void get().refreshCargo();
+        void get().refreshObjects();
+        return result;
+      }
+      return null;
     },
 
     sendPulse: async (angleStart, angleEnd, entityId) => {

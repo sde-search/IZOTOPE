@@ -247,6 +247,15 @@ export interface PulseResponse {
   energyCostStub?: string;
 }
 
+export interface StopNavigationResponse {
+  entityId: string;
+  mode: 'idle';
+  fuelBurned: string;
+  slagProduced: string;
+  fillAfter: string;
+  cargoProtiumAfter: string;
+}
+
 export interface FuelState {
   protium: string;
   tankCapacity: string;

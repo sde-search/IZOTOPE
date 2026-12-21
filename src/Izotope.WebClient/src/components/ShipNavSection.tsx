@@ -4,6 +4,7 @@ import { useAppStore } from '../store';
 import { formatUInt128 } from '../realtime/bigint';
 import { formatEta, observerSpeedView } from '../radar/shipStatusMath';
 import { GlyphTag } from './GlyphTag';
+import { StopShipConfirm } from './StopShipConfirm';
 
 interface Props {
   observer: PolarObserver | null;
@@ -11,21 +12,50 @@ interface Props {
   inTransit: boolean;
   etaSeconds: bigint | null;
   busy: boolean;
+  aiRunning?: boolean;
+  onStop?: () => Promise<unknown> | void;
+  onPauseAi?: () => Promise<unknown> | void;
 }
 
-export function ShipNavSection({ observer, clockTurn, inTransit, etaSeconds, busy }: Props) {
+export function ShipNavSection({
+  observer, clockTurn, inTransit, etaSeconds, busy,
+  aiRunning = false, onStop, onPauseAi,
+}: Props) {
   const glyphDraft = useAppStore((s) => s.glyphDraft);
   const setGlyphDraft = useAppStore((s) => s.setGlyphDraft);
   const setHighlightGlyph = useAppStore((s) => s.setHighlightGlyph);
   const setCourse = useAppStore((s) => s.setCourse);
   const entityId = useAppStore((s) => s.selectedEntityId);
+  const fuel = useAppStore((s) => s.fuel);
+  const stopCourse = useAppStore((s) => s.stopCourse);
   const [courseDraft, setCourseDraft] = useState(() => glyphDraft);
   const [headingDraft, setHeadingDraft] = useState('');
   const [hoursDraft, setHoursDraft] = useState('');
+  const [stopConfirm, setStopConfirm] = useState(false);
+  const [stopSubmitting, setStopSubmitting] = useState(false);
 
   useEffect(() => {
     setCourseDraft(glyphDraft);
   }, [glyphDraft]);
+
+  useEffect(() => {
+    if (!inTransit) setStopConfirm(false);
+  }, [inTransit]);
+
+  const confirmStop = async (pauseAi: boolean) => {
+    if (stopSubmitting) return;
+    setStopSubmitting(true);
+    try {
+      if (pauseAi && aiRunning && onPauseAi) await onPauseAi();
+      if (onStop) await onStop();
+      else if (entityId) await stopCourse(entityId);
+    } catch {
+      // ошибка команды уже записана в live-лог store
+    } finally {
+      setStopSubmitting(false);
+      setStopConfirm(false);
+    }
+  };
 
   const submitCourse = () => {
     const glyph = courseDraft.trim();
@@ -84,6 +114,24 @@ export function ShipNavSection({ observer, clockTurn, inTransit, etaSeconds, bus
         <span>ETA</span>
         <b>{inTransit || (observer?.remainingDistance && observer.remainingDistance !== '0') ? formatEta(etaSeconds) : formatEta(0n)}</b>
       </div>
+      {inTransit && (
+        stopConfirm ? (
+          <StopShipConfirm
+            fuel={fuel}
+            aiRunning={aiRunning}
+            submitting={stopSubmitting}
+            onConfirm={(pauseAi) => void confirmStop(pauseAi)}
+            onCancel={() => setStopConfirm(false)}
+          />
+        ) : (
+          <button
+            type="button"
+            className="btn stop-ship-btn full"
+            disabled={busy || stopSubmitting}
+            onClick={() => setStopConfirm(true)}
+          >ОСТАНОВИТЬ КОРАБЛЬ</button>
+        )
+      )}
       <div className="ship-course-row">
         <input
           className="text-input mono small"
@@ -93,7 +141,11 @@ export function ShipNavSection({ observer, clockTurn, inTransit, etaSeconds, bus
           onKeyDown={(event) => { if (event.key === 'Enter') submitCourse(); }}
         />
         <button className="btn small" disabled={busy || !entityId || !courseDraft.trim()} onClick={submitCourse}>КУРС</button>
-        <button className="btn small ghost" onClick={resetCourseDraft}>СБРОС</button>
+        <button
+          className="btn small ghost"
+          title="Очистить черновик курса"
+          onClick={resetCourseDraft}
+        >ОЧИСТИТЬ</button>
       </div>
       <div className="ship-heading-row">
         <input

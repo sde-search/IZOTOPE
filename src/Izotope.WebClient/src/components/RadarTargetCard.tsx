@@ -20,6 +20,7 @@ import {
 import { useAppStore } from '../store';
 import { SubstanceName } from './SubstanceName';
 import { GlyphTag } from './GlyphTag';
+import { StopShipConfirm } from './StopShipConfirm';
 
 interface Props {
   target: RadarTarget;
@@ -44,12 +45,16 @@ export function RadarTargetCard({ target, observer, fuel, busy = false, onCourse
   const [error, setError] = useState('');
   const [open, setOpen] = useState<Record<SpoilerKey, boolean>>({ fuel: false, cargo: false, composition: false });
   const [now, setNow] = useState(() => Date.now());
+  const [stopConfirm, setStopConfirm] = useState(false);
+  const [stopSubmitting, setStopSubmitting] = useState(false);
   const timeOffsetMs = useAppStore((s) => s.timeOffsetMs);
+  const stopCourse = useAppStore((s) => s.stopCourse);
 
   useEffect(() => {
     setDetails(null);
     setError('');
     setOpen({ fuel: false, cargo: false, composition: false });
+    setStopConfirm(false);
     if (!target.entityId || !observer?.entityId) return;
     let cancelled = false;
     const entityId = target.entityId;
@@ -98,6 +103,19 @@ export function RadarTargetCard({ target, observer, fuel, busy = false, onCourse
   const name = details?.name || kindLabel || 'Объект';
   const speedUnit = observer?.speedUnit ?? 'ед./ч';
   const toggle = (key: SpoilerKey) => setOpen((prev) => ({ ...prev, [key]: !prev[key] }));
+  const stopEntityId = target.entityId ?? observer?.entityId ?? null;
+  const confirmStop = async () => {
+    if (stopSubmitting || !stopEntityId) return;
+    setStopSubmitting(true);
+    try {
+      await stopCourse(stopEntityId);
+    } catch {
+      // ошибка команды уже записана в live-лог store
+    } finally {
+      setStopSubmitting(false);
+      setStopConfirm(false);
+    }
+  };
 
   const navStatus = navigation?.isDrifting
     ? { label: 'ДРЕЙФ', tone: 'danger' }
@@ -162,6 +180,23 @@ export function RadarTargetCard({ target, observer, fuel, busy = false, onCourse
             <span>Остаток</span>
             <b>{formatUInt128(navigation.remainingDistance)}</b>
           </div>
+          {isSelf && Boolean(navigation.inTransit || observer?.inTransit) && (
+            stopConfirm ? (
+              <StopShipConfirm
+                fuel={fuel}
+                submitting={stopSubmitting}
+                onConfirm={() => { void confirmStop(); }}
+                onCancel={() => setStopConfirm(false)}
+              />
+            ) : (
+              <button
+                type="button"
+                className="btn small stop-ship-btn full"
+                disabled={busy || stopSubmitting}
+                onClick={() => setStopConfirm(true)}
+              >ОСТАНОВИТЬ КОРАБЛЬ</button>
+            )
+          )}
         </div>
       )}
 
