@@ -71,6 +71,7 @@ public static class FuelEndpoint
             // Issue #19: protium = fill (весь бак, включая установленную ячейку 101); cargoProtium = остаток сверх fill.
             var fill = FuelTankFill.Resolve(shipRecord?.State, protium, installedProtium, tankCap);
             var cargoProtium = FuelTankFill.CargoProtium(protium, fill);
+            var diagnostics = TankDiagnostics(protium, installedProtium, fill);
             var profile = await fuelProfile.GetAsync(shipId, ct);
             var settings = profile.Settings;
 
@@ -92,6 +93,9 @@ public static class FuelEndpoint
                 protium = fill.ToString(),
                 tankCapacity = tankCap.ToString(),
                 cargoProtium = cargoProtium.ToString(),
+                balanceProtium = diagnostics.BalanceProtium.ToString(),
+                installedCell101 = diagnostics.InstalledCell101.ToString(),
+                freeTankReserve = diagnostics.FreeTankReserve.ToString(),
                 slag = slag.ToString(),
                 inTransit,
                 antennaMode,
@@ -120,6 +124,13 @@ public static class FuelEndpoint
         var materials = BlueprintValidator.FlattenTotalMaterials(node);
         return materials.GetValueOrDefault(SubstanceLedgers.Protium);
     }
+
+    /// <summary>Диагностика бака для UI: сырой баланс 101, установленная ячейка и свободный резерв бака.</summary>
+    public static (UInt128 BalanceProtium, UInt128 InstalledCell101, UInt128 FreeTankReserve) TankDiagnostics(
+        UInt128 balanceProtium,
+        UInt128 installedProtium,
+        UInt128 fill) =>
+        (balanceProtium, installedProtium, FuelTankFill.FreeTankReserve(fill, installedProtium));
 
     public static bool TryResolveEntityId(string? raw, out long entityId)
     {

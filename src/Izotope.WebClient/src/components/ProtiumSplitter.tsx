@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { useAppStore } from '../store';
 import { formatExact, formatUInt128, parseBigInt } from '../realtime/bigint';
 import { substanceIconUrl } from '../api/icons';
@@ -10,6 +10,15 @@ function maxBig(a: bigint, b: bigint): bigint {
 
 function minBig(a: bigint, b: bigint): bigint {
   return a < b ? a : b;
+}
+
+function nonNegative(value: bigint): bigint {
+  return value < 0n ? 0n : value;
+}
+
+interface PumpReason {
+  node: ReactNode;
+  text: string;
 }
 
 /** Компактная перекачка Protium 101 трюм ↔ бак (без дублирования показателей топлива). */
@@ -24,27 +33,70 @@ export function ProtiumSplitter() {
   const [percent, setPercent] = useState(100);
 
   const installed = useMemo(() => {
+    if (typeof fuel?.installedCell101 === 'string') {
+      return nonNegative(parseBigInt(fuel.installedCell101));
+    }
     const line = entityDetails?.composition.find((row) => row.ledgerId === '101');
-    return parseBigInt(line?.amount ?? '0');
-  }, [entityDetails]);
+    return nonNegative(parseBigInt(line?.amount ?? '0'));
+  }, [fuel?.installedCell101, entityDetails]);
 
-  const fill = parseBigInt(fuel?.protium ?? '0');
-  const cargoProtium = parseBigInt(fuel?.cargoProtium ?? '0');
-  const capacity = parseBigInt(fuel?.tankCapacity ?? '0');
-  const freeTank = maxBig(fill - installed, 0n);
-  const cargoUsed = parseBigInt(cargo?.used ?? '0');
-  const cargoCapacity = parseBigInt(cargo?.capacity ?? '0');
+  const fill = nonNegative(parseBigInt(fuel?.protium ?? '0'));
+  const cargoProtium = nonNegative(parseBigInt(fuel?.cargoProtium ?? '0'));
+  const capacity = nonNegative(parseBigInt(fuel?.tankCapacity ?? '0'));
+  const freeTank = typeof fuel?.freeTankReserve === 'string'
+    ? nonNegative(parseBigInt(fuel.freeTankReserve))
+    : maxBig(fill - installed, 0n);
+  const cargoUsed = nonNegative(parseBigInt(cargo?.used ?? '0'));
+  const cargoCapacity = nonNegative(parseBigInt(cargo?.capacity ?? '0'));
   const cargoFree = cargoCapacity > cargoUsed ? cargoCapacity - cargoUsed : 0n;
   const maxMove = direction === 'to_tank'
     ? minBig(cargoProtium, maxBig(capacity - fill, 0n))
     : minBig(freeTank, cargoFree);
-  const amount = (maxMove * BigInt(percent)) / 100n;
+  const amount = nonNegative((maxMove * BigInt(percent)) / 100n);
   const busy = pending.some((item) => item.label.startsWith('Перекачка'));
+
+  const summaryExact = `Бак: ${formatExact(fill)} / ${formatExact(capacity)} · В трюме: ${formatExact(cargoProtium)}`;
+  const detailsExact = `${summaryExact} · свободно в баке ${formatExact(freeTank)}`
+    + ` · установленная ячейка 101 ${formatExact(installed)}`
+    + ` · трюм ${formatExact(cargoUsed)} / ${formatExact(cargoCapacity)}`;
+
+  const reason = useMemo<PumpReason | null>(() => {
+    if (maxMove > 0n) return null;
+    if (direction === 'to_tank') {
+      if (cargoProtium === 0n) {
+        return {
+          node: <>В трюме нет <SubstanceName ledgerId={101} fallbackName="Protium" /></>,
+          text: 'В трюме нет Protium',
+        };
+      }
+      if (fill >= capacity) {
+        const text = `Бак заполнен (${formatUInt128(fill)} / ${formatUInt128(capacity)})`;
+        return { node: text, text };
+      }
+      return { node: 'Перекачка недоступна', text: 'Перекачка недоступна' };
+    }
+    if (fill === 0n) {
+      const text = `Бак пуст (0 / ${formatUInt128(capacity)})`;
+      return { node: text, text };
+    }
+    if (installed > 0n && freeTank === 0n) {
+      const text = `Весь остаток в баке (${formatUInt128(fill)}) зарезервирован установленной ячейкой (${formatUInt128(installed)}) — перекачка недоступна`;
+      return { node: text, text };
+    }
+    if (cargoFree === 0n) {
+      const text = `Трюм переполнен (${formatUInt128(cargoUsed)} / ${formatUInt128(cargoCapacity)})`;
+      return { node: text, text };
+    }
+    return { node: 'Перекачка недоступна', text: 'Перекачка недоступна' };
+  }, [direction, maxMove, fill, capacity, cargoProtium, installed, freeTank, cargoUsed, cargoCapacity, cargoFree]);
 
   const submit = () => {
     if (!entityId || amount <= 0n) return;
     void pumpTank(entityId, direction, amount.toString());
   };
+
+  const disabled = !entityId || busy || amount <= 0n;
+  const buttonTitle = reason?.text ?? (maxMove > 0n && amount <= 0n ? 'Выберите долю > 0%' : undefined);
 
   return (
     <section className="dock-panel splitter-panel compact">
@@ -63,6 +115,9 @@ export function ProtiumSplitter() {
             onClick={() => setDirection('to_cargo')}
           >БАК → ТРЮМ</button>
         </div>
+        <div className="pump-summary" title={detailsExact}>
+          Бак: {formatUInt128(fill)} / {formatUInt128(capacity)} · В трюме: {formatUInt128(cargoProtium)}
+        </div>
         <div className="pump-slider-row">
           <input
             type="range"
@@ -79,8 +134,19 @@ export function ProtiumSplitter() {
           <span className="hint">Доступно: <b title={formatExact(maxMove)}>{formatUInt128(maxMove)}</b></span>
           <span className="amount" title={formatExact(amount)}>{formatUInt128(amount)}</span>
         </div>
+        {reason && (
+          <div className="pump-reason" title={detailsExact}>{reason.node}</div>
+        )}
+        {!reason && maxMove > 0n && amount <= 0n && (
+          <div className="pump-hint">Выберите долю &gt; 0%.</div>
+        )}
         <div className="pump-actions">
-          <button className="btn primary full" disabled={!entityId || busy || amount <= 0n} onClick={submit}>
+          <button
+            className="btn primary full"
+            disabled={disabled}
+            title={buttonTitle}
+            onClick={submit}
+          >
             {busy ? 'ПЕРЕКАЧКА…' : direction === 'to_tank' ? 'В БАК' : 'В ТРЮМ'}
           </button>
         </div>
