@@ -1,7 +1,7 @@
 import type { Graphics } from 'pixi.js';
 import type { PolarScanner, PolarSnapshot } from '../../api/types';
 import type { StarLayer } from '../deepSpace';
-import type { InteractionMode, RadarDragState, RadarTarget } from '../radarTypes';
+import type { RadarDragState, RadarTarget } from '../radarTypes';
 import { beamRange } from '../radarMath';
 import { sceneCenter } from '../panMath';
 import { drawStarField } from './starField';
@@ -19,7 +19,6 @@ export interface SceneRenderInput {
   now: number;
   zoom: number;
   pointer: { nx: number; ny: number };
-  mode: InteractionMode;
   widthDeg: number;
   aimDeg: number;
   drag: RadarDragState | null;
@@ -66,7 +65,7 @@ export function renderDeepSpaceScene(input: SceneRenderInput): { scale: number; 
     input.highlightGlyph,
   );
   drawFlightVector(g, snapshot, cx, cy, scale, width, height);
-  if (input.mode === 'sector' || input.showAimBeam) {
+  if (input.showAimBeam) {
     drawAimBeam(g, cx, cy, scale, input.widthDeg, input.aimDeg, scanner, beamRange);
   }
   drawCourseDrag(g, input.drag, cx, cy, scale, snapshot.observer);

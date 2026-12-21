@@ -20,4 +20,5 @@ export interface RadarDragState {
   hours: number;
 }
 
+/** Легаси-режим переключателя (кнопки удалены в RT-10.2); хранится в store только для совместимости. */
 export type InteractionMode = 'course' | 'sector' | 'inspect';

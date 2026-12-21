@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import type React from 'react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { PolarSnapshot } from '../api/types';
-import type { InteractionMode, RadarDragState, RadarTarget } from '../radar/radarTypes';
+import type { RadarDragState, RadarTarget } from '../radar/radarTypes';
 import {
   bearingFromCenter,
   hoursFromDrag,
@@ -20,7 +20,7 @@ interface Options {
   dragRef: MutableRefObject<RadarDragState | null>;
   panRef: MutableRefObject<PanOffset>;
   onPan: (pan: PanOffset) => void;
-  mode: InteractionMode;
+  scannerOpen: boolean;
   busy: boolean;
   setTarget: (target: RadarTarget | null) => void;
   setDrag: Dispatch<SetStateAction<RadarDragState | null>>;
@@ -30,11 +30,11 @@ interface Options {
   onAim?: (deg: number) => void;
 }
 
-/** Pointer-события глубокого космоса: курс drag, прицел сканера, выбор цели, hover-подпись. */
+/** Pointer-события глубокого космоса: курс (Shift+drag), прицел (при открытом сканере), выбор цели, hover-подпись. */
 export function useRadarInteraction(options: Options) {
   const {
     wrapperRef, snapshotRef, viewportRef, pointerRef, aimRef, dragRef, panRef, onPan,
-    mode, busy, setTarget, setDrag, setHover, hoverRef, onHeading, onAim,
+    scannerOpen, busy, setTarget, setDrag, setHover, hoverRef, onHeading, onAim,
   } = options;
   const [panning, setPanning] = useState(false);
   const panDragRef = useRef<{ startX: number; startY: number; startPan: PanOffset } | null>(null);
@@ -110,35 +110,35 @@ export function useRadarInteraction(options: Options) {
       return;
     }
     if (event.button !== 0) return;
-    if (busy) return;
     const point = localPoint(event);
     updatePointer(point);
     const { cx, cy, scale } = viewportRef.current;
-    if (mode === 'inspect' || mode === 'course') {
-      const hit = hitTest(point.x, point.y);
-      if (hit) { setTarget(hit); return; }
-      if (mode === 'inspect') { setTarget(null); return; }
-    }
-    event.currentTarget.setPointerCapture(event.pointerId);
+    // Hit-test всегда раньше busy и Shift: простой клик (в том числе с Shift) по контакту/эху открывает цель.
+    const hit = hitTest(point.x, point.y);
+    if (hit) { setTarget(hit); return; }
+    if (busy) return;
     const bearing = bearingFromCenter(point.x - cx, point.y - cy);
-    if (mode === 'sector') {
-      aimRef.current = bearing;
-      onAim?.(bearing);
-      dragRef.current = {
-        mode: 'sector', startX: point.x, startY: point.y, x: point.x, y: point.y,
-        bearingDeg: bearing, hours: 0,
+    if (event.shiftKey) {
+      event.currentTarget.setPointerCapture(event.pointerId);
+      const snap = snapshotRef.current;
+      const speed = snap?.observer.maxSpeed ?? 0;
+      const distance = pointerToWorldDistance(point.x - cx, point.y - cy, scale);
+      const next: RadarDragState = {
+        mode: 'course', startX: point.x, startY: point.y, x: point.x, y: point.y,
+        bearingDeg: bearing, hours: hoursFromDrag(distance, speed),
       };
+      dragRef.current = next;
+      setDrag(next);
       return;
     }
-    const snap = snapshotRef.current;
-    const speed = snap?.observer.maxSpeed ?? 0;
-    const distance = pointerToWorldDistance(point.x - cx, point.y - cy, scale);
-    const next: RadarDragState = {
-      mode: 'course', startX: point.x, startY: point.y, x: point.x, y: point.y,
-      bearingDeg: bearing, hours: hoursFromDrag(distance, speed),
+    if (!scannerOpen) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    aimRef.current = bearing;
+    onAim?.(bearing);
+    dragRef.current = {
+      mode: 'sector', startX: point.x, startY: point.y, x: point.x, y: point.y,
+      bearingDeg: bearing, hours: 0,
     };
-    dragRef.current = next;
-    setDrag(next);
   };
 
   const onPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
@@ -228,6 +228,18 @@ export function useRadarInteraction(options: Options) {
     onHeading(bearingFromCenter(point.x - cx, point.y - cy), hoursFromDrag(distance, snap.observer.maxSpeed));
   };
 
+  const onPointerCancel = (event: React.PointerEvent<HTMLDivElement>) => {
+    panDragRef.current = null;
+    setPanning(false);
+    dragRef.current = null;
+    setDrag(null);
+    try {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    } catch {
+      // ignore
+    }
+  };
+
   const onPointerLeave = () => {
     pointerRef.current = { nx: 0, ny: 0 };
     if (hoverRef.current) {
@@ -236,5 +248,5 @@ export function useRadarInteraction(options: Options) {
     }
   };
 
-  return { onPointerDown, onPointerMove, onPointerUp, onPointerLeave, panning };
+  return { onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onPointerLeave, panning };
 }

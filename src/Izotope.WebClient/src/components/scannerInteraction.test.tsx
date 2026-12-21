@@ -1,10 +1,10 @@
-import { act, useRef, useState, type ReactNode } from 'react';
+import { act, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ScannerPanel } from './ScannerPanel';
 import { useRadarInteraction } from '../hooks/useRadarInteraction';
 import { useAppStore } from '../store';
-import type { PolarSnapshot } from '../api/types';
+import type { PolarContact, PolarSnapshot } from '../api/types';
 import type { RadarDragState, RadarTarget } from '../radar/radarTypes';
 import { formatExact, formatUInt128 } from '../realtime/bigint';
 
@@ -36,6 +36,16 @@ const snapshot: PolarSnapshot = {
   echoes: [],
 };
 
+const contactAtZero: PolarContact = {
+  entityId: '33721',
+  glyph: 'g-contact',
+  bearingDeg: 0,
+  distance: 50,
+  explored: true,
+  kind: 'Star',
+  source: 'charted',
+};
+
 let root: ReturnType<typeof createRoot> | null = null;
 let container: HTMLDivElement | null = null;
 const originalRect = HTMLElement.prototype.getBoundingClientRect;
@@ -58,12 +68,13 @@ afterEach(async () => {
   HTMLElement.prototype.getBoundingClientRect = originalRect;
 });
 
-function pointerEvent(x: number, y: number, button = 0, target?: Element) {
+function pointerEvent(x: number, y: number, button = 0, target?: Element, shiftKey = false) {
   return {
     button,
     clientX: x,
     clientY: y,
     pointerId: 1,
+    shiftKey,
     target: target ?? null,
     preventDefault() {},
     stopPropagation() {},
@@ -72,41 +83,77 @@ function pointerEvent(x: number, y: number, button = 0, target?: Element) {
 }
 
 let probeApi: ReturnType<typeof useRadarInteraction>;
+let probeDrag: RadarDragState | null = null;
+let probeDragHistory: Array<RadarDragState | null> = [];
+let probeTarget: RadarTarget | null = null;
+let probePan = { x: 0, y: 0 };
 
 function CourseProbe({
+  scannerOpen = false,
+  busy = false,
   onHeading,
+  onAim,
+  snapshotValue = snapshot,
   children,
 }: {
+  scannerOpen?: boolean;
+  busy?: boolean;
   onHeading: (deg: number, hours: number) => void;
+  onAim?: (deg: number) => void;
+  snapshotValue?: PolarSnapshot;
   children?: ReactNode;
 }) {
   const wrapperRef = useRef<HTMLDivElement | null>(null);
-  const snapshotRef = useRef<PolarSnapshot | null>(snapshot);
+  const snapshotRef = useRef<PolarSnapshot | null>(snapshotValue);
+  snapshotRef.current = snapshotValue;
   const viewportRef = useRef({ cx: 100, cy: 100, scale: 1, width: 200, height: 200, viewRange: 4000 });
   const pointerRef = useRef({ nx: 0, ny: 0 });
   const aimRef = useRef(0);
   const dragRef = useRef<RadarDragState | null>(null);
   const panRef = useRef({ x: 0, y: 0 });
   const hoverRef = useRef<{ glyph: string; x: number; y: number } | null>(null);
-  const [, setTarget] = useState<RadarTarget | null>(null);
-  const [, setDrag] = useState<RadarDragState | null>(null);
+  const [, setTargetState] = useState<RadarTarget | null>(null);
+  const [, setDragState] = useState<RadarDragState | null>(null);
   const [, setHover] = useState<{ glyph: string; x: number; y: number } | null>(null);
+  const setTarget = (target: RadarTarget | null) => {
+    probeTarget = target;
+    setTargetState(target);
+  };
+  const setDrag: Dispatch<SetStateAction<RadarDragState | null>> = (action) => {
+    setDragState((prev) => {
+      const next = typeof action === 'function' ? action(prev) : action;
+      probeDrag = next;
+      probeDragHistory.push(next);
+      dragRef.current = next;
+      return next;
+    });
+  };
   probeApi = useRadarInteraction({
     wrapperRef, snapshotRef, viewportRef, pointerRef, aimRef, dragRef, panRef,
-    onPan: (pan) => { panRef.current = pan; },
-    mode: 'course', busy: false, setTarget, setDrag, setHover, hoverRef,
-    onHeading,
+    onPan: (pan) => { panRef.current = pan; probePan = pan; },
+    scannerOpen, busy, setTarget, setDrag, setHover, hoverRef,
+    onHeading, onAim,
   });
   return <div ref={wrapperRef} style={{ width: 200, height: 200 }}>{children}</div>;
 }
 
-
 describe('radar pointer interaction', () => {
-  it('course mode ignores pointer events on buttons/card and single click without drag, but real drag calls onHeading', async () => {
+  it('opens target card on contact click regardless of scanner, ignores buttons/card, and requires Shift+drag for heading', async () => {
     const headingCalls: Array<[number, number]> = [];
+    const aimCalls: number[] = [];
+    const snapshotWithContact: PolarSnapshot = { ...snapshot, contacts: [contactAtZero] };
+    probeDrag = null;
+    probeDragHistory = [];
+    probeTarget = null;
+
     await act(async () => {
       root!.render(
-        <CourseProbe onHeading={(deg, hours) => headingCalls.push([deg, hours])}>
+        <CourseProbe
+          scannerOpen={false}
+          snapshotValue={snapshotWithContact}
+          onHeading={(deg, hours) => headingCalls.push([deg, hours])}
+          onAim={(deg) => aimCalls.push(deg)}
+        >
           <div className="radar-target-card">
             <button className="target-spoiler-head">СОСТАВ</button>
             <button className="btn primary full">ПРОЛОЖИТЬ КУРС</button>
@@ -126,70 +173,223 @@ describe('radar pointer interaction', () => {
     }
     expect(headingCalls).toHaveLength(0);
 
+    // Клик по контакту (bearing 0, distance 50 → экран 150,100) открывает карточку цели.
+    await act(async () => {
+      probeApi.onPointerDown(pointerEvent(150, 100, 0));
+      probeApi.onPointerUp(pointerEvent(150, 100, 0));
+    });
+    expect(probeTarget).toMatchObject({ kind: 'contact', entityId: '33721', glyph: 'g-contact' });
+    expect(headingCalls).toHaveLength(0);
+    expect(aimCalls).toHaveLength(0);
+
+    // Hit-test раньше Shift: Shift+клик по контакту тоже открывает цель и не начинает курс.
+    probeTarget = null;
+    await act(async () => {
+      probeApi.onPointerDown(pointerEvent(150, 100, 0, undefined, true));
+      probeApi.onPointerUp(pointerEvent(150, 100, 0, undefined, true));
+    });
+    expect(probeTarget).toMatchObject({ kind: 'contact', entityId: '33721' });
+    expect(headingCalls).toHaveLength(0);
+    expect(probeDrag).toBeNull();
+
+    // Одиночный клик и drag без Shift при закрытом сканере — no-op.
     await act(async () => {
       probeApi.onPointerDown(pointerEvent(10, 10, 0));
       probeApi.onPointerUp(pointerEvent(12, 12, 0));
+      probeApi.onPointerDown(pointerEvent(120, 100, 0));
+      probeApi.onPointerUp(pointerEvent(180, 100, 0));
+    });
+    expect(headingCalls).toHaveLength(0);
+    expect(aimCalls).toHaveLength(0);
+    expect(probeDrag).toBeNull();
+
+    // Shift+клик (<6px) ничего не шлёт.
+    await act(async () => {
+      probeApi.onPointerDown(pointerEvent(120, 100, 0, undefined, true));
+      probeApi.onPointerUp(pointerEvent(122, 102, 0, undefined, true));
     });
     expect(headingCalls).toHaveLength(0);
 
+    // Shift+drag (>6px): подпись drag обновляется, на отпускании уходит onHeading.
     await act(async () => {
-      probeApi.onPointerDown(pointerEvent(120, 100, 0));
-      probeApi.onPointerUp(pointerEvent(180, 100, 0));
+      probeApi.onPointerDown(pointerEvent(120, 100, 0, undefined, true));
+      probeApi.onPointerMove(pointerEvent(150, 100, 0, undefined, true));
+      probeApi.onPointerMove(pointerEvent(180, 100, 0, undefined, true));
+    });
+    const activeDrag = probeDrag as RadarDragState | null;
+    expect(activeDrag?.mode).toBe('course');
+    expect(activeDrag?.bearingDeg).toBe(0);
+    expect(activeDrag?.hours).toBeGreaterThan(0);
+    expect(probeDragHistory.some((item) => item?.mode === 'course' && item.bearingDeg === 0)).toBe(true);
+    await act(async () => {
+      probeApi.onPointerUp(pointerEvent(180, 100, 0, undefined, true));
     });
     expect(headingCalls).toHaveLength(1);
     expect(headingCalls[0][0]).toBe(0);
     expect(headingCalls[0][1]).toBeGreaterThan(0);
+    expect(probeDrag).toBeNull();
   });
 
-  it('sector pointerup fixes aim and never calls sendPulse; right button pans camera', async () => {
-    let api!: ReturnType<typeof useRadarInteraction>;
+  it('scannerOpen: drag on empty space only aims, never sends pulse/heading; right button pans camera', async () => {
     const aimCalls: number[] = [];
-    const pans: Array<{ x: number; y: number }> = [];
+    const headingCalls: Array<[number, number]> = [];
     const sendPulseCalls: unknown[] = [];
-    const previousSendPulse = useAppStore.getState().sendPulse;
+    probePan = { x: 0, y: 0 };
+    const before = useAppStore.getState();
     useAppStore.setState({ sendPulse: async (...args: unknown[]) => { sendPulseCalls.push(args); return null; } });
 
-    function Probe() {
-      const wrapperRef = useRef<HTMLDivElement | null>(null);
-      const snapshotRef = useRef<PolarSnapshot | null>(snapshot);
-      const viewportRef = useRef({ cx: 100, cy: 100, scale: 1, width: 200, height: 200, viewRange: 4000 });
-      const pointerRef = useRef({ nx: 0, ny: 0 });
-      const aimRef = useRef(0);
-      const dragRef = useRef<RadarDragState | null>(null);
-      const panRef = useRef({ x: 0, y: 0 });
-      const hoverRef = useRef<{ glyph: string; x: number; y: number } | null>(null);
-      const [, setTarget] = useState<RadarTarget | null>(null);
-      const [, setDrag] = useState<RadarDragState | null>(null);
-      const [, setHover] = useState<{ glyph: string; x: number; y: number } | null>(null);
-      api = useRadarInteraction({
-        wrapperRef, snapshotRef, viewportRef, pointerRef, aimRef, dragRef, panRef,
-        onPan: (pan) => { panRef.current = pan; pans.push(pan); },
-        mode: 'sector', busy: false, setTarget, setDrag, setHover, hoverRef,
-        onHeading: () => undefined, onAim: (deg) => aimCalls.push(deg),
-      });
-      return <div ref={wrapperRef} style={{ width: 200, height: 200 }} />;
-    }
-
-    await act(async () => root!.render(<Probe />));
-
     await act(async () => {
-      api.onPointerDown(pointerEvent(100, 0, 0));
-      api.onPointerUp(pointerEvent(100, 0, 0));
+      root!.render(
+        <CourseProbe
+          scannerOpen
+          onHeading={(deg, hours) => headingCalls.push([deg, hours])}
+          onAim={(deg) => aimCalls.push(deg)}
+        />,
+      );
+    });
+    // ЛКМ по пустому при открытом сканере ведёт луч: pointerdown (100,0) = 270°, move (200,100) = 0°, up (0,100) = 180°.
+    await act(async () => {
+      probeApi.onPointerDown(pointerEvent(100, 0, 0));
+      probeApi.onPointerMove(pointerEvent(200, 100, 0));
+      probeApi.onPointerUp(pointerEvent(0, 100, 0));
     });
     expect(aimCalls).toContain(270);
-    expect(api.panning).toBe(false);
+    expect(aimCalls).toContain(0);
+    expect(aimCalls).toContain(180);
+    expect(headingCalls).toHaveLength(0);
     expect(sendPulseCalls).toHaveLength(0);
-    expect(pans).toHaveLength(0);
+    expect(probeApi.panning).toBe(false);
+
+    // Shift+drag при открытом сканере — это курс, а не прицел.
+    const aimCount = aimCalls.length;
+    await act(async () => {
+      probeApi.onPointerDown(pointerEvent(120, 100, 0, undefined, true));
+      probeApi.onPointerUp(pointerEvent(180, 100, 0, undefined, true));
+    });
+    expect(headingCalls).toHaveLength(1);
+    expect(aimCalls).toHaveLength(aimCount);
+    expect(sendPulseCalls).toHaveLength(0);
 
     await act(async () => {
-      api.onPointerDown(pointerEvent(100, 100, 2));
-      api.onPointerMove(pointerEvent(140, 70, 2));
-      api.onPointerUp(pointerEvent(140, 70, 2));
+      probeApi.onPointerDown(pointerEvent(100, 100, 2));
+      probeApi.onPointerMove(pointerEvent(140, 70, 2));
+      probeApi.onPointerUp(pointerEvent(140, 70, 2));
     });
-    expect(pans.at(-1)).toEqual({ x: 40, y: -30 });
-    expect(api.panning).toBe(false);
+    expect(probePan).toEqual({ x: 40, y: -30 });
+    expect(probeApi.panning).toBe(false);
     expect(sendPulseCalls).toHaveLength(0);
-    await act(async () => { useAppStore.setState({ sendPulse: previousSendPulse }); });
+    await act(async () => { useAppStore.setState(before); });
+  });
+
+  it('contact click opens target even when busy, but busy blocks aim and Shift+drag course', async () => {
+    const aimCalls: number[] = [];
+    const headingCalls: Array<[number, number]> = [];
+    probeTarget = null;
+    probeDrag = null;
+    const snapshotWithContact: PolarSnapshot = { ...snapshot, contacts: [contactAtZero] };
+    await act(async () => {
+      root!.render(
+        <CourseProbe
+          scannerOpen
+          busy
+          snapshotValue={snapshotWithContact}
+          onHeading={(deg, hours) => headingCalls.push([deg, hours])}
+          onAim={(deg) => aimCalls.push(deg)}
+        />,
+      );
+    });
+    await act(async () => {
+      probeApi.onPointerDown(pointerEvent(150, 100, 0));
+      probeApi.onPointerUp(pointerEvent(150, 100, 0));
+    });
+    expect(probeTarget).toMatchObject({ kind: 'contact', glyph: 'g-contact' });
+    expect(headingCalls).toHaveLength(0);
+    expect(aimCalls).toHaveLength(0);
+
+    // busy: aim-drag по пустому и Shift+drag не запускаются.
+    await act(async () => {
+      probeApi.onPointerDown(pointerEvent(100, 0, 0));
+      probeApi.onPointerMove(pointerEvent(200, 100, 0));
+      probeApi.onPointerUp(pointerEvent(0, 100, 0));
+      probeApi.onPointerDown(pointerEvent(120, 100, 0, undefined, true));
+      probeApi.onPointerUp(pointerEvent(180, 100, 0, undefined, true));
+    });
+    expect(aimCalls).toHaveLength(0);
+    expect(headingCalls).toHaveLength(0);
+    expect(probeDrag).toBeNull();
+  });
+
+  it('onPointerCancel resets course/aim drag and panning without calling onHeading or onAim', async () => {
+    const aimCalls: number[] = [];
+    const headingCalls: Array<[number, number]> = [];
+    probeDrag = null;
+    await act(async () => {
+      root!.render(
+        <CourseProbe
+          scannerOpen
+          onHeading={(deg, hours) => headingCalls.push([deg, hours])}
+          onAim={(deg) => aimCalls.push(deg)}
+        />,
+      );
+    });
+
+    // Отмена курса (Shift+drag) не шлёт onHeading и сбрасывает drag.
+    await act(async () => {
+      probeApi.onPointerDown(pointerEvent(120, 100, 0, undefined, true));
+      probeApi.onPointerMove(pointerEvent(180, 100, 0, undefined, true));
+    });
+    expect((probeDrag as RadarDragState | null)?.mode).toBe('course');
+    await act(async () => {
+      probeApi.onPointerCancel(pointerEvent(180, 100, 0, undefined, true));
+    });
+    expect(headingCalls).toHaveLength(0);
+    expect(probeDrag).toBeNull();
+
+    // Отмена прицела: после pointerdown (aim уже зафиксирован) cancel не шлёт новый onAim.
+    await act(async () => {
+      probeApi.onPointerDown(pointerEvent(100, 0, 0));
+    });
+    const aimAfterDown = aimCalls.length;
+    expect(aimAfterDown).toBeGreaterThan(0);
+    await act(async () => {
+      probeApi.onPointerCancel(pointerEvent(100, 0, 0));
+    });
+    expect(aimCalls).toHaveLength(aimAfterDown);
+    expect(headingCalls).toHaveLength(0);
+
+    // Отмена панорамирования сбрасывает panning.
+    await act(async () => {
+      probeApi.onPointerDown(pointerEvent(100, 100, 2));
+    });
+    expect(probeApi.panning).toBe(true);
+    await act(async () => {
+      probeApi.onPointerCancel(pointerEvent(100, 100, 2));
+    });
+    expect(probeApi.panning).toBe(false);
+  });
+
+  it('contact click opens target also when scanner window is open and does not start aim', async () => {
+    const aimCalls: number[] = [];
+    const headingCalls: Array<[number, number]> = [];
+    probeTarget = null;
+    const snapshotWithContact: PolarSnapshot = { ...snapshot, contacts: [contactAtZero] };
+    await act(async () => {
+      root!.render(
+        <CourseProbe
+          scannerOpen
+          snapshotValue={snapshotWithContact}
+          onHeading={(deg, hours) => headingCalls.push([deg, hours])}
+          onAim={(deg) => aimCalls.push(deg)}
+        />,
+      );
+    });
+    await act(async () => {
+      probeApi.onPointerDown(pointerEvent(150, 100, 0));
+      probeApi.onPointerUp(pointerEvent(150, 100, 0));
+    });
+    expect(probeTarget).toMatchObject({ kind: 'contact', glyph: 'g-contact' });
+    expect(aimCalls).toHaveLength(0);
+    expect(headingCalls).toHaveLength(0);
   });
 
   it('СКАНИРОВАТЬ button sends pulse only on explicit click with selected sector', async () => {
@@ -201,7 +401,6 @@ describe('radar pointer interaction', () => {
       pending: [],
       scanSession: null,
       timeOffsetMs: 0,
-      scannerMode: 'sector',
       scannerSectorWidthDeg: 30,
       scannerAimDeg: 42,
       sendPulse: async (...args: unknown[]) => { calls.push(args); return null; },
@@ -214,18 +413,71 @@ describe('radar pointer interaction', () => {
     await act(async () => { button.click(); });
     expect(calls).toHaveLength(1);
     expect(calls[0]).toEqual([27, 57]);
-    await act(async () => {
-      useAppStore.setState({
-        selectedEntityId: previous.selectedEntityId,
-        radar: previous.radar,
-        pending: previous.pending,
-        scanSession: previous.scanSession,
-        scannerMode: previous.scannerMode,
-        scannerSectorWidthDeg: previous.scannerSectorWidthDeg,
-        scannerAimDeg: previous.scannerAimDeg,
-        sendPulse: previous.sendPulse,
-      });
+    await act(async () => { useAppStore.setState(previous); });
+  });
+
+  it('ScannerPanel has no mode buttons/radar-modes, handles angle draft safely and fires only on click', async () => {
+    const before = useAppStore.getState();
+    const pulseCalls: unknown[][] = [];
+    useAppStore.setState({
+      selectedEntityId: '33720',
+      radar: snapshot,
+      pending: [],
+      scanSession: null,
+      timeOffsetMs: 0,
+      scannerSectorWidthDeg: 30,
+      scannerAimDeg: 0,
+      sendPulse: async (...args: unknown[]) => { pulseCalls.push(args); return null; },
     });
+    await act(async () => root!.render(<ScannerPanel />));
+    expect(container!.querySelector('.radar-modes')).toBeNull();
+    const labels = Array.from(container!.querySelectorAll<HTMLButtonElement>('button'))
+      .map((item) => item.textContent?.trim());
+    expect(labels).not.toContain('КУРС');
+    expect(labels).not.toContain('СКАНЕР');
+    expect(labels).not.toContain('ОСМОТР');
+
+    const input = container!.querySelector<HTMLInputElement>('input[aria-label="Угол прицела сканера"]')!;
+    expect(input).not.toBeNull();
+    expect(input.min).toBe('0');
+    expect(input.max).toBe('359');
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    const typeAngle = async (value: string) => {
+      await act(async () => {
+        setter.call(input, value);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    };
+
+    // Пустое промежуточное значение не падает и не меняет store.
+    await typeAngle('');
+    expect(input.value).toBe('');
+    expect(useAppStore.getState().scannerAimDeg).toBe(0);
+    expect(container!.textContent).toContain('Прицел 0°');
+
+    await typeAngle('123');
+    expect(useAppStore.getState().scannerAimDeg).toBe(123);
+    expect(container!.textContent).toContain('Прицел 123°');
+    let button = container!.querySelector<HTMLButtonElement>('button.scanner-fire-btn')!;
+    expect(button.textContent).toContain('СКАНИРОВАТЬ 123° · ±15°');
+    expect(pulseCalls).toHaveLength(0);
+
+    // Отрицательное и >359 не применяются и не заворачиваются модулем.
+    await typeAngle('-5');
+    expect(useAppStore.getState().scannerAimDeg).toBe(123);
+    expect(container!.textContent).toContain('Прицел 123°');
+    await typeAngle('400');
+    expect(useAppStore.getState().scannerAimDeg).toBe(123);
+    expect(container!.textContent).toContain('Прицел 123°');
+    expect(input.value).toBe('400');
+    expect(pulseCalls).toHaveLength(0);
+
+    // Явный клик «СКАНИРОВАТЬ» шлёт импульс по текущему aim=123 и ширине 30.
+    button = container!.querySelector<HTMLButtonElement>('button.scanner-fire-btn')!;
+    await act(async () => { button.click(); });
+    expect(pulseCalls).toHaveLength(1);
+    expect(pulseCalls[0]).toEqual([108, 138]);
+    await act(async () => { useAppStore.setState(before); });
   });
 });
 

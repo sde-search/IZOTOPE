@@ -358,15 +358,12 @@ input[type='range'] {
   display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-bottom: 1px solid var(--border-dim);
   background: rgba(13, 17, 22, 0.85); z-index: 2; flex-wrap: wrap;
 }
-.radar-modes { display: flex; gap: 3px; }
 .radar-scale { font-family: var(--font-mono); font-size: var(--fs-9-5); color: var(--text-muted); margin-left: auto; }
 .radar-pending { font-family: var(--font-mono); font-size: var(--fs-9); color: var(--amber); animation: blink 1s infinite; }
 .radar-viewport {
   position: relative; flex: 1; min-height: 0; overflow: hidden; touch-action: none; user-select: none;
   cursor: crosshair;
 }
-.radar-viewport.mode-inspect { cursor: pointer; }
-.radar-viewport.mode-sector { cursor: cell; }
 .radar-viewport.panning { cursor: grabbing !important; }
 .radar-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .radar-bearing { position: absolute; font-family: var(--font-mono); font-size: var(--fs-9); color: var(--text-muted); pointer-events: none; }
@@ -511,6 +508,10 @@ input[type='range'] {
 .scanner-readout { font-family: var(--font-mono); font-size: var(--fs-9); letter-spacing: 0.04em; color: var(--sonar); }
 .scanner-aim { display: flex; flex-direction: column; gap: 3px; border-top: 1px solid var(--border-dim); padding-top: 4px; }
 .scanner-aim-line { display: flex; justify-content: space-between; gap: 6px; font-family: var(--font-mono); font-size: var(--fs-8-5); color: var(--text-muted); }
+.scanner-aim-controls { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.scanner-aim-field { display: flex; align-items: center; gap: 3px; font-family: var(--font-mono); font-size: var(--fs-8-5); color: var(--text-muted); }
+.scanner-aim-field input { width: 56px; }
+.scanner-aim-range { flex: 1; min-width: 80px; }
 .scanner-fuel-line {
   display: flex; flex-wrap: wrap; justify-content: space-between; gap: 3px 10px;
   font-family: var(--font-mono); font-size: var(--fs-8-5); color: var(--text-main);
@@ -608,6 +609,9 @@ input[type='range'] {
 .ship-eta.amber b { color: var(--amber); }
 .ship-course-row { display: flex; gap: 3px; margin-top: 2px; }
 .ship-course-row input { flex: 1; min-width: 0; }
+.ship-heading-row { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 2px; }
+.ship-heading-row input { width: 64px; min-width: 0; }
+.ship-heading-row .btn { flex: 1; white-space: nowrap; }
 .ship-flow {
   font-family: var(--font-mono); font-size: var(--fs-9-5); padding: 3px 5px; border: 1px solid var(--border-dim);
   background: rgba(7, 9, 12, 0.55); color: var(--sonar);
@@ -1020,7 +1024,6 @@ input[type='range'] {
   position: static; width: auto; padding: 0; margin: 0; background: transparent;
   border: 0; backdrop-filter: none;
 }
-.floating-window .scanner-panel .radar-modes { margin-bottom: 2px; }
 .module-panel { display: flex; flex-direction: column; gap: 5px; }
 .process-link {
   background: transparent; border: 0; padding: 0; margin: 0; color: var(--amber);

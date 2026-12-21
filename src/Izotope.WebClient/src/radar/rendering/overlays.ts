@@ -5,7 +5,7 @@ import { normalizeDeg, worldToScreen } from '../radarMath';
 
 const COLOR_AMBER = 0xd89a3c;
 
-/** Тонкий силуэт луча только в режиме прицеливания (без постоянной сетки). */
+/** Тонкий силуэт луча при открытом окне сканера (без постоянной сетки). */
 export function drawAimBeam(
   g: Graphics,
   cx: number,

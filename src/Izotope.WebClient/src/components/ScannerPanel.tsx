@@ -33,22 +33,26 @@ export function ScannerPanel() {
   const scanSession = useAppStore((s) => s.scanSession);
   const timeOffsetMs = useAppStore((s) => s.timeOffsetMs);
   const openModule = useAppStore((s) => s.openModule);
-  const mode = useAppStore((s) => s.scannerMode);
-  const setMode = useAppStore((s) => s.setScannerMode);
   const width = useAppStore((s) => s.scannerSectorWidthDeg);
   const setWidth = useAppStore((s) => s.setScannerSectorWidth);
   const aim = useAppStore((s) => s.scannerAimDeg);
+  const setAim = useAppStore((s) => s.setScannerAimDeg);
   const entityId = useAppStore((s) => s.selectedEntityId);
   const pending = useAppStore((s) => s.pending);
   const sendPulse = useAppStore((s) => s.sendPulse);
   const sendChat = useAppStore((s) => s.sendChat);
   const [message, setMessage] = useState('');
   const [now, setNow] = useState(() => Date.now());
+  const [aimDraft, setAimDraft] = useState(() => String(aim));
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    setAimDraft(String(aim));
+  }, [aim]);
 
   const minSectorDeg = Math.max(1, Math.min(360, scanner.minSectorDeg || 10));
   const effectiveWidth = Math.max(minSectorDeg, Math.min(360, width));
@@ -84,16 +88,6 @@ export function ScannerPanel() {
 
   return (
     <div className="scanner-panel module-panel">
-      <div className="radar-modes">
-        {(['course', 'sector', 'inspect'] as const).map((item) => (
-          <button
-            key={item}
-            className={`chip ${mode === item ? 'active' : ''}`}
-            onClick={() => setMode(item)}
-          >{item === 'course' ? 'КУРС' : item === 'sector' ? 'СКАНЕР' : 'ОСМОТР'}</button>
-        ))}
-      </div>
-
       <div className="scanner-presets">
         {PRESETS.map((preset) => (
           <button
@@ -128,6 +122,40 @@ export function ScannerPanel() {
         <span title={formatExact(pulseCost)}>Расход импульса: {formatUInt128(pulseCost)}</span>
       </div>
       <div className="scanner-aim">
+        <div className="scanner-aim-controls">
+          <label className="scanner-aim-field">
+            <span>Угол прицела</span>
+            <input
+              type="number"
+              className="text-input mono small"
+              aria-label="Угол прицела сканера"
+              min={0}
+              max={359}
+              step={1}
+              value={aimDraft}
+              onChange={(event) => {
+                const raw = event.target.value;
+                setAimDraft(raw);
+                if (raw.trim() === '') return;
+                const value = Number(raw);
+                if (!Number.isFinite(value)) return;
+                if (value < 0 || value > 359) return;
+                setAim(value);
+              }}
+            />
+            <span>°</span>
+          </label>
+          <input
+            type="range"
+            className="scanner-aim-range"
+            aria-label="Ползунок угла прицела сканера"
+            min={0}
+            max={359}
+            step={1}
+            value={aim}
+            onChange={(event) => setAim(Number(event.target.value))}
+          />
+        </div>
         <div className="scanner-aim-line">
           <span>Прицел {aim}° · сектор {sector.start}°–{sector.end}°</span>
         </div>
@@ -175,7 +203,7 @@ export function ScannerPanel() {
           >ЧАТ</button>
         </div>
         <div className="hint">
-          Выберите направление ЛКМ по космосу (без автозапуска), затем нажмите «СКАНИРОВАТЬ». ПКМ по космосу — панорамирование, колесо — зум до ×64.
+          Направление луча: ввод угла, ползунок или ЛКМ/drag по пустому космосу при открытом окне (без автозапуска). Запуск — кнопкой «СКАНИРОВАТЬ». Shift+drag по космосу — курс по азимуту; ПКМ — панорамирование, колесо — зум до ×64.
         </div>
       </div>
     </div>

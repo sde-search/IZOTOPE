@@ -20,6 +20,8 @@ export function ShipNavSection({ observer, clockTurn, inTransit, etaSeconds, bus
   const setCourse = useAppStore((s) => s.setCourse);
   const entityId = useAppStore((s) => s.selectedEntityId);
   const [courseDraft, setCourseDraft] = useState(() => glyphDraft);
+  const [headingDraft, setHeadingDraft] = useState('');
+  const [hoursDraft, setHoursDraft] = useState('');
 
   useEffect(() => {
     setCourseDraft(glyphDraft);
@@ -35,6 +37,17 @@ export function ShipNavSection({ observer, clockTurn, inTransit, etaSeconds, bus
     setCourseDraft('');
     setGlyphDraft('');
     setHighlightGlyph(null);
+  };
+
+  const headingValue = headingDraft.trim() === '' ? NaN : Number(headingDraft);
+  const hoursValue = hoursDraft.trim() === '' ? NaN : Number(hoursDraft);
+  const headingValid = Number.isInteger(headingValue) && headingValue >= 0 && headingValue <= 359;
+  const hoursValid = Number.isInteger(hoursValue) && hoursValue >= 1 && hoursValue <= 720;
+  const headingDisabled = busy || !entityId || !headingValid || !hoursValid;
+
+  const submitHeading = () => {
+    if (headingDisabled || !entityId || !headingValid || !hoursValid) return;
+    void useAppStore.getState().setHeading(headingValue, hoursValue, entityId);
   };
 
   const speed = observerSpeedView(observer);
@@ -81,6 +94,38 @@ export function ShipNavSection({ observer, clockTurn, inTransit, etaSeconds, bus
         />
         <button className="btn small" disabled={busy || !entityId || !courseDraft.trim()} onClick={submitCourse}>КУРС</button>
         <button className="btn small ghost" onClick={resetCourseDraft}>СБРОС</button>
+      </div>
+      <div className="ship-heading-row">
+        <input
+          type="number"
+          className="text-input mono small"
+          aria-label="Азимут курса"
+          placeholder="0–359°"
+          min={0}
+          max={359}
+          step={1}
+          value={headingDraft}
+          onChange={(event) => setHeadingDraft(event.target.value)}
+          onKeyDown={(event) => { if (event.key === 'Enter') submitHeading(); }}
+        />
+        <input
+          type="number"
+          className="text-input mono small"
+          aria-label="Часы курса"
+          placeholder="1–720 ч"
+          min={1}
+          max={720}
+          step={1}
+          value={hoursDraft}
+          onChange={(event) => setHoursDraft(event.target.value)}
+          onKeyDown={(event) => { if (event.key === 'Enter') submitHeading(); }}
+        />
+        <button
+          className="btn small"
+          disabled={headingDisabled}
+          title="Курс по азимуту 0–359° на заданное число часов"
+          onClick={submitHeading}
+        >КУРС ПО АЗИМУТУ</button>
       </div>
     </div>
   );

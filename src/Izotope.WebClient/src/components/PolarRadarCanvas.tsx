@@ -3,7 +3,7 @@ import type { FuelState, PolarEcho, PolarScanner, PolarSnapshot } from '../api/t
 import { RadarTargetCard } from './RadarTargetCard';
 import { RadarObserverHud } from './RadarObserverHud';
 import { estimateBurnForHours } from '../radar/contactMath';
-import type { InteractionMode, RadarDragState, RadarTarget } from '../radar/radarTypes';
+import type { RadarDragState, RadarTarget } from '../radar/radarTypes';
 import { createStarLayers } from '../radar/deepSpace';
 import { worldToScreen } from '../radar/radarMath';
 import { FIXATION_MS } from '../radar/rendering/worldObjects';
@@ -41,8 +41,6 @@ export function PolarRadarCanvas({
   snapshot, fuel, serverNow, onCourse, onHeading,
   highlightGlyph, busy = false, pending = false,
 }: PolarRadarProps) {
-  const mode = useAppStore((s) => s.scannerMode);
-  const setMode = useAppStore((s) => s.setScannerMode);
   const sectorWidthDeg = useAppStore((s) => s.scannerSectorWidthDeg);
   const setSectorWidthDeg = useAppStore((s) => s.setScannerSectorWidth);
   const scannerAimDeg = useAppStore((s) => s.scannerAimDeg);
@@ -55,7 +53,6 @@ export function PolarRadarCanvas({
   const snapshotRef = useRef<PolarSnapshot | null>(snapshot);
   const highlightRef = useRef<string | null | undefined>(highlightGlyph);
   const zoomRef = useRef(1);
-  const modeRef = useRef<InteractionMode>('course');
   const dragRef = useRef<RadarDragState | null>(null);
   const targetRef = useRef<RadarTarget | null>(null);
   const serverNowRef = useRef(serverNow);
@@ -82,7 +79,6 @@ export function PolarRadarCanvas({
 
   snapshotRef.current = snapshot;
   highlightRef.current = highlightGlyph;
-  modeRef.current = mode;
   targetRef.current = activeTarget;
   serverNowRef.current = serverNow;
   scannerRef.current = scanner;
@@ -98,11 +94,11 @@ export function PolarRadarCanvas({
     const result = renderDeepSpaceScene({
       g, width, height, snapshot: snapshotRef.current, scanner: scannerRef.current,
       starLayers: starsRef.current ?? [], now: serverNowRef.current(), zoom: zoomRef.current,
-      pointer: pointerRef.current, mode: modeRef.current, widthDeg: widthRef.current,
+      pointer: pointerRef.current, widthDeg: widthRef.current,
       aimDeg: aimRef.current, drag: dragRef.current, target: targetRef.current,
       highlightGlyph: highlightRef.current ?? null,
       panX: panRef.current.x, panY: panRef.current.y,
-      showAimBeam: modeRef.current === 'sector' || scannerWindowOpen,
+      showAimBeam: scannerWindowOpen,
     });
     viewportRef.current = { cx: result.cx, cy: result.cy, scale: result.scale, width, height, viewRange: result.viewRange };
     const label = fixationLabelRef.current;
@@ -137,9 +133,9 @@ export function PolarRadarCanvas({
     panRef.current = next;
     setPan(next);
   };
-  const { onPointerDown, onPointerMove, onPointerUp, onPointerLeave, panning } = useRadarInteraction({
+  const { onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onPointerLeave, panning } = useRadarInteraction({
     wrapperRef, snapshotRef, viewportRef, pointerRef, aimRef, dragRef, panRef, onPan: updatePan,
-    mode, busy, setTarget: setActiveTarget, setDrag, setHover, hoverRef, onHeading,
+    scannerOpen: scannerWindowOpen, busy, setTarget: setActiveTarget, setDrag, setHover, hoverRef, onHeading,
     onAim: setScannerAimDeg,
   });
   useEffect(() => {
@@ -182,15 +178,6 @@ export function PolarRadarCanvas({
   return (
     <div className="radar-shell deep-space">
       <div className="radar-toolbar">
-        <div className="radar-modes">
-          {(['course', 'sector', 'inspect'] as InteractionMode[]).map((item) => (
-            <button
-              key={item}
-              className={`chip ${mode === item ? 'active' : ''}`}
-              onClick={() => { setMode(item); dragRef.current = null; setDrag(null); }}
-            >{item === 'course' ? 'КУРС' : item === 'sector' ? 'СКАНЕР' : 'ОСМОТР'}</button>
-          ))}
-        </div>
         <button
           className="chip"
           title="Вернуть камеру к кораблю (panX=0, panY=0)"
@@ -206,11 +193,11 @@ export function PolarRadarCanvas({
       </div>
       <div
         ref={wrapperRef}
-        className={`radar-viewport deep-space mode-${mode} ${panning ? 'panning' : ''}`}
+        className={`radar-viewport deep-space ${panning ? 'panning' : ''}`}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
-        onPointerCancel={onPointerUp}
+        onPointerCancel={onPointerCancel}
         onPointerLeave={onPointerLeave}
         onContextMenu={(event) => event.preventDefault()}
       >
@@ -249,9 +236,9 @@ export function PolarRadarCanvas({
         )}
         <div ref={fixationLabelRef} className="radar-fixation-label" style={{ display: 'none' }} />
         <div className="radar-hint">
-          {mode === 'course' && 'ЛКМ: потяните от центра для азимута; ПКМ: панорамирование; клик по точке — карточка цели.'}
-          {mode === 'sector' && 'ЛКМ: задайте направление луча; запуск — кнопкой «СКАНИРОВАТЬ» в окне СКАНЕР; ПКМ: панорамирование.'}
-          {mode === 'inspect' && 'Клик по открытой точке или эху — карточка цели; ПКМ: панорамирование.'}
+          ЛКМ по контакту — карточка цели;{' '}
+          {scannerWindowOpen ? 'ЛКМ/drag по пустому — навести луч (выстрел кнопкой «СКАНИРОВАТЬ»); ' : ''}
+          Shift+drag — курс; ПКМ — панорама; колесо — зум.
         </div>
       </div>
       <div className="radar-burn-line">
