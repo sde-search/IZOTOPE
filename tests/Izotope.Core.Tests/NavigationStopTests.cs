@@ -129,7 +129,7 @@ public class NavigationStopTests
             Assert.True(FuelTankFill.TryReadState(afterEntity!.State, out var fillAfter, out var version));
             Assert.Equal(UInt128.Zero, fillAfter);
             Assert.Equal(FuelTankFill.CurrentVersion, version);
-            Assert.Contains("\"fill\":\"0\"", afterEntity.State);
+            Assert.Contains("\"fill\": \"0\"", afterEntity.State);
             var afterNode = BlueprintSerializer.Deserialize(afterEntity.SlotsJson);
             var installedAfter = BlueprintValidator.FlattenTotalMaterials(afterNode!);
             Assert.Equal(new UInt128(0, 100), installedAfter.GetValueOrDefault(SubstanceLedgers.Protium));
@@ -286,7 +286,9 @@ public class NavigationStopTests
             Assert.Equal(200, result.StatusCode);
             Assert.Equal(UInt128.Zero, result.FuelBurned);
             Assert.Equal(UInt128.Zero, result.SlagProduced);
-            Assert.Equal(UInt128.Zero, result.CargoProtiumAfter);
+            Assert.Equal(
+                FuelTankFill.CargoProtium(new UInt128(0, 100), UInt128.Zero),
+                result.CargoProtiumAfter);
             Assert.Equal(beforeTransfers, await test.CountTransfersAsync());
             Assert.Equal(
                 new QuantumMass((UInt128)100),
@@ -345,7 +347,7 @@ public class NavigationStopTests
                 new QuantumMass((UInt128)500),
                 await ledger.GetBalanceAsync(AccountId.From(new EntityId(10), SubstanceLedgers.Protium)));
             var unchanged = await world.GetEntityWithSlotsAsync(10);
-            Assert.Contains("\"fill\":\"150\"", unchanged!.State);
+            Assert.Contains("\"fill\": \"150\"", unchanged!.State);
 
             var missing = await service.StopAsync(999, 1001, "missing-key", CancellationToken.None);
             Assert.Equal(404, missing.StatusCode);
@@ -471,7 +473,7 @@ public class NavigationStopTests
             Assert.Equal(503, StatusOf(unavailable));
             Assert.Contains("Леджер", ValueJson(unavailable).GetProperty("error").GetString());
             Assert.Equal("target", (await nav.GetFullStatusAsync(10))!.Mode);
-            Assert.Contains("\"fill\":\"150\"", (await world.GetEntityWithSlotsAsync(10))!.State);
+            Assert.Contains("\"fill\": \"150\"", (await world.GetEntityWithSlotsAsync(10))!.State);
 
             var ok = await NavigationStopEndpoint.HandleAsync(
                 MakeHttp(" k-ok "), null, world, full);
@@ -528,6 +530,9 @@ public class NavigationStopTests
         LedgerId ledgerId,
         ulong amount)
     {
+        // ConvertSubstanceAsync проводит цепочку через сейф/чеканку синтеза (3/4).
+        await ledger.CreateSystemAccountAsync(SystemEntityIds.SynthesisVault, SubstanceLedgers.Protium);
+        await ledger.CreateSystemAccountAsync(SystemEntityIds.SynthesisMint, SubstanceLedgers.Slag);
         await ledger.CreateSystemAccountAsync(SystemEntityIds.BigBang, ledgerId);
         await ledger.CreateAccountAsync(entity, ledgerId);
         await ledger.TransferAsync(
