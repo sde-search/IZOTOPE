@@ -15,4 +15,6 @@ public sealed class RadarEchoRecord
     public int SignalStrengthPermille { get; init; } = 1000;
     public DateTimeOffset DetectedAtUtc { get; init; }
     public DateTimeOffset ExpiresAtUtc { get; init; }
+    public bool Charted { get; init; }
+    public string DiscoveryStatus { get; init; } = "transient";
 }

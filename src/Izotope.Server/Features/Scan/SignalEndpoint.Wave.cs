@@ -76,6 +76,22 @@ public static partial class SignalEndpoint
             });
         }
 
+        if (kind == "scan_pulse")
+        {
+            var activeScan = await waves.GetActiveScanAsync(
+                targetId, nowUtc, turn, timing.TickIntervalSeconds, ct);
+            if (activeScan.Active)
+            {
+                return Results.Conflict(new
+                {
+                    error = "Сканирование уже выполняется",
+                    code = "scan_in_progress",
+                    activeWaveId = activeScan.WaveId,
+                    expiresAtUtc = activeScan.ExpiresAtUtc,
+                });
+            }
+        }
+
         var stats = await shipStats.GetShipStatsAsync(targetId, ct);
         var spec = stats.ScannerSpec;
         var baseShipSpeed = stats.MaxSpeed;

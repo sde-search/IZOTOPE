@@ -114,6 +114,8 @@ public static partial class PolarRadarEndpoint
         var echoes = PolarRadarPayloads.Echoes(
             echoRepo == null ? [] : await echoRepo.GetActiveForObserverAsync(shipId, ct),
             x, y, serverUtc);
+        var activeScan = await waveRepo.GetActiveScanAsync(
+            shipId, serverUtc, turn, timing.TickIntervalSeconds, ct);
         var pulseFuelCost = await ResolvePulseCostAsync(fuelProfile, shipId, ct);
 
         return Results.Ok(new PolarRadarSnapshotDto
@@ -140,6 +142,7 @@ public static partial class PolarRadarEndpoint
             Contacts = contacts,
             Waves = waves,
             Echoes = echoes,
+            ActiveScan = PolarRadarMapper.ToActiveScanDto(activeScan),
         });
     }
 }
