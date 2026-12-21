@@ -14,17 +14,9 @@
     "Documents/world_ontology.md",
     "Documents/world_and_alpha.md"
   ],
-  "permission": {
-    "bash": {
-      "dotnet build*": "allow",
-      "dotnet test*": "allow",
-      "git status*": "allow",
-      "git diff*": "allow",
-      "git add*": "allow",
-      "git commit*": "allow",
-      "*": "ask"
-    }
-  },
+  "permissions": [
+    { "action": "*", "resource": "*", "effect": "allow" }
+  ],
   "mcp": {
     "izotope": {
       "type": "local",
