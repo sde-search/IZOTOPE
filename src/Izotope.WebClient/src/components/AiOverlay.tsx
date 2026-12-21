@@ -17,7 +17,7 @@ function stepSummary(step: AiStep): string {
   return step.type;
 }
 
-export function AiOverlay() {
+export function AiOverlay({ embedded = false }: { embedded?: boolean }) {
   const objects = useAppStore((s) => s.objects);
   const selectedEntityId = useAppStore((s) => s.selectedEntityId);
   const refreshObjects = useAppStore((s) => s.refreshObjects);
@@ -216,8 +216,8 @@ export function AiOverlay() {
   );
 
   return (
-    <div className="overlay-shell ai-overlay">
-      <div className="overlay-head">
+    <div className={embedded ? 'ai-module' : 'overlay-shell ai-overlay'}>
+      {!embedded && <div className="overlay-head">
         <div>
           <div className="overlay-kicker">АВТОМАТИЗАЦИЯ ПОВЕДЕНИЯ · STATE[&quot;AI&quot;]</div>
           <h2>ИИ-СЕКВЕНСОР</h2>
@@ -229,9 +229,9 @@ export function AiOverlay() {
             : <span className="hint">Нет объектов с hasAi</span>}
         </div>
         <button className="btn" onClick={() => setOverlay('bridge')}>× НА МОСТИК</button>
-      </div>
+      </div>}
 
-      <div className="overlay-body ai-body">
+      <div className={embedded ? 'ai-module-body' : 'overlay-body ai-body'}>
         {aiObjects.length === 0 && (
           <div className="overlay-placeholder">
             <h3>НЕТ ОБЪЕКТОВ С ИИ</h3>

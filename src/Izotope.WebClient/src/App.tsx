@@ -2,16 +2,9 @@ import { useCallback, useEffect, useRef } from 'react';
 import { pendingTable, useAppStore } from './store';
 import { RealtimeManager, type ConnectionStatus, type RealtimeEnvelope, type TickBundleEnvelope } from './realtime/signalr';
 import { TopBar } from './components/TopBar';
-import { FleetDock } from './components/FleetDock';
-import { AntennaSwitch } from './components/AntennaSwitch';
 import { PolarRadarCanvas } from './components/PolarRadarCanvas';
-import { ProtiumSplitter } from './components/ProtiumSplitter';
-import { CargoPanel } from './components/CargoPanel';
-import { EventConsole } from './components/EventConsole';
-import { ShipStatusPanel } from './components/ShipStatusPanel';
+import { WindowLayer } from './components/WindowLayer';
 import { LoginScreen } from './components/LoginScreen';
-import { BlueprintOverlay } from './components/BlueprintOverlay';
-import { AiOverlay } from './components/AiOverlay';
 import { SoundEngine } from './audio/SoundEngine';
 
 export function App() {
@@ -22,7 +15,6 @@ export function App() {
   const fuel = useAppStore((s) => s.fuel);
   const pending = useAppStore((s) => s.pending);
   const highlightGlyph = useAppStore((s) => s.highlightGlyph);
-  const overlay = useAppStore((s) => s.overlay);
   const managerRef = useRef<RealtimeManager | null>(null);
   const soundRef = useRef<SoundEngine | null>(null);
 
@@ -30,6 +22,12 @@ export function App() {
 
   useEffect(() => {
     void useAppStore.getState().initSession();
+  }, []);
+
+  useEffect(() => {
+    const onResize = () => useAppStore.getState().syncWindowsViewport();
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
   }, []);
 
   useEffect(() => {
@@ -142,41 +140,24 @@ export function App() {
 
   return (
     <div className="bridge-app">
+      <div className="space-layer" aria-label="Глубокий космос">
+        <PolarRadarCanvas
+          snapshot={radar}
+          fuel={fuel}
+          serverNow={serverNow}
+          highlightGlyph={highlightGlyph}
+          pending={pending.length > 0}
+          busy={radarBusy}
+          onCourse={(glyph) => void useAppStore.getState().setCourse(glyph)}
+          onHeading={(deg, hours) => void useAppStore.getState().setHeading(deg, hours)}
+          onPulse={(start, end) => void useAppStore.getState().sendPulse(start, end)}
+          onChat={(start, end, message) => void useAppStore.getState().sendChat(message, start, end)}
+        />
+      </div>
+      <TopBar />
+      <WindowLayer />
       <div className="crt-scanlines" aria-hidden="true" />
       <div className="crt-vignette" aria-hidden="true" />
-      <TopBar />
-      <main className="bridge-main">
-        <aside className="dock-left">
-          <ShipStatusPanel />
-          <FleetDock />
-          <AntennaSwitch />
-        </aside>
-        <section className="center-stage">
-          {overlay === 'bridge' ? (
-            <PolarRadarCanvas
-              snapshot={radar}
-              fuel={fuel}
-              serverNow={serverNow}
-              highlightGlyph={highlightGlyph}
-              pending={pending.length > 0}
-              busy={radarBusy}
-              onCourse={(glyph) => void useAppStore.getState().setCourse(glyph)}
-              onHeading={(deg, hours) => void useAppStore.getState().setHeading(deg, hours)}
-              onPulse={(start, end) => void useAppStore.getState().sendPulse(start, end)}
-              onChat={(start, end, message) => void useAppStore.getState().sendChat(message, start, end)}
-            />
-          ) : overlay === 'blueprints' ? (
-            <BlueprintOverlay />
-          ) : (
-            <AiOverlay />
-          )}
-        </section>
-        <aside className="dock-right">
-          <ProtiumSplitter />
-          <CargoPanel />
-          <EventConsole />
-        </aside>
-      </main>
     </div>
   );
 }

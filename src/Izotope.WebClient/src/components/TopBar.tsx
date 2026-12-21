@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useAppStore } from '../store';
+import { MODULE_DEFS, topWindowId } from '../windows/WindowManager';
+import { playerPortraitUrl } from '../api/icons';
 
 function formatUtc(ms: number): string {
   return new Date(ms).toISOString().slice(11, 19) + ' UTC';
@@ -13,8 +15,8 @@ export function TopBar() {
   const overview = useAppStore((s) => s.overview);
   const timeOffsetMs = useAppStore((s) => s.timeOffsetMs);
   const rttMs = useAppStore((s) => s.rttMs);
-  const overlay = useAppStore((s) => s.overlay);
-  const setOverlay = useAppStore((s) => s.setOverlay);
+  const windows = useAppStore((s) => s.windows);
+  const toggleModule = useAppStore((s) => s.toggleModule);
   const pending = useAppStore((s) => s.pending);
   const soundMuted = useAppStore((s) => s.soundMuted);
   const soundVolume = useAppStore((s) => s.soundVolume);
@@ -40,68 +42,47 @@ export function TopBar() {
       : connectionStatus === 'syncing'
         ? 'SYNCING'
         : 'OFFLINE';
+  const topId = topWindowId(windows);
+  const telemetryTitle = [
+    `Соединение: ${liveLabel}${connectionDetail ? ` (${connectionDetail})` : ''}`,
+    `Ход #${clock?.currentTurn ?? '—'} · сервер ${formatUtc(serverNow)}`,
+    secondsLeft == null ? 'До тика: —' : `До тика: ${secondsLeft} с · dt ${clock?.dtSeconds ?? 1}с · режим ${clock?.simulationMode ?? '—'}`,
+    metrics
+      ? `Тик: ${metrics.lastTickMs} ms · p95 ${metrics.p95TickMs.toFixed(1)} ms · active ${metrics.activeEntities}`
+      : 'Тик: нет метрик',
+    `RTT: ${rttMs ? `${rttMs.toFixed(0)} ms` : '—'}`,
+    `Закон сохранения: ${balanced === true ? 'OK' : balanced === false ? 'ДИСБАЛАНС' : '—'}`,
+  ].join('\n');
 
   return (
     <header className="topbar">
-      <div className="topbar-brand">
-        <span className="brand-mark">IZOTOPE</span>
-        <span className="brand-sub">TACTICAL BRIDGE · /app/</span>
-      </div>
-
-      <div className="topbar-metrics">
-        <div className="metric-cell">
-          <span className="metric-label">ХОД</span>
-          <b className="metric-value">#{clock?.currentTurn ?? '—'}</b>
-        </div>
-        <div className="metric-cell">
-          <span className="metric-label">СЕРВЕР</span>
-          <b className="metric-value mono">{formatUtc(serverNow)}</b>
-        </div>
-        <div className="metric-cell">
-          <span className="metric-label">ДО ТИКА</span>
-          <b className="metric-value mono">
-            {secondsLeft == null ? '—' : `${secondsLeft} с · dt ${clock?.dtSeconds ?? 1}с`}
-          </b>
-        </div>
-        <div className="metric-cell wide">
-          <span className="metric-label">ТИК · {clock?.simulationMode ?? '—'}</span>
-          <b className="metric-value mono">
-            {metrics
-              ? `${metrics.lastTickMs} ms · p95 ${metrics.p95TickMs.toFixed(1)} · active ${metrics.activeEntities}`
-              : '—'}
-          </b>
-        </div>
-        <div className="metric-cell">
-          <span className="metric-label">RTT</span>
-          <b className="metric-value mono">{rttMs ? `${rttMs.toFixed(0)} ms` : '—'}</b>
-        </div>
-      </div>
-
-      <div className="topbar-status">
-        <span
-          className={`conn-pill ${connectionStatus}`}
-          title={connectionDetail || (connectionStatus === 'live' ? 'SignalR подключён; clock.tick приходит раз в 5с' : connectionDetail)}
-        >
-          <i className="led" /> {liveLabel}
-        </span>
-        <span className={`law-pill ${balanced === true ? 'ok' : balanced === false ? 'bad' : ''}`}>
-          ЗАКОН СОХРАНЕНИЯ: {balanced === true ? 'OK' : balanced === false ? 'ДИСБАЛАНС' : '—'}
-        </span>
-        {pending.length > 0 && (
-          <span className="pending-pill" title={pending.map((p) => p.label).join(', ')}>
-            PENDING ×{pending.length}
-          </span>
-        )}
-      </div>
-
-      <nav className="topbar-overlays">
-        <button className={`tab-btn ${overlay === 'bridge' ? 'active' : ''}`} onClick={() => setOverlay('bridge')}>[МОСТИК]</button>
-        <button className={`tab-btn ${overlay === 'blueprints' ? 'active' : ''}`} onClick={() => setOverlay('blueprints')}>[ЧЕРТЕЖИ / ЦЕХ]</button>
-        <button className={`tab-btn ${overlay === 'ai' ? 'active' : ''}`} onClick={() => setOverlay('ai')}>[ИИ-СЕКВЕНСОР]</button>
+      <nav className="topbar-modules" aria-label="Модули">
+        {MODULE_DEFS.map((mod) => {
+          const win = windows[mod.id];
+          return (
+            <button
+              key={mod.id}
+              className={`module-btn ${win.open ? 'open' : ''} ${topId === mod.id ? 'focused' : ''}`}
+              title={win.open && topId === mod.id ? 'Свернуть окно' : 'Открыть / фокус окна'}
+              onClick={() => toggleModule(mod.id)}
+            >{mod.title}</button>
+          );
+        })}
       </nav>
 
-      <div className="topbar-user">
-        <div className="sound-box">
+      <div className="topbar-right">
+        <div className="topbar-telemetry" title={telemetryTitle}>
+          <span className={`conn-pill ${connectionStatus}`}>
+            <i className="led" /> {liveLabel}
+          </span>
+          <span className="topbar-clock mono">#{clock?.currentTurn ?? '—'} · {formatUtc(serverNow)}</span>
+          <span className={`law-dot ${balanced === true ? 'ok' : balanced === false ? 'bad' : ''}`} aria-hidden="true" />
+          {pending.length > 0 && (
+            <span className="pending-pill" title={pending.map((p) => p.label).join(', ')}>×{pending.length}</span>
+          )}
+        </div>
+
+        <div className="sound-box compact">
           <button
             className="icon-btn"
             title={soundMuted ? 'Включить звук' : 'Заглушить'}
@@ -117,9 +98,15 @@ export function TopBar() {
             onChange={(event) => setSoundVolume(Number(event.target.value))}
           />
         </div>
-        <span className="pilot-name" title={`${sessionMe?.displayName ?? ''} · ${sessionMe?.keyPrefix ?? ''}`}>
-          {sessionMe?.displayName ?? '—'}
-        </span>
+
+        <img
+          className="pilot-portrait pixelated"
+          src={playerPortraitUrl(sessionMe?.playerId)}
+          width={24}
+          height={24}
+          alt="Портрет пилота"
+          title={`${sessionMe?.displayName ?? '—'} · ${sessionMe?.keyPrefix ?? ''}`}
+        />
         <a className="legacy-link" href="/" title="Старый dev-UI">LEGACY</a>
         <button className="icon-btn" title="Выйти" onClick={logout}>⎋</button>
       </div>

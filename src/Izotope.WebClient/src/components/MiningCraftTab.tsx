@@ -169,10 +169,11 @@ function CraftOrderCard({
   );
 }
 
-export function MiningCraftTab({ entityId, objects }: { entityId: string; objects: OwnedObject[] }) {
+export function MiningCraftTab({ entityId, objects, initialTab = 'mining' }: { entityId: string; objects: OwnedObject[]; initialTab?: 'mining' | 'craft' }) {
   const mechanicVersion = useAppStore((s) => s.mechanicVersion);
   const craftOrder = useAppStore((s) => s.craftOrder);
-  const [subTab, setSubTab] = useState<'mining' | 'craft'>('mining');
+  const [subTab, setSubTab] = useState<'mining' | 'craft'>(initialTab);
+  useEffect(() => { setSubTab(initialTab); }, [initialTab]);
   const [mining, setMining] = useState<MiningStatus | null>(null);
   const [craftStatus, setCraftStatus] = useState<CraftStatus | null>(null);
   const [craftStatusAt, setCraftStatusAt] = useState(Date.now());

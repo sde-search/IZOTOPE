@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useAppStore, type LogLine } from '../store';
 import { Oscilloscope } from './Oscilloscope';
 
@@ -43,7 +43,6 @@ export function EventConsole() {
   const setCourse = useAppStore((s) => s.setCourse);
   const pending = useAppStore((s) => s.pending);
   const entityId = useAppStore((s) => s.selectedEntityId);
-  const [expanded, setExpanded] = useState(true);
 
   const lines = useMemo<LogLine[]>(() => {
     const merged = [...liveLines, ...events];
@@ -58,20 +57,13 @@ export function EventConsole() {
   const busy = pending.some((item) => item.label === 'Курс по глифу');
 
   return (
-    <section className={`dock-panel event-console ${expanded ? 'expanded' : 'collapsed'}`}>
+    <section className="event-console">
       <div className="event-console-head">
-        <span className="panel-index">06</span>
-        <button
-          className="icon-btn"
-          title={expanded ? 'Свернуть журнал эфира' : 'Развернуть журнал эфира'}
-          onClick={() => setExpanded((value) => !value)}
-        >{expanded ? '▾' : '▸'}</button>
         <span className="event-title">ЭФИР</span>
         <span className="panel-count">{lines.length}</span>
         <Oscilloscope cue={audioCue} />
       </div>
-      {expanded && (
-        <>
+      <>
           <form
             className="course-by-glyph compact"
             onSubmit={(event) => {
@@ -100,7 +92,6 @@ export function EventConsole() {
             ))}
           </div>
         </>
-      )}
     </section>
   );
 }

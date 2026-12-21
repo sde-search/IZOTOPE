@@ -7,6 +7,21 @@ import { generateIdempotencyKey } from './realtime/idempotency';
 import type { ConnectionStatus, RealtimeEnvelope, TickBundleEnvelope } from './realtime/signalr';
 import { parseBigInt } from './realtime/bigint';
 import { mergeSyncedWaves } from './realtime/radarSync';
+import {
+  clampAllWindows,
+  closeWindow,
+  defaultWindows,
+  focusWindow,
+  loadWindows,
+  moveWindow,
+  openWindow,
+  resolveViewport,
+  saveWindows,
+  toggleWindow,
+  type ModuleId,
+  type Viewport,
+  type WindowLayout,
+} from './windows/WindowManager';
 
 export const pendingTable = new PendingTable();
 
@@ -49,6 +64,8 @@ export interface AppState {
   glyphDraft: string;
   pending: PendingCommand[];
   overlay: 'bridge' | 'blueprints' | 'ai';
+  windows: WindowLayout;
+  windowsViewport: Viewport;
   mechanicVersion: number;
   audioCue: AudioCue | null;
   soundMuted: boolean;
@@ -76,6 +93,13 @@ export interface AppState {
   setHighlightGlyph: (glyph: string | null) => void;
   setGlyphDraft: (glyph: string) => void;
   setOverlay: (overlay: 'bridge' | 'blueprints' | 'ai') => void;
+  toggleModule: (id: ModuleId) => void;
+  openModule: (id: ModuleId) => void;
+  closeModule: (id: ModuleId) => void;
+  focusModule: (id: ModuleId) => void;
+  moveModule: (id: ModuleId, x: number, y: number) => void;
+  syncWindowsViewport: () => void;
+  resetModules: () => void;
   syncPending: () => void;
   setAudioCue: (kind: AudioCue['kind'], strength?: number) => void;
   setSoundMuted: (muted: boolean) => void;
@@ -194,6 +218,8 @@ export const useAppStore = create<AppState>()((set, get) => {
     glyphDraft: '',
     pending: [],
     overlay: 'bridge',
+    windows: loadWindows(resolveViewport()),
+    windowsViewport: resolveViewport(),
     mechanicVersion: 0,
     audioCue: null,
     soundMuted: (() => {
@@ -400,6 +426,45 @@ export const useAppStore = create<AppState>()((set, get) => {
     setHighlightGlyph: (glyph) => set({ highlightGlyph: glyph }),
     setGlyphDraft: (glyph) => set({ glyphDraft: glyph }),
     setOverlay: (overlay) => set({ overlay }),
+
+    toggleModule: (id) => set((state) => {
+      const windows = toggleWindow(state.windows, id, state.windowsViewport);
+      saveWindows(windows);
+      return { windows };
+    }),
+    openModule: (id) => set((state) => {
+      const windows = openWindow(state.windows, id, state.windowsViewport);
+      saveWindows(windows);
+      return { windows };
+    }),
+    closeModule: (id) => set((state) => {
+      const windows = closeWindow(state.windows, id);
+      saveWindows(windows);
+      return { windows };
+    }),
+    focusModule: (id) => set((state) => {
+      const windows = focusWindow(state.windows, id, state.windowsViewport);
+      if (windows === state.windows) return state;
+      saveWindows(windows);
+      return { windows };
+    }),
+    moveModule: (id, x, y) => set((state) => {
+      const windows = moveWindow(state.windows, id, x, y, state.windowsViewport);
+      saveWindows(windows);
+      return { windows };
+    }),
+    syncWindowsViewport: () => set((state) => {
+      const viewport = resolveViewport();
+      const windows = clampAllWindows(state.windows, viewport);
+      saveWindows(windows);
+      return { windowsViewport: viewport, windows };
+    }),
+    resetModules: () => set((state) => {
+      const viewport = resolveViewport();
+      const windows = defaultWindows(viewport);
+      saveWindows(windows);
+      return { windowsViewport: viewport, windows };
+    }),
     syncPending: () => set({ pending: pendingTable.list() }),
     setAudioCue: (kind, strength) => triggerOsc(kind, strength),
 
