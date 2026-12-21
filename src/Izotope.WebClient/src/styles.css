@@ -863,3 +863,39 @@ input[type='range'] {
   .sound-box.compact input[type='range'] { display: none; }
   .module-btn { padding: 0 5px; font-size: 8.5px; }
 }
+
+/* ---------- RT-6.3: module icons / scanner in window ---------- */
+.inline-icon {
+  width: 18px; height: 18px; flex: 0 0 auto; vertical-align: middle; margin-right: 4px;
+  border: 1px solid rgba(34, 44, 54, 0.7); background: #07090c; border-radius: 1px; object-fit: cover;
+}
+.fleet-icon {
+  width: 24px; height: 24px; flex: 0 0 auto; border: 1px solid var(--border-dim);
+  background: #07090c; border-radius: 1px; object-fit: cover;
+}
+.fleet-head { justify-content: flex-start; }
+.fleet-head .mini-tag { margin-left: auto; }
+.cargo-icon {
+  width: 18px; height: 18px; flex: 0 0 auto; border: 1px solid rgba(34, 44, 54, 0.7);
+  background: #07090c; border-radius: 1px; object-fit: cover;
+}
+.target-identity { display: flex; align-items: center; gap: 7px; margin: 2px 0 4px; }
+.target-entity-icon {
+  width: 36px; height: 36px; flex: 0 0 auto; border: 1px solid var(--border-active);
+  background: #07090c; border-radius: 1px; object-fit: cover;
+}
+.target-identity .glyph { word-break: break-all; }
+.mining-target-line { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.select-icon-row { display: flex; align-items: center; gap: 6px; }
+.select-icon-row select { flex: 1; min-width: 0; }
+.floating-window .scanner-panel {
+  position: static; width: auto; padding: 0; margin: 0; background: transparent;
+  border: 0; backdrop-filter: none;
+}
+.floating-window .scanner-panel .radar-modes { margin-bottom: 2px; }
+.module-panel { display: flex; flex-direction: column; gap: 5px; }
+.process-link {
+  background: transparent; border: 0; padding: 0; margin: 0; color: var(--amber);
+  font-family: var(--font-mono); font-size: 8.5px; letter-spacing: 0.1em; text-transform: uppercase;
+}
+.process-link:hover { color: #f3bd68; text-decoration: underline; }

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../api/endpoints';
 import type { OwnedObject } from '../api/types';
 import { useAppStore } from '../store';
+import { entityIconUrl } from '../api/icons';
 
 interface LiveBadges {
   transit?: boolean;
@@ -77,6 +78,7 @@ export function FleetDock() {
               title={`${obj.name} · ${obj.templateName} · ${obj.blueprintId ?? '—'}`}
             >
               <div className="fleet-head">
+                <img className="fleet-icon pixelated" src={entityIconUrl(obj.id)} width={24} height={24} alt="" />
                 <span className="fleet-name">{obj.name}</span>
                 {obj.isShip && <span className="mini-tag amber">ФЛАГМАН</span>}
               </div>

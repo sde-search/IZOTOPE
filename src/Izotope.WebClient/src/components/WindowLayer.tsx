@@ -3,6 +3,7 @@ import { MODULE_DEFS, type ModuleId } from '../windows/WindowManager';
 import { FloatingWindow } from './FloatingWindow';
 import { ShipStatusPanel } from './ShipStatusPanel';
 import { AntennaSwitch } from './AntennaSwitch';
+import { ScannerPanel } from './ScannerPanel';
 import { FleetDock } from './FleetDock';
 import { ProtiumSplitter } from './ProtiumSplitter';
 import { CargoPanel } from './CargoPanel';
@@ -21,7 +22,7 @@ function ModuleBody({ id }: { id: ModuleId }) {
     case 'navigation':
       return <div className="module-stack"><ShipStatusPanel /></div>;
     case 'scanner':
-      return <div className="module-stack"><AntennaSwitch /></div>;
+      return <div className="module-stack"><AntennaSwitch /><ScannerPanel /></div>;
     case 'fleet':
       return <div className="module-stack"><FleetDock /></div>;
     case 'cargo':
@@ -33,11 +34,11 @@ function ModuleBody({ id }: { id: ModuleId }) {
       );
     case 'mining':
       return selectedEntityId
-        ? <MiningCraftTab entityId={selectedEntityId} objects={objects} initialTab="mining" />
+        ? <MiningCraftTab entityId={selectedEntityId} objects={objects} mode="mining" />
         : <div className="hint">Объект не выбран.</div>;
     case 'craft':
       return selectedEntityId
-        ? <MiningCraftTab entityId={selectedEntityId} objects={objects} initialTab="craft" />
+        ? <MiningCraftTab entityId={selectedEntityId} objects={objects} mode="craft" />
         : <div className="hint">Объект не выбран.</div>;
     case 'construction':
       return selectedEntityId

@@ -7,6 +7,7 @@ import { generateIdempotencyKey } from './realtime/idempotency';
 import type { ConnectionStatus, RealtimeEnvelope, TickBundleEnvelope } from './realtime/signalr';
 import { parseBigInt } from './realtime/bigint';
 import { mergeSyncedWaves } from './realtime/radarSync';
+import type { InteractionMode } from './radar/radarTypes';
 import {
   clampAllWindows,
   closeWindow,
@@ -66,6 +67,9 @@ export interface AppState {
   overlay: 'bridge' | 'blueprints' | 'ai';
   windows: WindowLayout;
   windowsViewport: Viewport;
+  scannerMode: InteractionMode;
+  scannerSectorWidthDeg: number;
+  scannerAimDeg: number;
   mechanicVersion: number;
   audioCue: AudioCue | null;
   soundMuted: boolean;
@@ -98,6 +102,9 @@ export interface AppState {
   closeModule: (id: ModuleId) => void;
   focusModule: (id: ModuleId) => void;
   moveModule: (id: ModuleId, x: number, y: number) => void;
+  setScannerMode: (mode: InteractionMode) => void;
+  setScannerSectorWidth: (deg: number) => void;
+  setScannerAimDeg: (deg: number) => void;
   syncWindowsViewport: () => void;
   resetModules: () => void;
   syncPending: () => void;
@@ -220,6 +227,9 @@ export const useAppStore = create<AppState>()((set, get) => {
     overlay: 'bridge',
     windows: loadWindows(resolveViewport()),
     windowsViewport: resolveViewport(),
+    scannerMode: 'course',
+    scannerSectorWidthDeg: 45,
+    scannerAimDeg: 0,
     mechanicVersion: 0,
     audioCue: null,
     soundMuted: (() => {
@@ -452,6 +462,13 @@ export const useAppStore = create<AppState>()((set, get) => {
       const windows = moveWindow(state.windows, id, x, y, state.windowsViewport);
       saveWindows(windows);
       return { windows };
+    }),
+    setScannerMode: (mode) => set({ scannerMode: mode }),
+    setScannerSectorWidth: (deg) => set({
+      scannerSectorWidthDeg: Math.max(1, Math.min(360, Math.round(Number.isFinite(deg) ? deg : 45))),
+    }),
+    setScannerAimDeg: (deg) => set({
+      scannerAimDeg: ((Math.round(Number.isFinite(deg) ? deg : 0) % 360) + 360) % 360,
     }),
     syncWindowsViewport: () => set((state) => {
       const viewport = resolveViewport();

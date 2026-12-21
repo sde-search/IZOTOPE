@@ -151,7 +151,6 @@ export function App() {
           onCourse={(glyph) => void useAppStore.getState().setCourse(glyph)}
           onHeading={(deg, hours) => void useAppStore.getState().setHeading(deg, hours)}
           onPulse={(start, end) => void useAppStore.getState().sendPulse(start, end)}
-          onChat={(start, end, message) => void useAppStore.getState().sendChat(message, start, end)}
         />
       </div>
       <TopBar />

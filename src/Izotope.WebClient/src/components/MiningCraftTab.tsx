@@ -6,6 +6,7 @@ import type {
 import { useAppStore } from '../store';
 import { useAnimatedBigInt } from '../hooks/useAnimatedBigInt';
 import { formatDuration, formatExact, formatUInt128, parseBigInt } from '../realtime/bigint';
+import { entityIconUrl, substanceIconUrl } from '../api/icons';
 
 function formatMilliRate(value: string): string {
   const milli = parseBigInt(value);
@@ -45,6 +46,13 @@ function MiningChannelCard({
       <div className="mining-head">
         <div>
           <b>{channel.key}</b>
+          <img
+            className="inline-icon pixelated"
+            src={substanceIconUrl(channel.selectedSubstance ?? channel.powerSubstance)}
+            width={18}
+            height={18}
+            alt=""
+          />
           <span className="mini-tag sonar">T{channel.tier}</span>
           <span className={`mini-tag ${channel.enabled ? 'sonar' : 'dim'}`}>{channel.enabled ? 'ВКЛ' : 'ВЫКЛ'}</span>
           {!channel.covered && <span className="mini-tag danger">НЕ ПОКРЫТ</span>}
@@ -84,7 +92,10 @@ function MiningChannelCard({
           <span className="field-label">ЦЕЛЬ</span>
           {channel.target ? (
             <>
-              <span className="glyph">{channel.target.glyph}</span>
+              <div className="mining-target-line">
+                <img className="inline-icon pixelated" src={entityIconUrl(channel.target.id)} width={24} height={24} alt="" />
+                <span className="glyph">{channel.target.glyph}</span>
+              </div>
               <small className="hint">{channel.target.displayName || channel.target.name} · {channel.target.templateName} · d={formatUInt128(channel.target.distanceUnits)} · {channel.target.inRange ? 'в радиусе' : 'вне радиуса'} · фактор {channel.target.distanceFactorPermille / 10}%</small>
             </>
           ) : <span className="hint">нет разрешённой цели</span>}
@@ -162,18 +173,20 @@ function CraftOrderCard({
         <span className="hint">({order.remainingHours} ч по текущей скорости {formatUInt128(order.effectiveRate)}/ч)</span>
       </div>
       <div className="craft-fuel-row">
-        <span>Топливо: <b>{formatUInt128(order.fuelAvailable)}</b> · расход {order.fuelPerHour}/ч</span>
+        <span>
+          <img className="inline-icon pixelated" src={substanceIconUrl(101)} width={18} height={18} alt="" />
+          Топливо: <b>{formatUInt128(order.fuelAvailable)}</b> · расход {order.fuelPerHour}/ч
+        </span>
         {order.blocked && <span className="mini-tag danger">СТОИТ: {order.blockReason}</span>}
       </div>
     </div>
   );
 }
 
-export function MiningCraftTab({ entityId, objects, initialTab = 'mining' }: { entityId: string; objects: OwnedObject[]; initialTab?: 'mining' | 'craft' }) {
+export function MiningCraftTab({ entityId, objects, mode = 'both' }: { entityId: string; objects: OwnedObject[]; mode?: 'both' | 'mining' | 'craft' }) {
   const mechanicVersion = useAppStore((s) => s.mechanicVersion);
   const craftOrder = useAppStore((s) => s.craftOrder);
-  const [subTab, setSubTab] = useState<'mining' | 'craft'>(initialTab);
-  useEffect(() => { setSubTab(initialTab); }, [initialTab]);
+  const [subTab, setSubTab] = useState<'mining' | 'craft'>(mode === 'craft' ? 'craft' : 'mining');
   const [mining, setMining] = useState<MiningStatus | null>(null);
   const [craftStatus, setCraftStatus] = useState<CraftStatus | null>(null);
   const [craftStatusAt, setCraftStatusAt] = useState(Date.now());
@@ -254,14 +267,19 @@ export function MiningCraftTab({ entityId, objects, initialTab = 'mining' }: { e
     }
   };
 
+  const showMining = mode === 'mining' || (mode === 'both' && subTab === 'mining');
+  const showCraft = mode === 'craft' || (mode === 'both' && subTab === 'craft');
+
   return (
     <div className="mining-craft-tab">
-      <div className="sub-tabs">
-        <button className={`tab-btn ${subTab === 'mining' ? 'active' : ''}`} onClick={() => setSubTab('mining')}>ДОБЫЧА · MINING.T1–T3</button>
-        <button className={`tab-btn ${subTab === 'craft' ? 'active' : ''}`} onClick={() => setSubTab('craft')}>КРАФТ · CRAFT.T1–T3</button>
-      </div>
+      {mode === 'both' && (
+        <div className="sub-tabs">
+          <button className={`tab-btn ${subTab === 'mining' ? 'active' : ''}`} onClick={() => setSubTab('mining')}>ДОБЫЧА · MINING.T1–T3</button>
+          <button className={`tab-btn ${subTab === 'craft' ? 'active' : ''}`} onClick={() => setSubTab('craft')}>КРАФТ · CRAFT.T1–T3</button>
+        </div>
+      )}
 
-      {subTab === 'mining' && (
+      {showMining && (
         <div className="mining-list">
           {!mining && <div className="hint">У объекта нет каналов добычи или статус недоступен.</div>}
           {mining && mining.channels.length === 0 && <div className="hint">У объекта нет свойств mining.t1/t2/t3.</div>}
@@ -276,21 +294,24 @@ export function MiningCraftTab({ entityId, objects, initialTab = 'mining' }: { e
         </div>
       )}
 
-      {subTab === 'craft' && (
+      {showCraft && (
         <div className="craft-panel">
           {!craftKey && <div className="hint">У выбранного объекта нет свойства craft.t1/t2/t3 — производство недоступно.</div>}
           {craftKey && (
             <>
               <div className="workshop-controls">
                 <label className="field-label">СТАНОК {craftKey} · ЧЕРТЁЖ ПРОИЗВОДСТВА</label>
-                <select value={craftBlueprintId} onChange={(event) => setCraftBlueprintId(event.target.value)}>
-                  <option value="">— выберите чертёж —</option>
-                  {craftBlueprints.map((bp) => (
-                    <option key={bp.blueprintId} value={bp.blueprintId}>
-                      {bp.name} · {bp.category} · {bp.blueprintId}
-                    </option>
-                  ))}
-                </select>
+                <div className="select-icon-row">
+                  <img className="inline-icon pixelated" src={entityIconUrl(entityId)} width={22} height={22} alt="" />
+                  <select value={craftBlueprintId} onChange={(event) => setCraftBlueprintId(event.target.value)}>
+                    <option value="">— выберите чертёж —</option>
+                    {craftBlueprints.map((bp) => (
+                      <option key={bp.blueprintId} value={bp.blueprintId}>
+                        {bp.name} · {bp.category} · {bp.blueprintId}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
               {planError && <div className="overlay-error">{planError}</div>}
               {craftStatus?.order && (
@@ -308,7 +329,10 @@ export function MiningCraftTab({ entityId, objects, initialTab = 'mining' }: { e
                       <tbody>
                         {craftPlan.required.map((item) => (
                           <tr key={item.ledgerId}>
-                            <td>{item.name}<span className="ledger-id">{item.ledgerId}</span></td>
+                            <td>
+                              <img className="inline-icon pixelated" src={substanceIconUrl(item.ledgerId)} width={18} height={18} alt="" />
+                              {item.name}<span className="ledger-id">{item.ledgerId}</span>
+                            </td>
                             <td className="mono" title={formatExact(item.need)}>{formatUInt128(item.need)}</td>
                             <td className="mono" title={formatExact(item.available)}>{formatUInt128(item.available)}</td>
                             <td>
@@ -327,7 +351,10 @@ export function MiningCraftTab({ entityId, objects, initialTab = 'mining' }: { e
                       <span>Масса: {formatUInt128(craftPlan.totalMass)}</span>
                       <span>Скорость: {formatUInt128(craftPlan.effectiveRate)}/ч</span>
                       <span>Оценка: {craftPlan.estimatedTicks} ч</span>
-                      <span>Топливо: {craftPlan.fuel.name} {formatUInt128(craftPlan.fuel.available)} (нужно {craftPlan.fuel.perHour}/ч)</span>
+                      <span>
+                        <img className="inline-icon pixelated" src={substanceIconUrl(craftPlan.fuel.substance)} width={18} height={18} alt="" />
+                        Топливо: {craftPlan.fuel.name} {formatUInt128(craftPlan.fuel.available)} (нужно {craftPlan.fuel.perHour}/ч)
+                      </span>
                     </div>
                     {craftPlan.reasons.length > 0 && (
                       <div className="reasons">

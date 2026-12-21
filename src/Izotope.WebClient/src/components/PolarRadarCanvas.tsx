@@ -2,14 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import type { FuelState, PolarScanner, PolarSnapshot } from '../api/types';
 import { RadarTargetCard } from './RadarTargetCard';
 import { RadarObserverHud } from './RadarObserverHud';
-import { ScannerPanel } from './ScannerPanel';
 import { estimateBurnForHours } from '../radar/contactMath';
 import type { InteractionMode, RadarDragState, RadarTarget } from '../radar/radarTypes';
-import { beamRange, sectorFromAim } from '../radar/radarMath';
 import { createStarLayers } from '../radar/deepSpace';
 import { renderDeepSpaceScene } from '../radar/rendering/sceneRenderer';
 import { useRadarScene } from '../hooks/useRadarScene';
 import { useRadarInteraction } from '../hooks/useRadarInteraction';
+import { useAppStore } from '../store';
 
 export type { RadarTarget };
 
@@ -20,7 +19,6 @@ export interface PolarRadarProps {
   onCourse: (glyph: string) => void;
   onHeading: (headingDeg: number, hours: number) => void;
   onPulse: (angleStart: number, angleEnd: number) => void;
-  onChat: (angleStart: number, angleEnd: number, message: string) => void;
   highlightGlyph?: string | null;
   busy?: boolean;
   pending?: boolean;
@@ -35,9 +33,15 @@ const DEFAULT_SCANNER: PolarScanner = {
   pulseFuelCost: 100,
 };
 export function PolarRadarCanvas({
-  snapshot, fuel, serverNow, onCourse, onHeading, onPulse, onChat,
+  snapshot, fuel, serverNow, onCourse, onHeading, onPulse,
   highlightGlyph, busy = false, pending = false,
 }: PolarRadarProps) {
+  const mode = useAppStore((s) => s.scannerMode);
+  const setMode = useAppStore((s) => s.setScannerMode);
+  const sectorWidthDeg = useAppStore((s) => s.scannerSectorWidthDeg);
+  const setSectorWidthDeg = useAppStore((s) => s.setScannerSectorWidth);
+  const scannerAimDeg = useAppStore((s) => s.scannerAimDeg);
+  const setScannerAimDeg = useAppStore((s) => s.setScannerAimDeg);
   const viewportRef = useRef({ cx: 0, cy: 0, scale: 1, width: 0, height: 0, viewRange: 4000 });
   const snapshotRef = useRef<PolarSnapshot | null>(snapshot);
   const highlightRef = useRef<string | null | undefined>(highlightGlyph);
@@ -55,18 +59,15 @@ export function PolarRadarCanvas({
   if (!starsRef.current) starsRef.current = createStarLayers();
   const drawRef = useRef<() => void>(() => undefined);
 
-  const [mode, setMode] = useState<InteractionMode>('course');
   const [zoom, setZoom] = useState(1);
   const [drag, setDrag] = useState<RadarDragState | null>(null);
   const [target, setTarget] = useState<RadarTarget | null>(null);
-  const [sectorWidthDeg, setSectorWidthDeg] = useState(45);
   const [hover, setHover] = useState<{ glyph: string; x: number; y: number } | null>(null);
   const { wrapperRef, canvasRef, graphicsRef } = useRadarScene({ drawRef, zoomRef, onZoomChange: setZoom });
 
   const scanner = snapshot?.scanner ?? DEFAULT_SCANNER;
   const minSectorDeg = Math.max(1, Math.min(360, scanner.minSectorDeg || 10));
   const effectiveWidth = Math.max(minSectorDeg, Math.min(360, sectorWidthDeg));
-  const beamRangeNow = beamRange(scanner.baseRange360, effectiveWidth, scanner.scannerPowerPercent, scanner.maxBeamRange);
 
   snapshotRef.current = snapshot;
   highlightRef.current = highlightGlyph;
@@ -75,6 +76,7 @@ export function PolarRadarCanvas({
   serverNowRef.current = serverNow;
   scannerRef.current = scanner;
   widthRef.current = effectiveWidth;
+  if (!dragRef.current) aimRef.current = scannerAimDeg;
 
   drawRef.current = () => {
     const g = graphicsRef.current;
@@ -94,15 +96,11 @@ export function PolarRadarCanvas({
     viewportRef.current = { cx, cy, scale: result.scale, width, height, viewRange: result.viewRange };
   };
 
-  const chooseWidth = (value: number) => {
-    const next = Math.max(minSectorDeg, Math.min(360, Math.round(value)));
-    widthRef.current = next;
-    setSectorWidthDeg(next);
-  };
 
   const { onPointerDown, onPointerMove, onPointerUp, onPointerLeave } = useRadarInteraction({
     wrapperRef, snapshotRef, viewportRef, pointerRef, aimRef, widthRef, dragRef,
     mode, busy, setTarget, setDrag, setHover, hoverRef, onPulse, onHeading,
+    onAim: setScannerAimDeg,
   });
 
   useEffect(() => {
@@ -162,19 +160,6 @@ export function PolarRadarCanvas({
             onClose={() => setTarget(null)}
           />
         )}
-        <ScannerPanel
-          mode={mode}
-          scanner={scanner}
-          minSectorDeg={minSectorDeg}
-          effectiveWidth={effectiveWidth}
-          rangeNow={beamRangeNow}
-          busy={busy}
-          onWidthChange={chooseWidth}
-          onChat={(message) => {
-            const sector = sectorFromAim(aimRef.current, effectiveWidth);
-            onChat(sector.start, sector.end, message);
-          }}
-        />
         {drag?.mode === 'course' && snapshot && (
           <div className="radar-drag-label" style={{ left: drag.x, top: drag.y + (drag.y > viewportRef.current.cy ? -42 : 42) }}>
             <b>{drag.bearingDeg}°</b> · {drag.hours} ч · {estimateBurnForHours(snapshot, fuel, drag.hours)} квант

@@ -1,4 +1,5 @@
 import type { AiStatus, ConstructionStatus, CraftStatus, MiningStatus } from '../api/types';
+import { useAppStore } from '../store';
 import { parseBigInt } from '../realtime/bigint';
 import { formatShortDuration } from '../radar/shipStatusMath';
 
@@ -45,6 +46,7 @@ export function ShipProcessesSection({
   onToggleMining,
   onToggleAi,
 }: Props) {
+  const openModule = useAppStore((s) => s.openModule);
   const channels = mining?.channels ?? [];
   const activeMining = channels.filter((channel) => channel.enabled);
   const focusMining = activeMining[0] ?? channels[0] ?? null;
@@ -70,7 +72,7 @@ export function ShipProcessesSection({
 
       <div className="ship-process">
         <div className="ship-process-head">
-          <span>ДОБЫЧА</span>
+          <button className="process-link" onClick={() => openModule('mining')}>ДОБЫЧА →</button>
           <button className="btn small" disabled={!focusMining || miningBusy} onClick={onToggleMining}>
             {focusMining?.enabled ? 'ВЫКЛ' : 'ВКЛ'}
           </button>
@@ -99,7 +101,9 @@ export function ShipProcessesSection({
       </div>
 
       <div className="ship-process">
-        <div className="ship-process-head"><span>КРАФТ</span></div>
+        <div className="ship-process-head">
+          <button className="process-link" onClick={() => openModule('craft')}>КРАФТ →</button>
+        </div>
         {craftOrder ? (
           <>
             <div className="ship-kv"><span>{craftOrder.blueprintId}</span><b>{craftOrder.name}</b></div>
@@ -115,7 +119,9 @@ export function ShipProcessesSection({
       </div>
 
       <div className="ship-process">
-        <div className="ship-process-head"><span>СТРОЙКА</span></div>
+        <div className="ship-process-head">
+          <button className="process-link" onClick={() => openModule('construction')}>СТРОЙКА →</button>
+        </div>
         {constructionOrder ? (
           <>
             <div className="ship-kv"><span>{constructionOrder.blueprintId}</span><b>{constructionOrder.name}</b></div>
@@ -135,7 +141,7 @@ export function ShipProcessesSection({
 
       <div className="ship-process">
         <div className="ship-process-head">
-          <span>ИИ</span>
+          <button className="process-link" onClick={() => openModule('ai')}>ИИ →</button>
           <button className="btn small" disabled={!aiProgram || aiBusy} onClick={onToggleAi}>
             {aiRunning ? 'ПАУЗА' : 'ПУСК'}
           </button>

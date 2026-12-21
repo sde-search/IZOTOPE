@@ -3,6 +3,7 @@ import { api } from '../api/endpoints';
 import type { AiProgram, AiStatus, AiStep, OwnedObject } from '../api/types';
 import { useAppStore } from '../store';
 import { formatDuration } from '../realtime/bigint';
+import { entityIconUrl } from '../api/icons';
 
 const MAX_STEPS = 20;
 
@@ -224,6 +225,7 @@ export function AiOverlay({ embedded = false }: { embedded?: boolean }) {
         </div>
         <div className="ai-object-picker">
           <span className="field-label">ОБЪЕКТ</span>
+          {entityId && <img className="inline-icon pixelated" src={entityIconUrl(entityId)} width={24} height={24} alt="" />}
           {aiObjects.length > 0
             ? renderObjectSelect(aiObjects)
             : <span className="hint">Нет объектов с hasAi</span>}

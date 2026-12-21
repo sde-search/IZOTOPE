@@ -5,6 +5,7 @@ import type {
   SubstanceRow,
 } from '../api/types';
 import { formatExact, formatUInt128, parseBigInt } from '../realtime/bigint';
+import { substanceIconUrl } from '../api/icons';
 
 interface Cell {
   id: string;
@@ -168,6 +169,7 @@ export function BlueprintMatrix({ entityId, isShip }: { entityId: string; isShip
                   >
                     <td className="cell-col mono">{cell.label}</td>
                     <td>
+                      <img className="inline-icon pixelated" src={substanceIconUrl(cell.ledgerId)} width={18} height={18} alt="" />
                       {nameByLedger.get(cell.ledgerId) ?? `#${cell.ledgerId}`}
                       <span className="ledger-id">{cell.ledgerId}</span>
                       {slag && <span className="mini-tag danger">БАЛЛАСТ</span>}

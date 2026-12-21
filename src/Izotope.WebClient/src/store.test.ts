@@ -172,3 +172,21 @@ describe('store radar/comms SignalR handling', () => {
     expect(state.radar?.echoes.some((e) => e.echoId === 11)).toBe(true);
   });
 });
+
+describe('scanner module state', () => {
+  beforeEach(() => {
+    useAppStore.setState({ scannerMode: 'course', scannerSectorWidthDeg: 45, scannerAimDeg: 0 });
+  });
+
+  it('stores scanner interaction mode, width bounds and normalized aim', () => {
+    const state = useAppStore.getState();
+    state.setScannerMode('sector');
+    state.setScannerSectorWidth(1000);
+    state.setScannerAimDeg(-30);
+    expect(useAppStore.getState().scannerMode).toBe('sector');
+    expect(useAppStore.getState().scannerSectorWidthDeg).toBe(360);
+    expect(useAppStore.getState().scannerAimDeg).toBe(330);
+    useAppStore.getState().setScannerSectorWidth(-5);
+    expect(useAppStore.getState().scannerSectorWidthDeg).toBe(1);
+  });
+});

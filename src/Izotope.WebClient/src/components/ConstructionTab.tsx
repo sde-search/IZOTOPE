@@ -6,6 +6,7 @@ import type {
 import { useAppStore } from '../store';
 import { useAnimatedBigInt } from '../hooks/useAnimatedBigInt';
 import { formatDuration, formatExact, formatUInt128, parseBigInt } from '../realtime/bigint';
+import { entityIconUrl, substanceIconUrl } from '../api/icons';
 
 const MAX_CELLS = 48;
 
@@ -154,14 +155,17 @@ export function ConstructionTab({ entityId }: { entityId: string }) {
     <div className="construction-tab">
       <div className="workshop-controls">
         <label className="field-label">ЧЕРТЁЖ ДЛЯ СТРОЙКИ</label>
-        <select value={blueprintId} onChange={(event) => setBlueprintId(event.target.value)}>
-          <option value="">— выберите чертёж —</option>
-          {blueprints.map((bp) => (
-            <option key={bp.blueprintId} value={bp.blueprintId}>
-              {bp.displayName || bp.name || bp.blueprintId} · {bp.category}
-            </option>
-          ))}
-        </select>
+        <div className="select-icon-row">
+          <img className="inline-icon pixelated" src={entityIconUrl(entityId)} width={22} height={22} alt="" />
+          <select value={blueprintId} onChange={(event) => setBlueprintId(event.target.value)}>
+            <option value="">— выберите чертёж —</option>
+            {blueprints.map((bp) => (
+              <option key={bp.blueprintId} value={bp.blueprintId}>
+                {bp.displayName || bp.name || bp.blueprintId} · {bp.category}
+              </option>
+            ))}
+          </select>
+        </div>
         {plan && (
           <div className="plan-meta">
             <span className={`mini-tag ${plan.canBuild ? 'sonar' : 'amber'}`}>
@@ -189,7 +193,10 @@ export function ConstructionTab({ entityId }: { entityId: string }) {
               <tbody>
                 {plan.required.map((item) => (
                   <tr key={item.ledgerId}>
-                    <td>{item.name}<span className="ledger-id">{item.ledgerId}</span></td>
+                    <td>
+                      <img className="inline-icon pixelated" src={substanceIconUrl(item.ledgerId)} width={18} height={18} alt="" />
+                      {item.name}<span className="ledger-id">{item.ledgerId}</span>
+                    </td>
                     <td className="mono" title={formatExact(item.minMass)}>{formatUInt128(item.minMass)}</td>
                     <td className="mono" title={formatExact(item.available)}>{formatUInt128(item.available)}</td>
                     <td>
@@ -249,6 +256,7 @@ export function ConstructionTab({ entityId }: { entityId: string }) {
               {status?.orders.map((order) => (
                 <div className="order-card" key={order.id}>
                   <div className="order-head">
+                    <img className="inline-icon pixelated" src={entityIconUrl(order.targetEntityId ?? entityId)} width={20} height={20} alt="" />
                     <b>{order.name}</b>
                     <span className="glyph">{order.blueprintId}</span>
                   </div>

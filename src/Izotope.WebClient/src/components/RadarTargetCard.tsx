@@ -3,6 +3,7 @@ import { api } from '../api/endpoints';
 import type { FuelState, PolarObserver, RadarContactDetails } from '../api/types';
 import type { RadarTarget } from '../radar/radarTypes';
 import { formatExact, formatUInt128 } from '../realtime/bigint';
+import { entityIconUrl, substanceIconUrl } from '../api/icons';
 import { computeEtaSeconds, formatEta } from '../radar/shipStatusMath';
 import {
   contactSourceLabel,
@@ -61,7 +62,12 @@ export function RadarTargetCard({ target, observer, fuel, busy = false, onCourse
         <span>{target.kind === 'echo' ? 'ЭХО' : 'ЦЕЛЬ'}</span>
         <button className="icon-btn" onClick={onClose}>×</button>
       </div>
-      <div className="glyph large">{target.glyph}</div>
+      <div className="target-identity">
+        {target.entityId && (
+          <img className="target-entity-icon pixelated" src={entityIconUrl(target.entityId)} width={36} height={36} alt="" />
+        )}
+        <div className="glyph large">{target.glyph}</div>
+      </div>
 
       <div className="target-primary">
         <div className="target-eta-row">
@@ -112,6 +118,7 @@ export function RadarTargetCard({ target, observer, fuel, busy = false, onCourse
           {composition.map((row) => (
             <div className="target-comp-row" key={row.substanceId} title={`${row.name}: ${row.amountExact}`}>
               <div className="target-comp-line">
+                <img className="inline-icon pixelated" src={substanceIconUrl(row.substanceId)} width={18} height={18} alt="" />
                 <span className="mini-tag dim">{row.tierLabel}</span>
                 <span className="target-comp-name">{row.name}</span>
                 <span className="target-comp-share">{row.sharePercent}</span>

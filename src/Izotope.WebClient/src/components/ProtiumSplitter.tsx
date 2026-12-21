@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useAppStore } from '../store';
 import { formatExact, formatUInt128, parseBigInt } from '../realtime/bigint';
+import { substanceIconUrl } from '../api/icons';
 
 function maxBig(a: bigint, b: bigint): bigint {
   return a > b ? a : b;
@@ -47,7 +48,7 @@ export function ProtiumSplitter() {
   return (
     <section className="dock-panel splitter-panel compact">
       <div className="panel-head">
-        <span className="panel-index">04</span>
+        <img className="inline-icon pixelated" src={substanceIconUrl(101)} width={20} height={20} alt="" />
         <span>ПЕРЕКАЧКА PROTIUM 101</span>
       </div>
       <div className="pump-controls">

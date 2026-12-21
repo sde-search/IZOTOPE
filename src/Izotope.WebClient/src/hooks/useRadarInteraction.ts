@@ -26,13 +26,14 @@ interface Options {
   hoverRef: MutableRefObject<{ glyph: string; x: number; y: number } | null>;
   onPulse: (start: number, end: number) => void;
   onHeading: (deg: number, hours: number) => void;
+  onAim?: (deg: number) => void;
 }
 
 /** Pointer-события глубокого космоса: курс drag, прицел сканера, выбор цели, hover-подпись. */
 export function useRadarInteraction(options: Options) {
   const {
     wrapperRef, snapshotRef, viewportRef, pointerRef, aimRef, widthRef, dragRef,
-    mode, busy, setTarget, setDrag, setHover, hoverRef, onPulse, onHeading,
+    mode, busy, setTarget, setDrag, setHover, hoverRef, onPulse, onHeading, onAim,
   } = options;
 
   const localPoint = (event: React.PointerEvent<HTMLDivElement>) => {
@@ -98,6 +99,7 @@ export function useRadarInteraction(options: Options) {
     const bearing = bearingFromCenter(point.x - cx, point.y - cy);
     if (mode === 'sector') {
       aimRef.current = bearing;
+      onAim?.(bearing);
       dragRef.current = {
         mode: 'sector', startX: point.x, startY: point.y, x: point.x, y: point.y,
         bearingDeg: bearing, hours: 0,
@@ -124,6 +126,7 @@ export function useRadarInteraction(options: Options) {
       const bearing = bearingFromCenter(point.x - cx, point.y - cy);
       if (current.mode === 'sector') {
         aimRef.current = bearing;
+        onAim?.(bearing);
         dragRef.current = { ...current, x: point.x, y: point.y, bearingDeg: bearing };
       } else {
         const speed = snapshotRef.current?.observer.maxSpeed ?? 0;
@@ -167,6 +170,7 @@ export function useRadarInteraction(options: Options) {
     if (current.mode === 'sector') {
       const bearing = bearingFromCenter(point.x - cx, point.y - cy);
       aimRef.current = bearing;
+      onAim?.(bearing);
       const sector = sectorFromAim(bearing, widthRef.current);
       onPulse(sector.start, sector.end);
       return;

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CargoLine } from '../api/types';
 import { useAppStore } from '../store';
 import { formatExact, formatSignedCompact, formatUInt128, parseBigInt } from '../realtime/bigint';
+import { substanceIconUrl } from '../api/icons';
 
 interface FlashDelta {
   delta: bigint;
@@ -113,7 +114,7 @@ export function CargoPanel() {
                 const flash = deltas[line.ledgerId];
                 return (
                   <div className="cargo-line" key={line.ledgerId} title={`${line.name} · ${line.ledgerId} · ${formatExact(line.amount)}`}>
-                    <span className="cargo-dot" />
+                    <img className="cargo-icon pixelated" src={substanceIconUrl(line.ledgerId)} width={18} height={18} alt="" />
                     <span className="cargo-name">{line.name}</span>
                     <span className="cargo-id">{line.ledgerId}</span>
                     <span className="cargo-amount mono">{formatUInt128(line.amount)}</span>
