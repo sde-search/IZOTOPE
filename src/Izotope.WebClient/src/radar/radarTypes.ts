@@ -19,6 +19,12 @@ export interface RadarTarget {
   speed?: number | null;
 }
 
+export interface RadarHoverState {
+  target: RadarTarget;
+  x: number;
+  y: number;
+}
+
 export interface RadarDragState {
   mode: 'course' | 'sector';
   startX: number;

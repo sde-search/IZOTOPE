@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FuelState, PolarEcho, PolarScanner, PolarSnapshot } from '../api/types';
 import { RadarObserverHud } from './RadarObserverHud';
+import { RadarHoverCard } from './RadarHoverCard';
 import { estimateBurnForHours } from '../radar/contactMath';
-import type { RadarDragState, RadarTarget } from '../radar/radarTypes';
+import type { RadarDragState, RadarHoverState, RadarTarget } from '../radar/radarTypes';
 import { createStarLayers } from '../radar/deepSpace';
 import { worldToScreen } from '../radar/radarMath';
 import { FIXATION_MS } from '../radar/rendering/worldObjects';
@@ -13,7 +14,6 @@ import { renderDeepSpaceScene } from '../radar/rendering/sceneRenderer';
 import { flightVectorGeometry } from '../radar/flightVectorMath';
 import { useRadarScene } from '../hooks/useRadarScene';
 import { useRadarInteraction } from '../hooks/useRadarInteraction';
-import { shortGlyph } from '../utils/glyphFormat';
 import { useAppStore } from '../store';
 
 export type { RadarTarget };
@@ -64,7 +64,7 @@ export function PolarRadarCanvas({
   const widthRef = useRef(45);
   const aimRef = useRef(0);
   const pointerRef = useRef({ nx: 0, ny: 0 });
-  const hoverRef = useRef<{ glyph: string; x: number; y: number } | null>(null);
+  const hoverRef = useRef<RadarHoverState | null>(null);
   const starsRef = useRef<ReturnType<typeof createStarLayers> | null>(null);
   const fixationLabelRef = useRef<HTMLDivElement | null>(null);
   const vectorLabelRef = useRef<HTMLDivElement | null>(null);
@@ -75,7 +75,7 @@ export function PolarRadarCanvas({
   zoomRef.current = mapZoom;
   panRef.current = mapPan;
   const [drag, setDrag] = useState<RadarDragState | null>(null);
-  const [hover, setHover] = useState<{ glyph: string; x: number; y: number } | null>(null);
+  const [hover, setHover] = useState<RadarHoverState | null>(null);
   const { wrapperRef, canvasRef, graphicsRef } = useRadarScene({
     drawRef,
     zoomRef,
@@ -240,7 +240,14 @@ export function PolarRadarCanvas({
           </div>
         )}
         {hover && (
-          <div className="radar-hover-label" style={{ left: hover.x + 12, top: hover.y - 10 }} title={hover.glyph}>{shortGlyph(hover.glyph)}</div>
+          <RadarHoverCard
+            target={hover.target}
+            x={hover.x}
+            y={hover.y}
+            observer={observer ?? null}
+            fuel={fuel ?? null}
+            bounds={{ width: viewportRef.current.width, height: viewportRef.current.height }}
+          />
         )}
         <div ref={vectorLabelRef} className="radar-vector-label mono" style={{ display: 'none' }} />
         <div ref={fixationLabelRef} className="radar-fixation-label" style={{ display: 'none' }} />

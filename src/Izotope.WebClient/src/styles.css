@@ -513,6 +513,55 @@ input[type='range'] {
   background: rgba(7, 9, 12, 0.9); border: 1px solid rgba(79, 168, 160, 0.45);
   padding: 1px 4px;
 }
+.radar-hover-card {
+  position: absolute; z-index: 6; width: 276px; max-width: calc(100% - 16px);
+  pointer-events: none; display: flex; flex-direction: column; gap: 5px;
+  padding: 7px 8px; background: rgba(7, 9, 12, 0.96);
+  border: 1px solid rgba(79, 168, 160, 0.6); color: var(--text-main);
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.72), 0 0 14px var(--sonar-glow);
+  font-family: var(--font-mono); font-size: var(--fs-9); line-height: var(--lh-body);
+}
+.hover-card-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.hover-card-icon {
+  width: 24px; height: 24px; flex: 0 0 auto; border: 1px solid var(--border-active);
+  background: #07090c; border-radius: 1px; object-fit: cover;
+}
+.hover-card-neutral {
+  width: 24px; height: 24px; flex: 0 0 auto; border: 1px dashed var(--border-active);
+  background: rgba(130, 148, 166, 0.16); border-radius: 50%;
+}
+.hover-card-identity { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+.hover-card-name {
+  font-size: var(--fs-10-5); color: var(--text-main); line-height: var(--lh-tight);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.hover-card-meta {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  font-size: var(--fs-8-5); color: var(--text-muted); line-height: var(--lh-tight);
+}
+.hover-card-type { color: var(--sonar); }
+.hover-card-section {
+  border-top: 1px solid var(--border-dim); padding-top: 4px;
+  display: flex; flex-direction: column; gap: 2px;
+}
+.hover-card-section-title {
+  font-size: var(--fs-8); letter-spacing: 0.08em; color: var(--text-muted);
+  line-height: var(--lh-tight);
+}
+.hover-card-row {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+  font-size: var(--fs-9); color: var(--text-muted); line-height: var(--lh-tight);
+}
+.hover-card-row b { color: var(--text-main); font-weight: 500; text-align: right; }
+.hover-card-eta { color: var(--amber) !important; }
+.hover-card-fuel-row { flex-direction: column; align-items: flex-start; gap: 1px; }
+.hover-fuel-status { font-size: var(--fs-8-5); }
+.hover-fuel-status.tank { color: var(--sonar) !important; }
+.hover-fuel-status.transfer { color: var(--amber) !important; }
+.hover-fuel-status.shortage { color: var(--danger) !important; }
+.hover-fuel-status.no_engine, .hover-fuel-status.unknown { color: var(--text-muted) !important; }
+.hover-card-self { color: var(--sonar); font-size: var(--fs-8-5); letter-spacing: 0.06em; }
+.hover-card-geometry { color: var(--text-main); font-size: var(--fs-9); }
 .scanner-panel {
   position: absolute; left: 10px; bottom: 34px; z-index: 3; width: 380px;
   display: flex; flex-direction: column; gap: var(--gap-sm); padding: var(--gap-sm) 12px;

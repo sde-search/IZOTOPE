@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import type React from 'react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { PolarSnapshot } from '../api/types';
-import type { RadarDragState, RadarTarget } from '../radar/radarTypes';
+import type { RadarDragState, RadarHoverState, RadarTarget } from '../radar/radarTypes';
 import {
   bearingFromCenter,
   hoursFromDrag,
@@ -24,8 +24,8 @@ interface Options {
   busy: boolean;
   setTarget: (target: RadarTarget | null) => void;
   setDrag: Dispatch<SetStateAction<RadarDragState | null>>;
-  setHover: Dispatch<SetStateAction<{ glyph: string; x: number; y: number } | null>>;
-  hoverRef: MutableRefObject<{ glyph: string; x: number; y: number } | null>;
+  setHover: Dispatch<SetStateAction<RadarHoverState | null>>;
+  hoverRef: MutableRefObject<RadarHoverState | null>;
   onHeading: (deg: number, hours: number) => void;
   onAim?: (deg: number) => void;
 }
@@ -59,6 +59,7 @@ export function useRadarInteraction(options: Options) {
             kind: 'echo', echoId: echo.echoId, entityId: echo.entityId, glyph: echo.glyph,
             bearingDeg: echo.bearingDeg, distance: echo.distance, label: echo.signatureClass,
             signalStrength: echo.signalStrength, source: echo.charted ? 'charted' : 'echo',
+            headingDeg: echo.headingDeg ?? null,
           },
         };
       }
@@ -73,6 +74,15 @@ export function useRadarInteraction(options: Options) {
             kind: 'contact', entityId: contact.entityId, glyph: contact.glyph,
             bearingDeg: contact.bearingDeg, distance: contact.distance, label: contact.kind,
             source: contact.source,
+            name: contact.name ?? null,
+            primaryColor: contact.primaryColor ?? null,
+            accentColor: contact.accentColor ?? null,
+            hasRings: contact.hasRings ?? false,
+            inTransit: contact.inTransit ?? false,
+            courseMode: contact.courseMode ?? null,
+            headingDeg: contact.headingDeg ?? null,
+            targetGlyph: contact.targetGlyph ?? null,
+            speed: contact.speed ?? null,
           },
         };
       }
@@ -180,8 +190,8 @@ export function useRadarInteraction(options: Options) {
     const hit = hitTest(point.x, point.y);
     if (hit) {
       const previous = hoverRef.current;
-      if (!previous || previous.glyph !== hit.glyph || Math.hypot(previous.x - point.x, previous.y - point.y) > 8) {
-        const next = { glyph: hit.glyph, x: point.x, y: point.y };
+      if (!previous || previous.target.glyph !== hit.glyph || Math.hypot(previous.x - point.x, previous.y - point.y) > 8) {
+        const next: RadarHoverState = { target: hit, x: point.x, y: point.y };
         hoverRef.current = next;
         setHover(next);
       }

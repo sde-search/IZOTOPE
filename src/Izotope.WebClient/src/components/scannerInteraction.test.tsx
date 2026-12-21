@@ -5,7 +5,7 @@ import { ScannerPanel } from './ScannerPanel';
 import { useRadarInteraction } from '../hooks/useRadarInteraction';
 import { useAppStore } from '../store';
 import type { PolarContact, PolarSnapshot } from '../api/types';
-import type { RadarDragState, RadarTarget } from '../radar/radarTypes';
+import type { RadarDragState, RadarHoverState, RadarTarget } from '../radar/radarTypes';
 import { formatExact, formatUInt128 } from '../realtime/bigint';
 
 const snapshot: PolarSnapshot = {
@@ -111,10 +111,10 @@ function CourseProbe({
   const aimRef = useRef(0);
   const dragRef = useRef<RadarDragState | null>(null);
   const panRef = useRef({ x: 0, y: 0 });
-  const hoverRef = useRef<{ glyph: string; x: number; y: number } | null>(null);
+  const hoverRef = useRef<RadarHoverState | null>(null);
   const [, setTargetState] = useState<RadarTarget | null>(null);
   const [, setDragState] = useState<RadarDragState | null>(null);
-  const [, setHover] = useState<{ glyph: string; x: number; y: number } | null>(null);
+  const [, setHover] = useState<RadarHoverState | null>(null);
   const setTarget = (target: RadarTarget | null) => {
     probeTarget = target;
     setTargetState(target);
