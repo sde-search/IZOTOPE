@@ -195,6 +195,21 @@ recipeStore.LoadAndApply();
 builder.Services.AddSingleton(recipeStore);
 builder.Services.AddHostedService<Izotope.Server.Services.DataHotReloadService>();
 builder.Services.AddSingleton<Izotope.Server.Services.EntityCommandGate>();
+builder.Services.AddScoped(sp => new NavigationStopService(
+    sp.GetService<NavigationRepository>(),
+    sp.GetService<WorldRepository>(),
+    sp.GetService<ILedgerService>(),
+    sp.GetService<PropertyFileStore>(),
+    sp.GetService<ShipStatsProvider>(),
+    sp.GetService<EntityCommandGate>(),
+    sp.GetService<SimulationAccumulatorStore>(),
+    sp.GetService<ActiveEntityTracker>(),
+    sp.GetService<PlayerEventRepository>(),
+    sp.GetService<TurnStateRepository>(),
+    sp.GetService<IRealtimeBuffer>(),
+    sp.GetService<Izotope.Server.Services.ShipFuelProfile>(),
+    sp.GetService<AntennaRepository>(),
+    sp.GetService<GlyphCodec>()));
 builder.Services.AddScoped<IRealtimeBuffer, RealtimeBuffer>();
 builder.Services.AddSingleton<StreamEventHistory>();
 builder.Services.AddSingleton<RealtimeTicketStore>();

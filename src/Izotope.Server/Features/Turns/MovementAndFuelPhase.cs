@@ -30,6 +30,7 @@ public sealed class MovementAndFuelPhase : IServerTurnPhase
     private readonly WorldRepository? _worldRepo;
     private readonly PlayerDiscoveryRepository? _discoveryRepo;
     private readonly PlayerRepository? _playerRepo;
+    private readonly EntityCommandGate? _gate;
 
     public MovementAndFuelPhase(
         NavigationRepository? navRepo = null,
@@ -44,7 +45,8 @@ public sealed class MovementAndFuelPhase : IServerTurnPhase
         SimulationAccumulatorStore? accumulators = null,
         WorldRepository? worldRepo = null,
         PlayerDiscoveryRepository? discoveryRepo = null,
-        PlayerRepository? playerRepo = null)
+        PlayerRepository? playerRepo = null,
+        EntityCommandGate? gate = null)
     {
         _navRepo = navRepo;
         _fuelBurners = fuelBurners?.ToList() ?? [];
@@ -59,6 +61,7 @@ public sealed class MovementAndFuelPhase : IServerTurnPhase
         _worldRepo = worldRepo;
         _discoveryRepo = discoveryRepo;
         _playerRepo = playerRepo;
+        _gate = gate;
     }
 
     /// <summary>Актуальная скорость с учётом свойства; без провайдера — сохранённая в курсе.</summary>
@@ -87,6 +90,10 @@ public sealed class MovementAndFuelPhase : IServerTurnPhase
         var activeCourses = await _navRepo.GetActiveCourseDetailsAsync(ct);
         foreach (var c in activeCourses)
         {
+            using var lease = _gate != null ? await _gate.AcquireAsync(c.ShipId, ct) : null;
+            if (_gate != null && !await IsStillActiveAsync(c.ShipId, ct))
+                continue;
+
             if (!await TryBurnAsync(c.ShipId, context.CurrentTurn, ct))
             {
                 await _navRepo.UpdateShipStepAsync(c.ShipId, c.X, c.Y, arrived: true, nextRemainingHours: null, ct);
@@ -172,6 +179,10 @@ public sealed class MovementAndFuelPhase : IServerTurnPhase
         var activeCourses = await _navRepo!.GetActiveCourseDetailsAsync(ct);
         foreach (var c in activeCourses)
         {
+            using var lease = _gate != null ? await _gate.AcquireAsync(c.ShipId, ct) : null;
+            if (_gate != null && !await IsStillActiveAsync(c.ShipId, ct))
+                continue;
+
             if (!await TryBurnDtAsync(c.ShipId, context, ct))
             {
                 await _navRepo.UpdateShipStepAsync(c.ShipId, c.X, c.Y, arrived: true, nextRemainingHours: null, ct);
@@ -259,6 +270,12 @@ public sealed class MovementAndFuelPhase : IServerTurnPhase
                 _ = _notifications.NotifyAsync(text);
             }
         }
+    }
+
+    private async Task<bool> IsStillActiveAsync(long shipId, CancellationToken ct)
+    {
+        var fresh = await _navRepo!.GetFullStatusAsync(shipId, ct);
+        return fresh != null && !string.Equals(fresh.Mode, "idle", StringComparison.Ordinal);
     }
 
     private async Task RecordArrivalDiscoveryAsync(long shipId, long x, long y, CancellationToken ct)
