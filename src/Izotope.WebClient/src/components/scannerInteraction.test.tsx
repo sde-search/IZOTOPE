@@ -1,4 +1,4 @@
-import { act, useRef, useState } from 'react';
+import { act, useRef, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ScannerPanel } from './ScannerPanel';
@@ -55,19 +55,89 @@ afterEach(async () => {
   HTMLElement.prototype.getBoundingClientRect = originalRect;
 });
 
-function pointerEvent(x: number, y: number, button = 0) {
+function pointerEvent(x: number, y: number, button = 0, target?: Element) {
   return {
     button,
     clientX: x,
     clientY: y,
     pointerId: 1,
+    target: target ?? null,
     preventDefault() {},
     stopPropagation() {},
     currentTarget: { setPointerCapture() {}, releasePointerCapture() {} },
   } as unknown as React.PointerEvent<HTMLDivElement>;
 }
 
+let probeApi: ReturnType<typeof useRadarInteraction>;
+
+function CourseProbe({
+  onHeading,
+  children,
+}: {
+  onHeading: (deg: number, hours: number) => void;
+  children?: ReactNode;
+}) {
+  const wrapperRef = useRef<HTMLDivElement | null>(null);
+  const snapshotRef = useRef<PolarSnapshot | null>(snapshot);
+  const viewportRef = useRef({ cx: 100, cy: 100, scale: 1, width: 200, height: 200, viewRange: 4000 });
+  const pointerRef = useRef({ nx: 0, ny: 0 });
+  const aimRef = useRef(0);
+  const dragRef = useRef<RadarDragState | null>(null);
+  const panRef = useRef({ x: 0, y: 0 });
+  const hoverRef = useRef<{ glyph: string; x: number; y: number } | null>(null);
+  const [, setTarget] = useState<RadarTarget | null>(null);
+  const [, setDrag] = useState<RadarDragState | null>(null);
+  const [, setHover] = useState<{ glyph: string; x: number; y: number } | null>(null);
+  probeApi = useRadarInteraction({
+    wrapperRef, snapshotRef, viewportRef, pointerRef, aimRef, dragRef, panRef,
+    onPan: (pan) => { panRef.current = pan; },
+    mode: 'course', busy: false, setTarget, setDrag, setHover, hoverRef,
+    onHeading,
+  });
+  return <div ref={wrapperRef} style={{ width: 200, height: 200 }}>{children}</div>;
+}
+
+
 describe('radar pointer interaction', () => {
+  it('course mode ignores pointer events on buttons/card and single click without drag, but real drag calls onHeading', async () => {
+    const headingCalls: Array<[number, number]> = [];
+    await act(async () => {
+      root!.render(
+        <CourseProbe onHeading={(deg, hours) => headingCalls.push([deg, hours])}>
+          <div className="radar-target-card">
+            <button className="target-spoiler-head">СОСТАВ</button>
+            <button className="btn primary full">ПРОЛОЖИТЬ КУРС</button>
+            <span id="card-child">child</span>
+          </div>
+        </CourseProbe>,
+      );
+    });
+    const spoiler = container!.querySelector<HTMLButtonElement>('.target-spoiler-head')!;
+    const courseBtn = container!.querySelector<HTMLButtonElement>('.btn.primary.full')!;
+    const cardChild = container!.querySelector<HTMLElement>('#card-child')!;
+    for (const element of [spoiler, courseBtn, cardChild]) {
+      await act(async () => {
+        probeApi.onPointerDown(pointerEvent(100, 100, 0, element));
+        probeApi.onPointerUp(pointerEvent(160, 100, 0, element));
+      });
+    }
+    expect(headingCalls).toHaveLength(0);
+
+    await act(async () => {
+      probeApi.onPointerDown(pointerEvent(10, 10, 0));
+      probeApi.onPointerUp(pointerEvent(12, 12, 0));
+    });
+    expect(headingCalls).toHaveLength(0);
+
+    await act(async () => {
+      probeApi.onPointerDown(pointerEvent(120, 100, 0));
+      probeApi.onPointerUp(pointerEvent(180, 100, 0));
+    });
+    expect(headingCalls).toHaveLength(1);
+    expect(headingCalls[0][0]).toBe(0);
+    expect(headingCalls[0][1]).toBeGreaterThan(0);
+  });
+
   it('sector pointerup fixes aim and never calls sendPulse; right button pans camera', async () => {
     let api!: ReturnType<typeof useRadarInteraction>;
     const aimCalls: number[] = [];

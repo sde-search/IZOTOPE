@@ -69,6 +69,14 @@ export function useRadarScene({ drawRef, zoomRef, onZoomChange }: Options) {
     const wrapper = wrapperRef.current;
     if (!wrapper) return;
     const onWheel = (event: WheelEvent) => {
+      const target = event.target as Element | null;
+      if (
+        target
+        && typeof target.closest === 'function'
+        && target.closest('.radar-target-card, .radar-observer, .glyph-menu, .substance-tooltip, .floating-window')
+      ) {
+        return;
+      }
       event.preventDefault();
       const next = zoomFromWheel(zoomRef.current, event.deltaY);
       zoomRef.current = next;

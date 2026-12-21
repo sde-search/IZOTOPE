@@ -47,8 +47,9 @@ export function PolarRadarCanvas({
   const setSectorWidthDeg = useAppStore((s) => s.setScannerSectorWidth);
   const scannerAimDeg = useAppStore((s) => s.scannerAimDeg);
   const setScannerAimDeg = useAppStore((s) => s.setScannerAimDeg);
-  const pendingTarget = useAppStore((s) => s.pendingTarget);
-  const clearPendingTarget = useAppStore((s) => s.clearPendingTarget);
+  const activeTarget = useAppStore((s) => s.activeTarget);
+  const setActiveTarget = useAppStore((s) => s.setActiveTarget);
+  const closeActiveTarget = useAppStore((s) => s.closeActiveTarget);
   const scannerWindowOpen = useAppStore((s) => s.windows.scanner.open);
   const viewportRef = useRef({ cx: 0, cy: 0, scale: 1, width: 0, height: 0, viewRange: 4000 });
   const snapshotRef = useRef<PolarSnapshot | null>(snapshot);
@@ -72,7 +73,6 @@ export function PolarRadarCanvas({
   const [pan, setPan] = useState<PanOffset>(ZERO_PAN);
   const panRef = useRef<PanOffset>(ZERO_PAN);
   const [drag, setDrag] = useState<RadarDragState | null>(null);
-  const [target, setTarget] = useState<RadarTarget | null>(null);
   const [hover, setHover] = useState<{ glyph: string; x: number; y: number } | null>(null);
   const { wrapperRef, canvasRef, graphicsRef } = useRadarScene({ drawRef, zoomRef, onZoomChange: setZoom });
 
@@ -83,7 +83,7 @@ export function PolarRadarCanvas({
   snapshotRef.current = snapshot;
   highlightRef.current = highlightGlyph;
   modeRef.current = mode;
-  targetRef.current = target;
+  targetRef.current = activeTarget;
   serverNowRef.current = serverNow;
   scannerRef.current = scanner;
   widthRef.current = effectiveWidth;
@@ -139,7 +139,7 @@ export function PolarRadarCanvas({
   };
   const { onPointerDown, onPointerMove, onPointerUp, onPointerLeave, panning } = useRadarInteraction({
     wrapperRef, snapshotRef, viewportRef, pointerRef, aimRef, dragRef, panRef, onPan: updatePan,
-    mode, busy, setTarget, setDrag, setHover, hoverRef, onHeading,
+    mode, busy, setTarget: setActiveTarget, setDrag, setHover, hoverRef, onHeading,
     onAim: setScannerAimDeg,
   });
   useEffect(() => {
@@ -148,26 +148,33 @@ export function PolarRadarCanvas({
 
   useEffect(() => {
     if (!snapshot) return;
-    setTarget((prev) => {
-      if (!prev) return prev;
-      if (prev.kind === 'contact') {
-        const match = snapshot.contacts.find((c) => (prev.entityId && c.entityId === prev.entityId) || c.glyph === prev.glyph);
-        if (!match) return prev;
-        if (match.bearingDeg === prev.bearingDeg && match.distance === prev.distance && match.kind === prev.label) return prev;
-        return { ...prev, bearingDeg: match.bearingDeg, distance: match.distance, label: match.kind, source: match.source ?? prev.source, entityId: match.entityId ?? prev.entityId };
-      }
-      const match = snapshot.echoes.find((e) => (prev.echoId != null && e.echoId === prev.echoId) || e.glyph === prev.glyph);
-      if (!match) return prev;
-      if (match.bearingDeg === prev.bearingDeg && match.distance === prev.distance) return prev;
-      return { ...prev, bearingDeg: match.bearingDeg, distance: match.distance, signalStrength: match.signalStrength, source: match.charted ? 'charted' : prev.source };
+    const prev = useAppStore.getState().activeTarget;
+    if (!prev) return;
+    if (prev.kind === 'contact') {
+      const match = snapshot.contacts.find((c) => (prev.entityId && c.entityId === prev.entityId) || c.glyph === prev.glyph);
+      if (!match) return;
+      if (match.bearingDeg === prev.bearingDeg && match.distance === prev.distance && match.kind === prev.label) return;
+      setActiveTarget({
+        ...prev,
+        bearingDeg: match.bearingDeg,
+        distance: match.distance,
+        label: match.kind,
+        source: match.source ?? prev.source,
+        entityId: match.entityId ?? prev.entityId,
+      });
+      return;
+    }
+    const match = snapshot.echoes.find((e) => (prev.echoId != null && e.echoId === prev.echoId) || e.glyph === prev.glyph);
+    if (!match) return;
+    if (match.bearingDeg === prev.bearingDeg && match.distance === prev.distance) return;
+    setActiveTarget({
+      ...prev,
+      bearingDeg: match.bearingDeg,
+      distance: match.distance,
+      signalStrength: match.signalStrength,
+      source: match.charted ? 'charted' : prev.source,
     });
-  }, [snapshot]);
-
-  useEffect(() => {
-    if (!pendingTarget) return;
-    setTarget(pendingTarget);
-    clearPendingTarget();
-  }, [pendingTarget, clearPendingTarget]);
+  }, [snapshot, setActiveTarget]);
 
   const observer = snapshot?.observer;
   const speedView = observerSpeedView(observer);
@@ -210,14 +217,14 @@ export function PolarRadarCanvas({
         <canvas ref={canvasRef} className="radar-canvas" />
         {!snapshot && <div className="radar-empty">ТИШИНА · НЕТ ДАННЫХ</div>}
         <RadarObserverHud observer={observer ?? null} />
-        {target && (
+        {activeTarget && (
           <RadarTargetCard
-            target={target}
+            target={activeTarget}
             observer={observer ?? null}
             fuel={fuel ?? null}
             busy={busy}
             onCourse={onCourse}
-            onClose={() => setTarget(null)}
+            onClose={closeActiveTarget}
           />
         )}
         {drag?.mode === 'course' && snapshot && (

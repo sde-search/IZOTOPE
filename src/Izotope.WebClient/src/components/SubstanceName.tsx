@@ -76,6 +76,11 @@ export function SubstanceName({ ledgerId, fallbackName, showId = false, classNam
       style={{ left: position.left, top: position.top }}
       onMouseEnter={() => { if (closeTimerRef.current != null) window.clearTimeout(closeTimerRef.current); }}
       onMouseLeave={scheduleClose}
+      onPointerDown={(event) => event.stopPropagation()}
+      onPointerMove={(event) => event.stopPropagation()}
+      onPointerUp={(event) => event.stopPropagation()}
+      onClick={(event) => event.stopPropagation()}
+      onWheel={(event) => event.stopPropagation()}
     >
       <div className="substance-tooltip-head">
         <img className="inline-icon pixelated" src={substanceIconUrl(Number(id) || id)} width={22} height={22} alt="" />
@@ -127,6 +132,11 @@ export function SubstanceName({ ledgerId, fallbackName, showId = false, classNam
         onMouseLeave={scheduleClose}
         onFocus={openTooltip}
         onBlur={scheduleClose}
+        onPointerDown={(event) => event.stopPropagation()}
+        onPointerMove={(event) => event.stopPropagation()}
+        onPointerUp={(event) => event.stopPropagation()}
+        onClick={(event) => event.stopPropagation()}
+        onWheel={(event) => event.stopPropagation()}
       >
         {name}
         {showId && <span className="ledger-id">{id}</span>}

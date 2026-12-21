@@ -64,6 +64,7 @@ afterEach(async () => {
   root = null;
   container?.remove();
   container = null;
+  document.querySelectorAll('.glyph-menu').forEach((node) => node.remove());
   useAppStore.setState(prev);
 });
 
@@ -93,6 +94,8 @@ describe('RadarTargetCard', () => {
     expect(flight!.textContent).toContain('7 / 7 ед./ч');
     expect(flight!.textContent).toContain(shortGlyph(TARGET_GLYPH));
     expect(flight!.textContent).toContain('90°');
+    expect(container!.querySelector('.btn.primary.full')?.textContent).toContain('ПРОЛОЖИТЬ КУРС');
+    expect(container!.querySelector('.target-primary')).not.toBeNull();
   });
 
   it('keeps ТОПЛИВО, ТРЮМ and СОСТАВ collapsed by default and opens by click', async () => {
@@ -106,6 +109,8 @@ describe('RadarTargetCard', () => {
     expect(container!.querySelectorAll('.target-spoiler-body')).toHaveLength(0);
     expect(heads[0].textContent).toContain('21.4K / 50K');
     expect(heads[1].textContent).toContain('600 / 500');
+    expect(container!.textContent).not.toContain('разведан');
+    expect(heads[2].textContent).toContain('СОСТАВ');
 
     await act(async () => { heads[0].click(); });
     expect(container!.querySelectorAll('.target-spoiler-body')).toHaveLength(1);
@@ -118,6 +123,62 @@ describe('RadarTargetCard', () => {
     await act(async () => { heads[2].click(); });
     expect(container!.querySelectorAll('.target-spoiler-body')).toHaveLength(3);
     expect(container!.querySelectorAll('.target-spoiler-body')[2].textContent).toContain('100.0%');
+  });
+
+  it('shows self target without course action or 0 distance and with plain СОСТАВ header', async () => {
+    const onCourse = vi.fn();
+    radarContactMock.mockResolvedValue(ownDetails);
+    await act(async () => {
+      root!.render(
+        <RadarTargetCard
+          target={target} observer={{ ...observer, entityId: '33720' }} fuel={null}
+          onCourse={onCourse} onClose={() => undefined}
+        />,
+      );
+    });
+    await act(async () => { await Promise.resolve(); });
+
+    expect(container!.textContent).toContain('Активный объект');
+    expect(container!.textContent).not.toContain('0 ед.');
+    expect(container!.textContent).not.toContain('разведан');
+    expect(container!.querySelector('.target-primary')).toBeNull();
+    expect(container!.querySelector('.btn.primary.full')).toBeNull();
+    const heads = Array.from(container!.querySelectorAll<HTMLButtonElement>('.target-spoiler-head'));
+    expect(heads[heads.length - 1].textContent?.trim()).toBe('▸ СОСТАВ');
+
+    const glyphTag = container!.querySelector<HTMLElement>('.target-glyph-line .glyph-tag')!;
+    await act(async () => { glyphTag.click(); });
+    const menu = document.body.querySelector('.glyph-menu');
+    expect(menu).not.toBeNull();
+    const labels = Array.from(menu!.querySelectorAll('button')).map((button) => button.textContent);
+    expect(labels).not.toContain('ПРОЛОЖИТЬ КУРС');
+    expect(onCourse).not.toHaveBeenCalled();
+  });
+
+  it('treats own-source target as self while observer is not loaded yet', async () => {
+    const onCourse = vi.fn();
+    radarContactMock.mockResolvedValue(ownDetails);
+    await act(async () => {
+      root!.render(
+        <RadarTargetCard
+          target={target} observer={null} fuel={null}
+          onCourse={onCourse} onClose={() => undefined}
+        />,
+      );
+    });
+    await act(async () => { await Promise.resolve(); });
+
+    expect(container!.textContent).toContain('Активный объект');
+    expect(container!.textContent).not.toContain('0 ед.');
+    expect(container!.querySelector('.btn.primary.full')).toBeNull();
+    expect(container!.querySelector('.target-primary')).toBeNull();
+    const glyphTag = container!.querySelector<HTMLElement>('.target-glyph-line .glyph-tag')!;
+    await act(async () => { glyphTag.click(); });
+    const menu = document.body.querySelector('.glyph-menu');
+    expect(menu).not.toBeNull();
+    const labels = Array.from(menu!.querySelectorAll('button')).map((button) => button.textContent);
+    expect(labels).not.toContain('ПРОЛОЖИТЬ КУРС');
+    expect(onCourse).not.toHaveBeenCalled();
   });
 
   it('does not show flight block for a charted planet', async () => {

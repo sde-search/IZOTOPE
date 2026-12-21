@@ -382,6 +382,10 @@ input[type='range'] {
   display: inline-block; max-width: 240px; overflow: hidden; text-overflow: ellipsis;
   white-space: nowrap; word-break: normal;
 }
+.radar-observer .glyph,
+.radar-observer .glyph-tag {
+  pointer-events: auto; cursor: pointer;
+}
 .badge.danger { color: var(--danger); border-color: rgba(200, 75, 62, 0.6); background: rgba(200, 75, 62, 0.1); }
 @media (max-width: 1180px) {
   .radar-observer { max-width: calc(100vw - 24px); top: 6px; }
@@ -423,6 +427,66 @@ input[type='range'] {
 .target-comp-bar { grid-column: 1 / 2; height: 3px; background: var(--bg-void); border: 1px solid rgba(34, 44, 54, 0.7); overflow: hidden; }
 .target-comp-bar-fill { height: 100%; background: var(--sonar); box-shadow: 0 0 6px var(--sonar-glow); }
 .target-comp-amount { grid-column: 2; grid-row: 1 / 3; font-family: var(--font-mono); font-size: var(--fs-9); color: var(--text-main); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.target-identity-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.target-name {
+  font-family: var(--font-mono); font-size: var(--fs-13); font-weight: 600; letter-spacing: 0.03em;
+  color: var(--text-main); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.target-glyph-line { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.target-glyph-line .glyph-tag { font-size: var(--fs-9); }
+.target-flight-block {
+  border: 1px solid var(--border-dim); background: rgba(7, 9, 12, 0.65);
+  padding: 5px 7px; display: flex; flex-direction: column; gap: 3px;
+}
+.target-flight-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.target-flight-eta {
+  font-family: var(--font-mono); font-size: var(--fs-9); letter-spacing: 0.04em;
+  color: var(--sonar); white-space: nowrap;
+}
+.target-self-note {
+  border: 1px solid var(--border-dim); background: rgba(79, 168, 160, 0.07);
+  color: var(--sonar); font-family: var(--font-mono); font-size: var(--fs-9-5);
+  letter-spacing: 0.08em; padding: 4px 7px; text-align: center;
+}
+.target-spoiler {
+  border: 1px solid var(--border-dim); background: rgba(7, 9, 12, 0.55);
+  display: flex; flex-direction: column;
+}
+.target-spoiler-head {
+  appearance: none; -webkit-appearance: none;
+  display: flex; justify-content: space-between; align-items: center; width: 100%;
+  margin: 0; padding: 5px 8px; border: 1px solid transparent; border-radius: 0;
+  background: transparent; color: var(--text-main); text-align: left;
+  font-family: var(--font-mono); font-size: var(--fs-9-5); letter-spacing: 0.08em;
+  cursor: pointer; outline: none;
+}
+.target-spoiler-head:hover {
+  color: var(--amber); background: rgba(216, 154, 60, 0.08);
+  border-color: rgba(216, 154, 60, 0.35);
+}
+.target-spoiler-head:focus-visible { border-color: var(--amber); outline: 1px solid var(--amber); outline-offset: -1px; }
+.target-spoiler-head[aria-expanded='true'] {
+  color: var(--amber); background: rgba(216, 154, 60, 0.06);
+  border-bottom: 1px solid var(--border-dim);
+}
+.target-spoiler-summary {
+  font-family: var(--font-mono); font-size: var(--fs-9); letter-spacing: 0.02em;
+  color: var(--text-muted); white-space: nowrap;
+}
+.target-spoiler-head:hover .target-spoiler-summary { color: var(--text-main); }
+.target-spoiler-body {
+  padding: 5px 8px 6px; display: flex; flex-direction: column; gap: 4px;
+  border-top: 1px solid var(--border-dim); background: rgba(7, 9, 12, 0.35);
+}
+.target-cargo-row { display: flex; align-items: center; gap: 5px; min-width: 0; font-size: var(--fs-10); }
+.target-cargo-row b {
+  margin-left: auto; color: var(--amber); font-family: var(--font-mono);
+  font-size: var(--fs-9-5); white-space: nowrap;
+}
+.target-cargo-name {
+  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--text-main);
+}
 .radar-hover-label {
   position: absolute; z-index: 5; pointer-events: none; white-space: nowrap;
   font-family: var(--font-mono); font-size: var(--fs-9); color: var(--sonar);
