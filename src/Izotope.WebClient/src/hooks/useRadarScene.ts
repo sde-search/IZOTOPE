@@ -73,7 +73,7 @@ export function useRadarScene({ drawRef, zoomRef, onZoomChange }: Options) {
       if (
         target
         && typeof target.closest === 'function'
-        && target.closest('.radar-target-card, .radar-observer, .glyph-menu, .substance-tooltip, .floating-window')
+        && target.closest('.radar-target-card, .radar-observer, .glyph-menu, .substance-tooltip, .floating-window:not([data-window-id="map"])')
       ) {
         return;
       }

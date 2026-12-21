@@ -1,13 +1,21 @@
-import { useRef, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import {
   MAX_WINDOW_SCALE,
   MIN_WINDOW_SCALE,
   WINDOW_SCALE_STEP,
-  clampWindowBox,
   type ModuleId,
   type Viewport,
   type WindowState,
 } from '../windows/WindowManager';
+
+export interface WindowZoomOverride {
+  value: number;
+  min: number;
+  max: number;
+  onStep: (direction: 1 | -1) => void;
+  onReset: () => void;
+  format: (value: number) => string;
+}
 
 interface Props {
   id: ModuleId;
@@ -16,36 +24,64 @@ interface Props {
   viewport: Viewport;
   onFocus: () => void;
   onClose: () => void;
-  onMove: (x: number, y: number) => void;
-  onResize: (width: number, height: number) => void;
+  onMove: (x: number, y: number, snap?: boolean) => void;
+  onResize: (width: number, height: number, snap?: boolean) => void;
   onStepScale: (delta: number) => void;
   onResetScale: () => void;
+  attrs?: Record<string, string>;
+  disableContentZoom?: boolean;
+  zoomOverride?: WindowZoomOverride;
   children: ReactNode;
 }
 
-/** Перетаскиваемое независимое мини-окно поверх полноэкранного космоса. */
+/** Перетаскиваемое независимое мини-окно поверх рабочего стола с сеткой. */
 export function FloatingWindow({
-  id, title, win, viewport, onFocus, onClose, onMove, onResize, onStepScale, onResetScale, children,
+  id, title, win, viewport, onFocus, onClose, onMove, onResize,
+  onStepScale, onResetScale, attrs, disableContentZoom = false, zoomOverride, children,
 }: Props) {
+  const sectionRef = useRef<HTMLElement | null>(null);
   const dragRef = useRef<{ dx: number; dy: number } | null>(null);
   const resizeRef = useRef<{ startX: number; startY: number; width: number; height: number } | null>(null);
   const scale = Number.isFinite(win.scale) ? win.scale : 1;
-  const atMin = scale <= MIN_WINDOW_SCALE + 1e-9;
-  const atMax = scale >= MAX_WINDOW_SCALE - 1e-9;
-  const showScale = Math.abs(scale - 1) > 1e-9;
+  const zoomValue = zoomOverride ? zoomOverride.value : scale;
+  const atMin = zoomOverride ? zoomValue <= zoomOverride.min + 1e-9 : scale <= MIN_WINDOW_SCALE + 1e-9;
+  const atMax = zoomOverride ? zoomValue >= zoomOverride.max - 1e-9 : scale >= MAX_WINDOW_SCALE - 1e-9;
+  const showScale = zoomOverride
+    ? Math.abs(zoomValue - 1) > 1e-9
+    : Math.abs(scale - 1) > 1e-9;
+  const scaleLabel = zoomOverride ? zoomOverride.format(zoomValue) : `${Math.round(scale * 100)}%`;
+  const stepScale = (direction: 1 | -1) => {
+    if (zoomOverride) zoomOverride.onStep(direction);
+    else onStepScale(direction * WINDOW_SCALE_STEP);
+  };
+  const resetScale = () => {
+    if (zoomOverride) zoomOverride.onReset();
+    else onResetScale();
+  };
+
+  const setDragging = (active: boolean) => {
+    const bridge = sectionRef.current?.closest('.bridge-app');
+    if (bridge) bridge.setAttribute('data-window-dragging', active ? 'true' : 'false');
+  };
 
   const endDrag = () => {
     dragRef.current = null;
+    setDragging(false);
   };
 
   const endResize = () => {
     resizeRef.current = null;
+    setDragging(false);
   };
+
+  useEffect(() => () => setDragging(false), []);
 
   return (
     <section
+      ref={sectionRef}
       className="floating-window"
       data-window-id={id}
+      {...attrs}
       style={{
         left: win.x,
         top: win.y,
@@ -65,18 +101,14 @@ export function FloatingWindow({
           event.preventDefault();
           event.stopPropagation();
           dragRef.current = { dx: event.clientX - win.x, dy: event.clientY - win.y };
+          setDragging(true);
           event.currentTarget.setPointerCapture(event.pointerId);
           onFocus();
         }}
         onPointerMove={(event) => {
           const drag = dragRef.current;
           if (!drag) return;
-          const next = clampWindowBox({
-            ...win,
-            x: event.clientX - drag.dx,
-            y: event.clientY - drag.dy,
-          }, viewport, id);
-          onMove(next.x, next.y);
+          onMove(event.clientX - drag.dx, event.clientY - drag.dy, !event.altKey);
         }}
         onPointerUp={(event) => {
           endDrag();
@@ -91,25 +123,29 @@ export function FloatingWindow({
         <div className="floating-window-actions">
           <button
             className="icon-btn window-action-btn"
-            title={atMin ? `Минимальный масштаб содержимого (${Math.round(MIN_WINDOW_SCALE * 100)}%)` : `Уменьшить содержимое окна ${title} на 10%`}
-            aria-label={`Уменьшить содержимое окна ${title}`}
+            title={atMin
+              ? (zoomOverride ? 'Минимальный зум камеры' : `Минимальный масштаб содержимого (${Math.round(MIN_WINDOW_SCALE * 100)}%)`)
+              : (zoomOverride ? `Уменьшить масштаб камеры окна ${title}` : `Уменьшить содержимое окна ${title} на 10%`)}
+            aria-label={zoomOverride ? `Уменьшить масштаб камеры окна ${title}` : `Уменьшить содержимое окна ${title}`}
             disabled={atMin}
-            onClick={(event) => { event.stopPropagation(); onStepScale(-WINDOW_SCALE_STEP); }}
+            onClick={(event) => { event.stopPropagation(); stepScale(-1); }}
           >−</button>
           <button
             className="icon-btn window-action-btn"
-            title={atMax ? `Максимальный масштаб содержимого (${Math.round(MAX_WINDOW_SCALE * 100)}%)` : `Увеличить содержимое окна ${title} на 10%`}
-            aria-label={`Увеличить содержимое окна ${title}`}
+            title={atMax
+              ? (zoomOverride ? 'Максимальный зум камеры' : `Максимальный масштаб содержимого (${Math.round(MAX_WINDOW_SCALE * 100)}%)`)
+              : (zoomOverride ? `Увеличить масштаб камеры окна ${title}` : `Увеличить содержимое окна ${title} на 10%`)}
+            aria-label={zoomOverride ? `Увеличить масштаб камеры окна ${title}` : `Увеличить содержимое окна ${title}`}
             disabled={atMax}
-            onClick={(event) => { event.stopPropagation(); onStepScale(WINDOW_SCALE_STEP); }}
+            onClick={(event) => { event.stopPropagation(); stepScale(1); }}
           >+</button>
           {showScale && (
             <button
               className="icon-btn window-scale-indicator"
-              title={`Сбросить масштаб содержимого окна ${title} до 100%`}
-              aria-label={`Сбросить масштаб содержимого окна ${title} до 100%`}
-              onClick={(event) => { event.stopPropagation(); onResetScale(); }}
-            >{Math.round(scale * 100)}%</button>
+              title={zoomOverride ? `Сбросить зум камеры окна ${title} до ×1` : `Сбросить масштаб содержимого окна ${title} до 100%`}
+              aria-label={zoomOverride ? `Сбросить зум камеры окна ${title}` : `Сбросить масштаб содержимого окна ${title} до 100%`}
+              onClick={(event) => { event.stopPropagation(); resetScale(); }}
+            >{scaleLabel}</button>
           )}
           <button
             className="icon-btn floating-window-close window-action-btn"
@@ -120,7 +156,11 @@ export function FloatingWindow({
         </div>
       </header>
       <div className="floating-window-body">
-        <div className="window-scale-root" style={{ zoom: scale }} data-scale={scale}>
+        <div
+          className="window-scale-root"
+          style={disableContentZoom ? undefined : { zoom: scale }}
+          data-scale={disableContentZoom ? 1 : scale}
+        >
           {children}
         </div>
       </div>
@@ -138,6 +178,7 @@ export function FloatingWindow({
             width: win.width,
             height: win.height,
           };
+          setDragging(true);
           event.currentTarget.setPointerCapture(event.pointerId);
           onFocus();
         }}
@@ -147,6 +188,7 @@ export function FloatingWindow({
           onResize(
             resize.width + (event.clientX - resize.startX),
             resize.height + (event.clientY - resize.startY),
+            !event.altKey,
           );
         }}
         onPointerUp={(event) => {

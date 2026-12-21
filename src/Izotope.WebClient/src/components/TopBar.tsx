@@ -24,6 +24,7 @@ export function TopBar() {
   const setSoundMuted = useAppStore((s) => s.setSoundMuted);
   const setSoundVolume = useAppStore((s) => s.setSoundVolume);
   const resetModules = useAppStore((s) => s.resetModules);
+  const tileModules = useAppStore((s) => s.tileModules);
   const logout = useAppStore((s) => s.logout);
   const [now, setNow] = useState(() => Date.now());
 
@@ -66,11 +67,12 @@ export function TopBar() {
               key={mod.id}
               className={`module-btn ${win.open ? 'open' : ''} ${topId === mod.id ? 'focused' : ''} ${mod.id === 'ether' && unreadEther > 0 ? 'unread' : ''}`}
               title={mod.id === 'ether' && unreadEther > 0
-                ? `Непрочитанных событий эфира: ${unreadEther}`
-                : win.open && topId === mod.id ? 'Свернуть окно' : 'Открыть / фокус окна'}
+                ? `${mod.title} · Непрочитанных событий эфира: ${unreadEther}`
+                : `${mod.title} · ${win.open && topId === mod.id ? 'Свернуть окно' : 'Открыть / фокус окна'}`}
+              aria-label={mod.title}
               onClick={() => toggleModule(mod.id)}
             >
-              {mod.title}
+              {mod.buttonTitle}
               {mod.id === 'ether' && unreadEther > 0 && <i className="module-unread">{unreadEther}</i>}
             </button>
           );
@@ -114,6 +116,12 @@ export function TopBar() {
           alt="Портрет пилота"
           title={`${sessionMe?.displayName ?? '—'} · ${sessionMe?.keyPrefix ?? ''}`}
         />
+        <button
+          className="icon-btn window-tile-btn"
+          title="Выровнять открытые окна по сетке"
+          aria-label="Выровнять окна по сетке"
+          onClick={tileModules}
+        >▦</button>
         <button
           className="icon-btn window-reset-btn"
           title="Сбросить раскладку окон"

@@ -16,17 +16,21 @@ import {
   focusWindow,
   loadWindows,
   moveWindow,
+  moveWindowSnapped,
   openWindow,
   resizeWindow,
+  resizeWindowSnapped,
   resetWindowScale,
   resolveViewport,
   saveWindows,
   stepWindowScale,
+  tileWindows,
   toggleWindow,
   type ModuleId,
   type Viewport,
   type WindowLayout,
 } from './windows/WindowManager';
+import { ZERO_PAN, clampZoom, stepZoom, type PanOffset } from './radar/panMath';
 
 export const pendingTable = new PendingTable();
 let substancesPromise: Promise<void> | null = null;
@@ -214,8 +218,14 @@ export interface AppState {
   openModule: (id: ModuleId) => void;
   closeModule: (id: ModuleId) => void;
   focusModule: (id: ModuleId) => void;
-  moveModule: (id: ModuleId, x: number, y: number) => void;
-  resizeModule: (id: ModuleId, width: number, height: number) => void;
+  moveModule: (id: ModuleId, x: number, y: number, snap?: boolean) => void;
+  resizeModule: (id: ModuleId, width: number, height: number, snap?: boolean) => void;
+  tileModules: () => void;
+  mapZoom: number;
+  mapPan: PanOffset;
+  setMapZoom: (zoom: number) => void;
+  setMapPan: (pan: PanOffset) => void;
+  stepMapZoom: (direction: 1 | -1) => void;
   stepModuleScale: (id: ModuleId, delta: number) => void;
   resetModuleScale: (id: ModuleId) => void;
   setScannerMode: (mode: InteractionMode) => void;
@@ -350,6 +360,8 @@ export const useAppStore = create<AppState>()((set, get) => {
     overlay: 'bridge',
     windows: loadWindows(resolveViewport()),
     windowsViewport: resolveViewport(),
+    mapZoom: 1,
+    mapPan: ZERO_PAN,
     scannerMode: 'course',
     scannerSectorWidthDeg: 45,
     scannerAimDeg: 0,
@@ -669,16 +681,33 @@ export const useAppStore = create<AppState>()((set, get) => {
       saveWindows(windows);
       return { windows };
     }),
-    moveModule: (id, x, y) => set((state) => {
-      const windows = moveWindow(state.windows, id, x, y, state.windowsViewport);
+    moveModule: (id, x, y, snap = true) => set((state) => {
+      const windows = snap
+        ? moveWindowSnapped(state.windows, id, x, y, state.windowsViewport)
+        : moveWindow(state.windows, id, x, y, state.windowsViewport);
       saveWindows(windows);
       return { windows };
     }),
-    resizeModule: (id, width, height) => set((state) => {
-      const windows = resizeWindow(state.windows, id, width, height, state.windowsViewport);
+    resizeModule: (id, width, height, snap = true) => set((state) => {
+      const windows = snap
+        ? resizeWindowSnapped(state.windows, id, width, height, state.windowsViewport)
+        : resizeWindow(state.windows, id, width, height, state.windowsViewport);
       saveWindows(windows);
       return { windows };
     }),
+    tileModules: () => set((state) => {
+      const windows = tileWindows(state.windows, state.windowsViewport);
+      saveWindows(windows);
+      return { windows };
+    }),
+    setMapZoom: (zoom) => set({ mapZoom: clampZoom(zoom) }),
+    setMapPan: (pan) => set({
+      mapPan: {
+        x: Number.isFinite(pan?.x) ? pan.x : 0,
+        y: Number.isFinite(pan?.y) ? pan.y : 0,
+      },
+    }),
+    stepMapZoom: (direction) => set((state) => ({ mapZoom: stepZoom(state.mapZoom, direction) })),
     stepModuleScale: (id, delta) => set((state) => {
       const windows = stepWindowScale(state.windows, id, delta, state.windowsViewport);
       if (windows === state.windows) return state;
@@ -722,7 +751,7 @@ export const useAppStore = create<AppState>()((set, get) => {
       const viewport = resolveViewport();
       const windows = defaultWindows(viewport);
       saveWindows(windows);
-      return { windowsViewport: viewport, windows };
+      return { windowsViewport: viewport, windows, mapZoom: 1, mapPan: ZERO_PAN };
     }),
     syncPending: () => set({ pending: pendingTable.list() }),
     setAudioCue: (kind, strength) => triggerOsc(kind, strength),

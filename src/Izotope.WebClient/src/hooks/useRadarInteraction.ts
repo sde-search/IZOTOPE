@@ -93,7 +93,7 @@ export function useRadarInteraction(options: Options) {
     if (
       targetEl
       && typeof targetEl.closest === 'function'
-      && targetEl.closest('button, a, input, select, textarea, .radar-target-card, .radar-observer, .substance-tooltip, .glyph-menu, .floating-window')
+      && targetEl.closest('button, a, input, select, textarea, .radar-target-card, .radar-observer, .substance-tooltip, .glyph-menu, .floating-window:not([data-window-id="map"])')
     ) {
       return;
     }
@@ -146,7 +146,7 @@ export function useRadarInteraction(options: Options) {
     if (
       targetEl
       && typeof targetEl.closest === 'function'
-      && targetEl.closest('button, a, input, select, textarea, .radar-target-card, .radar-observer, .substance-tooltip, .glyph-menu, .floating-window')
+      && targetEl.closest('button, a, input, select, textarea, .radar-target-card, .radar-observer, .substance-tooltip, .glyph-menu, .floating-window:not([data-window-id="map"])')
     ) {
       return;
     }

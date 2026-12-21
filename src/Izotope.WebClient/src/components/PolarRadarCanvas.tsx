@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FuelState, PolarEcho, PolarScanner, PolarSnapshot } from '../api/types';
-import { RadarTargetCard } from './RadarTargetCard';
 import { RadarObserverHud } from './RadarObserverHud';
 import { estimateBurnForHours } from '../radar/contactMath';
 import type { RadarDragState, RadarTarget } from '../radar/radarTypes';
@@ -37,8 +36,9 @@ const DEFAULT_SCANNER: PolarScanner = {
   scannerPowerPercent: 100,
   pulseFuelCost: 100,
 };
+
 export function PolarRadarCanvas({
-  snapshot, fuel, serverNow, onCourse, onHeading,
+  snapshot, fuel, serverNow, onHeading,
   highlightGlyph, busy = false, pending = false,
 }: PolarRadarProps) {
   const sectorWidthDeg = useAppStore((s) => s.scannerSectorWidthDeg);
@@ -47,12 +47,15 @@ export function PolarRadarCanvas({
   const setScannerAimDeg = useAppStore((s) => s.setScannerAimDeg);
   const activeTarget = useAppStore((s) => s.activeTarget);
   const setActiveTarget = useAppStore((s) => s.setActiveTarget);
-  const closeActiveTarget = useAppStore((s) => s.closeActiveTarget);
   const scannerWindowOpen = useAppStore((s) => s.windows.scanner.open);
+  const mapZoom = useAppStore((s) => s.mapZoom);
+  const mapPan = useAppStore((s) => s.mapPan);
+  const setMapZoom = useAppStore((s) => s.setMapZoom);
+  const setMapPan = useAppStore((s) => s.setMapPan);
   const viewportRef = useRef({ cx: 0, cy: 0, scale: 1, width: 0, height: 0, viewRange: 4000 });
   const snapshotRef = useRef<PolarSnapshot | null>(snapshot);
   const highlightRef = useRef<string | null | undefined>(highlightGlyph);
-  const zoomRef = useRef(1);
+  const zoomRef = useRef(mapZoom);
   const dragRef = useRef<RadarDragState | null>(null);
   const targetRef = useRef<RadarTarget | null>(null);
   const serverNowRef = useRef(serverNow);
@@ -66,12 +69,19 @@ export function PolarRadarCanvas({
   if (!starsRef.current) starsRef.current = createStarLayers();
   const drawRef = useRef<() => void>(() => undefined);
 
-  const [zoom, setZoom] = useState(1);
-  const [pan, setPan] = useState<PanOffset>(ZERO_PAN);
-  const panRef = useRef<PanOffset>(ZERO_PAN);
+  const panRef = useRef<PanOffset>(mapPan);
+  zoomRef.current = mapZoom;
+  panRef.current = mapPan;
   const [drag, setDrag] = useState<RadarDragState | null>(null);
   const [hover, setHover] = useState<{ glyph: string; x: number; y: number } | null>(null);
-  const { wrapperRef, canvasRef, graphicsRef } = useRadarScene({ drawRef, zoomRef, onZoomChange: setZoom });
+  const { wrapperRef, canvasRef, graphicsRef } = useRadarScene({
+    drawRef,
+    zoomRef,
+    onZoomChange: (zoom) => {
+      zoomRef.current = zoom;
+      setMapZoom(zoom);
+    },
+  });
 
   const scanner = snapshot?.scanner ?? DEFAULT_SCANNER;
   const minSectorDeg = Math.max(1, Math.min(360, scanner.minSectorDeg || 10));
@@ -128,19 +138,15 @@ export function PolarRadarCanvas({
     }
   };
 
-
   const updatePan = (next: PanOffset) => {
     panRef.current = next;
-    setPan(next);
+    setMapPan(next);
   };
   const { onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onPointerLeave, panning } = useRadarInteraction({
     wrapperRef, snapshotRef, viewportRef, pointerRef, aimRef, dragRef, panRef, onPan: updatePan,
     scannerOpen: scannerWindowOpen, busy, setTarget: setActiveTarget, setDrag, setHover, hoverRef, onHeading,
     onAim: setScannerAimDeg,
   });
-  useEffect(() => {
-    panRef.current = pan;
-  }, [pan]);
 
   useEffect(() => {
     if (!snapshot) return;
@@ -186,9 +192,9 @@ export function PolarRadarCanvas({
         <button
           className="chip"
           title="Сбросить зум (×1) и смещение камеры — показать все открытые объекты и волны"
-          onClick={() => { zoomRef.current = 1; setZoom(1); updatePan(ZERO_PAN); }}
+          onClick={() => { zoomRef.current = 1; setMapZoom(1); updatePan(ZERO_PAN); }}
         >ПОКАЗАТЬ ОТКРЫТЫЕ</button>
-        <span className="radar-scale">МОЩНОСТЬ {scanner.scannerPowerPercent}% · ×{zoom.toFixed(2)}</span>
+        <span className="radar-scale">МОЩНОСТЬ {scanner.scannerPowerPercent}% · ×{mapZoom.toFixed(2)}</span>
         {pending && <span className="radar-pending">PENDING…</span>}
       </div>
       <div
@@ -204,16 +210,6 @@ export function PolarRadarCanvas({
         <canvas ref={canvasRef} className="radar-canvas" />
         {!snapshot && <div className="radar-empty">ТИШИНА · НЕТ ДАННЫХ</div>}
         <RadarObserverHud observer={observer ?? null} />
-        {activeTarget && (
-          <RadarTargetCard
-            target={activeTarget}
-            observer={observer ?? null}
-            fuel={fuel ?? null}
-            busy={busy}
-            onCourse={onCourse}
-            onClose={closeActiveTarget}
-          />
-        )}
         {drag?.mode === 'course' && snapshot && (
           <div className="radar-drag-label" style={{ left: drag.x, top: drag.y + (drag.y > viewportRef.current.cy ? -42 : 42) }}>
             <b>{drag.bearingDeg}°</b> · {drag.hours} ч · {estimateBurnForHours(snapshot, fuel, drag.hours)} квант
@@ -227,8 +223,8 @@ export function PolarRadarCanvas({
           <div
             className="radar-vector-label mono"
             style={{
-              left: `calc(50% + ${pan.x + Math.cos((observer.headingDeg * Math.PI) / 180) * 112}px)`,
-              top: `calc(50% + ${pan.y + Math.sin((observer.headingDeg * Math.PI) / 180) * 112}px)`,
+              left: `calc(50% + ${mapPan.x + Math.cos((observer.headingDeg * Math.PI) / 180) * 112}px)`,
+              top: `calc(50% + ${mapPan.y + Math.sin((observer.headingDeg * Math.PI) / 180) * 112}px)`,
             }}
           >
             {Math.round(observer.headingDeg)}° · {speedView.current} ед./ч

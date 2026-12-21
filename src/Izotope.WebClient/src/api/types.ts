@@ -50,6 +50,8 @@ export interface OwnedObject {
 
 export interface PolarObserver {
   entityId: string;
+  displayName?: string | null;
+  templateName?: string | null;
   currentGlyph: string;
   inTransit: boolean;
   isDrifting?: boolean;
@@ -80,6 +82,15 @@ export interface PolarContact {
   explored: boolean;
   kind: string;
   source?: 'charted' | 'own' | 'passive' | string;
+  name?: string | null;
+  primaryColor?: string | null;
+  accentColor?: string | null;
+  hasRings?: boolean;
+  inTransit?: boolean;
+  courseMode?: string | null;
+  headingDeg?: number | null;
+  targetGlyph?: string | null;
+  speed?: number | null;
 }
 
 export interface PolarScanner {

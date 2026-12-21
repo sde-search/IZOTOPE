@@ -1,9 +1,13 @@
+import { useMemo } from 'react';
 import { useAppStore } from '../store';
 import { MODULE_DEFS, type ModuleId } from '../windows/WindowManager';
-import { FloatingWindow } from './FloatingWindow';
+import { MAX_ZOOM, MIN_ZOOM } from '../radar/panMath';
+import { FloatingWindow, type WindowZoomOverride } from './FloatingWindow';
 import { ShipStatusPanel } from './ShipStatusPanel';
 import { AntennaSwitch } from './AntennaSwitch';
 import { ScannerPanel } from './ScannerPanel';
+import { BroadcastPanel } from './BroadcastPanel';
+import { RadarMapModule } from './RadarMapModule';
 import { FleetDock } from './FleetDock';
 import { ProtiumSplitter } from './ProtiumSplitter';
 import { CargoPanel } from './CargoPanel';
@@ -20,10 +24,14 @@ function ModuleBody({ id }: { id: ModuleId }) {
   const object = objects.find((item) => item.id === selectedEntityId);
 
   switch (id) {
+    case 'map':
+      return <RadarMapModule />;
     case 'navigation':
       return <div className="module-stack nav-window-grid"><ShipStatusPanel /></div>;
+    case 'antenna':
+      return <div className="module-stack antenna-window-grid"><AntennaSwitch /></div>;
     case 'scanner':
-      return <div className="module-stack scanner-window-grid"><AntennaSwitch /><ScannerPanel /></div>;
+      return <div className="module-stack scanner-window-grid"><ScannerPanel /></div>;
     case 'fleet':
       return <div className="module-stack"><FleetDock /></div>;
     case 'cargo':
@@ -51,6 +59,8 @@ function ModuleBody({ id }: { id: ModuleId }) {
         : <div className="hint">Объект не выбран.</div>;
     case 'ai':
       return <div className="ai-window-grid"><AiOverlay embedded /></div>;
+    case 'broadcast':
+      return <div className="module-stack broadcast-window-grid"><BroadcastPanel /></div>;
     case 'ether':
       return <div className="module-stack ether-window-grid"><EventConsole /></div>;
     case 'scanResults':
@@ -70,6 +80,33 @@ export function WindowLayer() {
   const resizeModule = useAppStore((s) => s.resizeModule);
   const stepModuleScale = useAppStore((s) => s.stepModuleScale);
   const resetModuleScale = useAppStore((s) => s.resetModuleScale);
+  const antenna = useAppStore((s) => s.antenna);
+  const radarAntenna = useAppStore((s) => s.radar?.observer.antenna);
+  const timeOffsetMs = useAppStore((s) => s.timeOffsetMs);
+  const mapZoom = useAppStore((s) => s.mapZoom);
+  const stepMapZoom = useAppStore((s) => s.stepMapZoom);
+  const setMapZoom = useAppStore((s) => s.setMapZoom);
+
+  const antennaMode = antenna?.mode ?? radarAntenna?.mode ?? 'silence';
+  const offlineUntil = antenna?.offlineUntilUtc ? Date.parse(antenna.offlineUntilUtc) : NaN;
+  const antennaOnline = Boolean(
+    (radarAntenna?.online ?? antenna?.online ?? false)
+    && !(Number.isFinite(offlineUntil) && offlineUntil > Date.now() + timeOffsetMs),
+  );
+  const antennaRebuilding = !antennaOnline;
+  const antennaAttrs = useMemo(() => ({
+    'data-antenna-mode': antennaMode,
+    'data-antenna-online': antennaOnline ? 'true' : 'false',
+    'data-antenna-rebuilding': antennaRebuilding ? 'true' : 'false',
+  }), [antennaMode, antennaOnline, antennaRebuilding]);
+  const mapZoomOverride = useMemo<WindowZoomOverride>(() => ({
+    value: mapZoom,
+    min: MIN_ZOOM,
+    max: MAX_ZOOM,
+    onStep: (direction) => stepMapZoom(direction),
+    onReset: () => setMapZoom(1),
+    format: (value) => `×${value.toFixed(2)}`,
+  }), [mapZoom, stepMapZoom, setMapZoom]);
 
   return (
     <div className="window-layer" aria-label="Модульные мини-окна">
@@ -83,10 +120,13 @@ export function WindowLayer() {
             title={title}
             win={win}
             viewport={viewport}
+            attrs={id === 'antenna' ? antennaAttrs : undefined}
+            disableContentZoom={id === 'map'}
+            zoomOverride={id === 'map' ? mapZoomOverride : undefined}
             onFocus={() => focusModule(id)}
             onClose={() => closeModule(id)}
-            onMove={(x, y) => moveModule(id, x, y)}
-            onResize={(width, height) => resizeModule(id, width, height)}
+            onMove={(x, y, snap) => moveModule(id, x, y, snap)}
+            onResize={(width, height, snap) => resizeModule(id, width, height, snap)}
             onStepScale={(delta) => stepModuleScale(id, delta)}
             onResetScale={() => resetModuleScale(id)}
           >

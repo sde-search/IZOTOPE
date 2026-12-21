@@ -25,7 +25,7 @@ const DEFAULT_SCANNER: PolarScanner = {
   effectivePulseFuelCost: '0',
 };
 
-/** Настройки луча сканера, прицел/импульс и физический чат в окне «Сканер». */
+/** Настройки луча сканера, прицел и импульс в окне «СКАНЕР». */
 export function ScannerPanel() {
   const scanner = useAppStore((s) => s.radar?.scanner ?? DEFAULT_SCANNER);
   const observer = useAppStore((s) => s.radar?.observer ?? null);
@@ -40,8 +40,6 @@ export function ScannerPanel() {
   const entityId = useAppStore((s) => s.selectedEntityId);
   const pending = useAppStore((s) => s.pending);
   const sendPulse = useAppStore((s) => s.sendPulse);
-  const sendChat = useAppStore((s) => s.sendChat);
-  const [message, setMessage] = useState('');
   const [now, setNow] = useState(() => Date.now());
   const [aimDraft, setAimDraft] = useState(() => String(aim));
 
@@ -186,22 +184,11 @@ export function ScannerPanel() {
             onClick={() => openModule('scanResults')}
           >ОТКРЫТЬ РЕЗУЛЬТАТЫ</button>
         )}
-        <div className="chat-row">
-          <input
-            value={message}
-            maxLength={280}
-            placeholder="Сообщение в эфир…"
-            onChange={(event) => setMessage(event.target.value)}
-          />
-          <button
-            className="btn small"
-            disabled={!entityId || busy || !message.trim()}
-            onClick={() => {
-              void sendChat(message.trim(), sector.start, sector.end);
-              setMessage('');
-            }}
-          >ЧАТ</button>
-        </div>
+        <button
+          type="button"
+          className="btn small scanner-results-btn"
+          onClick={() => openModule('scanResults')}
+        >РЕЗ. СКАНА</button>
         <div className="hint">
           Направление луча: ввод угла, ползунок или ЛКМ/drag по пустому космосу при открытом окне (без автозапуска). Запуск — кнопкой «СКАНИРОВАТЬ». Shift+drag по космосу — курс по азимуту; ПКМ — панорамирование, колесо — зум до ×64.
         </div>

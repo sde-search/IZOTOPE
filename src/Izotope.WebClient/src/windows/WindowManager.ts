@@ -1,15 +1,18 @@
 export const MODULE_DEFS = [
-  { id: 'navigation', title: 'НАВИГАЦИЯ' },
-  { id: 'scanner', title: 'СКАНЕР' },
-  { id: 'fleet', title: 'ФЛОТ' },
-  { id: 'cargo', title: 'ТРЮМ' },
-  { id: 'mining', title: 'ДОБЫЧА' },
-  { id: 'craft', title: 'КРАФТ' },
-  { id: 'construction', title: 'СТРОЙКА' },
-  { id: 'blueprints', title: 'ЧЕРТЕЖИ' },
-  { id: 'ai', title: 'ИИ' },
-  { id: 'ether', title: 'ЭФИР' },
-  { id: 'scanResults', title: 'РЕЗ. СКАНА' },
+  { id: 'map', title: 'КАРТА', buttonTitle: 'КАРТА' },
+  { id: 'navigation', title: 'НАВИГАЦИЯ', buttonTitle: 'НАВИГ.' },
+  { id: 'antenna', title: 'АНТЕННА', buttonTitle: 'АНТ.' },
+  { id: 'scanner', title: 'СКАНЕР', buttonTitle: 'СКАНЕР' },
+  { id: 'fleet', title: 'ФЛОТ', buttonTitle: 'ФЛОТ' },
+  { id: 'cargo', title: 'ТРЮМ', buttonTitle: 'ТРЮМ' },
+  { id: 'mining', title: 'ДОБЫЧА', buttonTitle: 'ДОБЫЧА' },
+  { id: 'craft', title: 'КРАФТ', buttonTitle: 'КРАФТ' },
+  { id: 'construction', title: 'СТРОЙКА', buttonTitle: 'СТРОЙКА' },
+  { id: 'blueprints', title: 'ЧЕРТЕЖИ', buttonTitle: 'ЧЕРТЕЖИ' },
+  { id: 'ai', title: 'ИИ', buttonTitle: 'ИИ' },
+  { id: 'broadcast', title: 'СООБЩЕНИЯ В ЭФИР', buttonTitle: 'СООБЩ.' },
+  { id: 'ether', title: 'ЭФИР', buttonTitle: 'ЭФИР' },
+  { id: 'scanResults', title: 'РЕЗ. СКАНА', buttonTitle: 'РЕЗ.' },
 ] as const;
 
 export type ModuleId = (typeof MODULE_DEFS)[number]['id'];
@@ -31,14 +34,16 @@ export interface Viewport {
   height: number;
 }
 
-export const WINDOW_STORAGE_KEY = 'izo_windows_v2';
+export const WINDOW_STORAGE_KEY = 'izo_windows_v3';
 export const LEGACY_WINDOW_STORAGE_KEY = 'izo_windows_v1';
 export const TOPBAR_HEIGHT = 46;
+export const GRID_STEP = 20;
 export const MIN_WINDOW_SCALE = 0.7;
 export const MAX_WINDOW_SCALE = 1.3;
 export const WINDOW_SCALE_STEP = 0.1;
 const MIN_WIDTH = 200;
 const MIN_HEIGHT = 120;
+const TILE_GAP = 20;
 
 export function clampWindowScale(value: unknown): number {
   const numeric = typeof value === 'number' && Number.isFinite(value) ? value : 1;
@@ -48,7 +53,9 @@ export function clampWindowScale(value: unknown): number {
 
 /** Минимальные размеры конкретного модуля: кнопка − не даёт сжать окно ниже. */
 const MIN_SIZES: Record<ModuleId, { width: number; height: number }> = {
+  map: { width: 480, height: 340 },
   navigation: { width: 560, height: 360 },
+  antenna: { width: 360, height: 260 },
   scanner: { width: 360, height: 300 },
   fleet: { width: 320, height: 260 },
   cargo: { width: 380, height: 360 },
@@ -57,6 +64,7 @@ const MIN_SIZES: Record<ModuleId, { width: number; height: number }> = {
   construction: { width: 560, height: 380 },
   blueprints: { width: 620, height: 380 },
   ai: { width: 620, height: 420 },
+  broadcast: { width: 360, height: 300 },
   ether: { width: 380, height: 260 },
   scanResults: { width: 420, height: 320 },
 };
@@ -94,18 +102,24 @@ export function defaultWindows(viewport: Viewport): WindowLayout {
   const vw = Math.max(320, Math.round(viewport.width || 1440));
   const vh = Math.max(240, Math.round(viewport.height || 900));
   const top = TOPBAR_HEIGHT + 10;
+  const left = 12;
+  const navWidth = 560;
+  const mapX = left + navWidth + 12;
   const raw: WindowLayout = {
-    navigation: { open: true, x: 12, y: top, width: 880, height: 640, zIndex: 2, scale: 1 },
-    scanner: { open: true, x: Math.max(12, vw - 592), y: Math.max(top, vh - 452), width: 580, height: 440, zIndex: 1, scale: 1 },
-    fleet: { open: false, x: 12, y: top, width: 460, height: 540, zIndex: 3, scale: 1 },
-    cargo: { open: false, x: Math.max(12, vw - 632), y: top, width: 620, height: 620, zIndex: 4, scale: 1 },
-    mining: { open: false, x: Math.max(12, Math.round((vw - 1020) / 2)), y: Math.max(top, 56), width: 1020, height: 620, zIndex: 5, scale: 1 },
-    craft: { open: false, x: Math.max(12, vw - 1032), y: Math.max(top, 60), width: 1020, height: 640, zIndex: 6, scale: 1 },
-    construction: { open: false, x: Math.max(12, vw - 1032), y: Math.max(top, 56), width: 1020, height: 660, zIndex: 7, scale: 1 },
-    blueprints: { open: false, x: Math.max(12, vw - 1212), y: Math.max(top, 52), width: 1200, height: 760, zIndex: 8, scale: 1 },
-    ai: { open: false, x: Math.max(12, vw - 1132), y: Math.max(top, 52), width: 1120, height: 740, zIndex: 9, scale: 1 },
-    ether: { open: false, x: Math.max(12, vw - 732), y: Math.max(top, vh - 532), width: 720, height: 520, zIndex: 10, scale: 1 },
-    scanResults: { open: false, x: Math.max(12, vw - 652), y: top, width: 640, height: 460, zIndex: 11, scale: 1 },
+    map: { open: true, x: mapX, y: top, width: Math.max(480, vw - mapX - left), height: Math.max(340, vh - top - left), zIndex: 1, scale: 1 },
+    navigation: { open: true, x: left, y: top, width: navWidth, height: 360, zIndex: 2, scale: 1 },
+    antenna: { open: true, x: left, y: top + 360 + 8, width: 360, height: 280, zIndex: 3, scale: 1 },
+    scanner: { open: false, x: Math.max(left, vw - 592), y: Math.max(top, vh - 452), width: 580, height: 440, zIndex: 4, scale: 1 },
+    fleet: { open: false, x: left, y: top, width: 460, height: 540, zIndex: 5, scale: 1 },
+    cargo: { open: false, x: Math.max(left, vw - 632), y: top, width: 620, height: 620, zIndex: 6, scale: 1 },
+    mining: { open: false, x: Math.max(left, Math.round((vw - 1020) / 2)), y: Math.max(top, 56), width: 1020, height: 620, zIndex: 7, scale: 1 },
+    craft: { open: false, x: Math.max(left, vw - 1032), y: Math.max(top, 60), width: 1020, height: 640, zIndex: 8, scale: 1 },
+    construction: { open: false, x: Math.max(left, vw - 1032), y: Math.max(top, 56), width: 1020, height: 660, zIndex: 9, scale: 1 },
+    blueprints: { open: false, x: Math.max(left, vw - 1212), y: Math.max(top, 52), width: 1200, height: 760, zIndex: 10, scale: 1 },
+    ai: { open: false, x: Math.max(left, vw - 1132), y: Math.max(top, 52), width: 1120, height: 740, zIndex: 11, scale: 1 },
+    broadcast: { open: false, x: Math.max(left, vw - 380), y: Math.max(top, vh - 340), width: 360, height: 320, zIndex: 12, scale: 1 },
+    ether: { open: false, x: Math.max(left, vw - 732), y: Math.max(top, vh - 532), width: 720, height: 520, zIndex: 13, scale: 1 },
+    scanResults: { open: false, x: Math.max(left, vw - 652), y: top, width: 640, height: 460, zIndex: 14, scale: 1 },
   };
   const result = {} as WindowLayout;
   for (const def of MODULE_DEFS) result[def.id] = clampWindowBox(raw[def.id], viewport, def.id);
@@ -174,6 +188,155 @@ export function resizeWindow(
   const win = layout[id];
   if (!win) return layout;
   return { ...layout, [id]: clampWindowBox({ ...win, width, height }, viewport, id) };
+}
+
+export function snapToGrid(value: number, step: number = GRID_STEP): number {
+  if (!Number.isFinite(value)) return 0;
+  const safeStep = Number.isFinite(step) && step > 0 ? step : GRID_STEP;
+  return Math.round(value / safeStep) * safeStep;
+}
+
+export function moveWindowSnapped(
+  layout: WindowLayout,
+  id: ModuleId,
+  x: number,
+  y: number,
+  viewport: Viewport,
+  snap: boolean = true,
+  step: number = GRID_STEP,
+): WindowLayout {
+  if (!snap) return moveWindow(layout, id, x, y, viewport);
+  const win = layout[id];
+  if (!win) return layout;
+  const sx = snapToGrid(x, step);
+  const sy = snapToGrid(y, step);
+  return { ...layout, [id]: clampWindowBox({ ...win, x: sx, y: sy }, viewport, id) };
+}
+
+export function resizeWindowSnapped(
+  layout: WindowLayout,
+  id: ModuleId,
+  width: number,
+  height: number,
+  viewport: Viewport,
+  snap: boolean = true,
+  step: number = GRID_STEP,
+): WindowLayout {
+  if (!snap) return resizeWindow(layout, id, width, height, viewport);
+  const win = layout[id];
+  if (!win) return layout;
+  return {
+    ...layout,
+    [id]: clampWindowBox({
+      ...win,
+      width: snapToGrid(width, step),
+      height: snapToGrid(height, step),
+    }, viewport, id),
+  };
+}
+
+function stackColumn(
+  layout: WindowLayout,
+  ids: ModuleId[],
+  x: number,
+  width: number,
+  top: number,
+  height: number,
+  viewport: Viewport,
+): WindowLayout {
+  if (ids.length === 0) return layout;
+  const next = { ...layout };
+  const gap = TILE_GAP;
+  const mins = ids.map((id) => minWindowSize(id).height);
+  const totalMin = mins.reduce((sum, h) => sum + h, 0) + gap * (ids.length - 1);
+  const extra = Math.max(0, height - totalMin);
+  const weights = mins.reduce((sum, h) => sum + h, 0) || 1;
+  let cursorY = snapToGrid(top);
+  for (let i = 0; i < ids.length; i += 1) {
+    const id = ids[i];
+    const win = next[id];
+    const share = i === ids.length - 1
+      ? Math.max(mins[i], top + height - cursorY - gap * (ids.length - 1 - i))
+      : Math.max(mins[i], mins[i] + Math.floor(extra * mins[i] / weights));
+    const cellHeight = snapToGrid(share);
+    const clamped = clampWindowBox({
+      ...win,
+      x: snapToGrid(x),
+      y: cursorY,
+      width: Math.max(minWindowSize(id).width, snapToGrid(width)),
+      height: Math.max(cellHeight, minWindowSize(id).height),
+    }, viewport, id);
+    next[id] = clamped;
+    cursorY = clamped.y + clamped.height + gap;
+  }
+  return next;
+}
+
+/**
+ * Раскладывает открытые окна по сетке без наложений.
+ * Окно КАРТА получает отдельную широкую колонку, остальные складываются в соседней.
+ */
+export function tileWindows(layout: WindowLayout, viewport: Viewport): WindowLayout {
+  const open = MODULE_DEFS.map((def) => def.id).filter((id) => layout[id]?.open);
+  if (open.length === 0) return layout;
+  const vw = Math.max(320, Math.round(viewport.width || 1440));
+  const vh = Math.max(240, Math.round(viewport.height || 900));
+  const left = snapToGrid(20);
+  const top = snapToGrid(TOPBAR_HEIGHT + 14);
+  const areaW = Math.max(1, vw - left * 2);
+  const areaH = Math.max(1, vh - top - left);
+  const hasMap = open.includes('map');
+  const others = open.filter((id) => id !== 'map');
+  const next = { ...layout };
+
+  if (hasMap && others.length > 0) {
+    const maxOtherMin = Math.max(...others.map((id) => minWindowSize(id).width));
+    const mapMin = minWindowSize('map').width;
+    let leftWidth = Math.max(maxOtherMin, snapToGrid(areaW * 0.45));
+    if (leftWidth + TILE_GAP + mapMin > areaW) leftWidth = Math.max(maxOtherMin, areaW - TILE_GAP - mapMin);
+    leftWidth = Math.min(leftWidth, Math.max(maxOtherMin, areaW - TILE_GAP));
+    const mapWidth = Math.max(1, areaW - TILE_GAP - leftWidth);
+    const stacked = stackColumn(next, others, left, leftWidth, top, areaH, viewport);
+    const mapWin = clampWindowBox({
+      ...stacked.map,
+      x: snapToGrid(left + leftWidth + TILE_GAP),
+      y: top,
+      width: mapWidth,
+      height: areaH,
+    }, viewport, 'map');
+    return { ...stacked, map: mapWin };
+  }
+
+  const items = hasMap ? ['map' as ModuleId] : others.length > 0 ? others : open;
+  if (items.length === 1) {
+    const id = items[0];
+    const clamped = clampWindowBox({
+      ...next[id],
+      x: left,
+      y: top,
+      width: areaW,
+      height: areaH,
+    }, viewport, id);
+    return { ...next, [id]: clamped };
+  }
+
+  const maxMin = Math.max(...items.map((id) => minWindowSize(id).width));
+  const cols = Math.max(1, Math.min(items.length, Math.floor((areaW + TILE_GAP) / (maxMin + TILE_GAP))));
+  const cellW = Math.max(1, snapToGrid((areaW - TILE_GAP * (cols - 1)) / cols));
+  const rows = Math.ceil(items.length / cols);
+  const cellH = Math.max(1, snapToGrid((areaH - TILE_GAP * (rows - 1)) / rows));
+  items.forEach((id, index) => {
+    const col = index % cols;
+    const row = Math.floor(index / cols);
+    next[id] = clampWindowBox({
+      ...next[id],
+      x: left + col * (cellW + TILE_GAP),
+      y: top + row * (cellH + TILE_GAP),
+      width: cellW,
+      height: cellH,
+    }, viewport, id);
+  });
+  return next;
 }
 
 export function stepWindowScale(

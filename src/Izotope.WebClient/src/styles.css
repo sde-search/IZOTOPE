@@ -1363,3 +1363,118 @@ input[type='range'] {
   color: var(--text-muted); font-family: var(--font-mono); font-size: var(--fs-9); line-height: var(--lh-body);
   padding: var(--pad-panel); border: 1px dashed var(--border-dim);
 }
+
+/* ---------- RT-11: desktop grid, floating map, split windows, antenna theme, nav identity ---------- */
+.bridge-app::before {
+  content: ''; position: fixed; inset: 0; z-index: 0; pointer-events: none;
+  background-image:
+    linear-gradient(rgba(79, 168, 160, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(79, 168, 160, 0.04) 1px, transparent 1px);
+  background-size: 20px 20px;
+  transition: opacity 0.15s linear;
+}
+.bridge-app[data-window-dragging='true']::before {
+  background-image:
+    linear-gradient(rgba(79, 168, 160, 0.11) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(79, 168, 160, 0.11) 1px, transparent 1px);
+}
+.map-window-grid { flex: 1 1 auto; min-height: 0; height: 100%; display: flex; flex-direction: column; gap: 0; }
+.floating-window[data-window-id='map'] .floating-window-body { padding: 0; overflow: hidden; }
+.floating-window[data-window-id='map'] .window-scale-root { height: 100%; min-height: 100%; gap: 0; }
+.map-window-grid .radar-shell { width: 100%; height: 100%; flex: 1 1 auto; min-height: 0; border: 0; clip-path: none; }
+.map-window-grid .radar-toolbar { margin-top: 0; }
+.map-window-grid .radar-shell::after { display: none; }
+.radar-observer { max-width: min(760px, calc(100% - 24px)); }
+.target-card-layer { position: fixed; inset: 0; z-index: 65; pointer-events: none; }
+.target-card-layer .radar-target-card { position: absolute; pointer-events: auto; right: 12px; top: 12px; }
+.scanner-window-grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.antenna-window-grid, .broadcast-window-grid { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.antenna-window-grid .antenna-panel { overflow-y: auto; }
+.broadcast-panel { display: flex; flex-direction: column; gap: var(--gap-sm); line-height: var(--lh-body); }
+.broadcast-status { display: flex; align-items: center; justify-content: space-between; gap: var(--gap-xs); font-size: var(--fs-9); color: var(--text-muted); }
+.broadcast-warning {
+  color: var(--danger); border: 1px solid rgba(200, 75, 62, 0.55); background: rgba(200, 75, 62, 0.08);
+  padding: 5px 8px; font-family: var(--font-mono); font-size: var(--fs-9); line-height: var(--lh-body);
+}
+.broadcast-sector-grid { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-xs); }
+.broadcast-sector-line { font-size: var(--fs-9); color: var(--sonar); }
+.broadcast-message { width: 100%; min-height: 76px; resize: vertical; font-size: var(--fs-10-5); line-height: var(--lh-body); }
+.broadcast-actions { display: flex; align-items: center; justify-content: space-between; gap: var(--gap-xs); }
+
+/* Цвет окна АНТЕННА по режиму (data-antenna-mode/online/rebuilding). */
+.floating-window[data-window-id='antenna'] {
+  --win-accent: var(--sonar); --win-frame: #4a5d70; --win-glow: rgba(79, 168, 160, 0.14);
+  --win-head-a: #151d26; --win-head-b: #0d131a;
+  border-color: var(--win-frame);
+  box-shadow: 0 12px 38px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(0, 0, 0, 0.6), 0 0 18px var(--win-glow);
+  transition: border-color 0.15s linear, box-shadow 0.15s linear;
+}
+.floating-window[data-window-id='antenna'] .floating-window-head {
+  background: linear-gradient(180deg, var(--win-head-a), var(--win-head-b));
+  box-shadow: inset 0 -2px 0 var(--win-accent);
+}
+.floating-window[data-window-id='antenna'] .floating-window-title { color: var(--win-accent); }
+.floating-window[data-window-id='antenna'][data-antenna-mode='silence'] {
+  --win-accent: #9fb0c0; --win-frame: #4a5d70; --win-glow: rgba(143, 166, 188, 0.10);
+  --win-head-a: #171d24; --win-head-b: #0e1318;
+}
+.floating-window[data-window-id='antenna'][data-antenna-mode='receive'] {
+  --win-accent: var(--sonar); --win-frame: var(--sonar); --win-glow: var(--sonar-glow);
+  --win-head-a: #14252a; --win-head-b: #0b1418;
+}
+.floating-window[data-window-id='antenna'][data-antenna-mode='radar-passive'] {
+  --win-accent: #5b9bd5; --win-frame: #5b9bd5; --win-glow: rgba(91, 155, 213, 0.25);
+  --win-head-a: #152231; --win-head-b: #0c131d;
+}
+.floating-window[data-window-id='antenna'][data-antenna-mode='transmit'] {
+  --win-accent: var(--amber); --win-frame: var(--amber); --win-glow: var(--amber-glow);
+  --win-head-a: #2a2114; --win-head-b: #17120b;
+}
+.floating-window[data-window-id='antenna'][data-antenna-mode='radar-active'] {
+  --win-accent: var(--danger); --win-frame: var(--danger); --win-glow: var(--danger-glow);
+  --win-head-a: #2b1716; --win-head-b: #180d0c;
+}
+.floating-window[data-window-id='antenna'][data-antenna-online='false'] { border-color: #6d5b3a; }
+.floating-window[data-window-id='antenna'][data-antenna-rebuilding='true'] {
+  border-style: dashed; animation: antenna-rebuild 1.1s linear infinite;
+}
+@keyframes antenna-rebuild {
+  0%, 100% { box-shadow: 0 12px 38px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(0, 0, 0, 0.6), 0 0 16px var(--amber-glow); }
+  50% { box-shadow: 0 12px 38px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(200, 75, 62, 0.45), 0 0 22px var(--danger-glow); }
+}
+
+/* Шапка активного корабля в окне НАВИГАЦИЯ. */
+.ship-identity {
+  display: flex; align-items: center; gap: var(--gap-sm); min-width: 0;
+  padding-bottom: var(--gap-xs); border-bottom: 1px solid var(--border-dim);
+}
+.ship-identity-icon {
+  width: 32px; height: 32px; flex: 0 0 auto; border: 1px solid var(--border-active);
+  background: #07090c; border-radius: 1px; object-fit: cover; image-rendering: pixelated;
+}
+.ship-identity-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.ship-identity-name {
+  font-family: var(--font-mono); font-size: var(--fs-13); letter-spacing: 0.04em; color: var(--text-main);
+  line-height: var(--lh-tight); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.ship-identity-meta {
+  font-size: var(--fs-9); color: var(--text-muted); line-height: var(--lh-tight);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.nav-window-grid .ship-status-panel {
+  grid-template-areas: "identity identity" "head head" "badges badges" "nav processes" "fuel processes";
+}
+.nav-window-grid .ship-status-panel > .ship-identity { grid-area: identity; }
+
+@media (max-width: 1360px) {
+  .module-btn { padding: 0 5px; font-size: var(--fs-8-5); }
+}
+@media (max-width: 1180px) {
+  .radar-observer { max-width: calc(100% - 24px); }
+}
+@container window (max-width: 820px) {
+  .nav-window-grid .ship-status-panel {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "identity" "head" "badges" "nav" "fuel" "processes";
+  }
+}

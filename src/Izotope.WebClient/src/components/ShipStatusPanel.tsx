@@ -9,6 +9,8 @@ import {
   timeToFullSeconds,
 } from '../radar/shipStatusMath';
 import { useShipProcessStatus } from '../hooks/useShipProcessStatus';
+import { entityIconUrl } from '../api/icons';
+import { GlyphTag } from './GlyphTag';
 import { ShipNavSection } from './ShipNavSection';
 import { ShipFuelSection } from './ShipFuelSection';
 import { ShipProcessesSection } from './ShipProcessesSection';
@@ -44,6 +46,10 @@ export function ShipStatusPanel() {
   );
 
   const observer = radar?.observer;
+  const activeObject = objects.find((item) => item.id === entityId) ?? null;
+  const shipName = activeObject?.displayName || activeObject?.name || observer?.displayName || entityId || '—';
+  const shipType = activeObject?.templateName || observer?.templateName || '—';
+  const shipGlyph = observer?.currentGlyph || activeObject?.glyph || null;
   const inTransit = Boolean(observer?.inTransit ?? fuel?.inTransit);
   const fillBig = parseBigInt(fuel?.protium ?? '0');
   const capacityBig = parseBigInt(fuel?.tankCapacity ?? '0');
@@ -118,6 +124,24 @@ export function ShipStatusPanel() {
 
   return (
     <section className="dock-panel ship-status-panel" aria-label="Состояние и управление кораблём">
+      <div className="ship-identity">
+        {entityId && (
+          <img
+            className="ship-identity-icon pixelated"
+            src={entityIconUrl(entityId)}
+            width={32}
+            height={32}
+            alt=""
+          />
+        )}
+        <div className="ship-identity-text">
+          <b className="ship-identity-name">{shipName}</b>
+          <span className="ship-identity-meta mono">
+            {shipType}
+            {shipGlyph ? <> · <GlyphTag glyph={shipGlyph} /></> : null}
+          </span>
+        </div>
+      </div>
       <div className="panel-head">
         <span className="panel-index">02</span>
         <span>СОСТОЯНИЕ И УПРАВЛЕНИЕ</span>

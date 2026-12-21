@@ -33,3 +33,9 @@ export function zoomFromWheel(current: number, deltaY: number): number {
   const factor = Math.exp(-normalized * 0.45);
   return clampZoom((Number.isFinite(current) ? current : 1) * factor);
 }
+
+/** Шаг камеры кнопками −/+ окна КАРТА (×1.25 за клик). */
+export function stepZoom(current: number, direction: 1 | -1): number {
+  const base = Number.isFinite(current) && current > 0 ? current : 1;
+  return clampZoom(base * (direction > 0 ? 1.25 : 0.8));
+}

@@ -8,6 +8,15 @@ export interface RadarTarget {
   distance: number;
   label: string;
   signalStrength?: number;
+  name?: string | null;
+  primaryColor?: string | null;
+  accentColor?: string | null;
+  hasRings?: boolean;
+  inTransit?: boolean;
+  courseMode?: string | null;
+  headingDeg?: number | null;
+  targetGlyph?: string | null;
+  speed?: number | null;
 }
 
 export interface RadarDragState {
