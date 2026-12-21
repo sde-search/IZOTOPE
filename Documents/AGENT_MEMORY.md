@@ -30,6 +30,12 @@
 - Android: `MainActivity.java` — канал `izotope_events`, `POST_NOTIFICATIONS` (API 33+), `@JavascriptInterface NativeBridge.notifyEvent`, `Notification.Builder`/`BigTextStyle`/`PendingIntent`, уникальные id, безопасная обработка SecurityException/RuntimeException; `AndroidManifest.xml` — `POST_NOTIFICATIONS`.
 - Проверки после сведения с RT-9.5 (`b92064f`): WebClient `npm test` — **139/139** (29 файлов, Node v24.21.0), `npm run build` OK; `dotnet build` — 0 ошибок, `dotnet test --no-build` — **877/877**; APK `0.0.314` (~13 КБ), `aapt2` — `INTERNET` + `POST_NOTIFICATIONS`, `apksigner` OK; `docs/android_monitor.md` и `android/README.md` обновлены.
 - Ограничение: системные уведомления работают, пока WebView получает `/api/events` (открытое приложение или возврат из фона); при закрытом приложении — внешний ntfy (общий топик `izotope`, персональный — шаг 4).
+
+## APK-артефакты и Gitea Releases (`[Добавлено 2026-12-21]`)
+
+- Папка `artifacts/android/` в корне проекта добавлена в `.gitignore` (`/artifacts/`); APK не коммитятся, имена версионированные: `izotope-monitor-<version>.apk` (например `izotope-monitor-0.0.314.apk`, `0.0.315.apk`).
+- `scripts/build-android-apk.sh` пишет APK в `artifacts/android/izotope-monitor-<version>.apk`; повторная сборка той же версии блокируется, если не задан `IZOTOPE_APK_OVERWRITE=1` (или новый `VERSION_NAME`/`OUT_APK`).
+- Публикация: `scripts/publish-android-apk.sh` (Gitea API, `GITEA_TOKEN`, идемпотентно) + workflow `.gitea/workflows/android-release.yml` (push тега `android-v<version>` или `workflow_dispatch` с `version`; APK ожидается в `/opt/izotope/android/izotope-monitor-<version>.apk` на host-runner). Релиз доступен по `http://192.168.1.105:3030/enot/IZOTOPE/releases/tag/android-v<version>`.
 ## RT-9: Флот → Цель, стили и клики, масштаб окон ±30%, окно результатов скана, антиспам и трюмный Protium 101 (`[Добавлено 2026-12-21]`)
 
 Issues: Epic #76, подзадачи #71–#75 (закрыты по мере выполнения). Ветка `feature/cursor-realtime-ui`; коммиты `1f0128e` (#71), `5f73cdc` (#72), `c440120` (#73), `c9dbc24` (#74), docs/9.5 — текущий коммит. Прод `:7777` не трогается.

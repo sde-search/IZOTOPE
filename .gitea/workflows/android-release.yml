@@ -1,0 +1,57 @@
+# IZOTOPE — публикация Android APK в Gitea Releases.
+# Срабатывает на push тега android-v<version> (или вручную workflow_dispatch).
+# APK ожидается на host-runner в /opt/izotope/android/izotope-monitor-<version>.apk
+# (скопирован туда после локальной сборки artifacts/android/izotope-monitor-<version>.apk).
+name: Android APK release
+
+on:
+  push:
+    tags:
+      - 'android-v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Версия APK без префикса android-v (например 0.0.315)"
+        required: true
+
+jobs:
+  publish:
+    runs-on: izotope-host
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Publish APK to Gitea Releases
+        env:
+          GITEA_URL: http://127.0.0.1:3030
+          GITEA_REPO: enot/IZOTOPE
+          APK_DIR: /opt/izotope/android
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          GITEA_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          VERSION="${INPUT_VERSION:-}"
+          if [ -z "$VERSION" ]; then
+            VERSION="${REF_NAME#android-v}"
+          fi
+          if [ -z "$VERSION" ]; then
+            echo "Не удалось определить версию APK" >&2
+            exit 1
+          fi
+          APK="$APK_DIR/izotope-monitor-$VERSION.apk"
+          if [ ! -f "$APK" ]; then
+            echo "APK не найден: $APK" >&2
+            echo "Скопируй artifacts/android/izotope-monitor-$VERSION.apk в $APK_DIR на сервере." >&2
+            exit 1
+          fi
+          if [ -z "${GITEA_TOKEN:-}" ]; then
+            GITEA_TOKEN="${GITHUB_TOKEN:-}"
+          fi
+          if [ -z "${GITEA_TOKEN:-}" ]; then
+            echo "Нет токена Gitea (GITHUB_TOKEN secrets) для создания релиза" >&2
+            exit 1
+          fi
+          export GITEA_TOKEN
+          bash scripts/publish-android-apk.sh "$APK" "android-v$VERSION"

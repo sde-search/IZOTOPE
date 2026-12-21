@@ -26,9 +26,19 @@
 bash scripts/build-android-apk.sh
 ```
 
-По умолчанию APK появится в `/tmp/opencode/izotope-monitor.apk`.
+По умолчанию APK появится в `artifacts/android/izotope-monitor-<version>.apk`
+(папка `artifacts/` в `.gitignore`; версия в имени, существующий файл не перезаписывается без `IZOTOPE_APK_OVERWRITE=1`).
 Keystore и пароль создаются один раз в `$HOME/.izotope-android/` (вне git).
-Переменные: `OUT_APK`, `BUILD_DIR`, `VERSION_NAME`, `VERSION_CODE`.
+Переменные: `IZOTOPE_APK_DIR`, `OUT_APK`, `BUILD_DIR`, `VERSION_NAME`, `VERSION_CODE`, `IZOTOPE_APK_OVERWRITE`.
+
+## Публикация в Gitea Releases
+
+1. Скопировать APK на сервер в `/opt/izotope/android/izotope-monitor-<version>.apk`.
+2. Поставить и запушить тег `android-v<version>` в Gitea (`local`).
+3. Workflow `.gitea/workflows/android-release.yml` создаст релиз `android-v<version>` и прикрепит APK (идемпотентно, через `scripts/publish-android-apk.sh` и `secrets.GITHUB_TOKEN`).
+4. Ручной вариант: `GITEA_TOKEN=... bash scripts/publish-android-apk.sh <apk> android-v<version>`.
+
+Ссылка на релиз: `http://192.168.1.105:3030/enot/IZOTOPE/releases/tag/android-v<version>`.
 
 ## Установка на LineageOS
 

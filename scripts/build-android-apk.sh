@@ -9,7 +9,6 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SRC="$ROOT/android"
 BUILD_DIR="${BUILD_DIR:-/tmp/opencode/izotope-android-build}"
-OUT_APK="${OUT_APK:-/tmp/opencode/izotope-monitor.apk}"
 
 TOOLS="${IZOTOPE_ANDROID_TOOLS:-$HOME/.cache/izotope-android-tools}"
 JDK="${JAVA_HOME:-$TOOLS/jdk}"
@@ -58,6 +57,15 @@ PASS="$(cat "$PASS_FILE")"
 VERSION="$(git -C "$ROOT" rev-list --count HEAD 2>/dev/null || echo 0)"
 VERSION_NAME="${VERSION_NAME:-0.0.$VERSION}"
 VERSION_CODE="${VERSION_CODE:-$VERSION}"
+
+APK_DIR="${IZOTOPE_APK_DIR:-$ROOT/artifacts/android}"
+SAFE_VERSION="$(printf '%s' "$VERSION_NAME" | tr -c 'A-Za-z0-9._-' '_')"
+OUT_APK="${OUT_APK:-$APK_DIR/izotope-monitor-${SAFE_VERSION}.apk}"
+if [[ -e "$OUT_APK" && "${IZOTOPE_APK_OVERWRITE:-0}" != "1" ]]; then
+  echo "APK уже существует: $OUT_APK" >&2
+  echo "Версия не перезаписывается: сделай новый коммит (новый VERSION_NAME) или задай IZOTOPE_APK_OVERWRITE=1." >&2
+  exit 1
+fi
 
 rm -rf "$BUILD_DIR"
 mkdir -p "$BUILD_DIR/gen" "$BUILD_DIR/classes" "$BUILD_DIR/dex" "$(dirname "$OUT_APK")"

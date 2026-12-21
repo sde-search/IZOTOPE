@@ -81,14 +81,38 @@
 bash scripts/build-android-apk.sh
 ```
 
-Результат по умолчанию: `/tmp/opencode/izotope-monitor.apk` (в работе также копируется в `$HOME/izotope-monitor.apk`).
+Результат по умолчанию: `artifacts/android/izotope-monitor-<version>.apk` (папка `/artifacts/` в `.gitignore`, в git APK не попадает). Имя содержит версию (`0.0.<git rev-list --count HEAD>`), поэтому разные версии не перезаписывают друг друга; если файл с такой версией уже есть, скрипт остановится с ошибкой — для осознанной пересборки задай `IZOTOPE_APK_OVERWRITE=1` или новый `VERSION_NAME`. Каталог можно переопределить `IZOTOPE_APK_DIR`, путь файла — `OUT_APK`; `$HOME/izotope-monitor.apk` скрипт больше не перезаписывает (при необходимости копию можно сделать вручную).
 
 Переменные окружения скрипта:
 
 - `IZOTOPE_ANDROID_TOOLS` — общий каталог с `jdk/` и `sdk/` (альтернатива — `JAVA_HOME`/`ANDROID_HOME`);
 - `BUILD_DIR` — временный каталог сборки;
-- `OUT_APK` — путь итогового APK;
+- `IZOTOPE_APK_DIR` — каталог версионированных APK (по умолчанию `<repo>/artifacts/android`);
+- `OUT_APK` — явный путь итогового APK;
+- `IZOTOPE_APK_OVERWRITE=1` — разрешить перезапись существующего файла версии;
 - `VERSION_NAME`, `VERSION_CODE` — по умолчанию `0.0.<git rev-list --count HEAD>`.
+
+### Публикация в Gitea Releases
+
+1. Сборка складывает APK в `artifacts/android/izotope-monitor-<version>.apk` (gitignored).
+2. Для автоматической публикации скопируй файл на host-runner (сервер `192.168.1.105`) в `/opt/izotope/android/izotope-monitor-<version>.apk`:
+   ```bash
+   scp artifacts/android/izotope-monitor-0.0.315.apk \
+     ~/.ssh/HOR-DOM ... # см. доступ к серверу в AGENTS.md
+   ```
+   (на сервере: `mkdir -p /opt/izotope/android` и файл с тем же именем).
+3. Поставь и запушь тег версии (workflow `.gitea/workflows/android-release.yml` сработает на `push.tags: android-v*`):
+   ```bash
+   git tag android-v0.0.315
+   git push local android-v0.0.315
+   ```
+   Workflow берёт `/opt/izotope/android/izotope-monitor-0.0.315.apk`, создаёт (или находит) релиз `android-v0.0.315` и загружает ассет через `scripts/publish-android-apk.sh` с `secrets.GITHUB_TOKEN`. Повторный запуск для того же тега/ассета идемпотентен и файл не дублирует.
+4. Страница релиза: `http://192.168.1.105:3030/enot/IZOTOPE/releases/tag/android-v<version>`; APK доступен как ассет релиза. Также можно опубликовать вручную с токеном:
+   ```bash
+   GITEA_TOKEN=... bash scripts/publish-android-apk.sh artifacts/android/izotope-monitor-0.0.315.apk android-v0.0.315
+   ```
+   (`GITEA_URL` по умолчанию `http://192.168.1.105:3030`, `GITEA_REPO` — `enot/IZOTOPE`; токен в git не хранить).
+5. Ручной запуск workflow: `Android APK release` → `workflow_dispatch` с полем `version` (без `android-v`).
 
 Keystore и пароль создаются один раз вне git:
 
@@ -111,9 +135,9 @@ export JAVA_HOME="$TOOLS/jdk"; export PATH="$JAVA_HOME/bin:$PATH"
 ## 6. Установка на LineageOS без Google
 
 1. Включить на телефоне «Установка из неизвестных источников» для файлового менеджера/браузера.
-2. Передать `izotope-monitor.apk` на телефон (USB/MTP, `scp`, KDE Connect, локальный HTTP-сервер) или установить по ADB:
+2. Передать версионированный `artifacts/android/izotope-monitor-<version>.apk` (или скачать APK из Gitea Releases) на телефон (USB/MTP, `scp`, KDE Connect, локальный HTTP-сервер) или установить по ADB:
    ```bash
-   ~/.local/android-platform-tools/adb install -r /home/pppo/izotope-monitor.apk
+   ~/.local/android-platform-tools/adb install -r artifacts/android/izotope-monitor-0.0.315.apk
    ```
 3. Открыть «IZOTOPE Активы». На test-сервере автовход сработает через `/api/auth/dev-key`; иначе ввести API-ключ игрока.
 4. Для уведомлений в фоне (шаги 3–4) понадобится приложение **ntfy** из F-Droid: оно не использует Google-сервисы и умеет подписаться на топик.
@@ -125,7 +149,8 @@ export JAVA_HOME="$TOOLS/jdk"; export PATH="$JAVA_HOME/bin:$PATH"
 - API-ключ хранится в `localStorage` WebView (не в Android Keystore); `X-Admin-Key` приложением не используется.
 - Приложение только читает данные; команд (курс, добыча, стройка, крафт) в нём нет.
 - Текущая сборка привязана к test-URL `http://192.168.1.105:7778/app/mobile.html`; для prod нужна отдельная сборка/замена `START_URL`.
-- APK пока не собирается в CI: сборка локальная через `scripts/build-android-apk.sh`; в Gitea Releases APK не публиковался.
+- APK пока не собирается в CI: сборка локальная через `scripts/build-android-apk.sh`; публикация APK в Gitea Releases — тегом `android-v<version>` через workflow `.gitea/workflows/android-release.yml` после копирования файла в `/opt/izotope/android/` на сервере (либо вручную `scripts/publish-android-apk.sh` с `GITEA_TOKEN`).
+- Локальная папка `artifacts/android/` с версиями APK добавлена в `.gitignore` (`/artifacts/`) и в git не попадает; один и тот же файл версии не перезаписывается без `IZOTOPE_APK_OVERWRITE=1`.
 - Push-уведомления при **закрытом** приложении внутри APK не встроены: локальные системные уведомления работают, пока WebView получает `/api/events` (приложение открыто или при возврате из фона). Для фона используется внешнее приложение ntfy (F-Droid): шаг 4 — персональный топик на сервере (`izotope-p-<token>` + endpoint токена), затем шаг 5 — агрегат `/api/mobile/assets` и лента событий мира. До шага 4 сервер шлёт ntfy в общий топик `izotope`.
 - При проблемах: 404 на `/app/mobile.html` — не завершился `Deploy test` или неверный URL; белый экран — недоступен сервер/старый WebView; не сохраняется вход — проверь DOM storage/очисти данные приложения.
 
