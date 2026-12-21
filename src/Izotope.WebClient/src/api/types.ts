@@ -89,6 +89,22 @@ export interface PolarScanner {
   minSectorDeg: number;
   scannerPowerPercent: number;
   pulseFuelCost: number;
+  cargoProtium?: string;
+  hasCargo?: boolean;
+  hasTank?: boolean;
+  effectivePulseFuelCost?: string;
+}
+
+export interface PolarActiveScan {
+  active: boolean;
+  waveId?: number;
+  kind?: string;
+  angleStart?: number;
+  angleEnd?: number;
+  currentRadius?: number;
+  maxRadius?: number;
+  expiresAtUtc?: string;
+  pendingEchoes?: number;
 }
 
 export interface RadarContactSubstance {
@@ -184,6 +200,7 @@ export interface PolarEcho {
   distance: number;
   signalStrength: number;
   signatureClass: string;
+  discoveryStatus?: 'new' | 'repeat' | 'transient' | string;
   detectedAtUtc: string;
   expiresAtUtc: string;
 }
@@ -196,9 +213,26 @@ export interface PolarSnapshot {
   observer: PolarObserver;
   passiveRadius: number;
   scanner?: PolarScanner;
+  activeScan?: PolarActiveScan | null;
   contacts: PolarContact[];
   waves: PolarWave[];
   echoes: PolarEcho[];
+}
+
+export interface PulseResponse {
+  waveId: number;
+  kind: string;
+  maxRadius: number;
+  speed: number;
+  angleStart?: number;
+  angleEnd?: number;
+  sectorWidth?: number;
+  scannerPowerPercent?: number;
+  speedPerSec?: number;
+  fuelSource?: string;
+  fuelSpent?: string;
+  cargoProtium?: string;
+  energyCostStub?: string;
 }
 
 export interface FuelState {

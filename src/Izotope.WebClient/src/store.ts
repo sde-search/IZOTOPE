@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { api } from './api/endpoints';
 import { AuthError, loginWithKey, resolveSession, setApiKey } from './api/client';
-import { ApiError, type AiProgram, type AntennaStatus, type CargoState, type EntityDetails, type FuelState, type OwnedObject, type PlayerMe, type PolarContact, type PolarEcho, type PolarSnapshot, type PolarWave, type SubstanceRow, type TurnClock, type WorldOverview } from './api/types';
+import { ApiError, type AiProgram, type AntennaStatus, type CargoState, type EntityDetails, type FuelState, type OwnedObject, type PlayerMe, type PolarContact, type PolarEcho, type PolarSnapshot, type PolarWave, type PulseResponse, type SubstanceRow, type TurnClock, type WorldOverview } from './api/types';
 import { PendingTable, type PendingCommand } from './api/pending';
 import { generateIdempotencyKey } from './realtime/idempotency';
 import type { ConnectionStatus, RealtimeEnvelope, TickBundleEnvelope } from './realtime/signalr';
@@ -18,9 +18,10 @@ import {
   moveWindow,
   openWindow,
   resizeWindow,
+  resetWindowScale,
   resolveViewport,
   saveWindows,
-  scaleWindow,
+  stepWindowScale,
   toggleWindow,
   type ModuleId,
   type Viewport,
@@ -59,6 +60,94 @@ export interface EchoAlert {
   expiresAtUtc: string;
 }
 
+export type ScanDiscoveryStatus = 'new' | 'repeat' | 'transient';
+
+export interface ScanSessionResult {
+  echoId: number;
+  waveId: number;
+  entityId?: string;
+  glyph: string;
+  signatureClass: string;
+  discoveryStatus: ScanDiscoveryStatus;
+  charted: boolean;
+  bearingDeg: number;
+  distance: number;
+  detectedAtUtc: string;
+  expiresAtUtc?: string;
+}
+
+export interface ScanSession {
+  entityId: string | null;
+  waveId: number | null;
+  angleStart: number | null;
+  angleEnd: number | null;
+  maxRadius: number | null;
+  cargoProtium: string | null;
+  fuelSpent: string | null;
+  results: ScanSessionResult[];
+  /** Снимок прогресса activeScan; обновляется в refreshRadar. */
+  currentRadius?: number;
+  pendingEchoes?: number;
+  expiresAtUtc?: string;
+  /** Волна только что запущена этим клиентом; сбрасывается после подтверждения/grace. */
+  localPending: boolean;
+  localPendingAt?: number;
+}
+
+function normalizeDiscoveryStatus(value: unknown): ScanDiscoveryStatus {
+  return value === 'new' || value === 'repeat' || value === 'transient' ? value : 'transient';
+}
+
+function echoToScanResult(echo: PolarEcho): ScanSessionResult {
+  return {
+    echoId: echo.echoId,
+    waveId: echo.waveId,
+    entityId: echo.entityId || undefined,
+    glyph: echo.glyph,
+    signatureClass: echo.signatureClass,
+    discoveryStatus: normalizeDiscoveryStatus(echo.discoveryStatus),
+    charted: Boolean(echo.charted),
+    bearingDeg: echo.bearingDeg,
+    distance: echo.distance,
+    detectedAtUtc: echo.detectedAtUtc,
+    expiresAtUtc: echo.expiresAtUtc,
+  };
+}
+
+function mergeScanResults(results: ScanSessionResult[], incoming: ScanSessionResult): ScanSessionResult[] {
+  const filtered = results.filter((item) => {
+    if (item.echoId === incoming.echoId) return false;
+    if (incoming.entityId && item.entityId === incoming.entityId) return false;
+    return true;
+  });
+  return [...filtered, incoming];
+}
+
+/** Эхо принадлежит сессии: по waveId, либо легаси-эхо waveId 0 для activeScan без waveId. */
+function echoMatchesSession(session: ScanSession, echo: Pick<PolarEcho, 'waveId'>): boolean {
+  if (session.waveId != null) return echo.waveId === session.waveId;
+  return echo.waveId === 0;
+}
+
+const LOCAL_PENDING_GRACE_MS = 3000;
+
+function sessionFromActiveScan(entityId: string, active: NonNullable<PolarSnapshot['activeScan']>): ScanSession {
+  return {
+    entityId,
+    waveId: typeof active.waveId === 'number' ? active.waveId : null,
+    angleStart: active.angleStart ?? null,
+    angleEnd: active.angleEnd ?? null,
+    maxRadius: active.maxRadius ?? null,
+    cargoProtium: null,
+    fuelSpent: null,
+    results: [],
+    currentRadius: active.currentRadius ?? 0,
+    pendingEchoes: active.pendingEchoes ?? 0,
+    expiresAtUtc: active.expiresAtUtc,
+    localPending: false,
+  };
+}
+
 export interface AppState {
   sessionMe: PlayerMe | null;
   sessionLoading: boolean;
@@ -92,6 +181,7 @@ export interface AppState {
   echoAlerts: EchoAlert[];
   unreadEther: number;
   activeTarget: RadarTarget | null;
+  scanSession: ScanSession | null;
   mechanicVersion: number;
   audioCue: AudioCue | null;
   soundMuted: boolean;
@@ -126,7 +216,8 @@ export interface AppState {
   focusModule: (id: ModuleId) => void;
   moveModule: (id: ModuleId, x: number, y: number) => void;
   resizeModule: (id: ModuleId, width: number, height: number) => void;
-  scaleModule: (id: ModuleId, factor: number) => void;
+  stepModuleScale: (id: ModuleId, delta: number) => void;
+  resetModuleScale: (id: ModuleId) => void;
   setScannerMode: (mode: InteractionMode) => void;
   setScannerSectorWidth: (deg: number) => void;
   setScannerAimDeg: (deg: number) => void;
@@ -147,7 +238,7 @@ export interface AppState {
   pumpTank: (entityId: string, direction: 'to_tank' | 'to_cargo', amount: string) => Promise<void>;
   setCourse: (glyph: string, entityId?: string) => Promise<void>;
   setHeading: (headingDeg: number, hours: number, entityId?: string) => Promise<void>;
-  sendPulse: (angleStart: number, angleEnd: number, entityId?: string) => Promise<void>;
+  sendPulse: (angleStart: number, angleEnd: number, entityId?: string) => Promise<PulseResponse | null>;
   sendChat: (message: string, angleStart: number, angleEnd: number, entityId?: string) => Promise<void>;
   saveMiningSettings: (
     body: { entityId: string; enabled?: boolean; substance?: number | null; key?: string },
@@ -173,6 +264,7 @@ function payloadString(payload: Record<string, unknown>, key: string): string | 
 }
 
 let liveCounter = 0;
+let radarRequestSeq = 0;
 const recentComms = new Map<string, number>();
 
 function isDuplicateComms(payload: Record<string, unknown>): boolean {
@@ -264,6 +356,7 @@ export const useAppStore = create<AppState>()((set, get) => {
     echoAlerts: [],
     unreadEther: 0,
     activeTarget: null,
+    scanSession: null,
     mechanicVersion: 0,
     audioCue: null,
     soundMuted: (() => {
@@ -315,6 +408,7 @@ export const useAppStore = create<AppState>()((set, get) => {
         sessionError: 'Введите API-ключ игрока.',
         connectionStatus: 'offline',
         radar: null, fuel: null, cargo: null, antenna: null, objects: [], events: [], liveLines: [],
+        scanSession: null,
       });
     },
 
@@ -383,9 +477,70 @@ export const useAppStore = create<AppState>()((set, get) => {
     refreshRadar: async () => {
       const id = get().selectedEntityId;
       if (!id) return;
+      const seq = ++radarRequestSeq;
       try {
         const radar = await api.radar(id);
-        if (get().selectedEntityId === id) set({ radar });
+        if (get().selectedEntityId !== id || seq !== radarRequestSeq) return;
+        set({ radar });
+        const currentSession = get().scanSession;
+        let session = currentSession && currentSession.entityId === id ? { ...currentSession } : null;
+        const active = radar.activeScan;
+        const activeWaveId = typeof active?.waveId === 'number' ? active.waveId : null;
+        if (active?.active && (!session
+          || (activeWaveId != null ? session.waveId !== activeWaveId : session.waveId !== null))) {
+          session = sessionFromActiveScan(id, active);
+        }
+        if (!session && (radar.echoes?.length ?? 0) > 0) {
+          let latestWaveId: number | null = null;
+          for (const echo of radar.echoes) {
+            if (typeof echo.waveId === 'number' && (latestWaveId == null || echo.waveId > latestWaveId)) {
+              latestWaveId = echo.waveId;
+            }
+          }
+          session = {
+            entityId: id,
+            waveId: latestWaveId ?? 0,
+            angleStart: null,
+            angleEnd: null,
+            maxRadius: null,
+            cargoProtium: null,
+            fuelSpent: null,
+            results: [],
+            localPending: false,
+          };
+        }
+        if (!session) return;
+        const activeConfirmed = Boolean(active?.active) && (activeWaveId == null
+          ? session.waveId == null
+          : session.waveId === activeWaveId);
+        if (activeConfirmed || (active && (activeWaveId == null
+          ? session.waveId == null
+          : session.waveId === activeWaveId))) {
+          if (active?.angleStart != null) session.angleStart = active.angleStart;
+          if (active?.angleEnd != null) session.angleEnd = active.angleEnd;
+          if (active?.maxRadius != null) session.maxRadius = active.maxRadius;
+          if (typeof active?.currentRadius === 'number') session.currentRadius = active.currentRadius;
+          if (typeof active?.pendingEchoes === 'number') session.pendingEchoes = active.pendingEchoes;
+          if (active?.expiresAtUtc) session.expiresAtUtc = active.expiresAtUtc;
+        }
+        let results = session.results;
+        let matchedEcho = false;
+        for (const echo of radar.echoes ?? []) {
+          if (echoMatchesSession(session, echo)) {
+            results = mergeScanResults(results, echoToScanResult(echo));
+            matchedEcho = true;
+          }
+        }
+        session.results = results;
+        if (activeConfirmed || matchedEcho) {
+          session.localPending = false;
+        } else if (session.localPending) {
+          const started = session.localPendingAt;
+          if (started == null || Date.now() - started > LOCAL_PENDING_GRACE_MS) {
+            session.localPending = false;
+          }
+        }
+        set({ scanSession: session });
       } catch {
         // ignore
       }
@@ -471,11 +626,13 @@ export const useAppStore = create<AppState>()((set, get) => {
     },
 
     selectEntity: async (id) => {
+      radarRequestSeq += 1;
       set({
         selectedEntityId: id,
         radar: null, fuel: null, cargo: null, antenna: null, entityDetails: null,
         highlightGlyph: null,
         activeTarget: null,
+        scanSession: null,
       });
       await Promise.allSettled([
         get().refreshRadar(),
@@ -522,8 +679,15 @@ export const useAppStore = create<AppState>()((set, get) => {
       saveWindows(windows);
       return { windows };
     }),
-    scaleModule: (id, factor) => set((state) => {
-      const windows = scaleWindow(state.windows, id, factor, state.windowsViewport);
+    stepModuleScale: (id, delta) => set((state) => {
+      const windows = stepWindowScale(state.windows, id, delta, state.windowsViewport);
+      if (windows === state.windows) return state;
+      saveWindows(windows);
+      return { windows };
+    }),
+    resetModuleScale: (id) => set((state) => {
+      const windows = resetWindowScale(state.windows, id);
+      if (windows === state.windows) return state;
       saveWindows(windows);
       return { windows };
     }),
@@ -679,12 +843,39 @@ export const useAppStore = create<AppState>()((set, get) => {
 
     sendPulse: async (angleStart, angleEnd, entityId) => {
       const id = entityId ?? get().selectedEntityId;
-      if (!id) return;
-      await runCommand('Импульс сканера', async (key) => {
+      if (!id) return null;
+      return runCommand('Импульс сканера', async (key) => {
         const result = await api.pulse(id, angleStart, angleEnd, key);
         pushLive('scan_pulse', `Импульс ${angleStart}°–${angleEnd}° (дальность ${result.maxRadius})`);
         triggerOsc('wave');
+        if (get().selectedEntityId !== id) return result;
+        const existingEchoes = get().radar?.echoes ?? [];
+        let results: ScanSessionResult[] = [];
+        for (const echo of existingEchoes) {
+          if (echo.waveId === result.waveId) {
+            results = mergeScanResults(results, echoToScanResult(echo));
+          }
+        }
+        set({
+          scanSession: {
+            entityId: id,
+            waveId: result.waveId,
+            angleStart,
+            angleEnd,
+            maxRadius: typeof result.maxRadius === 'number' ? result.maxRadius : null,
+            cargoProtium: result.cargoProtium ?? null,
+            fuelSpent: result.fuelSpent ?? null,
+            results,
+            currentRadius: 0,
+            pendingEchoes: 0,
+            localPending: true,
+            localPendingAt: Date.now(),
+          },
+        });
+        get().openModule('scanResults');
         void get().refreshRadar();
+        void get().refreshFuel();
+        void get().refreshCargo();
         return result;
       });
     },
@@ -948,6 +1139,24 @@ export const useAppStore = create<AppState>()((set, get) => {
                 contacts = [...contacts, chartedContact];
               }
               set({ radar: { ...current, echoes, contacts } });
+            }
+            const selectedNow = get().selectedEntityId;
+            const storeSession = get().scanSession;
+            let session = storeSession && storeSession.entityId === selectedNow ? storeSession : null;
+            if (!session) {
+              const active = current?.activeScan ?? get().radar?.activeScan ?? null;
+              if (active?.active) {
+                const candidate = sessionFromActiveScan(selectedNow ?? '', active);
+                if (echoMatchesSession(candidate, echo)) session = candidate;
+              }
+            }
+            if (session && echoMatchesSession(session, echo)) {
+              set({
+                scanSession: {
+                  ...session,
+                  results: mergeScanResults(session.results, echoToScanResult(echo)),
+                },
+              });
             }
           }
           void get().refreshRadar();

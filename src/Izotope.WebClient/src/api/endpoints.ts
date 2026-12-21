@@ -3,7 +3,8 @@ import type {
   AiProgram, AiStatus, AntennaStatus, BlueprintCatalogItem, BlueprintMaterialRow,
   CargoState, ConstructionPlan, ConstructionStatus, CraftPlan, CraftStatus,
   CraftStatus as CraftStatusType, EntityDetails, EventRow, FuelState, MechanicsSchema,
-  MiningStatus, OwnedObject, PlayerMe, PolarContact, PolarEcho, PolarSnapshot, PolarWave, PropertyCatalogItem, RadarContactDetails, ShipBlueprintNode,
+  MiningStatus, OwnedObject, PlayerMe, PolarContact, PolarEcho, PolarSnapshot, PolarWave,
+  PropertyCatalogItem, PulseResponse, RadarContactDetails, ShipBlueprintNode,
   SubstanceRow, TurnClock, WorldOverview,
 } from './types';
 
@@ -113,7 +114,7 @@ export const api = {
       },
     ),
   pulse: (entityId: string, angleStart: number, angleEnd: number, idempotencyKey: string) =>
-    request<{ waveId: number; kind: string; maxRadius: number; speed: number }>('/api/scan/pulse', {
+    request<PulseResponse>('/api/scan/pulse', {
       method: 'POST',
       idempotencyKey,
       body: { entityId, angleStart, angleEnd },
