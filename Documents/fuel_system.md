@@ -57,3 +57,34 @@
   Bearer + `Idempotency-Key`, нужно свойство `tank`). Меняется только `fill` (`SetStateEffect`), счёт
   101 и масса не двигаются; `to_cargo` проверяет вместимость трюма. На мостике — поле и кнопки
   «В бак» / «В трюм»; MCP — `izotope_fuel_pump`.
+
+## Экстренная остановка и автозаправка от ближайшей звезды (`[Добавлено 2026-12-21]`)
+
+- **Остановка:** `POST /api/navigation/stop` (`NavigationStopService.StopAsync`, Bearer + `Idempotency-Key`)
+  сжигает весь `fill` бака `Protium (101)` → `Slag (216)` через `ILedgerService.ConvertSubstanceAsync`
+  (установленная ячейка 101 и трюмный протий не трогаются), пишет
+  `world_entities.state["fuel.tank"] = {v:"2", fill:"0"}`, снимает курс (`NavigationRepository.ClearCourseAsync`),
+  обнуляет накопители `DistRemainder`/`BurnRemainder`/`HeadingRemX`/`HeadingRemY` (сохраняя
+  `HarvestRemainder`/`WaveRemainder`) и переводит корабль в `ActiveFlags.IdleHarvest` (снимая `InTransit`).
+  Ответ: `mode: "idle"`, `fuelBurned`, `slagProduced`, `fillAfter: "0"`, `cargoProtiumAfter`; событие
+  игрока `stop`, SignalR `entity.nav.updated` / `entity.fuel.updated` / `entity.cargo.delta`.
+- **Автозаправка на тиках:** фаза 200 (`IdleFuelHarvestPhase`) на каждом 1-Гц тике (`dtSeconds = 1`) вызывает
+  `FuelTurnHandler.ProcessIdleHarvestRealtimeAsync` → `ProcessIdleHarvestDtAsync`. Корабли из
+  `MovedShipIds` пропускаются; для стоящих `FuelMath.ComputeIdleHarvestDt` начисляет целые кванты по
+  ставке `harvest_silence = 840/ч` в `silence` и `harvest_active = 100/ч` при активной антенне
+  (`receive`/`transmit`/`radar-*`), дробный остаток копится в `SimulationAccumulatorStore.HarvestRemainder`
+  (при `dtSeconds ≥ 3600` — часовой путь `ComputeIdleHarvest`).
+- **Источник вещества:** ближайшая звезда (`world_entities.template_name = 'Star'`) через
+  `WorldRepository.FindNearestStarIdAsync(x, y)` при `harvest_radius = 0`, иначе `FindNearestStarAsync`
+  с проверкой `FuelMath.WithinHarvestRadius(settings, distanceSquared)`. С её счёта берётся
+  `harvest_substance` (`CoronaPlasma (302)`) в объёме `actual = min(баланс звезды 302, начислено)` и
+  переводится `ConvertSubstanceAsync(star 302 → ship 101)` (дебет звезды 302 → `SynthesisVault 302`,
+  `SynthesisMint 101` → счёт корабля 101; закон сохранения сохраняется). Если звезды в радиусе нет
+  или у неё 0 `CoronaPlasma (302)` — заправки нет (баланс/бак не растут).
+- **Бак и события:** `world_entities.state["fuel.tank"].fill` увеличивается на `actual` с потолком
+  `tank.capacity` (`FuelTankFill` v2); установленная ячейка 101 и трюмный протий не меняются.
+  После успешного сбора отправляется SignalR `entity.fuel.updated` (`FuelUpdatedPayload`: `fill`,
+  `accountBalance101`, `harvestPerHour`, `burnPerHour = 0`, `inTransit = false`). В API/UI это видно в
+  `GET /api/ship/fuel` (`protium` = `fill`, `harvestPerHour` = ставка сбора на стоянке) и в
+  `fuel.tank`; `GET /api/mechanics/mining/status` и прочие контуры не затрагиваются.
+  Интеграционный тест: `tests/Izotope.Core.Tests/IdleHarvestAfterStopTests.cs`.

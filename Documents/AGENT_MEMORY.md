@@ -3,6 +3,13 @@
 **Обновлено:** 2026-12-21. Ветка `feature/cursor-realtime-ui` (от `feature/cursor-postgres-ledger`).
 **Назначение:** короткая карта, чтобы не перечитывать проект. Подробности — в `AGENTS.md`, `docs/`, открытых GitHub Issues. `Documents/plans/` — архив до 2026-12-20.
 
+## Автозаправка после экстренной остановки корабля (`[Добавлено 2026-12-21]`, issue #109)
+
+- Код менять не потребовалось: после `POST /api/navigation/stop` (`NavigationStopService`) корабль получает `ActiveFlags.IdleHarvest`, курс снят, `fuel.tank.fill=0`. На следующих 1-Гц тиках фаза 200 `IdleFuelHarvestPhase` вызывает `FuelTurnHandler.ProcessIdleHarvestRealtimeAsync`/`ProcessIdleHarvestDtAsync`; для стоящих кораблей (не в `MovedShipIds`) `FuelMath.ComputeIdleHarvestDt` начисляет кванты (840/ч `silence`, 100/ч при активной антенне), ближайшая звезда через `WorldRepository.FindNearestStarIdAsync`/`FindNearestStarAsync` отдаёт `CoronaPlasma (302)`, `ConvertSubstanceAsync(star 302 → ship 101)` пишет `Protium (101)` в счёт корабля и `fuel.tank.fill` (потолок `tank.capacity`), отправляется `entity.fuel.updated`; установленная ячейка 101 и трюмный протий не трогаются.
+- Интеграционный тест `tests/Izotope.Core.Tests/IdleHarvestAfterStopTests.cs`: после остановки 10 тиков `DtSeconds=1` дают `HarvestRemainder=1200`, `fill=2`, корабль 101 `2`, звезда 302 `998`, два `entity.fuel.updated` (`fill=2`, `harvestPerHour=840`, `burnPerHour=0`, `inTransit=false`), `debits == credits`; 3 тика с `MovedShipIds` не меняют остаток/балансы/`fill` и не шлют событий. Тест проходит на локальном PostgreSQL.
+- Документация: `Documents/fuel_system.md` (новый раздел «Экстренная остановка и автозаправка от ближайшей звезды»), `docs/ui_contract.md` (раздел «Топливо»). Регресс: `dotnet build` — 0 ошибок; `dotnet test` — **891/891**; WebClient `npm test` — **158/158**, Vite build OK (`index-Dtt2rGaD.js`); `tests/ui` — **163/163**; `mcp/tests` — **44/44**.
+- Нюанс на будущее (не исправлялся): при повторном выполнении фазы 200 с тем же `currentTurn` и ненулевым `WholeDelta` перевод идемпотентен по `transfer_id`, но `HarvestRemainder` и `fill` в state обновляются безусловно — при аварийном/ручном повторе хода возможен рассинхрон state и леджера.
+
 ## Карта WebClient: крупные звёзды/планеты с масштабированием от зума (`[Добавлено 2026-12-21]`, issue #110)
 
 - `src/Izotope.WebClient/src/radar/rendering/contactMarkers.ts`: `contactMarkerScale(zoom) = clamp(sqrt(zoom), 0.75, 4.2)` (×1→1, ×4→2, ×16→4, ×64→4.2; NaN/Infinity→1), `contactMarkerHitRadius(contact, zoom)` — star 24 / gas 20 / planet 17 / base 12 / ship 11 / unknown 8 / other 10, умноженные на масштаб; `drawContactMarker(g, contact, x, y, zoom = 1)`.
