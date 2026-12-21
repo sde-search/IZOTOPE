@@ -147,4 +147,49 @@ describe('FloatingWindow', () => {
     expect(buttons[0].disabled).toBe(false);
     expect(buttons[1].disabled).toBe(true);
   });
+
+  it('forwards antenna data attributes and maps −/+ to camera zoom without CSS zoom for map', async () => {
+    const onStep = vi.fn();
+    const onReset = vi.fn();
+    await act(async () => {
+      root!.render(
+        <FloatingWindow
+          id="antenna" title="АНТЕННА" win={win} viewport={{ width: 1440, height: 900 }}
+          attrs={{ 'data-antenna-mode': 'receive', 'data-antenna-online': 'true', 'data-antenna-rebuilding': 'false' }}
+          onFocus={() => undefined} onClose={() => undefined} onMove={() => undefined}
+          onResize={() => undefined} onStepScale={() => undefined} onResetScale={() => undefined}
+        ><div>antenna</div></FloatingWindow>,
+      );
+    });
+    const antenna = container!.querySelector<HTMLElement>('.floating-window')!;
+    expect(antenna.getAttribute('data-window-id')).toBe('antenna');
+    expect(antenna.getAttribute('data-antenna-mode')).toBe('receive');
+    expect(antenna.getAttribute('data-antenna-online')).toBe('true');
+    expect(antenna.getAttribute('data-antenna-rebuilding')).toBe('false');
+
+    await act(async () => {
+      root!.render(
+        <FloatingWindow
+          id="map" title="КАРТА" win={win} viewport={{ width: 1440, height: 900 }}
+          disableContentZoom
+          zoomOverride={{
+            value: 2, min: 0.3, max: 64, onStep, onReset, format: (value) => `×${value.toFixed(2)}`,
+          }}
+          onFocus={() => undefined} onClose={() => undefined} onMove={() => undefined}
+          onResize={() => undefined} onStepScale={() => undefined} onResetScale={() => undefined}
+        ><div className="probe">map</div></FloatingWindow>,
+      );
+    });
+    const scaleRoot = container!.querySelector<HTMLElement>('.window-scale-root')!;
+    expect(scaleRoot.style.zoom).toBe('');
+    expect(scaleRoot.getAttribute('data-scale')).toBe('1');
+    const buttons = Array.from(container!.querySelectorAll<HTMLButtonElement>('.floating-window-actions button'));
+    expect(buttons.map((button) => button.textContent)).toEqual(['−', '+', '×2.00', '×']);
+    await act(async () => { buttons[1].click(); });
+    expect(onStep).toHaveBeenCalledWith(1);
+    await act(async () => { buttons[0].click(); });
+    expect(onStep).toHaveBeenLastCalledWith(-1);
+    await act(async () => { buttons[2].click(); });
+    expect(onReset).toHaveBeenCalledTimes(1);
+  });
 });

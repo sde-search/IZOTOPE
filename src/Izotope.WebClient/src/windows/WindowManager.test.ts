@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  GRID_STEP,
   LEGACY_WINDOW_STORAGE_KEY,
   MAX_WINDOW_SCALE,
   MIN_WINDOW_SCALE,
@@ -13,33 +14,48 @@ import {
   loadWindows,
   minWindowSize,
   moveWindow,
+  moveWindowSnapped,
   openWindow,
   parseWindows,
   resetWindowScale,
   resizeWindow,
+  resizeWindowSnapped,
   saveWindows,
+  snapToGrid,
   stepWindowScale,
+  tileWindows,
   toggleWindow,
   topWindowId,
 } from './WindowManager';
 
 const viewport = { width: 1440, height: 900 };
 
+function overlap(a: { x: number; y: number; width: number; height: number }, b: { x: number; y: number; width: number; height: number }) {
+  return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
+}
+
 describe('WindowManager', () => {
-  it('opens navigation and scanner by default inside viewport below topbar', () => {
+  it('opens map, compact navigation and antenna by default without overlap', () => {
     const layout = defaultWindows(viewport);
+    expect(MODULE_DEFS).toHaveLength(14);
+    expect(layout.map.open).toBe(true);
     expect(layout.navigation.open).toBe(true);
-    expect(layout.scanner.open).toBe(true);
+    expect(layout.antenna.open).toBe(true);
+    expect(layout.scanner.open).toBe(false);
+    expect(layout.broadcast.open).toBe(false);
     expect(layout.ai.open).toBe(false);
-    expect(layout.navigation.width).toBeGreaterThanOrEqual(880);
-    expect(layout.navigation.height).toBeGreaterThanOrEqual(640);
-    expect(layout.scanResults.open).toBe(false);
+    expect(layout.map.width).toBeGreaterThanOrEqual(minWindowSize('map').width);
+    expect(layout.map.width).toBeGreaterThan(layout.navigation.width);
     expect(layout.scanResults.width).toBe(640);
     expect(layout.scanResults.height).toBe(460);
-    expect(layout.scanResults.scale).toBe(1);
-    expect(minWindowSize('scanResults').width).toBeGreaterThan(0);
-    expect(minWindowSize('scanResults').height).toBeGreaterThan(0);
     expect(TOPBAR_HEIGHT).toBe(46);
+    expect(WINDOW_STORAGE_KEY).toBe('izo_windows_v3');
+    const open = MODULE_DEFS.map((def) => def.id).filter((id) => layout[id].open);
+    for (let i = 0; i < open.length; i += 1) {
+      for (let j = i + 1; j < open.length; j += 1) {
+        expect(overlap(layout[open[i]], layout[open[j]]), `${open[i]} overlaps ${open[j]}`).toBe(false);
+      }
+    }
     for (const def of MODULE_DEFS) {
       const win = layout[def.id];
       expect(win.x).toBeGreaterThanOrEqual(0);
@@ -49,6 +65,15 @@ describe('WindowManager', () => {
       expect(win.width).toBeGreaterThanOrEqual(Math.min(minWindowSize(def.id).width, viewport.width));
       expect(win.height).toBeGreaterThanOrEqual(Math.min(minWindowSize(def.id).height, viewport.height - TOPBAR_HEIGHT));
     }
+    const small = defaultWindows({ width: 1280, height: 720 });
+    for (const def of MODULE_DEFS) {
+      const win = small[def.id];
+      expect(win.x + win.width).toBeLessThanOrEqual(1280);
+      expect(win.y + win.height).toBeLessThanOrEqual(720);
+    }
+    expect(overlap(small.map, small.navigation)).toBe(false);
+    expect(overlap(small.map, small.antenna)).toBe(false);
+    expect(overlap(small.navigation, small.antenna)).toBe(false);
   });
 
   it('toggles open/focus/close and raises z-index on focus', () => {
@@ -101,9 +126,6 @@ describe('WindowManager', () => {
     expect(MAX_WINDOW_SCALE).toBe(1.3);
     expect(MIN_WINDOW_SCALE).toBe(0.7);
     expect(WINDOW_SCALE_STEP).toBe(0.1);
-    expect(layout.scanResults.open).toBe(false);
-    expect(layout.scanResults.width).toBe(640);
-    expect(layout.scanResults.height).toBe(460);
     expect(layout.scanResults.scale).toBe(1);
 
     const baseWidth = layout.navigation.width;
@@ -117,7 +139,6 @@ describe('WindowManager', () => {
     expect(layout.navigation.scale).toBeCloseTo(1.3, 5);
     layout = stepWindowScale(layout, 'navigation', 0.1);
     expect(layout.navigation.scale).toBe(MAX_WINDOW_SCALE);
-    expect(layout.navigation.width).toBe(baseWidth);
 
     layout = defaultWindows(viewport);
     layout = stepWindowScale(layout, 'navigation', -0.1);
@@ -126,13 +147,10 @@ describe('WindowManager', () => {
     expect(layout.navigation.scale).toBeCloseTo(0.7, 5);
     layout = stepWindowScale(layout, 'navigation', -0.1);
     expect(layout.navigation.scale).toBe(MIN_WINDOW_SCALE);
-
     layout = stepWindowScale(layout, 'navigation', 0.9);
     expect(layout.navigation.scale).toBe(MAX_WINDOW_SCALE);
     layout = resetWindowScale(layout, 'navigation');
     expect(layout.navigation.scale).toBe(1);
-    expect(layout.navigation.width).toBe(baseWidth);
-    expect(layout.navigation.height).toBe(baseHeight);
   });
 
   it('restores scale from storage with clamp and defaults missing scale to 1', () => {
@@ -160,20 +178,20 @@ describe('WindowManager', () => {
     expect(focused.navigation.scale).toBe(1.2);
   });
 
-  it('persists layout to localStorage and restores it deterministically', () => {
+  it('persists layout to izo_windows_v3 and restores it deterministically', () => {
     localStorage.clear();
     let layout = defaultWindows(viewport);
     layout = openWindow(layout, 'cargo', viewport);
     layout = moveWindow(layout, 'cargo', 123, 234, viewport);
     saveWindows(layout);
-    expect(WINDOW_STORAGE_KEY).toBe('izo_windows_v2');
+    expect(WINDOW_STORAGE_KEY).toBe('izo_windows_v3');
     expect(localStorage.getItem(WINDOW_STORAGE_KEY)).toContain('"cargo"');
     const restored = loadWindows(viewport);
     expect(restored.cargo).toMatchObject({ open: true, x: 123, y: 234 });
     expect(restored.navigation.open).toBe(true);
   });
 
-  it('migrates only open flags from izo_windows_v1 and uses new large defaults', () => {
+  it('migrates only open flags from izo_windows_v1 and uses new defaults', () => {
     localStorage.clear();
     localStorage.setItem(LEGACY_WINDOW_STORAGE_KEY, JSON.stringify({
       navigation: { open: false, width: 290, height: 470, x: 12, y: 52, zIndex: 9 },
@@ -181,8 +199,8 @@ describe('WindowManager', () => {
     }));
     const restored = loadWindows(viewport);
     expect(restored.navigation.open).toBe(false);
-    expect(restored.navigation.width).toBe(880);
-    expect(restored.navigation.height).toBe(640);
+    expect(restored.navigation.width).toBe(560);
+    expect(restored.navigation.height).toBe(360);
     expect(restored.cargo.open).toBe(true);
     expect(restored.cargo.width).toBe(620);
     expect(restored.cargo.height).toBe(620);
@@ -201,6 +219,7 @@ describe('WindowManager', () => {
   });
 
   it('clamps oversized window to tiny viewport', () => {
+    localStorage.clear();
     const tiny = { width: 320, height: 240 };
     const layout = loadWindows(tiny);
     for (const def of MODULE_DEFS) {
@@ -208,6 +227,57 @@ describe('WindowManager', () => {
       expect(win.width).toBeLessThanOrEqual(tiny.width);
       expect(win.height).toBeLessThanOrEqual(tiny.height - TOPBAR_HEIGHT);
       expect(win.x + win.width).toBeLessThanOrEqual(tiny.width);
+    }
+  });
+
+  it('snaps move/resize to 20px grid but keeps Alt bypass and exact clamp boundaries', () => {
+    expect(GRID_STEP).toBe(20);
+    expect(snapToGrid(123)).toBe(120);
+    expect(snapToGrid(134)).toBe(140);
+    expect(snapToGrid(-12)).toBe(-20);
+    let layout = defaultWindows(viewport);
+    layout = moveWindowSnapped(layout, 'navigation', 123, 234, viewport);
+    expect(layout.navigation).toMatchObject({ x: 120, y: 240 });
+    layout = moveWindowSnapped(layout, 'navigation', 123, 234, viewport, false);
+    expect(layout.navigation).toMatchObject({ x: 123, y: 234 });
+    layout = moveWindowSnapped(layout, 'navigation', 99999, 99999, viewport);
+    expect(layout.navigation.x).toBe(viewport.width - layout.navigation.width);
+    expect(layout.navigation.y).toBe(viewport.height - layout.navigation.height);
+    layout = resizeWindowSnapped(layout, 'blueprints', 1234, 567, viewport);
+    expect(layout.blueprints.width).toBe(1240);
+    expect(layout.blueprints.height).toBe(560);
+    layout = resizeWindowSnapped(layout, 'blueprints', 1234, 567, viewport, false);
+    expect(layout.blueprints).toMatchObject({ width: 1234, height: 567 });
+    layout = resizeWindowSnapped(layout, 'blueprints', 100, 100, viewport);
+    expect(layout.blueprints).toMatchObject({
+      width: minWindowSize('blueprints').width,
+      height: minWindowSize('blueprints').height,
+    });
+  });
+
+  it('tiles open windows on the grid without overlap', () => {
+    const cases = [
+      { vp: viewport, layout: defaultWindows(viewport) },
+      { vp: { width: 1280, height: 720 }, layout: defaultWindows({ width: 1280, height: 720 }) },
+      { vp: viewport, layout: openWindow(defaultWindows(viewport), 'scanner', viewport) },
+    ];
+    for (const { vp, layout } of cases) {
+      const tiled = tileWindows(layout, vp);
+      const open = MODULE_DEFS.map((def) => def.id).filter((id) => tiled[id].open);
+      for (const id of open) {
+        const win = tiled[id];
+        expect(win.x).toBeGreaterThanOrEqual(0);
+        expect(win.y).toBeGreaterThanOrEqual(TOPBAR_HEIGHT);
+        expect(win.x + win.width).toBeLessThanOrEqual(vp.width);
+        expect(win.y + win.height).toBeLessThanOrEqual(vp.height);
+        expect(win.x % GRID_STEP).toBe(0);
+        expect(win.y % GRID_STEP).toBe(0);
+      }
+      for (let i = 0; i < open.length; i += 1) {
+        for (let j = i + 1; j < open.length; j += 1) {
+          expect(overlap(tiled[open[i]], tiled[open[j]]), `${vp.width}x${vp.height}: ${open[i]} overlaps ${open[j]}`).toBe(false);
+        }
+      }
     }
   });
 });

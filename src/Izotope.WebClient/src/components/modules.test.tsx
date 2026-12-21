@@ -11,6 +11,9 @@ describe('TopBar module strip', () => {
     expect(html).toContain('topbar-modules');
     expect((html.match(/class="module-btn/g) ?? []).length).toBe(MODULE_DEFS.length);
     for (const def of MODULE_DEFS) expect(html).toContain(def.title);
+    expect(html).toContain('window-tile-btn');
+    expect(html).toContain('window-reset-btn');
+    expect(html).toContain('СООБЩ.');
     expect(html).toContain('pilot-portrait');
     expect(html).toContain('/api/player/');
   });

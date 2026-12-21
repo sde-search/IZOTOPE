@@ -273,8 +273,8 @@ function stackColumn(
 }
 
 /**
- * Раскладывает открытые окна по сетке без наложений.
- * Окно КАРТА получает отдельную широкую колонку, остальные складываются в соседней.
+ * Раскладывает открытые окна по сетке без наложений: подбирает число колонок
+ * по минимальным размерам и балансирует высоты окон по колонкам.
  */
 export function tileWindows(layout: WindowLayout, viewport: Viewport): WindowLayout {
   const open = MODULE_DEFS.map((def) => def.id).filter((id) => layout[id]?.open);
@@ -285,58 +285,55 @@ export function tileWindows(layout: WindowLayout, viewport: Viewport): WindowLay
   const top = snapToGrid(TOPBAR_HEIGHT + 14);
   const areaW = Math.max(1, vw - left * 2);
   const areaH = Math.max(1, vh - top - left);
-  const hasMap = open.includes('map');
-  const others = open.filter((id) => id !== 'map');
-  const next = { ...layout };
+  const sorted = [...open].sort((a, b) => minWindowSize(b).height - minWindowSize(a).height);
 
-  if (hasMap && others.length > 0) {
-    const maxOtherMin = Math.max(...others.map((id) => minWindowSize(id).width));
-    const mapMin = minWindowSize('map').width;
-    let leftWidth = Math.max(maxOtherMin, snapToGrid(areaW * 0.45));
-    if (leftWidth + TILE_GAP + mapMin > areaW) leftWidth = Math.max(maxOtherMin, areaW - TILE_GAP - mapMin);
-    leftWidth = Math.min(leftWidth, Math.max(maxOtherMin, areaW - TILE_GAP));
-    const mapWidth = Math.max(1, areaW - TILE_GAP - leftWidth);
-    const stacked = stackColumn(next, others, left, leftWidth, top, areaH, viewport);
-    const mapWin = clampWindowBox({
-      ...stacked.map,
-      x: snapToGrid(left + leftWidth + TILE_GAP),
-      y: top,
-      width: mapWidth,
-      height: areaH,
-    }, viewport, 'map');
-    return { ...stacked, map: mapWin };
+  for (let cols = Math.min(open.length, 3); cols >= 1; cols -= 1) {
+    const columns: ModuleId[][] = Array.from({ length: cols }, () => []);
+    const heights = Array.from({ length: cols }, () => 0);
+    const widths = Array.from({ length: cols }, () => 0);
+    let fits = true;
+    for (const id of sorted) {
+      const min = minWindowSize(id);
+      let best = -1;
+      let bestHeight = Infinity;
+      for (let c = 0; c < cols; c += 1) {
+        const nextHeight = heights[c] + (heights[c] > 0 ? TILE_GAP : 0) + min.height;
+        if (nextHeight <= areaH && nextHeight < bestHeight) {
+          best = c;
+          bestHeight = nextHeight;
+        }
+      }
+      if (best < 0) {
+        fits = false;
+        break;
+      }
+      columns[best].push(id);
+      heights[best] = bestHeight;
+      widths[best] = Math.max(widths[best], min.width);
+    }
+    if (!fits) continue;
+    const totalWidth = widths.reduce((sum, w) => sum + w, 0) + TILE_GAP * (cols - 1);
+    if (totalWidth > areaW) continue;
+
+    const usableW = areaW - TILE_GAP * (cols - 1);
+    const minWidthSum = widths.reduce((sum, w) => sum + w, 0) || 1;
+    const colWidths = widths.map((w) => {
+      const raw = w + Math.floor((usableW - minWidthSum) * w / minWidthSum);
+      return Math.max(w, Math.floor(raw / GRID_STEP) * GRID_STEP);
+    });
+    let next = { ...layout };
+    let cursorX = left;
+    for (let c = 0; c < cols; c += 1) {
+      if (columns[c].length > 0) {
+        next = stackColumn(next, columns[c], cursorX, colWidths[c], top, areaH, viewport);
+      }
+      cursorX += colWidths[c] + TILE_GAP;
+    }
+    return next;
   }
 
-  const items = hasMap ? ['map' as ModuleId] : others.length > 0 ? others : open;
-  if (items.length === 1) {
-    const id = items[0];
-    const clamped = clampWindowBox({
-      ...next[id],
-      x: left,
-      y: top,
-      width: areaW,
-      height: areaH,
-    }, viewport, id);
-    return { ...next, [id]: clamped };
-  }
-
-  const maxMin = Math.max(...items.map((id) => minWindowSize(id).width));
-  const cols = Math.max(1, Math.min(items.length, Math.floor((areaW + TILE_GAP) / (maxMin + TILE_GAP))));
-  const cellW = Math.max(1, snapToGrid((areaW - TILE_GAP * (cols - 1)) / cols));
-  const rows = Math.ceil(items.length / cols);
-  const cellH = Math.max(1, snapToGrid((areaH - TILE_GAP * (rows - 1)) / rows));
-  items.forEach((id, index) => {
-    const col = index % cols;
-    const row = Math.floor(index / cols);
-    next[id] = clampWindowBox({
-      ...next[id],
-      x: left + col * (cellW + TILE_GAP),
-      y: top + row * (cellH + TILE_GAP),
-      width: cellW,
-      height: cellH,
-    }, viewport, id);
-  });
-  return next;
+  // Крайний случай: окна с минимальными размерами не помещаются — оставляем как есть.
+  return layout;
 }
 
 export function stepWindowScale(

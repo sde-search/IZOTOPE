@@ -107,4 +107,19 @@ describe('styles.css rhythm tokens and window fill', () => {
     expect(css).not.toContain('.floating-window-body .event-console {');
     expect(ruleBody('.floating-window-body .event-console:not(.collapsed)')).toContain('max-height: none');
   });
+
+  it('styles desktop grid, antenna modes, map window and hover card', () => {
+    expect(css).toContain('.bridge-app::before');
+    expect(css).toContain('background-size: 20px 20px;');
+    expect(css).toContain(".bridge-app[data-window-dragging='true']::before");
+    for (const mode of ['silence', 'receive', 'radar-passive', 'transmit', 'radar-active']) {
+      expect(css).toContain(`.floating-window[data-window-id='antenna'][data-antenna-mode='${mode}']`);
+    }
+    expect(css).toContain(".floating-window[data-window-id='antenna'][data-antenna-rebuilding='true']");
+    expect(css).toContain('.floating-window[data-window-id=\'map\'] .floating-window-body');
+    expect(css).toContain('.target-card-layer');
+    expect(css).toContain('.ship-identity-icon');
+    expect(css).toContain('.radar-hover-card');
+    expect(css).toContain('.broadcast-panel');
+  });
 });
