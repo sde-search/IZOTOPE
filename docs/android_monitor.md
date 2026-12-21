@@ -1,7 +1,7 @@
 # IZOTOPE Monitor — Android-клиент мониторинга активов
 
-**Статус:** шаги 1–2 готовы, ветка `feature/cursor-android-monitor` (от `feature/cursor-realtime-ui`, включает RT-9.3 `c440120`).
-**Назначение:** лёгкий read-only Android-клиент, который показывает активы игрока (корабли/постройки), их сектор (глиф), полёт и остаток пути, статус добычи, топливо/трюм/состав; уведомления — по событиям игрока и через существующий ntfy. Рассчитан на обычный Android и **LineageOS без Google Play Services**.
+**Статус:** шаги 1–3 готовы: монитор активов `/app/mobile.html`, WebView-обёртка APK, вкладка событий `/api/events`, живой ETA-таймер и локальные Android-уведомления через JS-мост. Ветка `feature/cursor-android-monitor` (включает актуальный `feature/cursor-realtime-ui` / RT-9.5 `b92064f`).
+**Назначение:** лёгкий read-only Android-клиент, который показывает активы игрока (корабли/постройки), их сектор (глиф), полёт и остаток пути, статус добычи, топливо/трюм/состав, ленту событий игрока и системные уведомления; фоновые уведомления при закрытом приложении — через внешний ntfy. Рассчитан на обычный Android и **LineageOS без Google Play Services**.
 
 ## 1. Состав
 
@@ -28,6 +28,9 @@
   - состав: `GET /api/world/entity/{id}` — **проектный состав из слотов**, не живые балансы леджера;
   - добыча: полный список каналов из `mining/status`.
 - **Обновление:** автоопрос каждые **4 с**, только пока экран видим (`visibilitychange`/`document.hidden`); кнопка «ОБНОВИТЬ»; защита от наложения запросов; ошибки не стирают последние успешные данные и показывают баннер со временем последнего успеха; `401` (включая вспомогательные запросы) останавливает опрос и показывает «ВОЙТИ ЗАНОВО».
+- **Живой ETA:** отдельный секундный таймер (`useNowTick`, пауза при скрытом экране) пересчитывает остаток до прибытия из `estimatedArrivalUtc`/`serverUtc` и времени получения снимка радара (`radarFetchedAt`) без дополнительных запросов к серверу; ETA на карточке обновляется каждую секунду.
+- **Вкладка «СОБЫТИЯ»:** `GET /api/events?limit=50` в общем цикле опроса — список событий игрока (время, `kind`, `message`, `turn`), пустое состояние, ошибка не стирает прошлые события; бейдж непрочитанных на нижней навигации сбрасывается при открытии вкладки. Максимальный `id` хранится в `localStorage['izo_mobile_last_event_id']`; при первом запуске без сохранённого id задаётся baseline без уведомлений, далее новые события (`id > lastSeen`) вызывают `window.IZOTOPE_ANDROID.notifyEvent(title, body)`.
+- **Системные уведомления Android:** JS-мост `androidBridge.ts` → `MainActivity.NativeBridge.notifyEvent`; канал `izotope_events` («События IZOTOPE»), `POST_NOTIFICATIONS` для Android 13+, уникальный id на событие, `BigTextStyle`, клик открывает приложение. Работают, пока WebView получает события (приложение открыто или при возврате из фона с догрузкой `/api/events`); при полностью закрытом приложении используются уведомления ntfy.
 - **Форматы:** все `UInt128`-строки обрабатываются через `BigInt` (`formatUInt128`, `formatExact`, `parseBigInt`) без `Number()` на больших значениях; сырые `x/y` не используются — только глифы.
 
 Клиент **ничего не изменяет** в игре: только аутентификация и GET-запросы.
@@ -45,18 +48,20 @@
 | GET | `/api/ship/cargo?entityId=` | Bearer | Трюм и строки веществ |
 | GET | `/api/world/entity/{id}` | нет | Публичная карточка: глиф, масса, проектный состав `composition[]` |
 | GET | `/api/mechanics/mining/status?entityId=` | Bearer | Каналы добычи и причины простоя |
+| GET | `/api/events?limit=50` | Bearer | Журнал событий игрока: `id`, `turn`, `kind`, `message`, `createdAt` (новые сверху); источник вкладки «СОБЫТИЯ» и локальных уведомлений |
 
 Серверные API, БД и `Data/*.json` в рамках Android-шага не менялись.
 
 ## 4. Android-обёртка
 
 - **Пакет:** `org.izotope.monitor`, приложение «IZOTOPE Активы».
-- **Манифест:** `minSdk 26`, `targetSdk 35`, `INTERNET`, `android:usesCleartextTraffic="true"` (HTTP в LAN), `allowBackup="false"`, тема `Theme.Material.NoActionBar`, `windowSoftInputMode="adjustResize"`.
+- **Манифест:** `minSdk 26`, `targetSdk 35`, `INTERNET`, `POST_NOTIFICATIONS` (Android 13+), `android:usesCleartextTraffic="true"` (HTTP в LAN), `allowBackup="false"`, тема `Theme.Material.NoActionBar`, `windowSoftInputMode="adjustResize"`.
 - **`MainActivity.java`:**
   - системный `WebView` на весь экран, тёмный фон `#07090c`;
   - `setJavaScriptEnabled(true)`, `setDomStorageEnabled(true)`, `setDatabaseEnabled(true)` — DOM storage нужен для `localStorage['izo_api_key']`;
   - `setAllowFileAccess(false)`, `setMixedContentMode(MIXED_CONTENT_NEVER_ALLOW)`, зум выключен (страница адаптивная);
   - `START_URL = "http://192.168.1.105:7778/app/mobile.html"` (test-сервер); при необходимости prod/другого адреса поменять константу и пересобрать APK;
+  - канал уведомлений `izotope_events`, запрос `POST_NOTIFICATIONS` на Android 13+, JS-мост `window.IZOTOPE_ANDROID.notifyEvent(title, body)` → локальное уведомление (`Notification.Builder`, `BigTextStyle`, `PendingIntent` на `MainActivity`, уникальные id, обрезка title/body, безопасная обработка `SecurityException`/`RuntimeException`); при отказе в разрешении уведомления тихо пропускаются;
   - сохранение/восстановление состояния WebView при повороте, кнопка «Назад» — история WebView, затем выход; `onDestroy` уничтожает WebView.
 - **Зависимостей от Google Play Services / FCM / Capacitor / Gradle нет.** Системный WebView на LineageOS должен быть современным (Chromium WebView с поддержкой `BigInt`/ES2022); при проблемах обновить Android System WebView из F-Droid/Lineage.
 - Иконка — `android/res/drawable/ic_launcher.png` (32×32, взята из `/api/icon/-101`).
@@ -101,7 +106,7 @@ export JAVA_HOME="$TOOLS/jdk"; export PATH="$JAVA_HOME/bin:$PATH"
 "$TOOLS/sdk/build-tools/35.0.0/apksigner" verify --verbose --print-certs /home/pppo/izotope-monitor.apk
 ```
 
-Собранный APK: `org.izotope.monitor`, ~13 КБ, подпись v2/v3, `minSdk 26`, `targetSdk 35`, разрешение только `INTERNET`.
+Собранный APK: `org.izotope.monitor`, ~13 КБ, подпись v2/v3, `minSdk 26`, `targetSdk 35`, разрешения `INTERNET` и `POST_NOTIFICATIONS`.
 
 ## 6. Установка на LineageOS без Google
 
@@ -121,19 +126,27 @@ export JAVA_HOME="$TOOLS/jdk"; export PATH="$JAVA_HOME/bin:$PATH"
 - Приложение только читает данные; команд (курс, добыча, стройка, крафт) в нём нет.
 - Текущая сборка привязана к test-URL `http://192.168.1.105:7778/app/mobile.html`; для prod нужна отдельная сборка/замена `START_URL`.
 - APK пока не собирается в CI: сборка локальная через `scripts/build-android-apk.sh`; в Gitea Releases APK не публиковался.
-- Push-уведомления внутри APK не встроены: шаг 3 — локальные уведомления/лента `/api/events`; шаг 4 — персональный ntfy-топик на сервере и подписка через внешнее приложение ntfy; шаг 5 — агрегат `/api/mobile/assets` и лента событий мира.
+- Push-уведомления при **закрытом** приложении внутри APK не встроены: локальные системные уведомления работают, пока WebView получает `/api/events` (приложение открыто или при возврате из фона). Для фона используется внешнее приложение ntfy (F-Droid): шаг 4 — персональный топик на сервере (`izotope-p-<token>` + endpoint токена), затем шаг 5 — агрегат `/api/mobile/assets` и лента событий мира. До шага 4 сервер шлёт ntfy в общий топик `izotope`.
 - При проблемах: 404 на `/app/mobile.html` — не завершился `Deploy test` или неверный URL; белый экран — недоступен сервер/старый WebView; не сохраняется вход — проверь DOM storage/очисти данные приложения.
 
 ## 8. Проверки
 
-- WebClient: `npm test` на Node v24.21.0 — **107/107** (27 файлов; системный Node v20.19.2 падает на `undici` до запуска тестов), `npm run build` — OK.
+- WebClient: `npm test` на Node v24.21.0 — **139/139** (29 файлов; тесты мобильного монитора: модель/форматирование, `AssetCard`, `MonitorApp`, `monitorFetch`, вкладка событий, уведомления, живой ETA), `npm run build` — OK. Системный Node v20.19.2 падает на `undici` до запуска тестов.
 - `dotnet build` — 0 ошибок, `dotnet test --no-build` — **877/877**.
-- APK: `aapt2 dump badging` и `apksigner verify` — OK; ручная проверка на LineageOS без Google-сервисов — работает (подтверждено оператором).
-- Test-сервер после деплоя ветки: `GET /api/version` → `0.0.309 · f233cd6`, `/app/mobile.html` → `200 text/html`.
+- APK: `bash scripts/build-android-apk.sh` — OK (~13 КБ), `aapt2 dump badging` подтверждает `INTERNET` + `POST_NOTIFICATIONS`, `apksigner verify` — OK; ручная проверка на LineageOS без Google-сервисов — работает (подтверждено оператором).
+- Test-сервер после деплоя ветки: `/app/mobile.html` → `200 text/html`, `/api/version` показывает SHA актуального коммита ветки (обновляется после каждого пуша).
 
-## 9. Следующие шаги
+## 9. Связанные файлы кода (шаг 3)
 
-1. **Шаг 3:** уведомления в приложении — опрос `GET /api/events?limit=50`, запоминание последнего `id`, локальные уведомления/лента при открытом WebView; инструкция по общему ntfy.
-2. **Шаг 4:** персональный ntfy-топик на сервере (`izotope-p-<token>` + endpoint выдачи токена по Bearer), отправка 4 текущих событий (отправка в путь, 10% топлива, остановка, прибытие), показ токена в приложении для внешнего ntfy.
-3. **Шаг 5:** `GET /api/mobile/assets` (объекты + observer + mining одним ответом), снижение числа запросов; отдельным этапом — события мира.
-4. При необходимости нативных плагинов (clipboard/haptics/локальные уведомления) — переход на Capacitor или добавление JS-моста в `MainActivity`.
+- `src/Izotope.WebClient/src/mobile/EventsPanel.tsx` — лента событий игрока.
+- `src/Izotope.WebClient/src/mobile/androidBridge.ts` — безопасный вызов `window.IZOTOPE_ANDROID.notifyEvent`.
+- `src/Izotope.WebClient/src/mobile/useNowTick.ts` — секундный тик для ETA.
+- `src/Izotope.WebClient/src/mobile/useMonitor.ts` — опрос `api.events(50)`, baseline/новые события, `unreadEvents`, `markEventsRead`.
+- `android/src/org/izotope/monitor/MainActivity.java` — канал уведомлений, разрешение, `@JavascriptInterface NativeBridge`.
+- `android/AndroidManifest.xml` — `POST_NOTIFICATIONS`.
+
+## 10. Следующие шаги
+
+1. **Шаг 4:** персональный ntfy-топик на сервере (`izotope-p-<token>` + endpoint выдачи токена по Bearer), отправка 4 текущих событий (отправка в путь, 10% топлива, остановка, прибытие), показ токена в приложении для внешнего ntfy.
+2. **Шаг 5:** `GET /api/mobile/assets` (объекты + observer + mining одним ответом), снижение числа запросов; отдельным этапом — события мира.
+3. При необходимости нативных плагинов (clipboard/haptics/локальные уведомления из фона) — переход на Capacitor или расширение JS-моста в `MainActivity`.

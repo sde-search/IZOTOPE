@@ -23,6 +23,13 @@
 - Ветка `feature/cursor-android-monitor` слита с `feature/cursor-realtime-ui` (RT-9.3 `c440120`) перед шагом 2; пуш обновляет test без отката RT-9.3. CI-сборка APK пока не добавлена (локальная сборка).
 - Документация: `docs/android_monitor.md` (подробно про состав, эндпоинты, сборку/подпись APK, установку на LineageOS, ограничения и шаги 3–5); ссылка в `android/README.md`.
 - Ручная проверка на LineageOS без Google-сервисов: оператор подтвердил, что установленный APK работает.
+
+## Шаг 3 Android-монитора: события, живой ETA и уведомления (`[Добавлено 2026-12-21]`)
+
+- WebClient (`src/Izotope.WebClient/src/mobile/`): `EventsPanel.tsx` (вкладка «СОБЫТИЯ», `GET /api/events?limit=50`: время, kind, message, ход), `androidBridge.ts` (`notifyAndroid` → `window.IZOTOPE_ANDROID.notifyEvent`), `useNowTick.ts` (1 с, пауза при `document.hidden`); `MonitorApp.tsx` — нижние вкладки «АКТИВЫ»/«СОБЫТИЯ» с бейджем непрочитанных; `useMonitor.ts` — общий опрос событий, `unreadEvents`, `eventsError`, `markEventsRead`, baseline без спама при первом запуске, уведомления по новым `id`, `localStorage['izo_mobile_last_event_id']`; `monitorModel.ts`/`monitorFetch.ts` — `radarFetchedAt` и живой ETA-таймер; `mobile.css`.
+- Android: `MainActivity.java` — канал `izotope_events`, `POST_NOTIFICATIONS` (API 33+), `@JavascriptInterface NativeBridge.notifyEvent`, `Notification.Builder`/`BigTextStyle`/`PendingIntent`, уникальные id, безопасная обработка SecurityException/RuntimeException; `AndroidManifest.xml` — `POST_NOTIFICATIONS`.
+- Проверки после сведения с RT-9.5 (`b92064f`): WebClient `npm test` — **139/139** (29 файлов, Node v24.21.0), `npm run build` OK; `dotnet build` — 0 ошибок, `dotnet test --no-build` — **877/877**; APK `0.0.314` (~13 КБ), `aapt2` — `INTERNET` + `POST_NOTIFICATIONS`, `apksigner` OK; `docs/android_monitor.md` и `android/README.md` обновлены.
+- Ограничение: системные уведомления работают, пока WebView получает `/api/events` (открытое приложение или возврат из фона); при закрытом приложении — внешний ntfy (общий топик `izotope`, персональный — шаг 4).
 ## RT-9: Флот → Цель, стили и клики, масштаб окон ±30%, окно результатов скана, антиспам и трюмный Protium 101 (`[Добавлено 2026-12-21]`)
 
 Issues: Epic #76, подзадачи #71–#75 (закрыты по мере выполнения). Ветка `feature/cursor-realtime-ui`; коммиты `1f0128e` (#71), `5f73cdc` (#72), `c440120` (#73), `c9dbc24` (#74), docs/9.5 — текущий коммит. Прод `:7777` не трогается.

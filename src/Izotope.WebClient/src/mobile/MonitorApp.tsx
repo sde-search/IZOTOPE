@@ -2,16 +2,28 @@ import { useEffect, useState } from 'react';
 import { loginWithKey, resolveSession, setApiKey } from '../api/client';
 import type { PlayerMe } from '../api/types';
 import { AssetCard } from './AssetCard';
+import { EventsPanel } from './EventsPanel';
 import { MobileLogin } from './MobileLogin';
 import { describeError, formatClockTime } from './monitorModel';
 import { useMonitor } from './useMonitor';
+import { useNowTick } from './useNowTick';
+
+type MonitorTab = 'assets' | 'events';
 
 export function MonitorApp() {
   const [session, setSession] = useState<PlayerMe | null>(null);
   const [checking, setChecking] = useState(true);
   const [authError, setAuthError] = useState<string | null>(null);
   const [loginLoading, setLoginLoading] = useState(false);
+  const [tab, setTab] = useState<MonitorTab>('assets');
   const monitor = useMonitor(Boolean(session));
+  const nowMs = useNowTick(Boolean(session));
+
+  useEffect(() => {
+    if (tab === 'events' && monitor.unreadEvents > 0) {
+      monitor.markEventsRead();
+    }
+  }, [tab, monitor.unreadEvents, monitor.markEventsRead]);
 
   useEffect(() => {
     let cancelled = false;
@@ -34,6 +46,7 @@ export function MonitorApp() {
   const handleLogin = async (key: string) => {
     setLoginLoading(true);
     setAuthError(null);
+    setTab('assets');
     try {
       const me = await loginWithKey(key);
       monitor.reset();
@@ -48,9 +61,15 @@ export function MonitorApp() {
   const handleLogout = () => {
     setApiKey('');
     monitor.reset();
+    setTab('assets');
     setSession(null);
     setAuthError(null);
     setChecking(false);
+  };
+
+  const selectTab = (next: MonitorTab) => {
+    setTab(next);
+    if (next === 'events') monitor.markEventsRead();
   };
 
   if (checking) {
@@ -77,7 +96,9 @@ export function MonitorApp() {
       <header className="mob-header">
         <div className="mob-header-top">
           <div>
-            <div className="mob-title">IZOTOPE // АКТИВЫ</div>
+            <div className="mob-title">
+              {tab === 'events' ? 'IZOTOPE // СОБЫТИЯ' : 'IZOTOPE // АКТИВЫ'}
+            </div>
             <div className="mob-player">
               {session.displayName}{session.keyPrefix ? ` · ${session.keyPrefix}` : ''}
             </div>
@@ -126,21 +147,59 @@ export function MonitorApp() {
         </div>
       )}
 
-      {showInitialLoading && <div className="mob-loading">ЗАГРУЗКА АКТИВОВ…</div>}
-      {showEmpty && <div className="mob-empty">Активов нет.</div>}
+      {tab === 'assets' ? (
+        <>
+          {showInitialLoading && <div className="mob-loading">ЗАГРУЗКА АКТИВОВ…</div>}
+          {showEmpty && <div className="mob-empty">Активов нет.</div>}
 
-      <main className="mob-list-cards">
-        {monitor.objects.map((object) => (
-          <AssetCard
-            key={object.id}
-            object={object}
-            live={monitor.live[object.id]}
-            details={monitor.details[object.id]}
-            expanded={monitor.expandedId === object.id}
-            onToggle={monitor.toggleExpanded}
-          />
-        ))}
-      </main>
+          <main className="mob-list-cards">
+            {monitor.objects.map((object) => (
+              <AssetCard
+                key={object.id}
+                object={object}
+                live={monitor.live[object.id]}
+                details={monitor.details[object.id]}
+                expanded={monitor.expandedId === object.id}
+                onToggle={monitor.toggleExpanded}
+                nowMs={nowMs}
+              />
+            ))}
+          </main>
+        </>
+      ) : (
+        <main className="mob-events-panel">
+          <EventsPanel events={monitor.events} error={monitor.eventsError} />
+        </main>
+      )}
+
+      <nav className="mob-tabs" aria-label="Разделы монитора">
+        <button
+          className={`mob-tab mob-tab-assets${tab === 'assets' ? ' mob-tab-active' : ''}`}
+          type="button"
+          aria-pressed={tab === 'assets'}
+          aria-current={tab === 'assets' ? 'page' : undefined}
+          onClick={() => selectTab('assets')}
+        >
+          АКТИВЫ
+        </button>
+        <button
+          className={`mob-tab mob-tab-events${tab === 'events' ? ' mob-tab-active' : ''}`}
+          type="button"
+          aria-pressed={tab === 'events'}
+          aria-current={tab === 'events' ? 'page' : undefined}
+          onClick={() => selectTab('events')}
+        >
+          <span>СОБЫТИЯ</span>
+          {monitor.unreadEvents > 0 && (
+            <span
+              className="mob-tab-badge"
+              aria-label={`Непрочитанных событий: ${monitor.unreadEvents}`}
+            >
+              {monitor.unreadEvents}
+            </span>
+          )}
+        </button>
+      </nav>
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ApiError, type AntennaStatus, type CargoState, type EntityDetails, type FuelState, type MiningStatus, type OwnedObject, type PlayerMe, type PolarSnapshot } from '../api/types';
+import { ApiError, type AntennaStatus, type CargoState, type EntityDetails, type EventRow, type FuelState, type MiningStatus, type OwnedObject, type PlayerMe, type PolarSnapshot } from '../api/types';
 
 const mocks = vi.hoisted(() => ({
   resolveSession: vi.fn(),
@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   cargo: vi.fn(),
   entity: vi.fn(),
   miningStatus: vi.fn(),
+  events: vi.fn(),
 }));
 
 vi.mock('../api/client', async (importOriginal) => {
@@ -35,6 +36,7 @@ vi.mock('../api/endpoints', () => ({
     cargo: mocks.cargo,
     entity: mocks.entity,
     miningStatus: mocks.miningStatus,
+    events: mocks.events,
   },
 }));
 
@@ -146,11 +148,23 @@ const entity: EntityDetails = {
 
 const mining: MiningStatus = { entityId: '34062', channels: [] };
 
+function makeEvent(id: number, kind: string, message: string, turn = 100): EventRow {
+  return {
+    id,
+    turn,
+    kind,
+    message,
+    createdAt: '2026-12-21T10:00:00Z',
+  };
+}
+
 let root: ReturnType<typeof createRoot> | null = null;
 let container: HTMLDivElement | null = null;
 
 beforeEach(() => {
   (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  window.localStorage.clear();
+  Reflect.deleteProperty(window, 'IZOTOPE_ANDROID');
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
@@ -164,6 +178,7 @@ beforeEach(() => {
   mocks.cargo.mockResolvedValue(cargo);
   mocks.entity.mockResolvedValue(entity);
   mocks.miningStatus.mockResolvedValue(mining);
+  mocks.events.mockResolvedValue([]);
 });
 
 afterEach(async () => {
@@ -171,6 +186,7 @@ afterEach(async () => {
   root = null;
   container?.remove();
   container = null;
+  Reflect.deleteProperty(window, 'IZOTOPE_ANDROID');
   vi.useRealTimers();
   vi.restoreAllMocks();
   Reflect.deleteProperty(document, 'hidden');
@@ -328,5 +344,100 @@ describe('MonitorApp', () => {
     expect(details!.textContent).toContain('трюм пуст');
     expect(details!.textContent).toContain('СОСТАВ (ПРОЕКТНЫЙ)');
     expect(details!.textContent).toContain('T1_Protium');
+  });
+
+  it('sets events baseline silently, notifies on new events and clears unread on events tab', async () => {
+    vi.useFakeTimers();
+    const notifyEvent = vi.fn();
+    (window as unknown as { IZOTOPE_ANDROID: { notifyEvent: typeof notifyEvent } }).IZOTOPE_ANDROID = { notifyEvent };
+    mocks.events.mockResolvedValueOnce([makeEvent(10, 'arrival', 'Старое событие')]);
+    await renderApp();
+    expect(mocks.events).toHaveBeenCalledWith(50);
+    expect(notifyEvent).not.toHaveBeenCalled();
+    expect(window.localStorage.getItem('izo_mobile_last_event_id')).toBe('10');
+    expect(container!.querySelector('.mob-tab-badge')).toBeNull();
+
+    mocks.events.mockResolvedValue([
+      makeEvent(12, 'echo', 'Новое эхо'),
+      makeEvent(11, 'scan', 'Новый скан'),
+      makeEvent(10, 'arrival', 'Старое событие'),
+    ]);
+    await act(async () => { await vi.advanceTimersByTimeAsync(4000); });
+    await flush();
+    expect(notifyEvent).toHaveBeenCalledTimes(2);
+    expect(notifyEvent).toHaveBeenNthCalledWith(1, 'IZOTOPE · scan', 'Новый скан');
+    expect(notifyEvent).toHaveBeenNthCalledWith(2, 'IZOTOPE · echo', 'Новое эхо');
+    expect(window.localStorage.getItem('izo_mobile_last_event_id')).toBe('12');
+    expect(container!.querySelector('.mob-tab-badge')?.textContent).toBe('2');
+    expect(container!.querySelector('.mob-events')).toBeNull();
+
+    await act(async () => { container!.querySelector<HTMLButtonElement>('.mob-tab-events')!.click(); });
+    await flush();
+    expect(container!.querySelector('.mob-title')?.textContent).toBe('IZOTOPE // СОБЫТИЯ');
+    expect(container!.querySelector('.mob-tab-badge')).toBeNull();
+    expect(container!.querySelector('.mob-tab-events')?.getAttribute('aria-pressed')).toBe('true');
+    expect(container!.querySelector('.mob-tab-events')?.getAttribute('aria-current')).toBe('page');
+    const eventItems = Array.from(container!.querySelectorAll('.mob-event'));
+    expect(eventItems).toHaveLength(3);
+    expect(eventItems[0].textContent).toContain('echo');
+    expect(eventItems[0].textContent).toContain('Новое эхо');
+    expect(eventItems[0].textContent).toContain('Ход #100');
+  });
+
+  it('notifies for events newer than stored last-event-id', async () => {
+    const notifyEvent = vi.fn();
+    window.localStorage.setItem('izo_mobile_last_event_id', '20');
+    (window as unknown as { IZOTOPE_ANDROID: { notifyEvent: typeof notifyEvent } }).IZOTOPE_ANDROID = { notifyEvent };
+    mocks.events.mockResolvedValue([
+      makeEvent(22, 'fuel', 'Топливо 30000'),
+      makeEvent(21, 'antenna', 'Антенна выключена'),
+      makeEvent(20, 'old', 'Старое'),
+    ]);
+    await renderApp();
+    expect(notifyEvent).toHaveBeenCalledTimes(2);
+    expect(notifyEvent).toHaveBeenNthCalledWith(1, 'IZOTOPE · antenna', 'Антенна выключена');
+    expect(notifyEvent).toHaveBeenNthCalledWith(2, 'IZOTOPE · fuel', 'Топливо 30000');
+    expect(window.localStorage.getItem('izo_mobile_last_event_id')).toBe('22');
+    expect(container!.querySelector('.mob-tab-badge')?.textContent).toBe('2');
+  });
+
+  it('keeps assets and previous events when events request fails', async () => {
+    mocks.objects.mockResolvedValue({ objects: [object] });
+    mocks.events.mockResolvedValueOnce([makeEvent(1, 'arrival', 'Прибытие')]);
+    await renderApp();
+    expect(container!.querySelector('.mob-card-name')?.textContent).toBe('Разведчик');
+
+    mocks.events.mockRejectedValueOnce(new ApiError(500, { error: 'События недоступны' }));
+    await act(async () => { findButton('ОБНОВИТЬ').click(); });
+    await flush();
+    expect(container!.querySelector('.mob-card-name')?.textContent).toBe('Разведчик');
+    expect(container!.querySelector('.mob-banner-error')).toBeNull();
+
+    await act(async () => { container!.querySelector<HTMLButtonElement>('.mob-tab-events')!.click(); });
+    await flush();
+    expect(container!.querySelector('.mob-event-message')?.textContent).toBe('Прибытие');
+    expect(container!.querySelector('.mob-events-error')?.textContent).toContain('События недоступны');
+  });
+
+  it('treats 401 from events as expired session', async () => {
+    mocks.objects.mockResolvedValue({ objects: [object] });
+    mocks.events.mockRejectedValue(new ApiError(401, { error: 'no' }));
+    await renderApp();
+    const banner = container!.querySelector('.mob-banner-error');
+    expect(banner?.textContent).toContain('Сессия истекла (401)');
+    expect(banner?.textContent).toContain('ВОЙТИ ЗАНОВО');
+  });
+
+  it('ticks live ETA every second without extra radar requests', async () => {
+    vi.useFakeTimers();
+    mocks.objects.mockResolvedValue({ objects: [object] });
+    await renderApp();
+    expect(mocks.radar).toHaveBeenCalledTimes(1);
+    expect(container!.textContent).toContain('ETA: ~1 ч');
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    await flush();
+    expect(container!.textContent).toContain('ETA: ~59 м 59 с');
+    expect(mocks.radar).toHaveBeenCalledTimes(1);
   });
 });

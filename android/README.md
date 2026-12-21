@@ -8,11 +8,13 @@
 
 ## Что внутри
 
-- `AndroidManifest.xml` — одно Activity, `INTERNET`, `usesCleartextTraffic="true"`, minSdk 26, targetSdk 35.
+- `AndroidManifest.xml` — одно Activity, `INTERNET`, `POST_NOTIFICATIONS`, `usesCleartextTraffic="true"`, minSdk 26, targetSdk 35.
 - `src/org/izotope/monitor/MainActivity.java` — WebView с JavaScript и DOM storage
-  (нужен для `localStorage` API-ключа), тёмный фон, сохранение состояния, кнопка «Назад».
+  (нужен для `localStorage` API-ключа), тёмный фон, сохранение состояния, кнопка «Назад»;
+  канал уведомлений `izotope_events` и JS-мост `IZOTOPE_ANDROID.notifyEvent(title, body)` → системное уведомление (Android 13+ спросит разрешение).
 - `res/` — имя приложения и иконка.
 - `scripts/build-android-apk.sh` — сборка и подпись APK через `aapt2`, `javac`, `d8`, `zipalign`, `apksigner`.
+- Веб-часть (`/app/mobile.html`): активы/полёт/ETA/добыча + вкладка «СОБЫТИЯ» (`/api/events`) и живой секундный ETA; новые события при открытом приложении приходят как системные уведомления.
 
 ## Сборка
 

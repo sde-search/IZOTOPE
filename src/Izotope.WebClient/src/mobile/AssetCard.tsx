@@ -18,10 +18,18 @@ interface AssetCardProps {
   details?: AssetDetails;
   expanded: boolean;
   onToggle: (id: string) => void;
+  nowMs?: number | null;
 }
 
-export function AssetCard({ object, live, details, expanded, onToggle }: AssetCardProps) {
-  const flight = flightSummary(object, live?.radar);
+export function AssetCard({
+  object,
+  live,
+  details,
+  expanded,
+  onToggle,
+  nowMs,
+}: AssetCardProps) {
+  const flight = flightSummary(object, live?.radar, live?.radarFetchedAt, nowMs ?? null);
   const miningStatus = live?.mining ?? details?.mining;
   const miningError = live?.miningError ?? details?.errors?.mining;
   const channels = miningChannels(miningStatus);

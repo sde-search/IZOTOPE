@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api/endpoints';
-import type { OwnedObject } from '../api/types';
+import type { EventRow, OwnedObject } from '../api/types';
+import { notifyAndroid } from './androidBridge';
 import { fetchAssetDetails, fetchLiveEntries, mergeLiveEntries } from './monitorFetch';
 import {
   describeError,
@@ -13,6 +14,9 @@ export interface MonitorState {
   objects: OwnedObject[];
   live: Record<string, LiveAssetData>;
   details: Record<string, AssetDetails>;
+  events: EventRow[];
+  unreadEvents: number;
+  eventsError: string | null;
   expandedId: string | null;
   hasLoaded: boolean;
   refreshing: boolean;
@@ -21,15 +25,47 @@ export interface MonitorState {
   authExpired: boolean;
   refresh: () => Promise<void>;
   toggleExpanded: (id: string) => void;
+  markEventsRead: () => void;
   reset: () => void;
 }
 
 const POLL_INTERVAL_MS = 4000;
+const LAST_EVENT_ID_KEY = 'izo_mobile_last_event_id';
+
+function readLastEventId(): number | null {
+  try {
+    const raw = window.localStorage.getItem(LAST_EVENT_ID_KEY);
+    if (raw === null) return null;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) && parsed >= 0 ? Math.floor(parsed) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeLastEventId(id: number): void {
+  try {
+    window.localStorage.setItem(LAST_EVENT_ID_KEY, String(id));
+  } catch {
+    // localStorage недоступен — уведомления работают в рамках сессии.
+  }
+}
+
+function clearLastEventId(): void {
+  try {
+    window.localStorage.removeItem(LAST_EVENT_ID_KEY);
+  } catch {
+    // ignore
+  }
+}
 
 export function useMonitor(active: boolean): MonitorState {
   const [objects, setObjects] = useState<OwnedObject[]>([]);
   const [live, setLive] = useState<Record<string, LiveAssetData>>({});
   const [details, setDetails] = useState<Record<string, AssetDetails>>({});
+  const [events, setEvents] = useState<EventRow[]>([]);
+  const [unreadEvents, setUnreadEvents] = useState(0);
+  const [eventsError, setEventsError] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [hasLoaded, setHasLoaded] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -41,6 +77,7 @@ export function useMonitor(active: boolean): MonitorState {
   const objectsRef = useRef<OwnedObject[]>([]);
   const aliveRef = useRef(true);
   const generationRef = useRef(0);
+  const lastEventIdRef = useRef<number | null>(null);
 
   useEffect(() => {
     aliveRef.current = true;
@@ -108,6 +145,35 @@ export function useMonitor(active: boolean): MonitorState {
     });
   }, []);
 
+  const applyEvents = useCallback((rows: unknown) => {
+    const list = Array.isArray(rows)
+      ? (rows as EventRow[]).filter((item) => item && typeof item.id === 'number' && Number.isFinite(item.id))
+      : [];
+    setEvents(list);
+    setEventsError(null);
+    let maxId = 0;
+    for (const item of list) {
+      if (item.id > maxId) maxId = item.id;
+    }
+    let lastSeen = lastEventIdRef.current;
+    if (lastSeen === null) lastSeen = readLastEventId();
+    if (lastSeen === null) {
+      lastEventIdRef.current = maxId;
+      writeLastEventId(maxId);
+      return;
+    }
+    lastEventIdRef.current = lastSeen;
+    const fresh = list.filter((item) => item.id > lastSeen).sort((a, b) => a.id - b.id);
+    if (fresh.length === 0) return;
+    for (const item of fresh) {
+      notifyAndroid(`IZOTOPE · ${item.kind}`, item.message ?? '');
+    }
+    const nextSeen = Math.max(lastSeen, maxId);
+    lastEventIdRef.current = nextSeen;
+    writeLastEventId(nextSeen);
+    setUnreadEvents((prev) => prev + fresh.length);
+  }, []);
+
   const refresh = useCallback(async () => {
     if (!active || authExpired || inFlightRef.current) return;
     inFlightRef.current = true;
@@ -135,9 +201,23 @@ export function useMonitor(active: boolean): MonitorState {
       setLastError(null);
       setHasLoaded(true);
 
+      const eventsTask = api.events(50).then(
+        (rows) => ({ rows }),
+        (error: unknown) => ({ error }),
+      );
       const entries = await fetchLiveEntries(list);
+      const eventsOutcome = await eventsTask;
       if (!aliveRef.current || generationRef.current !== generation) return;
       setLive((prev) => mergeLiveEntries(prev, entries));
+      if ('rows' in eventsOutcome) {
+        applyEvents(eventsOutcome.rows);
+      } else {
+        if (isUnauthorizedError(eventsOutcome.error)) {
+          setAuthExpired(true);
+          setLastError('Сессия истекла (401). Войдите заново.');
+        }
+        setEventsError(describeError(eventsOutcome.error));
+      }
       if (entries.some((entry) => entry.unauthorized)) {
         setAuthExpired(true);
         setLastError('Сессия истекла (401). Войдите заново.');
@@ -160,7 +240,7 @@ export function useMonitor(active: boolean): MonitorState {
         if (aliveRef.current) setRefreshing(false);
       }
     }
-  }, [active, authExpired, loadDetails]);
+  }, [active, authExpired, loadDetails, applyEvents]);
 
   useEffect(() => {
     if (!active || authExpired) return;
@@ -205,14 +285,23 @@ export function useMonitor(active: boolean): MonitorState {
     }
   }, [loadDetails]);
 
+  const markEventsRead = useCallback(() => {
+    setUnreadEvents(0);
+  }, []);
+
   const reset = useCallback(() => {
     generationRef.current += 1;
     inFlightRef.current = false;
     expandedRef.current = null;
     objectsRef.current = [];
+    lastEventIdRef.current = null;
+    clearLastEventId();
     setObjects([]);
     setLive({});
     setDetails({});
+    setEvents([]);
+    setUnreadEvents(0);
+    setEventsError(null);
     setExpandedId(null);
     setHasLoaded(false);
     setRefreshing(false);
@@ -225,6 +314,9 @@ export function useMonitor(active: boolean): MonitorState {
     objects,
     live,
     details,
+    events,
+    unreadEvents,
+    eventsError,
     expandedId,
     hasLoaded,
     refreshing,
@@ -233,6 +325,7 @@ export function useMonitor(active: boolean): MonitorState {
     authExpired,
     refresh,
     toggleExpanded,
+    markEventsRead,
     reset,
   };
 }

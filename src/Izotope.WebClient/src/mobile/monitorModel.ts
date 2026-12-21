@@ -22,6 +22,7 @@ export {
 
 export interface LiveAssetData {
   radar?: PolarSnapshot;
+  radarFetchedAt?: number;
   mining?: MiningStatus;
   radarError?: string;
   miningError?: string;
@@ -86,28 +87,52 @@ export interface MiningChannelSummary {
   channel: MiningChannel;
 }
 
+export interface EtaSnapshotOptions {
+  fetchedAtMs?: number | null;
+  nowMs?: number | null;
+}
+
 /** ETA из estimatedArrivalUtc/serverUtc снапшота, иначе по расстоянию и скорости. */
-export function etaFromSnapshot(snapshot: PolarSnapshot | null | undefined): bigint | null {
+export function etaFromSnapshot(
+  snapshot: PolarSnapshot | null | undefined,
+  opts: EtaSnapshotOptions = {},
+): bigint | null {
   if (!snapshot) return null;
   const arrivalRaw = snapshot.observer.estimatedArrivalUtc;
   if (arrivalRaw && snapshot.serverUtc) {
     const arrivalMs = Date.parse(arrivalRaw);
     const serverMs = Date.parse(snapshot.serverUtc);
     if (Number.isFinite(arrivalMs) && Number.isFinite(serverMs)) {
-      const seconds = Math.floor((arrivalMs - serverMs) / 1000);
+      let remainingMs = arrivalMs - serverMs;
+      const fetchedAtMs = opts.fetchedAtMs;
+      const nowMs = opts.nowMs;
+      if (
+        typeof fetchedAtMs === 'number' && Number.isFinite(fetchedAtMs)
+        && typeof nowMs === 'number' && Number.isFinite(nowMs)
+      ) {
+        remainingMs -= Math.max(0, nowMs - fetchedAtMs);
+      }
+      const seconds = Math.floor(Math.max(0, remainingMs) / 1000);
       return seconds > 0 ? BigInt(seconds) : 0n;
     }
   }
   return computeEtaSeconds(snapshot.observer.remainingDistance, snapshot.observer.maxSpeed);
 }
 
-export function flightSummary(object: OwnedObject, radar?: PolarSnapshot | null): FlightSummary {
+export function flightSummary(
+  object: OwnedObject,
+  radar?: PolarSnapshot | null,
+  radarFetchedAt?: number | null,
+  nowMs?: number | null,
+): FlightSummary {
   const observer = radar?.observer;
   const inTransit = object.inTransit === false ? false : (observer?.inTransit ?? Boolean(object.inTransit));
   const isDrifting = Boolean(observer?.isDrifting) && inTransit;
   const kind: FlightStatusKind = isDrifting ? 'drift' : inTransit ? 'transit' : 'idle';
   const speedView = observerSpeedView(observer);
-  const etaSeconds = inTransit && !isDrifting ? etaFromSnapshot(radar) : null;
+  const etaSeconds = inTransit && !isDrifting
+    ? etaFromSnapshot(radar, { fetchedAtMs: radarFetchedAt, nowMs })
+    : null;
   return {
     kind,
     label: kind === 'drift' ? 'ДРЕЙФ' : kind === 'transit' ? 'В ПУТИ' : 'СТОЯНКА',

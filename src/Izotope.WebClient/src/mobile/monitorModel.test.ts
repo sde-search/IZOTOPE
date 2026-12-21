@@ -177,6 +177,33 @@ describe('flightSummary', () => {
     expect(flight.etaText).toBeNull();
   });
 
+  it('subtracts elapsed wall time from snapshot ETA when timestamps are given', () => {
+    const radar = makeRadar();
+    expect(etaFromSnapshot(radar)).toBe(3600n);
+    const fetchedAtMs = 1_000_000;
+    expect(etaFromSnapshot(radar, { fetchedAtMs, nowMs: fetchedAtMs + 1000 })).toBe(3599n);
+    expect(etaFromSnapshot(radar, { fetchedAtMs, nowMs: fetchedAtMs + 60_000 })).toBe(3540n);
+    expect(etaFromSnapshot(radar, { fetchedAtMs, nowMs: fetchedAtMs - 5000 })).toBe(3600n);
+    expect(etaFromSnapshot(radar, { fetchedAtMs, nowMs: fetchedAtMs + 3_600_000 })).toBe(0n);
+    expect(etaFromSnapshot(radar, { fetchedAtMs: null, nowMs: 123 })).toBe(3600n);
+  });
+
+  it('passes fetchedAt and now through flightSummary for a live ETA', () => {
+    const radar = makeRadar();
+    const fetchedAtMs = 5_000_000;
+    const flight = flightSummary(
+      makeObject({ inTransit: true }),
+      radar,
+      fetchedAtMs,
+      fetchedAtMs + 1000,
+    );
+    expect(flight.etaSeconds).toBe(3599n);
+    expect(flight.etaText).toBe('~59 м 59 с');
+    const withoutNow = flightSummary(makeObject({ inTransit: true }), radar, fetchedAtMs);
+    expect(withoutNow.etaSeconds).toBe(3600n);
+    expect(withoutNow.etaText).toBe('~1 ч');
+  });
+
   it('handles missing radar and keeps huge BigInt strings intact', () => {
     const huge = '123456789012345678901234567890';
     const withoutRadar = flightSummary(makeObject({ inTransit: true }), null);

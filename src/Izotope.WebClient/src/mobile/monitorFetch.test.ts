@@ -105,6 +105,17 @@ describe('fetchLiveEntries', () => {
     expect(entries[0].unauthorized).toBe(true);
     expect(entries[0].entry.radarError).toContain('401');
     expect(entries[0].entry.miningError).toBe('boom');
+    expect(entries[0].entry.radarFetchedAt).toBeUndefined();
+  });
+
+  it('stamps radarFetchedAt when radar is fetched', async () => {
+    const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(1_700_000_000_000);
+    const radar = makeRadar(true);
+    mocks.radar.mockResolvedValue(radar);
+    const entries = await fetchLiveEntries([makeObject({ inTransit: true })]);
+    expect(entries[0].entry.radar).toBe(radar);
+    expect(entries[0].entry.radarFetchedAt).toBe(1_700_000_000_000);
+    nowSpy.mockRestore();
   });
 });
 
@@ -166,5 +177,40 @@ describe('mergeLiveEntries', () => {
     expect(merged['34062'].mining).toBe(newMining);
     expect(merged['34062'].radarError).toBeUndefined();
     expect(merged['34062'].miningError).toBeUndefined();
+  });
+
+  it('tracks radarFetchedAt for fresh, preserved on error and dropped radar', () => {
+    const radar = makeRadar(true);
+    const prev: Record<string, LiveAssetData> = {
+      '34062': { radar, radarFetchedAt: 1000 },
+    };
+
+    const failed = mergeLiveEntries(prev, [{
+      id: '34062',
+      radarRequested: true,
+      miningRequested: false,
+      entry: { radarError: 'Radar недоступен' },
+    }]);
+    expect(failed['34062'].radar).toBe(radar);
+    expect(failed['34062'].radarFetchedAt).toBe(1000);
+
+    const freshRadar = makeRadar(true, '100');
+    const fresh = mergeLiveEntries(prev, [{
+      id: '34062',
+      radarRequested: true,
+      miningRequested: false,
+      entry: { radar: freshRadar, radarFetchedAt: 2000 },
+    }]);
+    expect(fresh['34062'].radar).toBe(freshRadar);
+    expect(fresh['34062'].radarFetchedAt).toBe(2000);
+
+    const dropped = mergeLiveEntries(prev, [{
+      id: '34062',
+      radarRequested: false,
+      miningRequested: false,
+      entry: {},
+    }]);
+    expect(dropped['34062'].radar).toBeUndefined();
+    expect(dropped['34062'].radarFetchedAt).toBeUndefined();
   });
 });

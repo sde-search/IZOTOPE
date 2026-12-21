@@ -88,7 +88,10 @@ export async function fetchLiveEntries(objects: OwnedObject[]): Promise<LiveFetc
     const jobs: Array<Promise<void>> = [];
     if (radarRequested) {
       jobs.push(api.radar(object.id).then(
-        (radar) => { entry.radar = radar; },
+        (radar) => {
+          entry.radar = radar;
+          entry.radarFetchedAt = Date.now();
+        },
         (error) => {
           if (isUnauthorizedError(error)) unauthorized = true;
           entry.radarError = describeError(error);
@@ -119,7 +122,11 @@ export function mergeLiveEntries(
     const next: LiveAssetData = {};
     if (radarRequested) {
       const radar = entry.radar ?? old?.radar;
+      const fetchedAt = entry.radar
+        ? (entry.radarFetchedAt ?? old?.radarFetchedAt)
+        : old?.radarFetchedAt;
       if (radar) next.radar = radar;
+      if (radar && fetchedAt != null) next.radarFetchedAt = fetchedAt;
       if (entry.radarError) next.radarError = entry.radarError;
     }
     if (miningRequested) {
