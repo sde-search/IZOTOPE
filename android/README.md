@@ -1,5 +1,7 @@
 # IZOTOPE Monitor — минимальный Android WebView-клиент
 
+Подробная документация: [`docs/android_monitor.md`](../docs/android_monitor.md).
+
 Лёгкая обёртка вокруг `/app/mobile.html` без Capacitor, Gradle и Google-сервисов
 (подходит для LineageOS и де-гугленных прошивок). Приложение открывает страницу
 `http://192.168.1.105:7778/app/mobile.html` (test) в системном WebView.

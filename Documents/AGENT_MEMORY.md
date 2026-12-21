@@ -20,7 +20,9 @@
 - Для LineageOS без Google-сервисов: минимальный нативный WebView-wrapper без Capacitor/Gradle/Google Play Services — `android/AndroidManifest.xml`, `android/src/org/izotope/monitor/MainActivity.java`, `android/res/`, `android/README.md`.
 - `org.izotope.monitor`, minSdk 26, targetSdk 35, `INTERNET`, `usesCleartextTraffic=true`, JavaScript + DOM storage, старт `http://192.168.1.105:7778/app/mobile.html`, сохранение состояния WebView, кнопка «Назад». Уведомления — через внешнее приложение ntfy (F-Droid), без FCM.
 - Сборка: `scripts/build-android-apk.sh` (требует JDK 21 и Android SDK `platforms;android-35`, `build-tools;35.0.0` в `$HOME/.cache/izotope-android-tools`; keystore/пароль в `$HOME/.izotope-android/`, вне git). Скрипт использует `aapt2`, `javac`, `d8`, `zipalign`, `apksigner`; APK по умолчанию `/tmp/opencode/izotope-monitor.apk` (~13 КБ), копия `$HOME/izotope-monitor.apk`. Проверено `aapt2 dump badging` и `apksigner verify` (v2/v3).
-- Ветка `feature/cursor-android-monitor` слита с `feature/cursor-realtime-ui` (RT-9.2 `5f73cdc`) перед шагом 2; пуш обновляет test без отката RT-9.2. CI-сборка APK пока не добавлена (локальная сборка).
+- Ветка `feature/cursor-android-monitor` слита с `feature/cursor-realtime-ui` (RT-9.3 `c440120`) перед шагом 2; пуш обновляет test без отката RT-9.3. CI-сборка APK пока не добавлена (локальная сборка).
+- Документация: `docs/android_monitor.md` (подробно про состав, эндпоинты, сборку/подпись APK, установку на LineageOS, ограничения и шаги 3–5); ссылка в `android/README.md`.
+- Ручная проверка на LineageOS без Google-сервисов: оператор подтвердил, что установленный APK работает.
 
 ## RT-8: крупные горизонтальные окна +/− и ресайз, шрифты +20%, состав веществ, короткие глифы и карточка цели (`[Добавлено 2026-12-21]`)
 
