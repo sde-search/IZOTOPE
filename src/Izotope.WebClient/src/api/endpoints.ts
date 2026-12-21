@@ -4,8 +4,8 @@ import type {
   CargoState, ConstructionPlan, ConstructionStatus, CraftPlan, CraftStatus,
   CraftStatus as CraftStatusType, EntityDetails, EventRow, FuelState, MechanicsSchema,
   MiningStatus, OwnedObject, PlayerMe, PolarContact, PolarEcho, PolarSnapshot, PolarWave,
-  PropertyCatalogItem, PulseResponse, RadarContactDetails, ShipBlueprintNode,
-  SubstanceRow, TurnClock, WorldOverview,
+  PropertyCatalogItem, PulseResponse, RadarContactDetails, RadarDiscoveriesResponse,
+  ShipBlueprintNode, SubstanceRow, TurnClock, WorldOverview,
   StopNavigationResponse,
 } from './types';
 
@@ -18,6 +18,8 @@ export const api = {
     request<RadarContactDetails>(
       `/api/radar/contact/${encodeURIComponent(targetEntityId)}?observerEntityId=${encodeURIComponent(observerEntityId ?? '')}`,
     ),
+  discoveries: (entityId: string) =>
+    request<RadarDiscoveriesResponse>(`/api/radar/discoveries?entityId=${encodeURIComponent(entityId)}`),
   fuel: (entityId: string) =>
     request<FuelState>(`/api/ship/fuel?entityId=${encodeURIComponent(entityId)}`),
   cargo: (entityId: string) =>

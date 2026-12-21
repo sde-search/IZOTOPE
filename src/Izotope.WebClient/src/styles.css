@@ -1588,3 +1588,121 @@ input[type='range'] {
 .stop-confirm-btn:hover:not(:disabled) {
   border-color: #ff9a8d; color: #ffffff; background: rgba(238, 107, 92, 0.4);
 }
+
+/* ---------- RT-12.4: atlas window (all scanned celestial bodies) ---------- */
+.atlas-window-grid { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.atlas-window {
+  display: flex; flex-direction: column; gap: var(--gap-sm);
+  flex: 1 1 auto; min-height: 0; height: 100%; line-height: var(--lh-body);
+}
+.atlas-toolbar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-xs);
+  flex: 0 0 auto;
+}
+.atlas-search { flex: 1 1 220px; min-width: 150px; }
+.atlas-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.atlas-sort { flex: 0 0 auto; min-width: 120px; font-size: var(--fs-9-5); padding: 4px 6px; }
+.atlas-count {
+  font-family: var(--font-mono); font-size: var(--fs-9); color: var(--text-muted);
+  white-space: nowrap; line-height: var(--lh-tight);
+}
+.atlas-refresh { flex: 0 0 auto; }
+.atlas-table-wrap {
+  flex: 1 1 auto; min-height: 0; overflow: auto;
+  border: 1px solid var(--border-dim); background: rgba(7, 9, 12, 0.65);
+}
+.atlas-table { width: 100%; border-collapse: collapse; font-size: var(--fs-10); line-height: var(--lh-body); }
+.atlas-table th {
+  position: sticky; top: 0; z-index: 2;
+  background: var(--bg-panel); color: var(--text-muted);
+  font-family: var(--font-mono); font-size: var(--fs-8-5); font-weight: 600; letter-spacing: 0.08em;
+  text-align: left; padding: var(--pad-row); white-space: nowrap;
+  border-bottom: 1px solid var(--border-active);
+}
+.atlas-table td {
+  padding: var(--pad-row); vertical-align: top; color: var(--text-main);
+  border-bottom: 1px solid rgba(47, 60, 76, 0.55); line-height: var(--lh-body);
+}
+.atlas-table tbody tr:hover { background: rgba(99, 199, 189, 0.06); }
+.atlas-object-cell { display: flex; align-items: flex-start; gap: var(--gap-xs); min-width: 190px; }
+.atlas-object-icon {
+  width: 28px; height: 28px; flex: 0 0 auto; border: 1px solid var(--border-active);
+  background: #07090c; border-radius: 1px; object-fit: cover;
+}
+.atlas-object-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.atlas-name-btn {
+  background: transparent; border: 0; padding: 0; margin: 0; text-align: left; cursor: pointer;
+  font-family: var(--font-mono); font-size: var(--fs-11); font-weight: 600;
+  color: var(--text-main); line-height: var(--lh-tight);
+}
+.atlas-name-btn:hover { color: var(--amber); text-decoration: underline; }
+.atlas-object-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; line-height: var(--lh-tight); }
+.atlas-type-badge {
+  display: inline-block; font-family: var(--font-mono); font-size: var(--fs-8); font-weight: 600;
+  letter-spacing: 0.06em; padding: 1px 5px; border: 1px solid var(--border-dim);
+  color: var(--text-muted); background: rgba(18, 25, 34, 0.8); white-space: nowrap; line-height: var(--lh-tight);
+}
+.atlas-system {
+  font-size: var(--fs-9); color: var(--text-muted); line-height: var(--lh-tight); overflow-wrap: anywhere;
+}
+.atlas-flight {
+  display: flex; flex-direction: column; gap: 2px; min-width: 165px;
+  font-family: var(--font-mono); font-size: var(--fs-9); line-height: var(--lh-tight);
+}
+.atlas-distance { color: var(--text-main); white-space: nowrap; }
+.atlas-eta { color: var(--text-muted); white-space: nowrap; }
+.atlas-fuel-status { font-size: var(--fs-9); font-weight: 600; line-height: var(--lh-tight); white-space: normal; }
+.atlas-fuel-status.tank { color: var(--sonar); }
+.atlas-fuel-status.transfer { color: var(--amber); }
+.atlas-fuel-status.shortage { color: var(--danger); }
+.atlas-fuel-status.no_engine { color: var(--text-dim); }
+.atlas-fuel-status.unknown { color: var(--text-muted); }
+.atlas-comp { display: flex; flex-direction: column; gap: 3px; min-width: 220px; }
+.atlas-comp-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.atlas-comp-chip {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 5px;
+  border: 1px solid var(--border-dim); background: rgba(18, 25, 34, 0.72);
+  font-size: var(--fs-9); line-height: var(--lh-tight); color: var(--text-main); white-space: nowrap;
+}
+.atlas-comp-chip .inline-icon { width: 16px; height: 16px; margin-right: 0; }
+.atlas-comp-chip b { font-family: var(--font-mono); color: var(--sonar); font-weight: 600; }
+.atlas-comp-more {
+  border: 1px solid var(--border-dim); background: transparent; color: var(--sonar);
+  font-family: var(--font-mono); font-size: var(--fs-8-5); padding: 2px 5px;
+  line-height: var(--lh-tight);
+}
+.atlas-comp-more:hover { border-color: var(--sonar); color: var(--amber); }
+.atlas-composition-fallback {
+  display: inline-block; align-self: flex-start; padding: 1px 4px;
+  font-family: var(--font-mono); font-size: var(--fs-8); letter-spacing: 0.05em;
+  color: var(--amber); border: 1px solid rgba(240, 180, 91, 0.55);
+  background: rgba(240, 180, 91, 0.12); line-height: var(--lh-tight);
+}
+.atlas-comp-empty { color: var(--text-dim); line-height: var(--lh-tight); }
+.atlas-glyph-cell { white-space: nowrap; }
+.atlas-actions { display: flex; flex-direction: column; gap: 4px; min-width: 96px; }
+.atlas-btn-go, .atlas-btn-target {
+  font-family: var(--font-mono); font-size: var(--fs-8-5); letter-spacing: 0.06em;
+  padding: 4px 7px; line-height: var(--lh-tight); white-space: nowrap;
+}
+.atlas-btn-go {
+  border: 1px solid var(--sonar); color: var(--sonar); background: rgba(99, 199, 189, 0.1);
+}
+.atlas-btn-go:hover:not(:disabled) {
+  border-color: var(--amber); color: var(--amber); background: rgba(240, 180, 91, 0.14);
+}
+.atlas-btn-target {
+  border: 1px solid var(--border-active); color: var(--text-main); background: var(--bg-panel-2);
+}
+.atlas-btn-target:hover:not(:disabled) { border-color: var(--amber); color: var(--amber); }
+.atlas-empty {
+  flex: 1 1 auto; display: flex; align-items: center; justify-content: center; text-align: center;
+  padding: var(--pad-panel); border: 1px dashed var(--border-dim); color: var(--text-muted);
+  font-family: var(--font-mono); font-size: var(--fs-10); line-height: var(--lh-body);
+}
+.atlas-error {
+  flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between;
+  gap: var(--gap-xs); flex-wrap: wrap; padding: var(--gap-xs) var(--gap-sm);
+  border: 1px solid rgba(238, 107, 92, 0.6); background: rgba(238, 107, 92, 0.1);
+  color: var(--text-main); font-size: var(--fs-10); line-height: var(--lh-body);
+}

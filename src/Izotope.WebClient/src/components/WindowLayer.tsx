@@ -8,6 +8,7 @@ import { AntennaSwitch } from './AntennaSwitch';
 import { ScannerPanel } from './ScannerPanel';
 import { BroadcastPanel } from './BroadcastPanel';
 import { RadarMapModule } from './RadarMapModule';
+import { AtlasWindow } from './AtlasWindow';
 import { FleetDock } from './FleetDock';
 import { ProtiumSplitter } from './ProtiumSplitter';
 import { CargoPanel } from './CargoPanel';
@@ -26,6 +27,8 @@ function ModuleBody({ id }: { id: ModuleId }) {
   switch (id) {
     case 'map':
       return <RadarMapModule />;
+    case 'atlas':
+      return <div className="module-stack atlas-window-grid"><AtlasWindow /></div>;
     case 'navigation':
       return <div className="module-stack nav-window-grid"><ShipStatusPanel /></div>;
     case 'antenna':

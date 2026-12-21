@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { api } from './api/endpoints';
 import { AuthError, loginWithKey, resolveSession, setApiKey } from './api/client';
-import { ApiError, type AiProgram, type AntennaStatus, type CargoState, type EntityDetails, type FuelState, type OwnedObject, type PlayerMe, type PolarContact, type PolarEcho, type PolarSnapshot, type PolarWave, type PulseResponse, type StopNavigationResponse, type SubstanceRow, type TurnClock, type WorldOverview } from './api/types';
+import { ApiError, type AiProgram, type AntennaStatus, type CargoState, type EntityDetails, type FuelState, type OwnedObject, type PlayerMe, type PolarContact, type PolarEcho, type PolarSnapshot, type PolarWave, type PulseResponse, type RadarDiscoveryItem, type StopNavigationResponse, type SubstanceRow, type TurnClock, type WorldOverview } from './api/types';
 import { PendingTable, type PendingCommand } from './api/pending';
 import { generateIdempotencyKey } from './realtime/idempotency';
 import type { ConnectionStatus, RealtimeEnvelope, TickBundleEnvelope } from './realtime/signalr';
@@ -171,6 +171,9 @@ export interface AppState {
   antenna: AntennaStatus | null;
   entityDetails: EntityDetails | null;
   substancesById: Record<string, SubstanceRow>;
+  discoveries: RadarDiscoveryItem[];
+  discoveriesLoading: boolean;
+  discoveriesError: string | null;
   events: LogLine[];
   liveLines: LogLine[];
   highlightGlyph: string | null;
@@ -207,6 +210,7 @@ export interface AppState {
   refreshCargo: () => Promise<void>;
   refreshAntenna: () => Promise<void>;
   refreshEntityDetails: () => Promise<void>;
+  refreshDiscoveries: () => Promise<void>;
   loadSubstances: () => Promise<void>;
   loadEvents: () => Promise<void>;
   selectEntity: (id: string) => Promise<void>;
@@ -276,6 +280,7 @@ function payloadString(payload: Record<string, unknown>, key: string): string | 
 
 let liveCounter = 0;
 let radarRequestSeq = 0;
+let discoveriesRequestSeq = 0;
 const recentComms = new Map<string, number>();
 
 function isDuplicateComms(payload: Record<string, unknown>): boolean {
@@ -353,6 +358,9 @@ export const useAppStore = create<AppState>()((set, get) => {
     antenna: null,
     entityDetails: null,
     substancesById: {},
+    discoveries: [],
+    discoveriesLoading: false,
+    discoveriesError: null,
     events: [],
     liveLines: [],
     highlightGlyph: null,
@@ -421,7 +429,7 @@ export const useAppStore = create<AppState>()((set, get) => {
         sessionError: 'Введите API-ключ игрока.',
         connectionStatus: 'offline',
         radar: null, fuel: null, cargo: null, antenna: null, objects: [], events: [], liveLines: [],
-        scanSession: null,
+        scanSession: null, discoveries: [], discoveriesLoading: false, discoveriesError: null,
       });
     },
 
@@ -444,6 +452,7 @@ export const useAppStore = create<AppState>()((set, get) => {
           get().refreshCargo(),
           get().refreshAntenna(),
           get().refreshEntityDetails(),
+          get().refreshDiscoveries(),
         ]);
       }
       set({ lastSyncAt: Date.now() });
@@ -603,6 +612,29 @@ export const useAppStore = create<AppState>()((set, get) => {
       }
     },
 
+    refreshDiscoveries: async () => {
+      const id = get().selectedEntityId;
+      if (!id) {
+        discoveriesRequestSeq += 1;
+        set({ discoveries: [], discoveriesLoading: false, discoveriesError: null });
+        return;
+      }
+      const seq = ++discoveriesRequestSeq;
+      set({ discoveriesLoading: true, discoveriesError: null });
+      try {
+        const data = await api.discoveries(id);
+        if (get().selectedEntityId !== id || seq !== discoveriesRequestSeq) return;
+        set({
+          discoveries: Array.isArray(data?.discoveries) ? data.discoveries : [],
+          discoveriesLoading: false,
+          discoveriesError: null,
+        });
+      } catch {
+        if (get().selectedEntityId !== id || seq !== discoveriesRequestSeq) return;
+        set({ discoveriesLoading: false, discoveriesError: 'Не удалось загрузить атлас' });
+      }
+    },
+
     loadEvents: async () => {
       try {
         const rows = await api.events(200);
@@ -640,12 +672,14 @@ export const useAppStore = create<AppState>()((set, get) => {
 
     selectEntity: async (id) => {
       radarRequestSeq += 1;
+      discoveriesRequestSeq += 1;
       set({
         selectedEntityId: id,
         radar: null, fuel: null, cargo: null, antenna: null, entityDetails: null,
         highlightGlyph: null,
         activeTarget: null,
         scanSession: null,
+        discoveries: [], discoveriesLoading: false, discoveriesError: null,
       });
       await Promise.allSettled([
         get().refreshRadar(),
@@ -653,6 +687,7 @@ export const useAppStore = create<AppState>()((set, get) => {
         get().refreshCargo(),
         get().refreshAntenna(),
         get().refreshEntityDetails(),
+        get().refreshDiscoveries(),
       ]);
     },
 
@@ -661,16 +696,22 @@ export const useAppStore = create<AppState>()((set, get) => {
     setGlyphDraft: (glyph) => set({ glyphDraft: glyph }),
     setOverlay: (overlay) => set({ overlay }),
 
-    toggleModule: (id) => set((state) => {
-      const windows = toggleWindow(state.windows, id, state.windowsViewport);
-      saveWindows(windows);
-      return id === 'ether' && windows.ether.open ? { windows, unreadEther: 0 } : { windows };
-    }),
-    openModule: (id) => set((state) => {
-      const windows = openWindow(state.windows, id, state.windowsViewport);
-      saveWindows(windows);
-      return id === 'ether' && windows.ether.open ? { windows, unreadEther: 0 } : { windows };
-    }),
+    toggleModule: (id) => {
+      set((state) => {
+        const windows = toggleWindow(state.windows, id, state.windowsViewport);
+        saveWindows(windows);
+        return id === 'ether' && windows.ether.open ? { windows, unreadEther: 0 } : { windows };
+      });
+      if (id === 'atlas' && get().windows.atlas.open) void get().refreshDiscoveries();
+    },
+    openModule: (id) => {
+      set((state) => {
+        const windows = openWindow(state.windows, id, state.windowsViewport);
+        saveWindows(windows);
+        return id === 'ether' && windows.ether.open ? { windows, unreadEther: 0 } : { windows };
+      });
+      if (id === 'atlas') void get().refreshDiscoveries();
+    },
     closeModule: (id) => set((state) => {
       const windows = closeWindow(state.windows, id);
       saveWindows(windows);
@@ -1205,6 +1246,7 @@ export const useAppStore = create<AppState>()((set, get) => {
               });
             }
           }
+          if (payload.charted) void get().refreshDiscoveries();
           void get().refreshRadar();
           break;
         }

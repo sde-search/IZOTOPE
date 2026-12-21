@@ -163,6 +163,32 @@ export interface RadarContactCargo {
   items: RadarContactCargoItem[];
 }
 
+export interface RadarDiscoveryItem {
+  entityId: string;
+  name: string;
+  kind: string;
+  glyph: string;
+  distance: number;
+  bearingDeg: number;
+  primaryColor?: string | null;
+  accentColor?: string | null;
+  hasRings?: boolean;
+  discoveredAtUtc?: string | null;
+  lastScannedAtUtc?: string | null;
+  totalMass: string;
+  tiers: number[];
+  composition: RadarContactSubstance[];
+  compositionSource: string;
+  systemEntityId?: string | null;
+  systemName?: string | null;
+}
+
+export interface RadarDiscoveriesResponse {
+  discoveries: RadarDiscoveryItem[];
+  entityId?: string;
+  serverUtc?: string;
+}
+
 export interface RadarContactDetails {
   entityId: string;
   glyph: string;

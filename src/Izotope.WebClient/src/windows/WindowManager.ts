@@ -1,5 +1,6 @@
 export const MODULE_DEFS = [
   { id: 'map', title: 'КАРТА', buttonTitle: 'КАРТА' },
+  { id: 'atlas', title: 'АТЛАС', buttonTitle: 'АТЛАС' },
   { id: 'navigation', title: 'НАВИГАЦИЯ', buttonTitle: 'НАВИГ.' },
   { id: 'antenna', title: 'АНТЕННА', buttonTitle: 'АНТ.' },
   { id: 'scanner', title: 'СКАНЕР', buttonTitle: 'СКАНЕР' },
@@ -54,6 +55,7 @@ export function clampWindowScale(value: unknown): number {
 /** Минимальные размеры конкретного модуля: кнопка − не даёт сжать окно ниже. */
 const MIN_SIZES: Record<ModuleId, { width: number; height: number }> = {
   map: { width: 480, height: 340 },
+  atlas: { width: 700, height: 420 },
   navigation: { width: 560, height: 360 },
   antenna: { width: 360, height: 260 },
   scanner: { width: 360, height: 300 },
@@ -107,6 +109,15 @@ export function defaultWindows(viewport: Viewport): WindowLayout {
   const mapX = left + navWidth + 12;
   const raw: WindowLayout = {
     map: { open: true, x: mapX, y: top, width: Math.max(480, vw - mapX - left), height: Math.max(340, vh - top - left), zIndex: 1, scale: 1 },
+    atlas: {
+      open: false,
+      x: Math.max(left, Math.round((vw - 960) / 2)),
+      y: Math.max(top, Math.round((vh - 620) / 2)),
+      width: 960,
+      height: 620,
+      zIndex: 15,
+      scale: 1,
+    },
     navigation: { open: true, x: left, y: top, width: navWidth, height: 360, zIndex: 2, scale: 1 },
     antenna: { open: true, x: left, y: top + 360 + 8, width: 360, height: 280, zIndex: 3, scale: 1 },
     scanner: { open: false, x: Math.max(left, vw - 592), y: Math.max(top, vh - 452), width: 580, height: 440, zIndex: 4, scale: 1 },

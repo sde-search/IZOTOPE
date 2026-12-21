@@ -37,8 +37,15 @@ function overlap(a: { x: number; y: number; width: number; height: number }, b: 
 describe('WindowManager', () => {
   it('opens map, compact navigation and antenna by default without overlap', () => {
     const layout = defaultWindows(viewport);
-    expect(MODULE_DEFS).toHaveLength(14);
+    expect(MODULE_DEFS).toHaveLength(15);
     expect(layout.map.open).toBe(true);
+    expect(layout.atlas.open).toBe(false);
+    expect(layout.atlas.width).toBe(960);
+    expect(layout.atlas.height).toBe(620);
+    expect(layout.atlas.x).toBe(240);
+    expect(layout.atlas.y).toBe(140);
+    expect(layout.atlas.zIndex).toBe(15);
+    expect(minWindowSize('atlas')).toEqual({ width: 700, height: 420 });
     expect(layout.navigation.open).toBe(true);
     expect(layout.antenna.open).toBe(true);
     expect(layout.scanner.open).toBe(false);
@@ -189,6 +196,13 @@ describe('WindowManager', () => {
     const restored = loadWindows(viewport);
     expect(restored.cargo).toMatchObject({ open: true, x: 123, y: 234 });
     expect(restored.navigation.open).toBe(true);
+
+    layout = openWindow(layout, 'atlas', viewport);
+    layout = moveWindow(layout, 'atlas', 100, 150, viewport);
+    saveWindows(layout);
+    const restoredAtlas = loadWindows(viewport);
+    expect(restoredAtlas.atlas).toMatchObject({ open: true, x: 100, y: 150, width: 960, height: 620 });
+    expect(restoredAtlas.cargo).toMatchObject({ open: true, x: 123, y: 234 });
   });
 
   it('migrates only open flags from izo_windows_v1 and uses new defaults', () => {
@@ -213,9 +227,19 @@ describe('WindowManager', () => {
     expect(partial.navigation.y).toBe(TOPBAR_HEIGHT);
     expect(partial.cargo.x).toBeGreaterThanOrEqual(0);
     expect(partial.fleet.open).toBe(false);
+    expect(partial.atlas).toMatchObject({ open: false, width: 960, height: 620 });
     localStorage.setItem(WINDOW_STORAGE_KEY, JSON.stringify({ scanner: { open: false, x: 10, y: 500, width: 400, height: 300, zIndex: 3 } }));
     const restored = loadWindows(viewport);
     expect(restored.scanner).toMatchObject({ open: false, x: 10, y: 500, width: 400, height: 300, zIndex: 3 });
+    expect(restored.atlas).toMatchObject({ open: false, width: 960, height: 620 });
+
+    const withAtlas = parseWindows(JSON.stringify({
+      ...defaultWindows(viewport),
+      navigation: { open: true, x: 30, y: 70, width: 700, height: 500, zIndex: 4, scale: 1 },
+      atlas: { open: true, x: 100, y: 80, width: 900, height: 560, zIndex: 20, scale: 1.1 },
+    }), viewport);
+    expect(withAtlas.atlas).toMatchObject({ open: true, x: 100, y: 80, width: 900, height: 560, zIndex: 20, scale: 1.1 });
+    expect(withAtlas.navigation).toMatchObject({ open: true, x: 30, y: 70, width: 700, height: 500, zIndex: 4 });
   });
 
   it('clamps oversized window to tiny viewport', () => {
