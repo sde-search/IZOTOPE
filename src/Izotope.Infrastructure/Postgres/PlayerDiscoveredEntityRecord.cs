@@ -10,4 +10,7 @@ public sealed class PlayerDiscoveredEntityRecord
     public long TargetX { get; init; }
     public long TargetY { get; init; }
     public DateTimeOffset DiscoveredAtUtc { get; init; }
+    public string? DisplayName { get; init; }
+    public string? CompositionSnapshotJson { get; init; }
+    public DateTimeOffset? LastScannedAtUtc { get; init; }
 }

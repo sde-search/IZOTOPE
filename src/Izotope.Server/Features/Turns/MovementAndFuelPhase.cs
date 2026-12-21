@@ -298,9 +298,12 @@ public sealed class MovementAndFuelPhase : IServerTurnPhase
             if (EntityTemplates.HasCapability(entity.TemplateName, EntityCapabilities.CanMove))
                 continue;
             var glyph = _codec.EncodeStable(entity.X, entity.Y);
+            var snapshotJson = RadarCompositionSnapshotBuilder.BuildSnapshotJson(entity);
+            var displayName = string.IsNullOrWhiteSpace(entity.DisplayName) ? null : entity.DisplayName;
             await _discoveryRepo.RecordIfStaticAsync(
                 playerId.Value, entity.Id, entity.TemplateName,
-                entity.X, entity.Y, glyph, ct);
+                entity.X, entity.Y, glyph,
+                displayName, snapshotJson, DateTimeOffset.UtcNow, ct);
         }
     }
 

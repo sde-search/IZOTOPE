@@ -1,6 +1,7 @@
 using Izotope.Core.Blueprints;
 using Izotope.Core.Constants;
 using Izotope.Core.Simulation;
+using Izotope.Core.Storage;
 using Izotope.Infrastructure.Glyphs;
 using Izotope.Infrastructure.Postgres;
 using Izotope.Server.Realtime;
@@ -285,6 +286,22 @@ public sealed class SignalWaveTickHandler : IServerTurnPhase
         CancellationToken ct)
     {
         var arrived = await _waveRepo!.PopArrivedEchoesAsync(currentTurn, nowUtc, ct);
+        var discoveredEntities = new Dictionary<long, WorldEntityRecord>();
+        if (_worldRepo != null && _discoveryRepo != null)
+        {
+            var staticIds = arrived
+                .Where(e => !EntityTemplates.HasCapability(e.TargetTemplate, EntityCapabilities.CanMove))
+                .Select(e => e.TargetEntityId)
+                .Where(id => id > 0)
+                .Distinct()
+                .ToList();
+            if (staticIds.Count > 0)
+            {
+                foreach (var entity in await _worldRepo.GetEntitiesWithSlotsByIdsAsync(staticIds, ct))
+                    discoveredEntities[entity.Id] = entity;
+            }
+        }
+
         foreach (var echo in arrived)
         {
             var isNew = _exploredRepo != null
@@ -298,11 +315,19 @@ public sealed class SignalWaveTickHandler : IServerTurnPhase
                 if (_discoveryRepo != null
                     && !EntityTemplates.HasCapability(echo.TargetTemplate, EntityCapabilities.CanMove))
                 {
+                    discoveredEntities.TryGetValue(echo.TargetEntityId, out var entity);
+                    var snapshotJson = entity != null
+                        ? RadarCompositionSnapshotBuilder.BuildSnapshotJson(entity)
+                        : null;
+                    var displayName = string.IsNullOrWhiteSpace(entity?.DisplayName)
+                        ? null
+                        : entity!.DisplayName;
                     var alreadyKnown = await _discoveryRepo.GetAsync(
                         echo.SenderPlayerId, echo.TargetEntityId, ct) != null;
                     charted = await _discoveryRepo.RecordIfStaticAsync(
                         echo.SenderPlayerId, echo.TargetEntityId, echo.TargetTemplate,
-                        echo.TargetX, echo.TargetY, glyph, ct);
+                        echo.TargetX, echo.TargetY, glyph,
+                        displayName, snapshotJson, nowUtc, ct);
                     if (charted)
                         discoveryStatus = alreadyKnown ? "repeat" : "new";
                 }

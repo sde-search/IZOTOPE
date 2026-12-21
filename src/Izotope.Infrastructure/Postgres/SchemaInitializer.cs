@@ -204,6 +204,13 @@ public sealed class SchemaInitializer
                 PRIMARY KEY (player_id, entity_id)
             );
 
+            ALTER TABLE player_discovered_entities
+                ADD COLUMN IF NOT EXISTS display_name TEXT NULL;
+            ALTER TABLE player_discovered_entities
+                ADD COLUMN IF NOT EXISTS composition_snapshot_json JSONB NULL;
+            ALTER TABLE player_discovered_entities
+                ADD COLUMN IF NOT EXISTS last_scanned_at_utc TIMESTAMPTZ NULL;
+
             CREATE TABLE IF NOT EXISTS sim_accumulators (
                 entity_id   BIGINT      PRIMARY KEY,
                 state_json  JSONB       NOT NULL DEFAULT '{}'::jsonb,
