@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type SyntheticEvent } from 'react';
 import { api } from '../api/endpoints';
 import type { FuelState, PolarObserver, RadarContactDetails } from '../api/types';
 import type { RadarTarget } from '../radar/radarTypes';
@@ -88,6 +88,11 @@ export function RadarTargetCard({ target, observer, fuel, busy = false, onCourse
     return BigInt(Math.max(0, Math.ceil((arrival - (now + timeOffsetMs)) / 1000)));
   }, [navigation?.inTransit, navigation?.estimatedArrivalUtc, now, timeOffsetMs]);
 
+  const isSelf = Boolean(
+    target.entityId
+    && (observer?.entityId === target.entityId || (!observer && target.source === 'own')),
+  );
+  const stopPropagation = (event: SyntheticEvent) => event.stopPropagation();
   const source = details?.source ?? target.source ?? (target.kind === 'echo' ? 'echo' : 'passive');
   const kindLabel = details?.kind ?? target.label;
   const name = details?.name || kindLabel || 'Объект';
@@ -101,7 +106,14 @@ export function RadarTargetCard({ target, observer, fuel, busy = false, onCourse
       : { label: 'СТОЯНКА', tone: '' };
 
   return (
-    <div className="radar-target-card rich">
+    <div
+      className="radar-target-card rich"
+      onPointerDown={stopPropagation}
+      onPointerMove={stopPropagation}
+      onPointerUp={stopPropagation}
+      onClick={stopPropagation}
+      onWheel={stopPropagation}
+    >
       <div className="card-head">
         <span>{target.kind === 'echo' ? 'ЭХО' : 'ЦЕЛЬ'}</span>
         <button className="icon-btn" onClick={onClose}>×</button>
@@ -114,7 +126,7 @@ export function RadarTargetCard({ target, observer, fuel, busy = false, onCourse
         <div className="target-identity-text">
           <b className="target-name">{name}</b>
           <div className="target-glyph-line">
-            <GlyphTag glyph={target.glyph} onSetCourse={(glyph) => onCourse(glyph)} />
+            <GlyphTag glyph={target.glyph} onSetCourse={isSelf ? undefined : onCourse} />
           </div>
         </div>
       </div>
@@ -153,21 +165,25 @@ export function RadarTargetCard({ target, observer, fuel, busy = false, onCourse
         </div>
       )}
 
-      <div className="target-primary">
-        <div className="target-eta-row">
-          <span className="metric-label">ВРЕМЯ ПОЛЁТА</span>
-          <b className="target-eta">{formatEta(etaSeconds)}</b>
+      {isSelf ? (
+        <div className="target-self-note">Активный объект</div>
+      ) : (
+        <div className="target-primary">
+          <div className="target-eta-row">
+            <span className="metric-label">ВРЕМЯ ПОЛЁТА</span>
+            <b className="target-eta">{formatEta(etaSeconds)}</b>
+          </div>
+          <div className="target-fuel-row">
+            <span title={`${formatExact(fuelPlan.needed)} Protium 101`}>
+              Топливо {formatUInt128(fuelPlan.needed)} <SubstanceName ledgerId={101} fallbackName="Protium" showId />
+            </span>
+            <b className={`target-fuel-status ${fuelPlan.status}`}>{fuelPlan.text}</b>
+          </div>
+          <div className="target-secondary">
+            {formatBearingDistance(distance, bearingDeg, speedUnit)}
+          </div>
         </div>
-        <div className="target-fuel-row">
-          <span title={`${formatExact(fuelPlan.needed)} Protium 101`}>
-            Топливо {formatUInt128(fuelPlan.needed)} <SubstanceName ledgerId={101} fallbackName="Protium" showId />
-          </span>
-          <b className={`target-fuel-status ${fuelPlan.status}`}>{fuelPlan.text}</b>
-        </div>
-        <div className="target-secondary">
-          {formatBearingDistance(distance, bearingDeg, speedUnit)}
-        </div>
-      </div>
+      )}
 
       <div className="target-meta">
         <div className="kv-row"><span>Тип</span><b>{kindLabel}</b></div>
@@ -276,8 +292,7 @@ export function RadarTargetCard({ target, observer, fuel, busy = false, onCourse
             aria-expanded={open.composition}
             onClick={() => toggle('composition')}
           >
-            <span>{open.composition ? '▾' : '▸'} СОСТАВ · {composition.length}</span>
-            <span className="target-spoiler-summary">разведан</span>
+            <span>{open.composition ? '▾' : '▸'} СОСТАВ</span>
           </button>
           {open.composition && (
             <div className="target-spoiler-body target-composition">
@@ -305,11 +320,13 @@ export function RadarTargetCard({ target, observer, fuel, busy = false, onCourse
         <div className="hint">Загрузка состава…</div>
       )}
 
-      <button
-        className="btn primary full"
-        disabled={busy}
-        onClick={() => onCourse(target.glyph)}
-      >ПРОЛОЖИТЬ КУРС</button>
+      {!isSelf && (
+        <button
+          className="btn primary full"
+          disabled={busy}
+          onClick={() => onCourse(target.glyph)}
+        >ПРОЛОЖИТЬ КУРС</button>
+      )}
     </div>
   );
 }

@@ -58,6 +58,38 @@ describe('FleetDock flight badges', () => {
   });
 });
 
+describe('FleetDock target selection', () => {
+  it('clicking a fleet object selects it and opens its radar target card', async () => {
+    useAppStore.setState({
+      objects: [
+        object('33720', 'SHP-26XR', false),
+        object('34062', 'SHP-Добытчик', false, {
+          displayName: 'SHP-Добытчик (борт)', templateName: 'PlayerShip', hasMining: true,
+        }),
+      ],
+      selectedEntityId: '33720',
+      activeTarget: null,
+      radar: null,
+    });
+    await act(async () => { root!.render(<FleetDock />); });
+    await act(async () => { await Promise.resolve(); });
+    const items = Array.from(container!.querySelectorAll<HTMLButtonElement>('.fleet-item'));
+    await act(async () => { items[1].click(); });
+    await act(async () => { await Promise.resolve(); });
+    const state = useAppStore.getState();
+    expect(state.selectedEntityId).toBe('34062');
+    expect(state.activeTarget).toMatchObject({
+      kind: 'contact',
+      entityId: '34062',
+      glyph: 'glyph-34062',
+      label: 'SHP-Добытчик (борт)',
+      source: 'own',
+      bearingDeg: 0,
+      distance: 0,
+    });
+  });
+});
+
 describe('RadarObserverHud calm statuses', () => {
   it('shows СТОЯНКА instead of ДРЕЙФ for idle object with empty tank', async () => {
     useAppStore.setState({ objects: [] });

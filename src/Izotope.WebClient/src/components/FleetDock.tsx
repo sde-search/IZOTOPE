@@ -17,6 +17,7 @@ export function FleetDock() {
   const objects = useAppStore((s) => s.objects);
   const selectedEntityId = useAppStore((s) => s.selectedEntityId);
   const selectEntity = useAppStore((s) => s.selectEntity);
+  const setActiveTarget = useAppStore((s) => s.setActiveTarget);
   const radar = useAppStore((s) => s.radar);
   const mechanicVersion = useAppStore((s) => s.mechanicVersion);
   const [badges, setBadges] = useState<Record<string, LiveBadges>>({});
@@ -77,7 +78,18 @@ export function FleetDock() {
             <button
               key={obj.id}
               className={`fleet-item ${selected ? 'selected' : ''}`}
-              onClick={() => void selectEntity(obj.id)}
+              onClick={() => {
+                void selectEntity(obj.id);
+                setActiveTarget({
+                  kind: 'contact',
+                  entityId: obj.id,
+                  glyph: obj.glyph,
+                  bearingDeg: 0,
+                  distance: 0,
+                  label: obj.displayName || obj.name || obj.templateName,
+                  source: 'own',
+                });
+              }}
               title={`${obj.name} · ${obj.templateName} · ${obj.blueprintId ?? '—'}`}
             >
               <div className="fleet-head">

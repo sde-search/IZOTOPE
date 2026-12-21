@@ -73,6 +73,9 @@ export function GlyphTag({ glyph, className = '', onSetCourse, onInsertDraft }: 
       role="menu"
       style={{ left: position.left, top: position.top }}
       onPointerDown={(event) => event.stopPropagation()}
+      onPointerMove={(event) => event.stopPropagation()}
+      onPointerUp={(event) => event.stopPropagation()}
+      onWheel={(event) => event.stopPropagation()}
       onClick={(event) => event.stopPropagation()}
     >
       <div className="glyph-menu-full mono">{glyph}</div>
@@ -110,6 +113,9 @@ export function GlyphTag({ glyph, className = '', onSetCourse, onInsertDraft }: 
         className={`glyph-tag ${className}`.trim()}
         title={glyph}
         onPointerDown={(event) => event.stopPropagation()}
+        onPointerMove={(event) => event.stopPropagation()}
+        onPointerUp={(event) => event.stopPropagation()}
+        onWheel={(event) => event.stopPropagation()}
         onClick={(event) => { event.stopPropagation(); openMenu(); }}
         onKeyDown={(event) => {
           if (event.key === 'Enter' || event.key === ' ') {

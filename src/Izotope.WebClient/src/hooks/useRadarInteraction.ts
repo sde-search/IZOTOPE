@@ -22,7 +22,7 @@ interface Options {
   onPan: (pan: PanOffset) => void;
   mode: InteractionMode;
   busy: boolean;
-  setTarget: Dispatch<SetStateAction<RadarTarget | null>>;
+  setTarget: (target: RadarTarget | null) => void;
   setDrag: Dispatch<SetStateAction<RadarDragState | null>>;
   setHover: Dispatch<SetStateAction<{ glyph: string; x: number; y: number } | null>>;
   hoverRef: MutableRefObject<{ glyph: string; x: number; y: number } | null>;
@@ -89,6 +89,14 @@ export function useRadarInteraction(options: Options) {
   };
 
   const onPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    const targetEl = event.target as Element | null;
+    if (
+      targetEl
+      && typeof targetEl.closest === 'function'
+      && targetEl.closest('button, a, input, select, textarea, .radar-target-card, .radar-observer, .substance-tooltip, .glyph-menu, .floating-window')
+    ) {
+      return;
+    }
     if (event.button === 2) {
       event.preventDefault();
       event.stopPropagation();
@@ -126,7 +134,7 @@ export function useRadarInteraction(options: Options) {
     const speed = snap?.observer.maxSpeed ?? 0;
     const distance = pointerToWorldDistance(point.x - cx, point.y - cy, scale);
     const next: RadarDragState = {
-      mode: 'course', startX: cx, startY: cy, x: point.x, y: point.y,
+      mode: 'course', startX: point.x, startY: point.y, x: point.x, y: point.y,
       bearingDeg: bearing, hours: hoursFromDrag(distance, speed),
     };
     dragRef.current = next;
@@ -134,6 +142,14 @@ export function useRadarInteraction(options: Options) {
   };
 
   const onPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    const targetEl = event.target as Element | null;
+    if (
+      targetEl
+      && typeof targetEl.closest === 'function'
+      && targetEl.closest('button, a, input, select, textarea, .radar-target-card, .radar-observer, .substance-tooltip, .glyph-menu, .floating-window')
+    ) {
+      return;
+    }
     const panDrag = panDragRef.current;
     if (panDrag) {
       onPan(panByDrag(panDrag.startPan, event.clientX - panDrag.startX, event.clientY - panDrag.startY));

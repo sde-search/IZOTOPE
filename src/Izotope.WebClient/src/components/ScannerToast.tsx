@@ -6,7 +6,7 @@ import { GlyphTag } from './GlyphTag';
 
 function ToastCard({ alert }: { alert: EchoAlert }) {
   const dismiss = useAppStore((s) => s.dismissEchoAlert);
-  const openRadarTarget = useAppStore((s) => s.openRadarTarget);
+  const setActiveTarget = useAppStore((s) => s.setActiveTarget);
 
   useEffect(() => {
     const timer = setTimeout(() => dismiss(alert.id), 7000);
@@ -14,7 +14,7 @@ function ToastCard({ alert }: { alert: EchoAlert }) {
   }, [alert.id, dismiss]);
 
   const openTarget = () => {
-    openRadarTarget({
+    setActiveTarget({
       kind: alert.charted && alert.entityId ? 'contact' : 'echo',
       echoId: alert.echoId,
       entityId: alert.entityId,
@@ -33,7 +33,7 @@ function ToastCard({ alert }: { alert: EchoAlert }) {
       )}
       <div className="scanner-toast-text">
         <b>{echoAlertSummary(alert)}</b>
-        <span className="mono"><GlyphTag glyph={alert.glyph} onSetCourse={(glyph) => openRadarTarget({
+        <span className="mono"><GlyphTag glyph={alert.glyph} onSetCourse={(glyph) => setActiveTarget({
           kind: alert.charted && alert.entityId ? 'contact' : 'echo',
           echoId: alert.echoId,
           entityId: alert.entityId,

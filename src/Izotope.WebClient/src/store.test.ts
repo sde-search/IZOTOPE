@@ -199,7 +199,7 @@ describe('echo fixation alerts and unread ether', () => {
       liveLines: [],
       echoAlerts: [],
       unreadEther: 0,
-      pendingTarget: null,
+      activeTarget: null,
       windows: { ...useAppStore.getState().windows, ether: { ...useAppStore.getState().windows.ether, open: false } },
     });
   });
@@ -249,8 +249,13 @@ describe('echo fixation alerts and unread ether', () => {
       kind: 'contact', entityId: '40040', glyph: 'g-planet-40',
       bearingDeg: 42, distance: 1000, label: 'RockyPlanet', source: 'charted',
     });
-    expect(useAppStore.getState().pendingTarget?.glyph).toBe('g-planet-40');
+    expect(useAppStore.getState().activeTarget?.glyph).toBe('g-planet-40');
     expect(useAppStore.getState().highlightGlyph).toBe('g-planet-40');
+
+    expect(useAppStore.getState().highlightGlyph).toBe('g-planet-40');
+    useAppStore.getState().closeActiveTarget();
+    expect(useAppStore.getState().activeTarget).toBeNull();
+    expect(useAppStore.getState().highlightGlyph).toBeNull();
 
     useAppStore.getState().dismissEchoAlert(useAppStore.getState().echoAlerts[0].id);
     expect(useAppStore.getState().echoAlerts).toHaveLength(0);

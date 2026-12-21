@@ -91,7 +91,7 @@ export interface AppState {
   scannerAimDeg: number;
   echoAlerts: EchoAlert[];
   unreadEther: number;
-  pendingTarget: RadarTarget | null;
+  activeTarget: RadarTarget | null;
   mechanicVersion: number;
   audioCue: AudioCue | null;
   soundMuted: boolean;
@@ -132,8 +132,9 @@ export interface AppState {
   setScannerAimDeg: (deg: number) => void;
   dismissEchoAlert: (id: string) => void;
   markEtherRead: () => void;
+  setActiveTarget: (target: RadarTarget | null) => void;
+  closeActiveTarget: () => void;
   openRadarTarget: (target: RadarTarget) => void;
-  clearPendingTarget: () => void;
   syncWindowsViewport: () => void;
   resetModules: () => void;
   syncPending: () => void;
@@ -262,7 +263,7 @@ export const useAppStore = create<AppState>()((set, get) => {
     scannerAimDeg: 0,
     echoAlerts: [],
     unreadEther: 0,
-    pendingTarget: null,
+    activeTarget: null,
     mechanicVersion: 0,
     audioCue: null,
     soundMuted: (() => {
@@ -474,6 +475,7 @@ export const useAppStore = create<AppState>()((set, get) => {
         selectedEntityId: id,
         radar: null, fuel: null, cargo: null, antenna: null, entityDetails: null,
         highlightGlyph: null,
+        activeTarget: null,
       });
       await Promise.allSettled([
         get().refreshRadar(),
@@ -536,8 +538,16 @@ export const useAppStore = create<AppState>()((set, get) => {
       echoAlerts: state.echoAlerts.filter((item) => item.id !== id),
     })),
     markEtherRead: () => set({ unreadEther: 0 }),
-    openRadarTarget: (target) => set({ pendingTarget: target, highlightGlyph: target.glyph }),
-    clearPendingTarget: () => set({ pendingTarget: null }),
+    setActiveTarget: (target) => set(
+      target ? { activeTarget: target, highlightGlyph: target.glyph } : { activeTarget: null },
+    ),
+    closeActiveTarget: () => set((state) => ({
+      activeTarget: null,
+      highlightGlyph: state.activeTarget && state.highlightGlyph === state.activeTarget.glyph
+        ? null
+        : state.highlightGlyph,
+    })),
+    openRadarTarget: (target) => set({ activeTarget: target, highlightGlyph: target.glyph }),
     syncWindowsViewport: () => set((state) => {
       const viewport = resolveViewport();
       const windows = clampAllWindows(state.windows, viewport);
