@@ -11,6 +11,8 @@ import {
   planFlightFuel,
   prepareComposition,
 } from '../radar/contactMath';
+import { SubstanceName } from './SubstanceName';
+import { GlyphTag } from './GlyphTag';
 
 interface Props {
   target: RadarTarget;
@@ -66,7 +68,7 @@ export function RadarTargetCard({ target, observer, fuel, busy = false, onCourse
         {target.entityId && (
           <img className="target-entity-icon pixelated" src={entityIconUrl(target.entityId)} width={36} height={36} alt="" />
         )}
-        <div className="glyph large">{target.glyph}</div>
+        <div className="glyph large"><GlyphTag glyph={target.glyph} onSetCourse={(glyph) => onCourse(glyph)} /></div>
       </div>
 
       <div className="target-primary">
@@ -76,7 +78,7 @@ export function RadarTargetCard({ target, observer, fuel, busy = false, onCourse
         </div>
         <div className="target-fuel-row">
           <span title={`${formatExact(fuelPlan.needed)} Protium 101`}>
-            Топливо {formatUInt128(fuelPlan.needed)} Protium 101
+            Топливо {formatUInt128(fuelPlan.needed)} <SubstanceName ledgerId={101} fallbackName="Protium" showId />
           </span>
           <b className={`target-fuel-status ${fuelPlan.status}`}>{fuelPlan.text}</b>
         </div>
@@ -116,11 +118,11 @@ export function RadarTargetCard({ target, observer, fuel, busy = false, onCourse
         <div className="target-composition">
           <div className="target-composition-head">СОСТАВ · {composition.length}</div>
           {composition.map((row) => (
-            <div className="target-comp-row" key={row.substanceId} title={`${row.name}: ${row.amountExact}`}>
+            <div className="target-comp-row" key={row.substanceId}>
               <div className="target-comp-line">
                 <img className="inline-icon pixelated" src={substanceIconUrl(row.substanceId)} width={18} height={18} alt="" />
                 <span className="mini-tag dim">{row.tierLabel}</span>
-                <span className="target-comp-name">{row.name}</span>
+                <SubstanceName ledgerId={row.substanceId} fallbackName={row.name} className="target-comp-name" />
                 <span className="target-comp-share">{row.sharePercent}</span>
               </div>
               <div className="target-comp-bar">

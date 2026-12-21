@@ -2,10 +2,11 @@ import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api/endpoints';
 import type {
   BlueprintMaterialRow, EntityDetails, PropertyCatalogItem, ShipBlueprintNode,
-  SubstanceRow,
 } from '../api/types';
 import { formatExact, formatUInt128, parseBigInt } from '../realtime/bigint';
 import { substanceIconUrl } from '../api/icons';
+import { useAppStore } from '../store';
+import { SubstanceName } from './SubstanceName';
 
 interface Cell {
   id: string;
@@ -41,7 +42,8 @@ export function BlueprintMatrix({ entityId, isShip }: { entityId: string; isShip
   const [entity, setEntity] = useState<EntityDetails | null>(null);
   const [properties, setProperties] = useState<PropertyCatalogItem[]>([]);
   const [materials, setMaterials] = useState<BlueprintMaterialRow[]>([]);
-  const [substances, setSubstances] = useState<SubstanceRow[]>([]);
+  const substancesById = useAppStore((s) => s.substancesById);
+  const loadSubstances = useAppStore((s) => s.loadSubstances);
   const [hover, setHover] = useState<string | null>(null);
   const [pinned, setPinned] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -52,19 +54,18 @@ export function BlueprintMatrix({ entityId, isShip }: { entityId: string; isShip
     const load = async () => {
       setLoading(true);
       setError('');
-      const [entityRes, propsRes, matsRes, subsRes, shipRes] = await Promise.allSettled([
+      const [entityRes, propsRes, matsRes, shipRes] = await Promise.allSettled([
         api.entity(entityId),
         api.properties(),
         api.blueprintMaterials(),
-        api.substances(),
         isShip ? api.shipBlueprint() : Promise.resolve(null),
       ]);
+      void loadSubstances();
       if (cancelled) return;
       const details = entityRes.status === 'fulfilled' ? entityRes.value : null;
       setEntity(details);
       setProperties(propsRes.status === 'fulfilled' ? propsRes.value.properties : []);
       setMaterials(matsRes.status === 'fulfilled' ? matsRes.value : []);
-      setSubstances(subsRes.status === 'fulfilled' ? subsRes.value.substances : []);
       const shipCells = shipRes.status === 'fulfilled' && shipRes.value
         ? flattenBlueprint(shipRes.value)
         : [];
@@ -87,14 +88,14 @@ export function BlueprintMatrix({ entityId, isShip }: { entityId: string; isShip
     };
     void load();
     return () => { cancelled = true; };
-  }, [entityId, isShip]);
+  }, [entityId, isShip, loadSubstances]);
 
   const nameByLedger = useMemo(() => {
     const map = new Map<number, string>();
-    for (const row of substances) map.set(Number(row.ledgerId), row.name);
+    for (const row of Object.values(substancesById)) map.set(Number(row.ledgerId), row.name);
     for (const row of materials) map.set(row.ledgerId, row.name);
     return map;
-  }, [substances, materials]);
+  }, [substancesById, materials]);
 
   const materialByLedger = useMemo(() => {
     const map = new Map<number, BlueprintMaterialRow>();
@@ -170,7 +171,7 @@ export function BlueprintMatrix({ entityId, isShip }: { entityId: string; isShip
                     <td className="cell-col mono">{cell.label}</td>
                     <td>
                       <img className="inline-icon pixelated" src={substanceIconUrl(cell.ledgerId)} width={18} height={18} alt="" />
-                      {nameByLedger.get(cell.ledgerId) ?? `#${cell.ledgerId}`}
+                      <SubstanceName ledgerId={cell.ledgerId} fallbackName={nameByLedger.get(cell.ledgerId)} />
                       <span className="ledger-id">{cell.ledgerId}</span>
                       {slag && <span className="mini-tag danger">БАЛЛАСТ</span>}
                     </td>
@@ -204,7 +205,14 @@ export function BlueprintMatrix({ entityId, isShip }: { entityId: string; isShip
           <div className="matrix-detail-head">
             <b>{activeProperty.title}</b>
             <span className="mono">{activeProperty.reader || 'draft'}</span>
-            <span className="hint">{activeProperty.substances.map((id) => nameByLedger.get(Number(id)) ?? `#${id}`).join(' · ')}</span>
+            <span className="hint">
+              {activeProperty.substances.map((id, index) => (
+                <span key={`${id}-${index}`}>
+                  {index > 0 ? ' · ' : ''}
+                  <SubstanceName ledgerId={id} fallbackName={nameByLedger.get(Number(id))} />
+                </span>
+              ))}
+            </span>
             <button className="icon-btn" onClick={() => setPinned(null)}>×</button>
           </div>
           {activeProperty.description && <p className="hint">{activeProperty.description}</p>}
@@ -212,7 +220,7 @@ export function BlueprintMatrix({ entityId, isShip }: { entityId: string; isShip
             {activeShareCells.length === 0 && <span className="hint">Ни одна ячейка не кормит свойство (≥ 1%).</span>}
             {activeShareCells.map(({ cell, share }) => (
               <span className="feed-chip" key={cell.id}>
-                {cell.label} · {nameByLedger.get(cell.ledgerId) ?? cell.ledgerId}
+                {cell.label} · <SubstanceName ledgerId={cell.ledgerId} fallbackName={nameByLedger.get(cell.ledgerId)} />
                 <b>{share / 10}%</b>
                 <small title={formatExact(cell.mass)}>{formatUInt128(cell.mass)}</small>
               </span>

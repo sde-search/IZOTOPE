@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { useAppStore, type LogLine } from '../store';
 import { Oscilloscope } from './Oscilloscope';
+import { GlyphTag } from './GlyphTag';
 
 function renderWithGlyphs(message: string, onGlyph: (glyph: string) => void) {
   const parts: React.ReactNode[] = [];
@@ -11,12 +12,12 @@ function renderWithGlyphs(message: string, onGlyph: (glyph: string) => void) {
     if (match.index > last) parts.push(message.slice(last, match.index));
     const glyph = match[0];
     parts.push(
-      <button
+      <GlyphTag
         key={`${glyph}-${match.index}`}
+        glyph={glyph}
         className="glyph-link"
-        title="Подсветить пеленг на радаре и подставить в курс"
-        onClick={() => onGlyph(glyph)}
-      >{glyph}</button>,
+        onInsertDraft={onGlyph}
+      />,
     );
     last = match.index + glyph.length;
   }

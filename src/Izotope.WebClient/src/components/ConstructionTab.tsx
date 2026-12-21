@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api/endpoints';
 import type {
-  BlueprintCatalogItem, ConstructionPlan, ConstructionStatus, SubstanceRow,
+  BlueprintCatalogItem, ConstructionPlan, ConstructionStatus,
 } from '../api/types';
 import { useAppStore } from '../store';
 import { useAnimatedBigInt } from '../hooks/useAnimatedBigInt';
 import { formatDuration, formatExact, formatUInt128, parseBigInt } from '../realtime/bigint';
 import { entityIconUrl, substanceIconUrl } from '../api/icons';
+import { SubstanceName } from './SubstanceName';
 
 const MAX_CELLS = 48;
 
@@ -41,12 +42,13 @@ function ProgressBar({ progress, total }: { progress: string; total: string }) {
 export function ConstructionTab({ entityId }: { entityId: string }) {
   const mechanicVersion = useAppStore((s) => s.mechanicVersion);
   const buildOrder = useAppStore((s) => s.buildOrder);
+  const substancesById = useAppStore((s) => s.substancesById);
+  const loadSubstances = useAppStore((s) => s.loadSubstances);
   const [blueprints, setBlueprints] = useState<BlueprintCatalogItem[]>([]);
   const [blueprintId, setBlueprintId] = useState('');
   const [plan, setPlan] = useState<ConstructionPlan | null>(null);
   const [status, setStatus] = useState<ConstructionStatus | null>(null);
   const [statusAt, setStatusAt] = useState(Date.now());
-  const [substances, setSubstances] = useState<SubstanceRow[]>([]);
   const [extraLedger, setExtraLedger] = useState<number | null>(null);
   const [extraPercent, setExtraPercent] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -61,9 +63,9 @@ export function ConstructionTab({ entityId }: { entityId: string }) {
   useEffect(() => {
     void Promise.allSettled([
       api.blueprintCatalog().then((rows) => setBlueprints(rows)),
-      api.substances().then((data) => setSubstances(data.substances)),
+      loadSubstances(),
     ]);
-  }, []);
+  }, [loadSubstances]);
 
   useEffect(() => {
     let cancelled = false;
@@ -115,9 +117,10 @@ export function ConstructionTab({ entityId }: { entityId: string }) {
   }, [entityId, blueprintId, mechanicVersion]);
 
   const entropySum = useMemo(
-    () => substances.reduce((sum, row) => sum + parseBigInt(row.entropy), 0n),
-    [substances],
+    () => Object.values(substancesById).reduce((sum, row) => sum + parseBigInt(row.entropy), 0n),
+    [substancesById],
   );
+  const extraItem = plan?.required.find((item) => item.ledgerId === extraLedger) ?? null;
 
   const components = useMemo(() => {
     const result: Record<string, string> = {};
@@ -195,7 +198,7 @@ export function ConstructionTab({ entityId }: { entityId: string }) {
                   <tr key={item.ledgerId}>
                     <td>
                       <img className="inline-icon pixelated" src={substanceIconUrl(item.ledgerId)} width={18} height={18} alt="" />
-                      {item.name}<span className="ledger-id">{item.ledgerId}</span>
+                      <SubstanceName ledgerId={item.ledgerId} fallbackName={item.name} showId />
                     </td>
                     <td className="mono" title={formatExact(item.minMass)}>{formatUInt128(item.minMass)}</td>
                     <td className="mono" title={formatExact(item.available)}>{formatUInt128(item.available)}</td>
@@ -233,6 +236,12 @@ export function ConstructionTab({ entityId }: { entityId: string }) {
                   onChange={(event) => setExtraPercent(Number(event.target.value))}
                 />
                 <span className="mono">+{extraPercent}%</span>
+              </div>
+              <div className="extra-selected">
+                <span className="hint">Выбрано: </span>
+                {extraLedger != null
+                  ? <SubstanceName ledgerId={extraLedger} fallbackName={extraItem?.name} showId />
+                  : <span className="hint">—</span>}
               </div>
               <div className="extra-summary">
                 <span>Лишняя масса: <b title={formatExact(extraMass)}>+{formatUInt128(extraMass)}</b> квантов</span>

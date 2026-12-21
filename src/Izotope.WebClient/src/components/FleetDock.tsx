@@ -3,6 +3,7 @@ import { api } from '../api/endpoints';
 import type { OwnedObject } from '../api/types';
 import { useAppStore } from '../store';
 import { entityIconUrl } from '../api/icons';
+import { GlyphTag } from './GlyphTag';
 
 interface LiveBadges {
   transit?: boolean;
@@ -84,7 +85,7 @@ export function FleetDock() {
                 <span className="fleet-name">{obj.name}</span>
                 {obj.isShip && <span className="mini-tag amber">ФЛАГМАН</span>}
               </div>
-              <div className="fleet-glyph mono" title={obj.glyph}>{obj.glyph}</div>
+              <GlyphTag glyph={obj.glyph} className="fleet-glyph mono" />
               <div className="fleet-badges">
                 {inTransit && <span className="mini-tag amber">В ПУТИ</span>}
                 {live.mining && <span className="mini-tag sonar">ДОБЫЧА</span>}

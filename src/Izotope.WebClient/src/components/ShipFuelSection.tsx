@@ -1,6 +1,7 @@
 import type { FuelState } from '../api/types';
 import { formatExact, formatUInt128 } from '../realtime/bigint';
 import { formatShortDuration } from '../radar/shipStatusMath';
+import { SubstanceName } from './SubstanceName';
 
 interface Props {
   fuel: FuelState | null;
@@ -31,7 +32,7 @@ export function ShipFuelSection({
 
   return (
     <div className="ship-section ship-fuel-section">
-      <div className="ship-section-head">ТОПЛИВО · PROTIUM 101</div>
+      <div className="ship-section-head">ТОПЛИВО · <SubstanceName ledgerId={101} fallbackName="Protium" showId /></div>
       <div className="ship-kv">
         <span>Бак</span>
         <b title={`${formatExact(fillBig)} / ${formatExact(capacityBig)}`}>
@@ -52,7 +53,7 @@ export function ShipFuelSection({
       </div>
       {lowFuel && <div className="ship-warning">НИЗКИЙ ЗАПАС ТОПЛИВА · РИСК ДРЕЙФА</div>}
       <div className="ship-hint-line">
-        В трюме: {formatUInt128(cargoProtiumBig)} Protium{fuel ? '' : ' · нет данных'}
+        В трюме: {formatUInt128(cargoProtiumBig)} <SubstanceName ledgerId={101} fallbackName="Protium" />{fuel ? '' : ' · нет данных'}
       </div>
     </div>
   );

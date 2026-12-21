@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useAppStore, type EchoAlert } from '../store';
 import { entityIconUrl } from '../api/icons';
 import { echoAlertSummary } from '../radar/echoAlertMath';
+import { GlyphTag } from './GlyphTag';
 
 function ToastCard({ alert }: { alert: EchoAlert }) {
   const dismiss = useAppStore((s) => s.dismissEchoAlert);
@@ -32,7 +33,16 @@ function ToastCard({ alert }: { alert: EchoAlert }) {
       )}
       <div className="scanner-toast-text">
         <b>{echoAlertSummary(alert)}</b>
-        <span className="mono">{alert.glyph}</span>
+        <span className="mono"><GlyphTag glyph={alert.glyph} onSetCourse={(glyph) => openRadarTarget({
+          kind: alert.charted && alert.entityId ? 'contact' : 'echo',
+          echoId: alert.echoId,
+          entityId: alert.entityId,
+          glyph,
+          bearingDeg: alert.bearingDeg,
+          distance: alert.distance,
+          label: alert.signatureClass,
+          source: alert.charted ? 'charted' : 'echo',
+        })} /></span>
         <small>дистанция {Math.round(alert.distance)} ед. · {alert.charted ? 'закреплено' : 'временное эхо'}</small>
         <button className="btn small primary" onClick={openTarget}>ОТКРЫТЬ ЦЕЛЬ</button>
       </div>

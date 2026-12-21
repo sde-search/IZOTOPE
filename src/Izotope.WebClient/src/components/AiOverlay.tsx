@@ -4,6 +4,7 @@ import type { AiProgram, AiStatus, AiStep, OwnedObject } from '../api/types';
 import { useAppStore } from '../store';
 import { formatDuration } from '../realtime/bigint';
 import { entityIconUrl } from '../api/icons';
+import { GlyphTag } from './GlyphTag';
 
 const MAX_STEPS = 20;
 
@@ -11,8 +12,10 @@ function emptyProgram(): AiProgram {
   return { name: 'Миссия', repeat: false, steps: [] };
 }
 
-function stepSummary(step: AiStep): string {
-  if (step.type === 'fly_to') return `fly_to ${step.glyph || '—'}`;
+function renderStepSummary(step: AiStep) {
+  if (step.type === 'fly_to') {
+    return <>fly_to {step.glyph ? <GlyphTag glyph={step.glyph} /> : '—'}</>;
+  }
   if (step.type === 'mine') return `mine ${step.property || '—'}`;
   if (step.type === 'wait') return `wait ${step.hours ?? 0} ч`;
   return step.type;
@@ -402,7 +405,7 @@ export function AiOverlay({ embedded = false }: { embedded?: boolean }) {
                   <button className="btn small" disabled={program.steps.length >= MAX_STEPS} onClick={() => addStep('fly_to')}>+ FLY_TO</button>
                   <button className="btn small" disabled={program.steps.length >= MAX_STEPS} onClick={() => addStep('mine')}>+ MINE</button>
                   <button className="btn small" disabled={program.steps.length >= MAX_STEPS} onClick={() => addStep('wait')}>+ WAIT</button>
-                  <span className="hint">Глиф с радара: <code>{radarGlyph || '—'}</code></span>
+                  <span className="hint">Глиф с радара: {radarGlyph ? <GlyphTag glyph={radarGlyph} /> : '—'}</span>
                 </div>
 
                 {validation && <div className="overlay-error">{validation}</div>}
@@ -410,7 +413,12 @@ export function AiOverlay({ embedded = false }: { embedded?: boolean }) {
                   {busy ? 'СОХРАНЕНИЕ…' : 'СОХРАНИТЬ ПРОГРАММУ'}
                 </button>
                 {status?.program && (
-                  <div className="hint">Сохранённая программа: {status.program.name || '(без названия)'} · {status.program.steps.map(stepSummary).join(' → ')}</div>
+                  <div className="hint">
+                    Сохранённая программа: {status.program.name || '(без названия)'} ·{' '}
+                    {status.program.steps.map((step, index) => (
+                      <span key={index}>{index > 0 ? ' → ' : ''}{renderStepSummary(step)}</span>
+                    ))}
+                  </div>
                 )}
               </div>
 

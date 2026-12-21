@@ -2,6 +2,7 @@ import type { AiStatus, ConstructionStatus, CraftStatus, MiningStatus } from '..
 import { useAppStore } from '../store';
 import { parseBigInt } from '../realtime/bigint';
 import { formatShortDuration } from '../radar/shipStatusMath';
+import { SubstanceName } from './SubstanceName';
 
 function formatMilliRate(value: string): string {
   const milli = parseBigInt(value);
@@ -81,7 +82,11 @@ export function ShipProcessesSection({
           <>
             <div className="ship-kv">
               <span>{focusMining.key}</span>
-              <b>{focusMining.selectedSubstanceName ?? 'вещество не выбрано'}</b>
+              <b>
+                {focusMining.selectedSubstance != null
+                  ? <SubstanceName ledgerId={focusMining.selectedSubstance} fallbackName={focusMining.selectedSubstanceName ?? undefined} />
+                  : (focusMining.selectedSubstanceName ?? 'вещество не выбрано')}
+              </b>
             </div>
             <div className="ship-kv">
               <span>Темп</span>

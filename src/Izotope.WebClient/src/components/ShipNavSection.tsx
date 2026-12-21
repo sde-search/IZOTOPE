@@ -3,6 +3,7 @@ import type { PolarObserver } from '../api/types';
 import { useAppStore } from '../store';
 import { formatUInt128 } from '../realtime/bigint';
 import { formatEta, observerSpeedView } from '../radar/shipStatusMath';
+import { GlyphTag } from './GlyphTag';
 
 interface Props {
   observer: PolarObserver | null;
@@ -40,7 +41,9 @@ export function ShipNavSection({ observer, clockTurn, inTransit, etaSeconds, bus
   const targetLabel = observer?.inTransit
     ? observer.courseMode === 'heading'
       ? `Азимут ${observer.headingDeg ?? 0}°`
-      : `Глиф ${observer.targetGlyph ?? '—'}`
+      : observer.targetGlyph
+        ? <>Глиф <GlyphTag glyph={observer.targetGlyph} /></>
+        : '—'
     : '—';
 
   return (
@@ -49,7 +52,12 @@ export function ShipNavSection({ observer, clockTurn, inTransit, etaSeconds, bus
         НАВИГАЦИЯ
         {clockTurn != null && <span className="ship-section-turn">ход #{clockTurn}</span>}
       </div>
-      <div className="ship-kv"><span>Сектор</span><b className="glyph">{observer?.currentGlyph ?? '—'}</b></div>
+      <div className="ship-kv">
+        <span>Сектор</span>
+        <b className="glyph">
+          {observer?.currentGlyph ? <GlyphTag glyph={observer.currentGlyph} /> : '—'}
+        </b>
+      </div>
       <div className="ship-kv"><span>Цель / курс</span><b>{targetLabel}</b></div>
       <div className="ship-kv">
         <span>Скорость</span>

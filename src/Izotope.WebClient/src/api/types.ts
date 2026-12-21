@@ -257,6 +257,36 @@ export interface EntityDetails {
   properties: string[];
 }
 
+export interface SubstanceRecipeInput {
+  ledgerId: string;
+  name: string;
+  amount: number;
+}
+
+export interface SubstanceRecipePrecursor {
+  ledgerId: string;
+  name: string;
+  amount: string;
+}
+
+export interface SubstanceRecipe {
+  outputAmount: number;
+  inputs: SubstanceRecipeInput[];
+  batch: string;
+  precursors: SubstanceRecipePrecursor[];
+}
+
+export interface SubstanceTraits {
+  density: number;
+  conductivity: number;
+  thermalResistance: number;
+  shielding: number;
+  energyOutput: number;
+  quantumFactor: number;
+  bioCompatibility: number;
+  decayPower: number;
+}
+
 export interface SubstanceRow {
   ledgerId: string;
   name: string;
@@ -266,6 +296,10 @@ export interface SubstanceRow {
   vault: string;
   entropy: string;
   balanced: boolean;
+  recipe?: SubstanceRecipe | null;
+  traits?: SubstanceTraits | null;
+  isSlag?: boolean;
+  spendable?: boolean;
 }
 
 export interface BlueprintCatalogItem {

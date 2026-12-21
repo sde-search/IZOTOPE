@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { api } from './api/endpoints';
 import { AuthError, loginWithKey, resolveSession, setApiKey } from './api/client';
-import { ApiError, type AiProgram, type AntennaStatus, type CargoState, type EntityDetails, type FuelState, type OwnedObject, type PlayerMe, type PolarContact, type PolarEcho, type PolarSnapshot, type PolarWave, type TurnClock, type WorldOverview } from './api/types';
+import { ApiError, type AiProgram, type AntennaStatus, type CargoState, type EntityDetails, type FuelState, type OwnedObject, type PlayerMe, type PolarContact, type PolarEcho, type PolarSnapshot, type PolarWave, type SubstanceRow, type TurnClock, type WorldOverview } from './api/types';
 import { PendingTable, type PendingCommand } from './api/pending';
 import { generateIdempotencyKey } from './realtime/idempotency';
 import type { ConnectionStatus, RealtimeEnvelope, TickBundleEnvelope } from './realtime/signalr';
@@ -28,6 +28,7 @@ import {
 } from './windows/WindowManager';
 
 export const pendingTable = new PendingTable();
+let substancesPromise: Promise<void> | null = null;
 
 export interface LogLine {
   id: string;
@@ -76,6 +77,7 @@ export interface AppState {
   cargo: CargoState | null;
   antenna: AntennaStatus | null;
   entityDetails: EntityDetails | null;
+  substancesById: Record<string, SubstanceRow>;
   events: LogLine[];
   liveLines: LogLine[];
   highlightGlyph: string | null;
@@ -111,6 +113,7 @@ export interface AppState {
   refreshCargo: () => Promise<void>;
   refreshAntenna: () => Promise<void>;
   refreshEntityDetails: () => Promise<void>;
+  loadSubstances: () => Promise<void>;
   loadEvents: () => Promise<void>;
   selectEntity: (id: string) => Promise<void>;
   pushLive: (kind: string, message: string, live?: boolean) => void;
@@ -245,6 +248,7 @@ export const useAppStore = create<AppState>()((set, get) => {
     cargo: null,
     antenna: null,
     entityDetails: null,
+    substancesById: {},
     events: [],
     liveLines: [],
     highlightGlyph: null,
@@ -322,6 +326,7 @@ export const useAppStore = create<AppState>()((set, get) => {
         get().refreshOverview(),
         get().refreshObjects(),
         get().loadEvents(),
+        get().loadSubstances(),
       ]);
       const id = get().selectedEntityId;
       if (id) {
@@ -444,6 +449,24 @@ export const useAppStore = create<AppState>()((set, get) => {
       } catch {
         // ignore
       }
+    },
+
+    loadSubstances: async () => {
+      if (Object.keys(get().substancesById).length > 0) return;
+      if (substancesPromise) return substancesPromise;
+      substancesPromise = (async () => {
+        try {
+          const data = await api.substances();
+          const map: Record<string, SubstanceRow> = {};
+          for (const row of data.substances) map[String(row.ledgerId)] = row;
+          set({ substancesById: map });
+        } catch {
+          // ignore: fallback names остаются в компонентах
+        } finally {
+          substancesPromise = null;
+        }
+      })();
+      return substancesPromise;
     },
 
     selectEntity: async (id) => {

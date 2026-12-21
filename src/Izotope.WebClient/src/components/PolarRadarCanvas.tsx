@@ -13,6 +13,7 @@ import { observerSpeedView } from '../radar/shipStatusMath';
 import { renderDeepSpaceScene } from '../radar/rendering/sceneRenderer';
 import { useRadarScene } from '../hooks/useRadarScene';
 import { useRadarInteraction } from '../hooks/useRadarInteraction';
+import { shortGlyph } from '../utils/glyphFormat';
 import { useAppStore } from '../store';
 
 export type { RadarTarget };
@@ -226,7 +227,7 @@ export function PolarRadarCanvas({
           </div>
         )}
         {hover && (
-          <div className="radar-hover-label" style={{ left: hover.x + 12, top: hover.y - 10 }}>{hover.glyph}</div>
+          <div className="radar-hover-label" style={{ left: hover.x + 12, top: hover.y - 10 }} title={hover.glyph}>{shortGlyph(hover.glyph)}</div>
         )}
         {observer?.inTransit && observer.headingDeg != null && (
           <div

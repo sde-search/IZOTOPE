@@ -7,6 +7,8 @@ import { useAppStore } from '../store';
 import { useAnimatedBigInt } from '../hooks/useAnimatedBigInt';
 import { formatDuration, formatExact, formatUInt128, parseBigInt } from '../realtime/bigint';
 import { entityIconUrl, substanceIconUrl } from '../api/icons';
+import { SubstanceName } from './SubstanceName';
+import { GlyphTag } from './GlyphTag';
 
 function formatMilliRate(value: string): string {
   const milli = parseBigInt(value);
@@ -82,6 +84,12 @@ function MiningChannelCard({
               </option>
             ))}
           </select>
+          <div className="mining-selected-substance">
+            <span className="hint">Выбрано: </span>
+            {channel.selectedSubstance != null
+              ? <SubstanceName ledgerId={channel.selectedSubstance} fallbackName={channel.selectedSubstanceName ?? undefined} showId />
+              : <span className="hint">—</span>}
+          </div>
         </label>
         <div className="mining-field">
           <span className="field-label">ЭФФЕКТИВНАЯ СКОРОСТЬ</span>
@@ -94,7 +102,7 @@ function MiningChannelCard({
             <>
               <div className="mining-target-line">
                 <img className="inline-icon pixelated" src={entityIconUrl(channel.target.id)} width={24} height={24} alt="" />
-                <span className="glyph">{channel.target.glyph}</span>
+                <GlyphTag glyph={channel.target.glyph} />
               </div>
               <small className="hint">{channel.target.displayName || channel.target.name} · {channel.target.templateName} · d={formatUInt128(channel.target.distanceUnits)} · {channel.target.inRange ? 'в радиусе' : 'вне радиуса'} · фактор {channel.target.distanceFactorPermille / 10}%</small>
             </>
@@ -175,7 +183,7 @@ function CraftOrderCard({
       <div className="craft-fuel-row">
         <span>
           <img className="inline-icon pixelated" src={substanceIconUrl(101)} width={18} height={18} alt="" />
-          Топливо: <b>{formatUInt128(order.fuelAvailable)}</b> · расход {order.fuelPerHour}/ч
+          Топливо: <SubstanceName ledgerId={101} fallbackName="Protium" showId /> <b>{formatUInt128(order.fuelAvailable)}</b> · расход {order.fuelPerHour}/ч
         </span>
         {order.blocked && <span className="mini-tag danger">СТОИТ: {order.blockReason}</span>}
       </div>
@@ -331,7 +339,7 @@ export function MiningCraftTab({ entityId, objects, mode = 'both' }: { entityId:
                           <tr key={item.ledgerId}>
                             <td>
                               <img className="inline-icon pixelated" src={substanceIconUrl(item.ledgerId)} width={18} height={18} alt="" />
-                              {item.name}<span className="ledger-id">{item.ledgerId}</span>
+                              <SubstanceName ledgerId={item.ledgerId} fallbackName={item.name} showId />
                             </td>
                             <td className="mono" title={formatExact(item.need)}>{formatUInt128(item.need)}</td>
                             <td className="mono" title={formatExact(item.available)}>{formatUInt128(item.available)}</td>
@@ -353,7 +361,7 @@ export function MiningCraftTab({ entityId, objects, mode = 'both' }: { entityId:
                       <span>Оценка: {craftPlan.estimatedTicks} ч</span>
                       <span>
                         <img className="inline-icon pixelated" src={substanceIconUrl(craftPlan.fuel.substance)} width={18} height={18} alt="" />
-                        Топливо: {craftPlan.fuel.name} {formatUInt128(craftPlan.fuel.available)} (нужно {craftPlan.fuel.perHour}/ч)
+                        Топливо: <SubstanceName ledgerId={craftPlan.fuel.substance} fallbackName={craftPlan.fuel.name} /> {formatUInt128(craftPlan.fuel.available)} (нужно {craftPlan.fuel.perHour}/ч)
                       </span>
                     </div>
                     {craftPlan.reasons.length > 0 && (
@@ -372,7 +380,7 @@ export function MiningCraftTab({ entityId, objects, mode = 'both' }: { entityId:
                   <div className="workshop-card">
                     <div className="workshop-card-head">ТОПЛИВО И ПРОГРЕСС</div>
                     <div className="hint">
-                      Производство жжёт Protium 101 → шлак 216 1:1. При отсутствии топлива станок стоит
+                      Производство жжёт <SubstanceName ledgerId={101} fallbackName="Protium" showId /> → <SubstanceName ledgerId={216} fallbackName="шлак" showId /> 1:1. При отсутствии топлива станок стоит
                       и не списывает прогресс. Прогресс обновляется на каждом тике 1 Гц и интерполируется BigInt.
                     </div>
                     <div className="entropy-sink">

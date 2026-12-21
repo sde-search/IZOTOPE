@@ -2,6 +2,7 @@ import type { PolarObserver } from '../api/types';
 import { formatUInt128 } from '../realtime/bigint';
 import { observerSpeedView } from '../radar/shipStatusMath';
 import { useAppStore } from '../store';
+import { GlyphTag } from './GlyphTag';
 
 export function RadarObserverHud({ observer }: { observer: PolarObserver | null }) {
   const objects = useAppStore((s) => s.objects);
@@ -24,7 +25,7 @@ export function RadarObserverHud({ observer }: { observer: PolarObserver | null 
   const badgeTone = drifting ? 'danger' : observer.inTransit ? 'amber' : object?.hasMining || object?.hasAi ? 'sonar' : '';
   return (
     <div className="radar-observer">
-      <span className="glyph" title={observer.currentGlyph}>{observer.currentGlyph}</span>
+      <span className="glyph"><GlyphTag glyph={observer.currentGlyph} /></span>
       <span className={`badge ${badgeTone}`}>
         {badgeText}
       </span>
