@@ -35,6 +35,11 @@ public static class RadarContactEndpoint
         NavigationRepository? navRepo,
         RadarOptions options,
         GlyphCodec codec,
+        ShipStatsProvider? shipStats = null,
+        ShipFuelProfile? fuelProfile = null,
+        ILedgerService? ledger = null,
+        PropertyFileStore? propertyStore = null,
+        AntennaRepository? antennaRepo = null,
         CancellationToken ct = default)
     {
         if (http.Items["Player"] is not AuthenticatedPlayer player)
@@ -68,6 +73,18 @@ public static class RadarContactEndpoint
         }
 
         var (totalMass, composition, tiers) = RadarContactCompositionMath.Build(target);
+        RadarContactNavigationDto? navigation = null;
+        RadarContactFuelDto? fuel = null;
+        RadarContactCargoDto? cargo = null;
+        if (source.Source == "own")
+        {
+            var own = await RadarContactOwnBlocksBuilder.BuildAsync(
+                target, navRepo, codec, shipStats, fuelProfile, ledger, propertyStore, antennaRepo, ct);
+            navigation = own.Navigation;
+            fuel = own.Fuel;
+            cargo = own.Cargo;
+        }
+
         return Results.Ok(new RadarContactDetailsDto
         {
             EntityId = target.Id.ToString(CultureInfo.InvariantCulture),
@@ -84,6 +101,9 @@ public static class RadarContactEndpoint
             Tiers = tiers,
             Composition = composition,
             Properties = target.Properties,
+            Navigation = navigation,
+            Fuel = fuel,
+            Cargo = cargo,
         });
     }
 

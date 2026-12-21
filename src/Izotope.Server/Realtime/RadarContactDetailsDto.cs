@@ -49,6 +49,18 @@ public sealed record RadarContactDetailsDto
     /// <summary>Id свойств, подключённых к чертежу сущности.</summary>
     [JsonPropertyName("properties")]
     public IReadOnlyList<string> Properties { get; init; } = [];
+
+    /// <summary>Навигация своей цели; null для charted/passive/чужих.</summary>
+    [JsonPropertyName("navigation")]
+    public RadarContactNavigationDto? Navigation { get; init; }
+
+    /// <summary>Топливо своей цели; null для charted/passive/чужих или без сервисов.</summary>
+    [JsonPropertyName("fuel")]
+    public RadarContactFuelDto? Fuel { get; init; }
+
+    /// <summary>Трюм своей цели; null для charted/passive/чужих или без сервисов.</summary>
+    [JsonPropertyName("cargo")]
+    public RadarContactCargoDto? Cargo { get; init; }
 }
 
 /// <summary>Строка состава в карточке открытой цели.</summary>

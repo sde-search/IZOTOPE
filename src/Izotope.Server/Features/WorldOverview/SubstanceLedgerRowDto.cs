@@ -31,4 +31,20 @@ public sealed class SubstanceLedgerRowDto
     /// <summary>Для прекурсора: free + vault + entropy = эмиссия. Для соединения не считается.</summary>
     [JsonPropertyName("balanced")]
     public bool Balanced { get; init; }
+
+    /// <summary>Рецепт и точная партия прекурсоров; null для яруса 0.</summary>
+    [JsonPropertyName("recipe")]
+    public SubstanceRecipeDto? Recipe { get; init; }
+
+    /// <summary>Восемь осей характеристик живого реестра.</summary>
+    [JsonPropertyName("traits")]
+    public SubstanceTraitsDto Traits { get; init; } = new();
+
+    /// <summary>Шлак (LedgerId 216).</summary>
+    [JsonPropertyName("isSlag")]
+    public bool IsSlag { get; init; }
+
+    /// <summary>Можно ли расходовать вещество как материал (шлак — нет).</summary>
+    [JsonPropertyName("spendable")]
+    public bool Spendable { get; init; }
 }
