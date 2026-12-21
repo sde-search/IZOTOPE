@@ -10,6 +10,7 @@ import { ZERO_PAN, type PanOffset } from '../radar/panMath';
 import { signatureKindLabel } from '../radar/echoAlertMath';
 import { observerSpeedView } from '../radar/shipStatusMath';
 import { renderDeepSpaceScene } from '../radar/rendering/sceneRenderer';
+import { flightVectorGeometry } from '../radar/flightVectorMath';
 import { useRadarScene } from '../hooks/useRadarScene';
 import { useRadarInteraction } from '../hooks/useRadarInteraction';
 import { shortGlyph } from '../utils/glyphFormat';
@@ -66,6 +67,7 @@ export function PolarRadarCanvas({
   const hoverRef = useRef<{ glyph: string; x: number; y: number } | null>(null);
   const starsRef = useRef<ReturnType<typeof createStarLayers> | null>(null);
   const fixationLabelRef = useRef<HTMLDivElement | null>(null);
+  const vectorLabelRef = useRef<HTMLDivElement | null>(null);
   if (!starsRef.current) starsRef.current = createStarLayers();
   const drawRef = useRef<() => void>(() => undefined);
 
@@ -134,6 +136,27 @@ export function PolarRadarCanvas({
         if (label.textContent !== text) label.textContent = text;
       } else {
         label.style.display = 'none';
+      }
+    }
+    const vectorLabel = vectorLabelRef.current;
+    if (vectorLabel) {
+      const snap = snapshotRef.current;
+      const obs = snap?.observer;
+      if (snap && obs?.inTransit && obs.headingDeg != null) {
+        const vec = flightVectorGeometry(obs, snap.contacts, result.cx, result.cy, result.scale, width, height);
+        if (vec) {
+          const midX = (vec.from.x + vec.to.x) / 2;
+          const midY = (vec.from.y + vec.to.y) / 2;
+          vectorLabel.style.display = 'block';
+          vectorLabel.style.left = `${Math.round(midX)}px`;
+          vectorLabel.style.top = `${Math.round(midY)}px`;
+          const text = `${Math.round(obs.headingDeg)}° · ${observerSpeedView(obs).current} ед./ч`;
+          if (vectorLabel.textContent !== text) vectorLabel.textContent = text;
+        } else {
+          vectorLabel.style.display = 'none';
+        }
+      } else {
+        vectorLabel.style.display = 'none';
       }
     }
   };
@@ -219,17 +242,7 @@ export function PolarRadarCanvas({
         {hover && (
           <div className="radar-hover-label" style={{ left: hover.x + 12, top: hover.y - 10 }} title={hover.glyph}>{shortGlyph(hover.glyph)}</div>
         )}
-        {observer?.inTransit && observer.headingDeg != null && (
-          <div
-            className="radar-vector-label mono"
-            style={{
-              left: `calc(50% + ${mapPan.x + Math.cos((observer.headingDeg * Math.PI) / 180) * 112}px)`,
-              top: `calc(50% + ${mapPan.y + Math.sin((observer.headingDeg * Math.PI) / 180) * 112}px)`,
-            }}
-          >
-            {Math.round(observer.headingDeg)}° · {speedView.current} ед./ч
-          </div>
-        )}
+        <div ref={vectorLabelRef} className="radar-vector-label mono" style={{ display: 'none' }} />
         <div ref={fixationLabelRef} className="radar-fixation-label" style={{ display: 'none' }} />
         <div className="radar-hint">
           ЛКМ по контакту — карточка цели;{' '}

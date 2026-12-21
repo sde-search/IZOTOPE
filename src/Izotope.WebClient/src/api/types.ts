@@ -209,6 +209,7 @@ export interface PolarEcho {
   charted?: boolean;
   bearingDeg: number;
   distance: number;
+  headingDeg?: number | null;
   signalStrength: number;
   signatureClass: string;
   discoveryStatus?: 'new' | 'repeat' | 'transient' | string;

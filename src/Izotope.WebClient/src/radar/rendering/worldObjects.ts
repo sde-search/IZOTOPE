@@ -1,14 +1,10 @@
 import type { Graphics } from 'pixi.js';
-import type { PolarContact, PolarEcho, PolarObserver, PolarSnapshot } from '../../api/types';
+import type { PolarEcho, PolarObserver, PolarSnapshot } from '../../api/types';
 import { echoAlpha, worldToScreen } from '../radarMath';
 import { flightVectorGeometry } from '../flightVectorMath';
+import { drawDashedLine } from '../dashedLine';
+import { COLOR_AMBER, COLOR_SONAR, drawContactMarker } from './contactMarkers';
 
-const COLOR_SONAR = 0x4fa8a0;
-const COLOR_AMBER = 0xd89a3c;
-const COLOR_STAR = 0xf0b46a;
-const COLOR_PLANET = 0x8fb8b0;
-const COLOR_BASE = 0x6ad7e8;
-const COLOR_PASSIVE = 0x8294a6;
 export const FIXATION_MS = 6000;
 
 export function drawEchoes(
@@ -57,7 +53,7 @@ export function drawEchoes(
 
 export function drawContacts(
   g: Graphics,
-  contacts: PolarContact[],
+  contacts: PolarSnapshot['contacts'],
   cx: number,
   cy: number,
   scale: number,
@@ -68,19 +64,7 @@ export function drawContacts(
     const pos = worldToScreen(cx, cy, scale, contact.bearingDeg, contact.distance);
     const selected = selectedGlyph != null && selectedGlyph === contact.glyph;
     const highlighted = highlightGlyph != null && highlightGlyph === contact.glyph;
-    const color = contactColor(contact);
-    const radius = contact.source === 'passive' ? 2.1 : 2.6;
-    g.circle(pos.x, pos.y, 8).fill({ color, alpha: contact.source === 'passive' ? 0.08 : 0.14 });
-    if (isTechMarker(contact)) {
-      g.poly([
-        pos.x, pos.y - radius - 0.9,
-        pos.x + radius + 0.9, pos.y,
-        pos.x, pos.y + radius + 0.9,
-        pos.x - radius - 0.9, pos.y,
-      ]).fill({ color, alpha: 0.95 });
-    } else {
-      g.circle(pos.x, pos.y, radius).fill({ color, alpha: 0.95 });
-    }
+    drawContactMarker(g, contact, pos.x, pos.y);
     if (selected || highlighted) {
       g.circle(pos.x, pos.y, 11).stroke({ width: 1.8, color: COLOR_AMBER, alpha: 0.9 });
       g.moveTo(cx, cy).lineTo(pos.x, pos.y).stroke({ width: 1, color: COLOR_AMBER, alpha: 0.35 });
@@ -88,6 +72,7 @@ export function drawContacts(
   }
 }
 
+/** Тонкий пунктирный вектор наблюдателя (1px, без тяжёлой стрелки). */
 export function drawFlightVector(
   g: Graphics,
   snapshot: PolarSnapshot,
@@ -101,26 +86,62 @@ export function drawFlightVector(
     snapshot.observer, snapshot.contacts, cx, cy, scale, width, height,
   );
   if (!vec) return;
-  const { from, to, dirX, dirY, lengthPx } = vec;
-  g.moveTo(from.x, from.y).lineTo(to.x, to.y)
-    .stroke({ width: 7, color: COLOR_AMBER, alpha: 0.14 });
-  g.moveTo(from.x, from.y).lineTo(to.x, to.y)
-    .stroke({ width: 2.2, color: COLOR_AMBER, alpha: 0.92 });
-  g.circle(from.x, from.y, 3.5).fill({ color: COLOR_AMBER, alpha: 0.85 });
-  const head = Math.max(9, Math.min(18, lengthPx * 0.3));
-  const half = head * 0.48;
-  const perpX = -dirY;
-  const perpY = dirX;
-  const baseX = to.x - dirX * head;
-  const baseY = to.y - dirY * head;
-  g.poly([
-    to.x, to.y,
-    baseX + perpX * half, baseY + perpY * half,
-    baseX - perpX * half, baseY - perpY * half,
-  ]).fill({ color: COLOR_AMBER, alpha: 0.96 });
+  drawDashedLine(g, vec.from.x, vec.from.y, vec.to.x, vec.to.y, {
+    color: COLOR_AMBER, alpha: 0.72, width: 1, dashPx: 5, gapPx: 4,
+  });
+  g.circle(vec.to.x, vec.to.y, 1.8).fill({ color: COLOR_AMBER, alpha: 0.9 });
   if (vec.targetGlyph) {
-    g.circle(to.x, to.y, 9).stroke({ width: 1.4, color: COLOR_AMBER, alpha: 0.75 });
+    g.circle(vec.to.x, vec.to.y, 7).stroke({ width: 1, color: COLOR_AMBER, alpha: 0.45 });
   }
+}
+
+/** Пунктирные направления движения всех видимых/контролируемых кораблей и эхов. */
+export function drawContactVectors(
+  g: Graphics,
+  snapshot: PolarSnapshot,
+  cx: number,
+  cy: number,
+  scale: number,
+  width: number,
+  height: number,
+): void {
+  const observerId = snapshot.observer.entityId;
+  for (const contact of snapshot.contacts) {
+    if (!contact.inTransit || contact.headingDeg == null || !Number.isFinite(contact.headingDeg)) continue;
+    if (contact.entityId && contact.entityId === observerId) continue;
+    const isOwn = contact.source === 'own';
+    const from = worldToScreen(cx, cy, scale, contact.bearingDeg, contact.distance);
+    const target = contact.targetGlyph
+      ? snapshot.contacts.find((item) => item.glyph === contact.targetGlyph) ?? null
+      : null;
+    const to = target
+      ? worldToScreen(cx, cy, scale, target.bearingDeg, target.distance)
+      : directionalEnd(from, contact.headingDeg, width, height);
+    drawDashedLine(g, from.x, from.y, to.x, to.y, {
+      color: isOwn ? COLOR_SONAR : 0xd8a05a,
+      alpha: isOwn ? 0.6 : 0.45,
+      width: 1,
+      dashPx: 4,
+      gapPx: 4,
+    });
+    g.circle(to.x, to.y, 1.4).fill({ color: isOwn ? COLOR_SONAR : 0xd8a05a, alpha: isOwn ? 0.75 : 0.55 });
+  }
+
+  for (const echo of snapshot.echoes) {
+    const heading = echo.headingDeg;
+    if (heading == null || !Number.isFinite(heading)) continue;
+    const from = worldToScreen(cx, cy, scale, echo.bearingDeg, echo.distance);
+    const to = directionalEnd(from, heading, width, height);
+    drawDashedLine(g, from.x, from.y, to.x, to.y, {
+      color: 0xd8a05a, alpha: 0.45, width: 1, dashPx: 4, gapPx: 4,
+    });
+  }
+}
+
+function directionalEnd(from: { x: number; y: number }, headingDeg: number, width: number, height: number) {
+  const length = Math.max(72, Math.min(120, Math.min(width, height) * 0.11));
+  const rad = (headingDeg * Math.PI) / 180;
+  return { x: from.x + Math.cos(rad) * length, y: from.y + Math.sin(rad) * length };
 }
 
 export function drawShip(g: Graphics, observer: PolarObserver, cx: number, cy: number): void {
@@ -139,22 +160,4 @@ export function drawShip(g: Graphics, observer: PolarObserver, cx: number, cy: n
   };
   g.poly([tip.x, tip.y, left.x, left.y, cx, cy, right.x, right.y]).fill({ color: COLOR_AMBER, alpha: 0.95 });
   g.circle(cx, cy, 1.6).fill({ color: 0xfff1dc, alpha: 0.95 });
-}
-
-function contactColor(contact: PolarContact): number {
-  const source = contact.source ?? 'passive';
-  if (source === 'own') return COLOR_SONAR;
-  if (source !== 'charted') return COLOR_PASSIVE;
-  const kind = (contact.kind || '').toLowerCase();
-  if (kind.includes('star')) return COLOR_STAR;
-  if (kind.includes('planet')) return COLOR_PLANET;
-  if (kind.includes('base') || kind.includes('station') || kind.includes('module')) return COLOR_BASE;
-  return 0xa8b8c8;
-}
-
-function isTechMarker(contact: PolarContact): boolean {
-  const source = contact.source ?? 'passive';
-  if (source === 'own') return true;
-  const kind = (contact.kind || '').toLowerCase();
-  return kind.includes('base') || kind.includes('station') || kind.includes('module');
 }

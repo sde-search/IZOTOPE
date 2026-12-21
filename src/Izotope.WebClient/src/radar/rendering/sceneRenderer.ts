@@ -6,7 +6,7 @@ import { beamRange } from '../radarMath';
 import { sceneCenter } from '../panMath';
 import { drawStarField } from './starField';
 import { drawWaves } from './waveRenderer';
-import { drawContacts, drawEchoes, drawFlightVector, drawShip } from './worldObjects';
+import { drawContacts, drawContactVectors, drawEchoes, drawFlightVector, drawShip } from './worldObjects';
 import { drawAimBeam, drawCourseDrag } from './overlays';
 
 export interface SceneRenderInput {
@@ -65,6 +65,7 @@ export function renderDeepSpaceScene(input: SceneRenderInput): { scale: number; 
     input.highlightGlyph,
   );
   drawFlightVector(g, snapshot, cx, cy, scale, width, height);
+  drawContactVectors(g, snapshot, cx, cy, scale, width, height);
   if (input.showAimBeam) {
     drawAimBeam(g, cx, cy, scale, input.widthDeg, input.aimDeg, scanner, beamRange);
   }
