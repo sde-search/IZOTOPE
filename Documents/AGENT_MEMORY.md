@@ -36,6 +36,7 @@
 - Папка `artifacts/android/` в корне проекта добавлена в `.gitignore` (`/artifacts/`); APK не коммитятся, имена версионированные: `izotope-monitor-<version>.apk` (например `izotope-monitor-0.0.314.apk`, `0.0.315.apk`).
 - `scripts/build-android-apk.sh` пишет APK в `artifacts/android/izotope-monitor-<version>.apk`; повторная сборка той же версии блокируется, если не задан `IZOTOPE_APK_OVERWRITE=1` (или новый `VERSION_NAME`/`OUT_APK`).
 - Публикация: `scripts/publish-android-apk.sh` (Gitea API, `GITEA_TOKEN`, идемпотентно) + workflow `.gitea/workflows/android-release.yml` (push тега `android-v<version>` или `workflow_dispatch` с `version`; APK ожидается в `/opt/izotope/android/izotope-monitor-<version>.apk` на host-runner). Релиз доступен по `http://192.168.1.105:3030/enot/IZOTOPE/releases/tag/android-v<version>`.
+- Проверено на теге `android-v0.0.315`: workflow `Android APK release` завершился успешно, релиз и ассет созданы; локальные версии `0.0.314` и `0.0.315` лежат в `/home/pppo/SYNC/SYNC/IZOTOPE/artifacts/android/` (папка в `.gitignore`).
 ## NPC-цивилизации — проект (`[Добавлено 2026-12-21]`)
 
 Документ: `docs/npc_civilizations.md` (код не написан; `Documents/planetary_civilizations.md` помечен как исторический).

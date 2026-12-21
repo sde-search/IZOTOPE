@@ -107,7 +107,7 @@ bash scripts/build-android-apk.sh
    git push local android-v0.0.315
    ```
    Workflow берёт `/opt/izotope/android/izotope-monitor-0.0.315.apk`, создаёт (или находит) релиз `android-v0.0.315` и загружает ассет через `scripts/publish-android-apk.sh` с `secrets.GITHUB_TOKEN`. Повторный запуск для того же тега/ассета идемпотентен и файл не дублирует.
-4. Страница релиза: `http://192.168.1.105:3030/enot/IZOTOPE/releases/tag/android-v<version>`; APK доступен как ассет релиза. Также можно опубликовать вручную с токеном:
+4. Страница релиза: `http://192.168.1.105:3030/enot/IZOTOPE/releases/tag/android-v<version>`; APK доступен как ассет релиза. Проверено на теге `android-v0.0.315`: workflow `Android APK release` завершился успешно, релиз и ассет `izotope-monitor-0.0.315.apk` созданы. Также можно опубликовать вручную с токеном:
    ```bash
    GITEA_TOKEN=... bash scripts/publish-android-apk.sh artifacts/android/izotope-monitor-0.0.315.apk android-v0.0.315
    ```
