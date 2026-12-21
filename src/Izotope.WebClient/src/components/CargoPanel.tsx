@@ -118,12 +118,14 @@ export function CargoPanel() {
                     <img className="cargo-icon pixelated" src={substanceIconUrl(line.ledgerId)} width={18} height={18} alt="" />
                     <SubstanceName ledgerId={line.ledgerId} fallbackName={line.name} className="cargo-name" />
                     <span className="cargo-id">{line.ledgerId}</span>
-                    <span className="cargo-amount mono">{formatUInt128(line.amount)}</span>
-                    {flash && now - flash.at < 2600 && (
-                      <span className={`delta-flash ${flash.delta > 0n ? 'plus' : 'minus'}`}>
-                        {formatSignedCompact(flash.delta)}
-                      </span>
-                    )}
+                    <span className="cargo-amount-group">
+                      {flash && now - flash.at < 2600 && (
+                        <span className={`delta-flash ${flash.delta > 0n ? 'plus' : 'minus'}`}>
+                          {formatSignedCompact(flash.delta)}
+                        </span>
+                      )}
+                      <span className="cargo-amount mono">{formatUInt128(line.amount)}</span>
+                    </span>
                   </div>
                 );
               })}

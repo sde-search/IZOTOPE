@@ -41,6 +41,34 @@ describe('FloatingWindow', () => {
     const scaleRoot = container!.querySelector<HTMLElement>('.window-scale-root')!;
     expect(scaleRoot.getAttribute('data-scale')).toBe('1');
     expect(scaleRoot.style.zoom).toBe('1');
+    expect(scaleRoot.parentElement?.classList.contains('floating-window-body')).toBe(true);
+    expect(scaleRoot.querySelector('.floating-window-head')).toBeNull();
+    expect(scaleRoot.querySelector('.floating-window-resize')).toBeNull();
+    expect(container!.querySelector('.floating-window-body > .window-scale-root')).toBe(scaleRoot);
+  });
+
+  it('keeps scale root inside body and applies inline zoom/data-scale at 0.7, 1.0 and 1.3', async () => {
+    for (const scale of [0.7, 1.0, 1.3]) {
+      await act(async () => {
+        root!.render(
+          <FloatingWindow
+            id="navigation" title="НАВИГАЦИЯ" win={{ ...win, scale }} viewport={{ width: 1440, height: 900 }}
+            onFocus={() => undefined} onClose={() => undefined} onMove={() => undefined}
+            onResize={() => undefined} onStepScale={() => undefined} onResetScale={() => undefined}
+          ><div className="probe">body</div></FloatingWindow>,
+        );
+      });
+      const body = container!.querySelector<HTMLElement>('.floating-window-body')!;
+      const scaleRoot = container!.querySelector<HTMLElement>('.window-scale-root')!;
+      expect(scaleRoot.parentElement).toBe(body);
+      expect(scaleRoot.getAttribute('data-scale')).toBe(String(scale));
+      expect(scaleRoot.style.zoom).toBe(String(scale));
+      expect(scaleRoot.querySelector('.probe')).not.toBeNull();
+      expect(body.querySelector('.floating-window-head')).toBeNull();
+      expect(body.querySelector('.floating-window-resize')).toBeNull();
+      expect(container!.querySelector('.floating-window-head .floating-window-title')?.textContent).toBe('НАВИГАЦИЯ');
+      expect(container!.querySelector('.floating-window > .floating-window-resize')).not.toBeNull();
+    }
   });
 
   it('calls scale/close callbacks without starting header drag or changing frame size', async () => {
