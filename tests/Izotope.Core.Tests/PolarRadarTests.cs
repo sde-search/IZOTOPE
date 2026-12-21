@@ -550,47 +550,68 @@ public class PolarRadarTests
         await using var test = await PostgresLedgerTestContext.TryCreateAsync();
         if (test is null) return;
 
-        var world = new WorldRepository(test.ConnectionString);
-        await world.BulkInsertAsync(
-        [
-            Entity(10, EntityTemplates.PlayerShip, 0, 0, controller: 1001,
-                state: "{\"fuel.tank\":{\"v\":\"2\",\"fill\":\"0\"}}"),
-        ]);
-        var nav = new NavigationRepository(test.ConnectionString);
-        var antenna = new AntennaRepository(test.ConnectionString);
-        await antenna.SetWithUtcAsync(10, "silence", 0, null);
-        var waves = new SignalWaveRepository(test.ConnectionString);
-        var echoes = new RadarEchoRepository(test.ConnectionString);
-        var query = new RadarContactQuery(test.ConnectionString);
-        var turnRepo = new TurnStateRepository(test.ConnectionString);
-        var stats = new ShipStatsProvider(world);
-        var options = new RadarOptions();
-        var timing = new RadarTimingOptions { TickIntervalSeconds = 1 };
-        var http = new DefaultHttpContext();
-        http.Items["Player"] = Player;
+        var path = Path.Combine(Path.GetTempPath(), "izotope-polar-drift-" + Guid.NewGuid().ToString("N") + ".json");
+        try
+        {
+            var world = new WorldRepository(test.ConnectionString);
+            var properties = new PropertyFileStore(path);
+            var tank = properties.Add(
+                "Бак", [SubstanceLedgers.Protium], "tank",
+                new Dictionary<string, string> { ["capacity"] = "1000" });
+            await world.BulkInsertAsync(
+            [
+                Entity(10, EntityTemplates.PlayerShip, 0, 0, controller: 1001,
+                    state: "{\"fuel.tank\":{\"v\":\"2\",\"fill\":\"0\"}}",
+                    properties: [tank.Id]),
+            ]);
+            var ledger = test.Ledger;
+            await ledger.CreateSystemAccountAsync(SystemEntityIds.BigBang, SubstanceLedgers.Protium);
+            await ledger.CreateAccountAsync(new EntityId(10), SubstanceLedgers.Protium);
+            await ledger.TransferAsync(
+                AccountId.From(SystemEntityIds.BigBang, SubstanceLedgers.Protium),
+                AccountId.From(new EntityId(10), SubstanceLedgers.Protium),
+                new QuantumMass((UInt128)100),
+                ledger.NextTransferId());
+            var nav = new NavigationRepository(test.ConnectionString);
+            var antenna = new AntennaRepository(test.ConnectionString);
+            await antenna.SetWithUtcAsync(10, "silence", 0, null);
+            var waves = new SignalWaveRepository(test.ConnectionString);
+            var echoes = new RadarEchoRepository(test.ConnectionString);
+            var query = new RadarContactQuery(test.ConnectionString);
+            var turnRepo = new TurnStateRepository(test.ConnectionString);
+            var stats = new ShipStatsProvider(world, null, properties);
+            var options = new RadarOptions();
+            var timing = new RadarTimingOptions { TickIntervalSeconds = 1 };
+            var http = new DefaultHttpContext();
+            http.Items["Player"] = Player;
 
-        // Стоянка с пустым баком — это не дрейф.
-        var idle = Snapshot(await PolarRadarEndpoint.HandleAsync(
-            http, null, world, query, nav, antenna, waves, echoes, null, turnRepo,
-            options, timing, Codec, stats));
-        Assert.False(idle.Observer.InTransit);
-        Assert.False(idle.Observer.IsDrifting);
+            // Стоянка с пустым баком — это не дрейф.
+            var idle = Snapshot(await PolarRadarEndpoint.HandleAsync(
+                http, null, world, query, nav, antenna, waves, echoes, null, turnRepo,
+                options, timing, Codec, stats, ledger: ledger, propertyStore: properties));
+            Assert.False(idle.Observer.InTransit);
+            Assert.False(idle.Observer.IsDrifting);
 
-        // В пути с пустым баком — дрейф.
-        await nav.SetCourseAsync(10, 500, 0, 1, CancellationToken.None);
-        var drifting = Snapshot(await PolarRadarEndpoint.HandleAsync(
-            http, null, world, query, nav, antenna, waves, echoes, null, turnRepo,
-            options, timing, Codec, stats));
-        Assert.True(drifting.Observer.InTransit);
-        Assert.True(drifting.Observer.IsDrifting);
+            // В пути с пустым баком — дрейф.
+            await nav.SetCourseAsync(10, 500, 0, 1, CancellationToken.None);
+            var drifting = Snapshot(await PolarRadarEndpoint.HandleAsync(
+                http, null, world, query, nav, antenna, waves, echoes, null, turnRepo,
+                options, timing, Codec, stats, ledger: ledger, propertyStore: properties));
+            Assert.True(drifting.Observer.InTransit);
+            Assert.True(drifting.Observer.IsDrifting);
 
-        // В пути с топливом — уже не дрейф.
-        await world.UpdateMechanicStateAsync(10, "fuel.tank", "{\"v\":\"2\",\"fill\":\"100\"}", CancellationToken.None);
-        var fueled = Snapshot(await PolarRadarEndpoint.HandleAsync(
-            http, null, world, query, nav, antenna, waves, echoes, null, turnRepo,
-            options, timing, Codec, stats));
-        Assert.True(fueled.Observer.InTransit);
-        Assert.False(fueled.Observer.IsDrifting);
+            // В пути с топливом — уже не дрейф.
+            await world.UpdateMechanicStateAsync(10, "fuel.tank", "{\"v\":\"2\",\"fill\":\"100\"}", CancellationToken.None);
+            var fueled = Snapshot(await PolarRadarEndpoint.HandleAsync(
+                http, null, world, query, nav, antenna, waves, echoes, null, turnRepo,
+                options, timing, Codec, stats, ledger: ledger, propertyStore: properties));
+            Assert.True(fueled.Observer.InTransit);
+            Assert.False(fueled.Observer.IsDrifting);
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
     }
 
     [Fact]
@@ -815,7 +836,8 @@ public class PolarRadarTests
         string slots = "{}",
         string? name = null,
         string? blueprintId = null,
-        string state = "{}") => new()
+        string state = "{}",
+        IReadOnlyList<string>? properties = null) => new()
         {
             Id = id,
             TemplateName = template,
@@ -826,6 +848,7 @@ public class PolarRadarTests
             BlueprintId = blueprintId,
             State = state,
             ControllerPlayerId = controller,
+            Properties = properties ?? [],
         };
 
     private static int StatusOf(IResult? result) =>

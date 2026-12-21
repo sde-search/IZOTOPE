@@ -82,6 +82,12 @@ builder.Services.AddSingleton(sp => new Izotope.Server.Services.ShipFuelProfile(
     propertyStore,
     sp.GetService<ILedgerService>(),
     sp.GetServices<IFuelConsumptionModifier>()));
+builder.Services.AddSingleton(sp => new Izotope.Server.Services.ScannerCargoFuelService(
+    sp.GetService<WorldRepository>(),
+    propertyStore,
+    sp.GetService<ILedgerService>(),
+    sp.GetService<ShipStatsProvider>(),
+    sp.GetService<Izotope.Server.Services.ShipFuelProfile>()));
 
 // Auth
 if (!string.IsNullOrWhiteSpace(pgConnectionString))

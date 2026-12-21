@@ -22,4 +22,18 @@ public sealed record PolarScannerDto
 
     [JsonPropertyName("pulseFuelCost")]
     public long PulseFuelCost { get; init; } = 100;
+
+    /// <summary>Protium 101, доступный сканеру строго из трюма (Issue #71).</summary>
+    [JsonPropertyName("cargoProtium")]
+    public string CargoProtium { get; init; } = "0";
+
+    [JsonPropertyName("hasCargo")]
+    public bool HasCargo { get; init; }
+
+    [JsonPropertyName("hasTank")]
+    public bool HasTank { get; init; }
+
+    /// <summary>Фактическая цена импульса с учётом ScannerSpec наблюдателя.</summary>
+    [JsonPropertyName("effectivePulseFuelCost")]
+    public string EffectivePulseFuelCost { get; init; } = "0";
 }
