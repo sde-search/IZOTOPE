@@ -396,7 +396,7 @@ input[type='range'] {
   display: flex; flex-direction: column; gap: 4px; z-index: 3;
 }
 .radar-target-card.rich {
-  width: 372px; max-height: calc(100% - 120px); overflow-y: auto; gap: 7px;
+  width: 380px; max-width: calc(100vw - 24px); max-height: calc(100% - 120px); overflow-y: auto; gap: 7px;
   background: rgba(9, 13, 18, 0.96);
 }
 .target-primary {
@@ -635,8 +635,8 @@ input[type='range'] {
   .bridge-main { grid-template-columns: 236px minmax(0, 1fr) 262px; }
   .topbar-overlays .tab-btn { font-size: var(--fs-8); }
   .metric-cell.wide { display: none; }
-  .radar-target-card, .radar-sector-panel { width: 200px; }
-  .radar-target-card.rich { width: 232px; }
+  .radar-target-card, .radar-sector-panel { width: 300px; max-width: calc(100vw - 24px); }
+  .radar-target-card.rich { width: 360px; max-width: calc(100vw - 24px); }
   .scanner-panel { width: 250px; }
 }
 

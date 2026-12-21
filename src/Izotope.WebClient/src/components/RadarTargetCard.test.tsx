@@ -1,0 +1,133 @@
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { PolarObserver, RadarContactDetails } from '../api/types';
+import type { RadarTarget } from '../radar/radarTypes';
+import { useAppStore } from '../store';
+import { shortGlyph } from '../utils/glyphFormat';
+
+const { radarContactMock } = vi.hoisted(() => ({ radarContactMock: vi.fn() }));
+vi.mock('../api/endpoints', () => ({
+  api: { radarContact: (...args: unknown[]) => radarContactMock(...args) },
+}));
+
+import { RadarTargetCard } from './RadarTargetCard';
+
+const FULL = '⟨✸◈3Σ 1Ψ7Ω Ξ7Π✶ 519※ ΦΠ✦8 ✦7◇Ψ ◇4Ψ4 А✸6⌬ ◇ЖΩ✧ ◆2ЖΨ ✸ΩΦ9 9Ω0◇ ББ◈0 ◈Ω✶Π ◇7ΦБ ✸◈✶✧ 95◈✦ ◆◆4⟩';
+const TARGET_GLYPH = '⟨007⟁ 77◆9 ЖЖΦ⬢ 6Σ◇Π ✧✧◆Φ ⬢2⬡⬢ ✸7Λ⬢ 42ΦΦ 7⬡◆Λ Ω✶80 ◈ΠΞΩ ⬢1✦✸ ◆✶92 ✶3◈✧ ※Ж6Б ✸АΣЖ ΩА✧Ψ ⟁3Ξ⟩';
+
+const observer: PolarObserver = {
+  entityId: '34062', currentGlyph: FULL, inTransit: false, isDrifting: false, courseMode: 'idle',
+  speed: 0, maxSpeed: 7, speedUnit: 'ед./ч', remainingDistance: '0',
+  antenna: { mode: 'receive', online: true, offlineUntilTurn: 0, listening: true, exposed: false },
+};
+
+const target: RadarTarget = {
+  kind: 'contact', entityId: '33720', glyph: FULL, bearingDeg: 90, distance: 1200, label: 'Ship', source: 'own',
+};
+
+const ownDetails: RadarContactDetails = {
+  entityId: '33720', glyph: FULL, kind: 'Ship', name: 'SHP-26XR', source: 'own',
+  bearingDeg: 90, distance: 1200, totalMass: '5000000', blueprintCode: 'bp_lab_n_193784f4',
+  extractable: false, tiers: [1, 2], properties: ['prop_x'],
+  composition: [{ substanceId: '101', name: 'T1_Protium', tier: 1, amount: '600', sharePermille: 1000 }],
+  navigation: {
+    inTransit: true, courseMode: 'target', targetGlyph: TARGET_GLYPH, headingDeg: 90,
+    speed: 7, maxSpeed: 7, speedUnit: 'ед./ч', remainingDistance: '4200',
+    estimatedArrivalUtc: new Date(Date.now() + 3600_000).toISOString(), isDrifting: false,
+  },
+  fuel: {
+    protium: '21400', tankCapacity: '50000', cargoProtium: '100', slag: '50',
+    burnPerHour: '410', harvestPerHour: '0', inTransit: true,
+  },
+  cargo: {
+    used: '600', capacity: '500', overCapacity: true,
+    items: [{ ledgerId: '101', name: 'T1_Protium', tier: 1, amount: '600' }],
+  },
+};
+
+let root: ReturnType<typeof createRoot> | null = null;
+let container: HTMLDivElement | null = null;
+const prev = useAppStore.getState();
+
+beforeEach(() => {
+  (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  container = document.createElement('div');
+  document.body.appendChild(container);
+  root = createRoot(container);
+  radarContactMock.mockReset();
+  useAppStore.setState({ timeOffsetMs: 0, substancesById: {} });
+});
+
+afterEach(async () => {
+  if (root) await act(async () => root!.unmount());
+  root = null;
+  container?.remove();
+  container = null;
+  useAppStore.setState(prev);
+});
+
+async function renderCard(details: RadarContactDetails) {
+  radarContactMock.mockResolvedValue(details);
+  await act(async () => {
+    root!.render(
+      <RadarTargetCard
+        target={target} observer={observer} fuel={null}
+        onCourse={() => undefined} onClose={() => undefined}
+      />,
+    );
+  });
+  await act(async () => { await Promise.resolve(); });
+}
+
+describe('RadarTargetCard', () => {
+  it('shows name beside icon, short glyph below, and flight status/speed for own ship', async () => {
+    await renderCard(ownDetails);
+    expect(container!.querySelector('.target-name')?.textContent).toBe('SHP-26XR');
+    expect(container!.querySelector('.target-entity-icon')).not.toBeNull();
+    const glyphTag = container!.querySelector('.target-glyph-line .glyph-tag');
+    expect(glyphTag?.textContent).toBe(shortGlyph(FULL));
+    const flight = container!.querySelector('.target-flight-block');
+    expect(flight).not.toBeNull();
+    expect(flight!.textContent).toContain('В ПУТИ');
+    expect(flight!.textContent).toContain('7 / 7 ед./ч');
+    expect(flight!.textContent).toContain(shortGlyph(TARGET_GLYPH));
+    expect(flight!.textContent).toContain('90°');
+  });
+
+  it('keeps ТОПЛИВО, ТРЮМ and СОСТАВ collapsed by default and opens by click', async () => {
+    await renderCard(ownDetails);
+    const heads = Array.from(container!.querySelectorAll<HTMLButtonElement>('.target-spoiler-head'));
+    expect(heads.map((h) => h.textContent)).toEqual([
+      expect.stringContaining('ТОПЛИВО'),
+      expect.stringContaining('ТРЮМ'),
+      expect.stringContaining('СОСТАВ'),
+    ]);
+    expect(container!.querySelectorAll('.target-spoiler-body')).toHaveLength(0);
+    expect(heads[0].textContent).toContain('21.4K / 50K');
+    expect(heads[1].textContent).toContain('600 / 500');
+
+    await act(async () => { heads[0].click(); });
+    expect(container!.querySelectorAll('.target-spoiler-body')).toHaveLength(1);
+    expect(container!.querySelector('.target-spoiler-body')!.textContent).toContain('Protium');
+
+    await act(async () => { heads[1].click(); });
+    expect(container!.querySelectorAll('.target-spoiler-body')).toHaveLength(2);
+    expect(container!.querySelectorAll('.target-spoiler-body')[1].textContent).toContain('600');
+
+    await act(async () => { heads[2].click(); });
+    expect(container!.querySelectorAll('.target-spoiler-body')).toHaveLength(3);
+    expect(container!.querySelectorAll('.target-spoiler-body')[2].textContent).toContain('100.0%');
+  });
+
+  it('does not show flight block for a charted planet', async () => {
+    await renderCard({
+      entityId: '40', glyph: FULL, kind: 'RockyPlanet', name: 'Планета-40', source: 'charted',
+      bearingDeg: 0, distance: 5000, totalMass: '1000', extractable: true, tiers: [1],
+      composition: [{ substanceId: '101', name: 'T1_Protium', tier: 1, amount: '1000', sharePermille: 1000 }],
+      properties: [], navigation: null, fuel: null, cargo: null,
+    });
+    expect(container!.querySelector('.target-flight-block')).toBeNull();
+    expect(container!.querySelector('.target-name')?.textContent).toBe('Планета-40');
+  });
+});

@@ -99,6 +99,43 @@ export interface RadarContactSubstance {
   sharePermille: number;
 }
 
+export interface RadarContactNavigation {
+  inTransit: boolean;
+  courseMode: string;
+  targetGlyph?: string | null;
+  headingDeg?: number | null;
+  speed: number;
+  maxSpeed: number;
+  speedUnit: string;
+  remainingDistance: string;
+  estimatedArrivalUtc?: string | null;
+  isDrifting: boolean;
+}
+
+export interface RadarContactFuel {
+  protium: string;
+  tankCapacity: string;
+  cargoProtium: string;
+  slag: string;
+  burnPerHour: string;
+  harvestPerHour: string;
+  inTransit: boolean;
+}
+
+export interface RadarContactCargoItem {
+  ledgerId: string;
+  name: string;
+  tier: number;
+  amount: string;
+}
+
+export interface RadarContactCargo {
+  used: string;
+  capacity: string;
+  overCapacity: boolean;
+  items: RadarContactCargoItem[];
+}
+
 export interface RadarContactDetails {
   entityId: string;
   glyph: string;
@@ -114,6 +151,9 @@ export interface RadarContactDetails {
   tiers: number[];
   composition: RadarContactSubstance[];
   properties: string[];
+  navigation?: RadarContactNavigation | null;
+  fuel?: RadarContactFuel | null;
+  cargo?: RadarContactCargo | null;
 }
 
 export interface PolarWave {
