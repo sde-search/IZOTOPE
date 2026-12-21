@@ -20,38 +20,38 @@ function ModuleBody({ id }: { id: ModuleId }) {
 
   switch (id) {
     case 'navigation':
-      return <div className="module-stack"><ShipStatusPanel /></div>;
+      return <div className="module-stack nav-window-grid"><ShipStatusPanel /></div>;
     case 'scanner':
-      return <div className="module-stack"><AntennaSwitch /><ScannerPanel /></div>;
+      return <div className="module-stack scanner-window-grid"><AntennaSwitch /><ScannerPanel /></div>;
     case 'fleet':
       return <div className="module-stack"><FleetDock /></div>;
     case 'cargo':
       return (
-        <div className="module-stack">
+        <div className="module-stack cargo-window-grid">
           <ProtiumSplitter />
           <CargoPanel />
         </div>
       );
     case 'mining':
       return selectedEntityId
-        ? <MiningCraftTab entityId={selectedEntityId} objects={objects} mode="mining" />
+        ? <div className="mining-window-grid"><MiningCraftTab entityId={selectedEntityId} objects={objects} mode="mining" /></div>
         : <div className="hint">Объект не выбран.</div>;
     case 'craft':
       return selectedEntityId
-        ? <MiningCraftTab entityId={selectedEntityId} objects={objects} mode="craft" />
+        ? <div className="craft-window-grid"><MiningCraftTab entityId={selectedEntityId} objects={objects} mode="craft" /></div>
         : <div className="hint">Объект не выбран.</div>;
     case 'construction':
       return selectedEntityId
-        ? <ConstructionTab entityId={selectedEntityId} />
+        ? <div className="construction-window-grid"><ConstructionTab entityId={selectedEntityId} /></div>
         : <div className="hint">Объект не выбран.</div>;
     case 'blueprints':
       return selectedEntityId
-        ? <BlueprintMatrix entityId={selectedEntityId} isShip={Boolean(object?.isShip)} />
+        ? <div className="blueprints-window-grid"><BlueprintMatrix entityId={selectedEntityId} isShip={Boolean(object?.isShip)} /></div>
         : <div className="hint">Объект не выбран.</div>;
     case 'ai':
-      return <AiOverlay embedded />;
+      return <div className="ai-window-grid"><AiOverlay embedded /></div>;
     case 'ether':
-      return <div className="module-stack"><EventConsole /></div>;
+      return <div className="module-stack ether-window-grid"><EventConsole /></div>;
     default:
       return null;
   }
@@ -64,6 +64,8 @@ export function WindowLayer() {
   const focusModule = useAppStore((s) => s.focusModule);
   const closeModule = useAppStore((s) => s.closeModule);
   const moveModule = useAppStore((s) => s.moveModule);
+  const resizeModule = useAppStore((s) => s.resizeModule);
+  const scaleModule = useAppStore((s) => s.scaleModule);
 
   return (
     <div className="window-layer" aria-label="Модульные мини-окна">
@@ -80,6 +82,8 @@ export function WindowLayer() {
             onFocus={() => focusModule(id)}
             onClose={() => closeModule(id)}
             onMove={(x, y) => moveModule(id, x, y)}
+            onResize={(width, height) => resizeModule(id, width, height)}
+            onScale={(factor) => scaleModule(id, factor)}
           >
             <ModuleBody id={id} />
           </FloatingWindow>

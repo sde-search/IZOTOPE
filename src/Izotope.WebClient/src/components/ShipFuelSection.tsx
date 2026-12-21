@@ -30,7 +30,7 @@ export function ShipFuelSection({
     : 0;
 
   return (
-    <div className="ship-section">
+    <div className="ship-section ship-fuel-section">
       <div className="ship-section-head">ТОПЛИВО · PROTIUM 101</div>
       <div className="ship-kv">
         <span>Бак</span>

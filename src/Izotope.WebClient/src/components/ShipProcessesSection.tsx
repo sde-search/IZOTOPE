@@ -67,7 +67,7 @@ export function ShipProcessesSection({
     : null;
 
   return (
-    <div className="ship-section">
+    <div className="ship-section ship-processes-section">
       <div className="ship-section-head">АКТИВНЫЕ ПРОЦЕССЫ</div>
 
       <div className="ship-process">

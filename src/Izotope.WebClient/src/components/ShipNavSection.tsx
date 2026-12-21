@@ -44,7 +44,7 @@ export function ShipNavSection({ observer, clockTurn, inTransit, etaSeconds, bus
     : '—';
 
   return (
-    <div className="ship-section">
+    <div className="ship-section ship-nav-section">
       <div className="ship-section-head">
         НАВИГАЦИЯ
         {clockTurn != null && <span className="ship-section-turn">ход #{clockTurn}</span>}

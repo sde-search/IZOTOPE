@@ -17,8 +17,10 @@ import {
   loadWindows,
   moveWindow,
   openWindow,
+  resizeWindow,
   resolveViewport,
   saveWindows,
+  scaleWindow,
   toggleWindow,
   type ModuleId,
   type Viewport,
@@ -120,6 +122,8 @@ export interface AppState {
   closeModule: (id: ModuleId) => void;
   focusModule: (id: ModuleId) => void;
   moveModule: (id: ModuleId, x: number, y: number) => void;
+  resizeModule: (id: ModuleId, width: number, height: number) => void;
+  scaleModule: (id: ModuleId, factor: number) => void;
   setScannerMode: (mode: InteractionMode) => void;
   setScannerSectorWidth: (deg: number) => void;
   setScannerAimDeg: (deg: number) => void;
@@ -485,6 +489,16 @@ export const useAppStore = create<AppState>()((set, get) => {
     }),
     moveModule: (id, x, y) => set((state) => {
       const windows = moveWindow(state.windows, id, x, y, state.windowsViewport);
+      saveWindows(windows);
+      return { windows };
+    }),
+    resizeModule: (id, width, height) => set((state) => {
+      const windows = resizeWindow(state.windows, id, width, height, state.windowsViewport);
+      saveWindows(windows);
+      return { windows };
+    }),
+    scaleModule: (id, factor) => set((state) => {
+      const windows = scaleWindow(state.windows, id, factor, state.windowsViewport);
       saveWindows(windows);
       return { windows };
     }),

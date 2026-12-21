@@ -23,6 +23,7 @@ export function TopBar() {
   const soundVolume = useAppStore((s) => s.soundVolume);
   const setSoundMuted = useAppStore((s) => s.setSoundMuted);
   const setSoundVolume = useAppStore((s) => s.setSoundVolume);
+  const resetModules = useAppStore((s) => s.resetModules);
   const logout = useAppStore((s) => s.logout);
   const [now, setNow] = useState(() => Date.now());
 
@@ -113,6 +114,12 @@ export function TopBar() {
           alt="Портрет пилота"
           title={`${sessionMe?.displayName ?? '—'} · ${sessionMe?.keyPrefix ?? ''}`}
         />
+        <button
+          className="icon-btn window-reset-btn"
+          title="Сбросить раскладку окон"
+          aria-label="Сбросить раскладку окон"
+          onClick={resetModules}
+        >↺</button>
         <a className="legacy-link" href="/" title="Старый dev-UI">LEGACY</a>
         <button className="icon-btn" title="Выйти" onClick={logout}>⎋</button>
       </div>
