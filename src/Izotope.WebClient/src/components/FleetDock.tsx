@@ -69,7 +69,9 @@ export function FleetDock() {
         {objects.map((obj) => {
           const live = badges[obj.id] ?? {};
           const selected = obj.id === selectedEntityId;
-          const inTransit = selected ? Boolean(radar?.observer.inTransit) : live.transit;
+          const inTransit = selected
+            ? Boolean(radar?.observer.inTransit ?? obj.inTransit)
+            : Boolean(obj.inTransit ?? live.transit);
           return (
             <button
               key={obj.id}
@@ -82,7 +84,7 @@ export function FleetDock() {
                 <span className="fleet-name">{obj.name}</span>
                 {obj.isShip && <span className="mini-tag amber">ФЛАГМАН</span>}
               </div>
-              <div className="fleet-glyph mono">{obj.glyph}</div>
+              <div className="fleet-glyph mono" title={obj.glyph}>{obj.glyph}</div>
               <div className="fleet-badges">
                 {inTransit && <span className="mini-tag amber">В ПУТИ</span>}
                 {live.mining && <span className="mini-tag sonar">ДОБЫЧА</span>}

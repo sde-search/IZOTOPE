@@ -43,6 +43,8 @@ export interface OwnedObject {
   hasMining: boolean;
   hasCargo: boolean;
   hasSpeed: boolean;
+  inTransit?: boolean;
+  courseMode?: string;
   mechanics: string[];
 }
 
