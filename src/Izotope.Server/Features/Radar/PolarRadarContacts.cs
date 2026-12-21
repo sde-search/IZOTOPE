@@ -1,4 +1,6 @@
 using System.Globalization;
+using Izotope.Core.Constants;
+using Izotope.Core.Icons;
 using Izotope.Core.Simulation;
 using Izotope.Infrastructure.Glyphs;
 using Izotope.Infrastructure.Postgres;
@@ -12,13 +14,14 @@ namespace Izotope.Server.Features.Radar;
 /// only own (свои объекты) + charted (player_discovered_entities) + passive (вплотную).
 /// Необнаруженные звёзды и планеты сюда не попадают.
 /// </summary>
-internal static class PolarRadarContacts
+internal static partial class PolarRadarContacts
 {
     public static async Task<IReadOnlyList<PolarContactDto>> BuildAsync(
         WorldRepository? world,
         RadarContactQuery query,
         ExploredSectorRepository? exploredRepo,
         PlayerDiscoveryRepository? discoveryRepo,
+        NavigationRepository? navRepo,
         RadarOptions options,
         GlyphCodec codec,
         AuthenticatedPlayer player,
@@ -32,10 +35,10 @@ internal static class PolarRadarContacts
         var result = new List<PolarContactDto>();
         var seen = new HashSet<long> { shipId };
 
-        await AddOwnAsync(result, seen, world, player, codec, x, y, ct);
-        await AddChartedAsync(result, seen, discoveryRepo, player, codec, x, y, ct);
+        await AddOwnAsync(result, seen, world, navRepo, player, codec, x, y, ct);
+        await AddChartedAsync(result, seen, world, discoveryRepo, player, codec, x, y, ct);
         if (listening)
-            await AddPassiveAsync(result, seen, query, exploredRepo, options, codec, player, shipId, x, y, turn, ct);
+            await AddPassiveAsync(result, seen, query, navRepo, exploredRepo, options, codec, player, shipId, x, y, turn, ct);
 
         return result
             .OrderBy(c => c.Distance)
@@ -49,6 +52,7 @@ internal static class PolarRadarContacts
         List<PolarContactDto> result,
         HashSet<long> seen,
         WorldRepository? world,
+        NavigationRepository? navRepo,
         AuthenticatedPlayer player,
         GlyphCodec codec,
         long x,
@@ -59,11 +63,18 @@ internal static class PolarRadarContacts
             return;
 
         var owned = await world.GetOwnedEntitiesAsync(player.PlayerId, player.ShipEntityId, ct);
+        var nav = navRepo == null
+            ? new Dictionary<long, ActiveCourseRecord>()
+            : await navRepo.GetDetailsByShipIdsAsync(owned.Select(entity => entity.Id).ToList(), ct);
         foreach (var entity in owned)
         {
             if (!seen.Add(entity.Id))
                 continue;
             var (bearing, distance) = PolarProjection.Compute(x, y, entity.X, entity.Y);
+            var visual = VisualFor(entity.TemplateName, entity.Id);
+            var status = nav.GetValueOrDefault(entity.Id);
+            var mode = status?.Mode ?? "idle";
+            var inTransit = status != null && mode != "idle";
             result.Add(new PolarContactDto
             {
                 EntityId = entity.Id.ToString(CultureInfo.InvariantCulture),
@@ -73,6 +84,17 @@ internal static class PolarRadarContacts
                 Explored = true,
                 Kind = entity.TemplateName,
                 Source = "own",
+                Name = NameOrNull(entity.DisplayName),
+                PrimaryColor = visual.PrimaryHex,
+                AccentColor = visual.AccentHex,
+                HasRings = visual.HasRings,
+                InTransit = inTransit,
+                CourseMode = mode,
+                HeadingDeg = inTransit ? PolarRadarEndpoint.ResolveHeadingDeg(status, status!.X, status.Y) : null,
+                TargetGlyph = inTransit && mode == "target" && status != null
+                    ? codec.EncodeStable(status.TargetX, status.TargetY)
+                    : null,
+                Speed = inTransit ? status!.Speed : 0,
             });
         }
     }
@@ -80,6 +102,7 @@ internal static class PolarRadarContacts
     private static async Task AddChartedAsync(
         List<PolarContactDto> result,
         HashSet<long> seen,
+        WorldRepository? world,
         PlayerDiscoveryRepository? discoveryRepo,
         AuthenticatedPlayer player,
         GlyphCodec codec,
@@ -91,6 +114,9 @@ internal static class PolarRadarContacts
             return;
 
         var discovered = await discoveryRepo.GetForPlayerAsync(player.PlayerId, ct);
+        var names = world == null
+            ? new Dictionary<long, string>()
+            : await world.GetDisplayNamesByIdsAsync(discovered.Select(r => r.EntityId).ToList(), ct);
         foreach (var record in discovered)
         {
             if (!seen.Add(record.EntityId))
@@ -99,6 +125,7 @@ internal static class PolarRadarContacts
             var glyph = string.IsNullOrWhiteSpace(record.TargetGlyph)
                 ? codec.EncodeStable(record.TargetX, record.TargetY)
                 : record.TargetGlyph;
+            var visual = VisualFor(record.EntityKind, record.EntityId);
             result.Add(new PolarContactDto
             {
                 EntityId = record.EntityId.ToString(CultureInfo.InvariantCulture),
@@ -108,50 +135,20 @@ internal static class PolarRadarContacts
                 Explored = true,
                 Kind = record.EntityKind,
                 Source = "charted",
+                Name = NameOrNull(names.GetValueOrDefault(record.EntityId)),
+                PrimaryColor = visual.PrimaryHex,
+                AccentColor = visual.AccentHex,
+                HasRings = visual.HasRings,
             });
         }
     }
 
-    private static async Task AddPassiveAsync(
-        List<PolarContactDto> result,
-        HashSet<long> seen,
-        RadarContactQuery query,
-        ExploredSectorRepository? exploredRepo,
-        RadarOptions options,
-        GlyphCodec codec,
-        AuthenticatedPlayer player,
-        long shipId,
-        long x,
-        long y,
-        long turn,
-        CancellationToken ct)
+    private static EntityVisualDescriptor VisualFor(string templateName, long entityId)
     {
-        var radius = Math.Max(0L, options.NearPassiveRadius);
-        var box = await query.FindInBoxAsync(x, y, radius, shipId, options.CandidateCap, ct);
-        var heard = box
-            .Where(c => RadarSweep.Hears(x, y, c.X, c.Y, radius))
-            .ToList();
-        if (exploredRepo != null && heard.Count > 0)
-        {
-            await exploredRepo.MarkManyExploredAsync(
-                heard.Select(c => (c.X, c.Y)).ToList(), player.PlayerId, turn, ct);
-        }
-
-        foreach (var c in heard)
-        {
-            if (!seen.Add(c.Id))
-                continue;
-            var (bearing, distance) = PolarProjection.Compute(x, y, c.X, c.Y);
-            result.Add(new PolarContactDto
-            {
-                EntityId = c.Id.ToString(CultureInfo.InvariantCulture),
-                Glyph = codec.EncodeStable(c.X, c.Y),
-                BearingDeg = bearing,
-                Distance = distance,
-                Explored = true,
-                Kind = RadarSweep.ContactKind(x, y, c.X, c.Y, c.TemplateName),
-                Source = "passive",
-            });
-        }
+        var mapKind = EntityTemplates.GetMapKind(templateName);
+        return EntityIconRecipe.Describe(mapKind, entityId);
     }
+
+    private static string? NameOrNull(string? name) =>
+        string.IsNullOrWhiteSpace(name) ? null : name.Trim();
 }

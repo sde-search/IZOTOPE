@@ -13,6 +13,35 @@ public static class EntityIconRecipe
         "anchor", "flow", "bond", "boundary", "impulse", "decay", "signal", "anomaly",
     ];
 
+    /// <summary>
+    /// Описывает визуальный стиль иконки по тем же правилам, что и Render:
+    /// цвета — из Palette по seed, кольца — только у газовой планеты при seed % 3 == 0.
+    /// Строго целочисленно, без float/double/decimal.
+    /// </summary>
+    public static EntityVisualDescriptor Describe(int mapKind, long entityId)
+    {
+        var seed = (int)(entityId & 0x7FFFFFFF);
+        var primaryKey = Colors[Mod(seed, Colors.Length)];
+        var accentKey = Colors[Mod(seed / 8, Colors.Length)];
+        var (pr, pg, pb) = Palette.GetColor(primaryKey);
+        var (ar, ag, ab) = Palette.GetColor(accentKey);
+        var shape = mapKind switch
+        {
+            EntityTemplates.MapKindStar => "star",
+            EntityTemplates.MapKindGasPlanet => "gas",
+            EntityTemplates.MapKindRockyPlanet => "planet",
+            EntityTemplates.MapKindPlayerShip => "ship",
+            EntityTemplates.MapKindBuiltObject => "triangle",
+            _ => "unknown",
+        };
+        var hasRings = mapKind == EntityTemplates.MapKindGasPlanet && Mod(seed, 3) == 0;
+        return new EntityVisualDescriptor(
+            $"#{pr:x2}{pg:x2}{pb:x2}",
+            $"#{ar:x2}{ag:x2}{ab:x2}",
+            hasRings,
+            shape);
+    }
+
     public static IconRgba Render(byte mapKind, long entityId)
     {
         var seed = (int)(entityId & 0x7FFFFFFF);

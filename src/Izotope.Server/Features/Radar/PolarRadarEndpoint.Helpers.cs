@@ -42,7 +42,7 @@ public static partial class PolarRadarEndpoint
             * (ulong)Math.Max(0L, speed);
     }
 
-    private static int? ResolveHeadingDeg(ActiveCourseRecord? status, long x, long y)
+    internal static int? ResolveHeadingDeg(ActiveCourseRecord? status, long x, long y)
     {
         if (status == null || status.Mode == "idle")
             return null;

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Izotope.Core.Blueprints;
 using Izotope.Core.Constants;
+using Izotope.Core.Icons;
 using Izotope.Core.Simulation;
 using Izotope.Core.Storage;
 using Izotope.Infrastructure.Blueprints;
@@ -859,6 +860,100 @@ public class PolarRadarTests
         Assert.Equal(200, StatusOf(result));
         return Assert.IsType<PolarRadarSnapshotDto>(
             Assert.IsAssignableFrom<IValueHttpResult>(result).Value);
+    }
+
+    [Fact]
+    public async Task PolarRadar_contacts_expose_names_colors_navigation_and_mask_unknown_passive()
+    {
+        await using var test = await PostgresLedgerTestContext.TryCreateAsync();
+        if (test is null) return;
+
+        var world = new WorldRepository(test.ConnectionString);
+        await world.BulkInsertAsync(
+        [
+            Entity(10, EntityTemplates.PlayerShip, 0, 0, controller: 1001, name: "Мой корабль"),
+            Entity(30, EntityTemplates.PlayerShip, 100, 0, controller: 1001, name: "Буровой"),
+            Entity(40, EntityTemplates.RockyPlanet, 5000, 0, controller: null, name: "Планета-40"),
+            Entity(42, EntityTemplates.GasPlanet, 6000, 0, controller: null, name: "Газ-42"),
+            Entity(50, EntityTemplates.RockyPlanet, 100, 0, controller: null, name: "Скрытая"),
+        ]);
+
+        var nav = new NavigationRepository(test.ConnectionString);
+        await nav.SetCourseAsync(30, 300, 400, 9, CancellationToken.None);
+        var discovery = new PlayerDiscoveryRepository(test.ConnectionString);
+        var now = DateTimeOffset.UtcNow;
+        await discovery.UpsertAsync(1001, 40, EntityTemplates.RockyPlanet, Codec.EncodeStable(5000, 0),
+            5000, 0, now, CancellationToken.None);
+        await discovery.UpsertAsync(1001, 42, EntityTemplates.GasPlanet, Codec.EncodeStable(6000, 0),
+            6000, 0, now, CancellationToken.None);
+
+        var antenna = new AntennaRepository(test.ConnectionString);
+        await antenna.SetWithUtcAsync(10, "receive", 0, null);
+        var waves = new SignalWaveRepository(test.ConnectionString);
+        var echoes = new RadarEchoRepository(test.ConnectionString);
+        var query = new RadarContactQuery(test.ConnectionString);
+        var turnRepo = new TurnStateRepository(test.ConnectionString);
+        var stats = new ShipStatsProvider(world);
+        var options = new RadarOptions();
+        var timing = new RadarTimingOptions { TickIntervalSeconds = 1 };
+        var http = new DefaultHttpContext();
+        http.Items["Player"] = Player;
+
+        var snapshot = Snapshot(await PolarRadarEndpoint.HandleAsync(
+            http, null, world, query, nav, antenna, waves, echoes, null, turnRepo,
+            options, timing, Codec, stats, discovery));
+
+        Assert.Equal("Мой корабль", snapshot.Observer.DisplayName);
+        Assert.Equal(EntityTemplates.PlayerShip, snapshot.Observer.TemplateName);
+
+        var own = snapshot.Contacts.Single(c => c.EntityId == "30");
+        Assert.Equal("Буровой", own.Name);
+        var ownVisual = EntityIconRecipe.Describe(EntityTemplates.GetMapKind(EntityTemplates.PlayerShip), 30);
+        Assert.Equal(ownVisual.PrimaryHex, own.PrimaryColor);
+        Assert.Equal(ownVisual.AccentHex, own.AccentColor);
+        Assert.False(own.HasRings);
+        Assert.True(own.InTransit);
+        Assert.Equal("target", own.CourseMode);
+        Assert.Equal(63, own.HeadingDeg);
+        Assert.Equal(Codec.EncodeStable(300, 400), own.TargetGlyph);
+        Assert.Equal(9, own.Speed ?? -1);
+
+        var planet = snapshot.Contacts.Single(c => c.EntityId == "40");
+        Assert.Equal("Планета-40", planet.Name);
+        var planetVisual = EntityIconRecipe.Describe(EntityTemplates.MapKindRockyPlanet, 40);
+        Assert.Equal(planetVisual.PrimaryHex, planet.PrimaryColor);
+        Assert.False(planet.HasRings);
+        Assert.False(planet.InTransit);
+        Assert.Null(planet.CourseMode);
+        Assert.Null(planet.HeadingDeg);
+        Assert.Null(planet.TargetGlyph);
+        Assert.Null(planet.Speed);
+
+        var gas = snapshot.Contacts.Single(c => c.EntityId == "42");
+        Assert.Equal("Газ-42", gas.Name);
+        Assert.True(gas.HasRings);
+        Assert.Equal(EntityIconRecipe.Describe(EntityTemplates.MapKindGasPlanet, 42).PrimaryHex, gas.PrimaryColor);
+
+        var unknown = snapshot.Contacts.Single(c => c.EntityId == "50");
+        Assert.Equal("unknown", unknown.Kind);
+        Assert.Equal("passive", unknown.Source);
+        Assert.Null(unknown.Name);
+        Assert.Null(unknown.PrimaryColor);
+        Assert.Null(unknown.AccentColor);
+        Assert.False(unknown.HasRings);
+        Assert.False(unknown.InTransit);
+        Assert.Null(unknown.CourseMode);
+        Assert.Null(unknown.HeadingDeg);
+        Assert.Null(unknown.TargetGlyph);
+        Assert.Null(unknown.Speed);
+
+        AssertNoRawCoordinates(JsonSerializer.SerializeToElement(snapshot, Json));
+    }
+
+    private static int Mod(int value, int modulo)
+    {
+        var result = value % modulo;
+        return result < 0 ? result + modulo : result;
     }
 
     private static void AssertNoRawCoordinates(JsonElement element)

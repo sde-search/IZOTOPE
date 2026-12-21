@@ -33,7 +33,7 @@ public sealed class RadarContactQuery
         await conn.OpenAsync(ct);
 
         const string sql = """
-            SELECT id, template_name, x, y
+            SELECT id, template_name, display_name, x, y
             FROM world_entities
             WHERE x BETWEEN @minX AND @maxX
               AND y BETWEEN @minY AND @maxY
@@ -56,8 +56,9 @@ public sealed class RadarContactQuery
             rows.Add(new RadarCandidate(
                 reader.GetInt64(0),
                 reader.GetString(1),
-                reader.GetInt64(2),
-                reader.GetInt64(3)));
+                reader.GetInt64(3),
+                reader.GetInt64(4),
+                reader.IsDBNull(2) ? null : reader.GetString(2)));
         }
 
         return rows;

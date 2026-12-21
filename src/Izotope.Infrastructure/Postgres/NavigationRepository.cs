@@ -5,7 +5,7 @@ namespace Izotope.Infrastructure.Postgres;
 /// <summary>
 /// Репозиторий для навигации кораблей (ship_navigation + чтение координат).
 /// </summary>
-public sealed class NavigationRepository : INavigationRepository
+public sealed partial class NavigationRepository : INavigationRepository
 {
     private readonly string _connectionString;
 

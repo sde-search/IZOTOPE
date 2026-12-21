@@ -82,6 +82,8 @@ public static partial class PolarRadarEndpoint
         var observer = new PolarObserverDto
         {
             EntityId = shipId.ToString(CultureInfo.InvariantCulture),
+            DisplayName = string.IsNullOrWhiteSpace(entity.DisplayName) ? null : entity.DisplayName,
+            TemplateName = string.IsNullOrWhiteSpace(entity.TemplateName) ? null : entity.TemplateName,
             CurrentGlyph = codec.EncodeStable(x, y),
             InTransit = inTransit,
             IsDrifting = isDrifting,
@@ -106,7 +108,7 @@ public static partial class PolarRadarEndpoint
         };
 
         var contacts = await PolarRadarContacts.BuildAsync(
-            world, contactQuery, exploredRepo, discoveryRepo, options, codec, player,
+            world, contactQuery, exploredRepo, discoveryRepo, navRepo, options, codec, player,
             shipId, x, y, listening, turn, ct);
         var waves = PolarRadarPayloads.Waves(
             await waveRepo.GetActiveWavesAsync(ct), shipId, x, y, listening,

@@ -44,6 +44,14 @@ public sealed record PolarObserverDto
     [JsonPropertyName("entityId")]
     public required string EntityId { get; init; }
 
+    [JsonPropertyName("displayName")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? DisplayName { get; init; }
+
+    [JsonPropertyName("templateName")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? TemplateName { get; init; }
+
     [JsonPropertyName("currentGlyph")]
     public required string CurrentGlyph { get; init; }
 
@@ -125,6 +133,40 @@ public sealed record PolarContactDto
     /// <summary>charted — постоянно открыт; own — свой объект; passive — вплотную.</summary>
     [JsonPropertyName("source")]
     public string Source { get; init; } = "passive";
+
+    [JsonPropertyName("name")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Name { get; init; }
+
+    [JsonPropertyName("primaryColor")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? PrimaryColor { get; init; }
+
+    [JsonPropertyName("accentColor")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? AccentColor { get; init; }
+
+    [JsonPropertyName("hasRings")]
+    public bool HasRings { get; init; }
+
+    [JsonPropertyName("inTransit")]
+    public bool InTransit { get; init; }
+
+    [JsonPropertyName("courseMode")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? CourseMode { get; init; }
+
+    [JsonPropertyName("headingDeg")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? HeadingDeg { get; init; }
+
+    [JsonPropertyName("targetGlyph")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? TargetGlyph { get; init; }
+
+    [JsonPropertyName("speed")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? Speed { get; init; }
 }
 
 public sealed record PolarWaveDto
