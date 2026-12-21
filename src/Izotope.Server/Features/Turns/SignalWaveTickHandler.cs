@@ -73,13 +73,15 @@ public sealed class SignalWaveTickHandler : IServerTurnPhase
     {
         if (_waveRepo == null || _contactQuery == null)
             return;
+        if (!await _waveRepo.HasPendingWorkAsync(currentTurn, serverUtc, ct))
+            return;
 
-        await PropagateActiveWavesAsync(currentTurn, realtime, dtSeconds, serverUtc, ct);
+        var active = await PropagateActiveWavesAsync(currentTurn, realtime, dtSeconds, serverUtc, ct);
         await DeliverArrivedEchoesAsync(currentTurn, realtime, serverUtc, ct);
-        await EmitWavesSyncedAsync(currentTurn, realtime, serverUtc, ct);
+        await EmitWavesSyncedAsync(currentTurn, realtime, serverUtc, active, ct);
     }
 
-    private async Task PropagateActiveWavesAsync(
+    private async Task<IReadOnlyList<SignalWaveRecord>> PropagateActiveWavesAsync(
         long currentTurn,
         IRealtimeBuffer? realtime,
         long dtSeconds,
@@ -87,17 +89,37 @@ public sealed class SignalWaveTickHandler : IServerTurnPhase
         CancellationToken ct)
     {
         var waves = await _waveRepo!.GetActiveWavesAsync(ct);
+        var updated = new List<SignalWaveRecord>(waves.Count);
+        var steps = new List<SignalWaveRepository.WaveStep>(waves.Count);
         foreach (var wave in waves)
         {
             var prevR = wave.CurrentRadius;
             var (nextR, nextRem) = WaveGeometry.AdvanceRadius(
                 prevR, wave.MaxRadius, wave.Speed, dtSeconds, wave.RadiusRemainder);
+            var done = nextR >= wave.MaxRadius;
+            if (!done)
+                updated.Add(new SignalWaveRecord
+                {
+                    Id = wave.Id,
+                    SenderShipId = wave.SenderShipId,
+                    SenderPlayerId = wave.SenderPlayerId,
+                    Kind = wave.Kind,
+                    OriginX = wave.OriginX,
+                    OriginY = wave.OriginY,
+                    AngleStart = wave.AngleStart,
+                    AngleEnd = wave.AngleEnd,
+                    Speed = wave.Speed,
+                    MaxRadius = wave.MaxRadius,
+                    CurrentRadius = nextR,
+                    Payload = wave.Payload,
+                    CreatedTurn = wave.CreatedTurn,
+                    EmittedAtUtc = wave.EmittedAtUtc,
+                    RadiusRemainder = nextRem,
+                });
+            steps.Add(new SignalWaveRepository.WaveStep(wave.Id, nextR, wave.MaxRadius, nextRem));
+
             if (nextR <= prevR && dtSeconds < 3600 && wave.Speed > 0)
-            {
-                await _waveRepo.AdvanceOrDeleteWaveAsync(
-                    wave.Id, nextR, wave.MaxRadius, nextRem, ct);
                 continue;
-            }
 
             IReadOnlyList<RadarCandidate> candidates;
             if (_grid != null && _grid.Count > 0)
@@ -134,9 +156,10 @@ public sealed class SignalWaveTickHandler : IServerTurnPhase
                 else if (wave.Kind == "chat_message" && EntityTemplates.HasCapability(c.TemplateName, EntityCapabilities.CanReceiveChat))
                     await HandleChatHitAsync(wave, c, currentTurn, realtime, serverUtc, ct);
             }
-
-            await _waveRepo.AdvanceOrDeleteWaveAsync(wave.Id, nextR, wave.MaxRadius, nextRem, ct);
         }
+
+        await _waveRepo.ApplyWaveStepsAsync(steps, ct);
+        return updated;
     }
 
     private async Task HandleScanHitAsync(
@@ -344,11 +367,11 @@ public sealed class SignalWaveTickHandler : IServerTurnPhase
         long currentTurn,
         IRealtimeBuffer? realtime,
         DateTimeOffset anchor,
+        IReadOnlyList<SignalWaveRecord> active,
         CancellationToken ct)
     {
         if (realtime == null || _waveRepo == null || _codec == null)
             return;
-        var active = await _waveRepo.GetActiveWavesAsync(ct);
         if (active.Count == 0)
             return;
         var interval = (_timing ?? new RadarTimingOptions()).TickIntervalSeconds;

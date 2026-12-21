@@ -4,6 +4,7 @@ using Izotope.Core.Blueprints;
 using Izotope.Core.Constants;
 using Izotope.Core.Storage;
 using Izotope.Infrastructure.Glyphs;
+using Izotope.Infrastructure.Postgres;
 using Microsoft.AspNetCore.Http;
 
 namespace Izotope.Core.Tests;
@@ -105,6 +106,8 @@ public class ObjectsEndpointTests
         Assert.False(ship.HasMining);
         Assert.True(ship.HasCargo);
         Assert.True(ship.HasSpeed);
+        Assert.False(ship.InTransit);
+        Assert.Equal("idle", ship.CourseMode);
         Assert.Equal(["cargo", "speed"], ship.Mechanics);
 
         var station = objects[1];
@@ -133,8 +136,84 @@ public class ObjectsEndpointTests
             dto,
             new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase });
         Assert.Contains("\"glyph\":\"g\"", json);
+        Assert.Contains("\"inTransit\":false", json);
+        Assert.Contains("\"courseMode\":\"idle\"", json);
         Assert.DoesNotContain("\"x\":", json);
         Assert.DoesNotContain("\"y\":", json);
+    }
+
+    [Fact]
+    public void Describe_maps_in_transit_and_course_mode_for_each_object()
+    {
+        var catalog = new Dictionary<string, GameProperty>(StringComparer.Ordinal);
+        var entities = new[]
+        {
+            new WorldEntityRecord
+            {
+                Id = 10,
+                TemplateName = EntityTemplates.PlayerShip,
+                DisplayName = "Флагман",
+                X = 0, Y = 0,
+            },
+            new WorldEntityRecord
+            {
+                Id = 20,
+                TemplateName = EntityTemplates.Base,
+                DisplayName = "Буровой",
+                X = 50, Y = 0,
+                ControllerPlayerId = 1001,
+            },
+        };
+        var modes = new Dictionary<long, string> { [10] = "target", [20] = "heading" };
+
+        var objects = ObjectsEndpoint.Describe(
+            entities, Player.PlayerId, Player.ShipEntityId, catalog, Codec, null, modes);
+
+        Assert.Equal(2, objects.Count);
+        Assert.True(objects[0].InTransit);
+        Assert.Equal("target", objects[0].CourseMode);
+        Assert.True(objects[1].InTransit);
+        Assert.Equal("heading", objects[1].CourseMode);
+    }
+
+    [Fact]
+    public async Task Objects_endpoint_batch_loads_navigation_modes_and_marks_idle()
+    {
+        await using var test = await PostgresLedgerTestContext.TryCreateAsync();
+        if (test is null) return;
+
+        var world = new WorldRepository(test.ConnectionString);
+        await world.BulkInsertAsync(
+        [
+            new WorldEntityRecord
+            {
+                Id = 10,
+                TemplateName = EntityTemplates.PlayerShip,
+                DisplayName = "Флагман",
+                ControllerPlayerId = 1001,
+            },
+            new WorldEntityRecord
+            {
+                Id = 20,
+                TemplateName = EntityTemplates.Base,
+                DisplayName = "Стоянка",
+                ControllerPlayerId = 1001,
+            },
+        ]);
+        var nav = new NavigationRepository(test.ConnectionString);
+        await nav.SetCourseAsync(10, 500, 0, 7, CancellationToken.None);
+
+        var entities = await world.GetOwnedEntitiesAsync(1001, 10, CancellationToken.None);
+        var modes = await nav.GetCourseModesAsync(entities.Select(e => e.Id).ToArray(), CancellationToken.None);
+        var objects = ObjectsEndpoint.Describe(
+            entities, 1001, 10, new Dictionary<string, GameProperty>(StringComparer.Ordinal), Codec, null, modes);
+
+        var flying = objects.Single(o => o.Id == "10");
+        var idle = objects.Single(o => o.Id == "20");
+        Assert.True(flying.InTransit);
+        Assert.Equal("target", flying.CourseMode);
+        Assert.False(idle.InTransit);
+        Assert.Equal("idle", idle.CourseMode);
     }
 
     private static GameProperty Prop(string id, string reader) => new()

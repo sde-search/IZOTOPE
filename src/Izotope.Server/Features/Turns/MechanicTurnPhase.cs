@@ -80,39 +80,46 @@ public sealed class MechanicTurnPhase : IServerTurnPhase
             ? EmptyBlueprintView.Instance
             : await _blueprints.LoadAsync(ct);
         var agingInterval = Math.Max(1, options?.AgingIntervalSeconds ?? 60);
-        var entities = new List<(Izotope.Core.Storage.WorldEntityRecord Entity, ActiveFlags Flags)>();
+        var scheduled = new List<(long Id, ActiveFlags Flags, Izotope.Core.Storage.WorldEntityRecord? Entity)>();
         if (_tracker != null && _world != null)
         {
+            var agingIds = new List<long>();
             foreach (var (id, flags) in _tracker.Snapshot())
             {
-                if ((flags & ~ActiveFlags.Aging) == 0
-                    && (context.CurrentTurn < agingInterval || context.CurrentTurn % agingInterval != 0))
-                    continue;
-                var entity = await _world.GetEntityWithSlotsAsync(id, ct);
-                if (entity != null)
-                    entities.Add((entity, flags));
+                if ((flags & ~ActiveFlags.Aging) == 0)
+                {
+                    if (context.CurrentTurn < agingInterval || context.CurrentTurn % agingInterval != 0)
+                        continue;
+                    agingIds.Add(id);
+                }
+                else
+                {
+                    scheduled.Add((id, flags, null));
+                }
+            }
+            if (agingIds.Count > 0)
+            {
+                foreach (var entity in await _world.GetEntitiesWithSlotsByIdsAsync(agingIds, ct))
+                    scheduled.Add((entity.Id, ActiveFlags.Aging, entity));
             }
         }
         else
         {
             foreach (var raw in await _store.GetEntitiesWithPropertiesAsync(ct))
-                entities.Add((raw, ActiveFlags.None));
+                scheduled.Add((raw.Id, ActiveFlags.None, raw));
         }
 
-        foreach (var (listed, flags) in entities)
+        foreach (var (scheduledId, flags, listed) in scheduled)
         {
             // Один gate на сущность: команда игрока и тик не перезаписывают состояние друг друга.
             using var lease = _commandGate == null
                 ? null
-                : await _commandGate.AcquireAsync(listed.Id, ct);
-            var entity = listed;
-            if (_world != null)
-            {
-                var fresh = await _world.GetEntityWithSlotsAsync(entity.Id, ct);
-                if (fresh == null)
-                    continue;
-                entity = fresh;
-            }
+                : await _commandGate.AcquireAsync(scheduledId, ct);
+            var entity = listed ?? (_world != null
+                ? await _world.GetEntityWithSlotsAsync(scheduledId, ct)
+                : null);
+            if (entity == null)
+                continue;
 
             var properties = entity.Properties
                 .Select(id => catalog.GetValueOrDefault(id))

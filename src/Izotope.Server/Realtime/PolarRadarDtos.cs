@@ -58,6 +58,9 @@ public sealed record PolarObserverDto
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? HeadingDeg { get; init; }
 
+    [JsonPropertyName("isDrifting")]
+    public bool IsDrifting { get; init; }
+
     [JsonPropertyName("speed")]
     public long Speed { get; init; }
 

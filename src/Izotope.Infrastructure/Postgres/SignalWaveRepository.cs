@@ -195,4 +195,57 @@ public sealed class SignalWaveRepository
         }
         return list;
     }
+
+    /// <summary>Есть ли активные волны или уже прибывшие (готовые к обработке) pending_echoes — один запрос.</summary>
+    public async Task<bool> HasPendingWorkAsync(
+        long currentTurn, DateTimeOffset nowUtc, CancellationToken ct = default)
+    {
+        await using var conn = new NpgsqlConnection(_connectionString);
+        await conn.OpenAsync(ct);
+        const string sql = """
+            SELECT EXISTS(SELECT 1 FROM signal_waves)
+                OR EXISTS(
+                    SELECT 1 FROM pending_echoes
+                    WHERE (arrival_utc IS NOT NULL AND arrival_utc <= @now)
+                       OR (arrival_utc IS NULL AND arrival_turn <= @turn))
+            """;
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("turn", currentTurn);
+        cmd.Parameters.AddWithValue("now", nowUtc.UtcDateTime);
+        return (bool)(await cmd.ExecuteScalarAsync(ct) ?? false);
+    }
+
+    /// <summary>Один батч-запрос: удалить завершившиеся волны и обновить радиус/остаток остальных.</summary>
+    public async Task ApplyWaveStepsAsync(
+        IReadOnlyList<WaveStep> steps, CancellationToken ct = default)
+    {
+        if (steps.Count == 0)
+            return;
+        await using var conn = new NpgsqlConnection(_connectionString);
+        await conn.OpenAsync(ct);
+        const string sql = """
+            WITH updates AS (
+                SELECT * FROM unnest(
+                    @ids::bigint[], @radii::bigint[], @maxradii::bigint[], @rems::bigint[])
+                    AS t(id, radius, max_radius, rem)
+            ), deleted AS (
+                DELETE FROM signal_waves w
+                USING updates u
+                WHERE w.id = u.id AND u.radius >= u.max_radius
+            )
+            UPDATE signal_waves w
+            SET current_radius = u.radius, radius_remainder = u.rem
+            FROM updates u
+            WHERE w.id = u.id AND u.radius < u.max_radius
+            """;
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("ids", steps.Select(s => s.Id).ToArray());
+        cmd.Parameters.AddWithValue("radii", steps.Select(s => s.NextRadius).ToArray());
+        cmd.Parameters.AddWithValue("maxradii", steps.Select(s => s.MaxRadius).ToArray());
+        cmd.Parameters.AddWithValue("rems", steps.Select(s => s.NextRemainder).ToArray());
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    /// <summary>Шаг обновления волны для батч-сохранения.</summary>
+    public readonly record struct WaveStep(long Id, long NextRadius, long MaxRadius, long NextRemainder);
 }

@@ -497,6 +497,44 @@ public sealed class WorldRepository : IWorldRepository, IMechanicEntityStore
         };
     }
 
+    /// <summary>Пакетно читает сущности по списку id (для aging-only Active Set одним запросом).</summary>
+    public async Task<IReadOnlyList<WorldEntityRecord>> GetEntitiesWithSlotsByIdsAsync(
+        IReadOnlyCollection<long> ids, CancellationToken ct = default)
+    {
+        var requested = ids.Where(id => id > 0).Distinct().ToArray();
+        if (requested.Length == 0)
+            return [];
+        await using var conn = new NpgsqlConnection(_connectionString);
+        await conn.OpenAsync(ct);
+        const string sql = """
+            SELECT id, template_name, display_name, x, y, slots::text, parent_entity_id, blueprint_id, properties::text, state::text, controller_player_id
+            FROM world_entities
+            WHERE id = ANY(@ids)
+            """;
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("ids", requested);
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        var results = new List<WorldEntityRecord>(requested.Length);
+        while (await reader.ReadAsync(ct))
+        {
+            results.Add(new WorldEntityRecord
+            {
+                Id = reader.GetInt64(0),
+                TemplateName = reader.GetString(1),
+                DisplayName = reader.GetString(2),
+                X = reader.GetInt64(3),
+                Y = reader.GetInt64(4),
+                SlotsJson = reader.GetString(5),
+                ParentEntityId = reader.IsDBNull(6) ? null : reader.GetInt64(6),
+                BlueprintId = reader.IsDBNull(7) ? null : reader.GetString(7),
+                Properties = ReadProperties(reader.GetString(8)),
+                State = reader.GetString(9),
+                ControllerPlayerId = reader.IsDBNull(10) ? null : reader.GetInt64(10),
+            });
+        }
+        return results;
+    }
+
     /// <summary>Все сущности, у которых подключены свойства-механики.</summary>
     public async Task<IReadOnlyList<WorldEntityRecord>> GetEntitiesWithPropertiesAsync(
         CancellationToken ct = default)

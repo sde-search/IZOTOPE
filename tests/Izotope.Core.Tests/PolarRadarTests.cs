@@ -545,6 +545,55 @@ public class PolarRadarTests
     }
 
     [Fact]
+    public async Task PolarRadar_is_drifting_false_for_idle_empty_tank_and_true_for_moving_empty_tank()
+    {
+        await using var test = await PostgresLedgerTestContext.TryCreateAsync();
+        if (test is null) return;
+
+        var world = new WorldRepository(test.ConnectionString);
+        await world.BulkInsertAsync(
+        [
+            Entity(10, EntityTemplates.PlayerShip, 0, 0, controller: 1001,
+                state: "{\"fuel.tank\":{\"v\":\"2\",\"fill\":\"0\"}}"),
+        ]);
+        var nav = new NavigationRepository(test.ConnectionString);
+        var antenna = new AntennaRepository(test.ConnectionString);
+        await antenna.SetWithUtcAsync(10, "silence", 0, null);
+        var waves = new SignalWaveRepository(test.ConnectionString);
+        var echoes = new RadarEchoRepository(test.ConnectionString);
+        var query = new RadarContactQuery(test.ConnectionString);
+        var turnRepo = new TurnStateRepository(test.ConnectionString);
+        var stats = new ShipStatsProvider(world);
+        var options = new RadarOptions();
+        var timing = new RadarTimingOptions { TickIntervalSeconds = 1 };
+        var http = new DefaultHttpContext();
+        http.Items["Player"] = Player;
+
+        // Стоянка с пустым баком — это не дрейф.
+        var idle = Snapshot(await PolarRadarEndpoint.HandleAsync(
+            http, null, world, query, nav, antenna, waves, echoes, null, turnRepo,
+            options, timing, Codec, stats));
+        Assert.False(idle.Observer.InTransit);
+        Assert.False(idle.Observer.IsDrifting);
+
+        // В пути с пустым баком — дрейф.
+        await nav.SetCourseAsync(10, 500, 0, 1, CancellationToken.None);
+        var drifting = Snapshot(await PolarRadarEndpoint.HandleAsync(
+            http, null, world, query, nav, antenna, waves, echoes, null, turnRepo,
+            options, timing, Codec, stats));
+        Assert.True(drifting.Observer.InTransit);
+        Assert.True(drifting.Observer.IsDrifting);
+
+        // В пути с топливом — уже не дрейф.
+        await world.UpdateMechanicStateAsync(10, "fuel.tank", "{\"v\":\"2\",\"fill\":\"100\"}", CancellationToken.None);
+        var fueled = Snapshot(await PolarRadarEndpoint.HandleAsync(
+            http, null, world, query, nav, antenna, waves, echoes, null, turnRepo,
+            options, timing, Codec, stats));
+        Assert.True(fueled.Observer.InTransit);
+        Assert.False(fueled.Observer.IsDrifting);
+    }
+
+    [Fact]
     public void PolarWave_mapper_exposes_realtime_speed_in_units_per_second_and_seconds_to_expiry()
     {
         var before = DateTimeOffset.UtcNow;
@@ -765,7 +814,8 @@ public class PolarRadarTests
         long? controller,
         string slots = "{}",
         string? name = null,
-        string? blueprintId = null) => new()
+        string? blueprintId = null,
+        string state = "{}") => new()
         {
             Id = id,
             TemplateName = template,
@@ -774,6 +824,7 @@ public class PolarRadarTests
             Y = y,
             SlotsJson = slots,
             BlueprintId = blueprintId,
+            State = state,
             ControllerPlayerId = controller,
         };
 

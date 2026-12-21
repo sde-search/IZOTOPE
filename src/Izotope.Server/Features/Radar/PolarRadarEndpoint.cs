@@ -71,11 +71,13 @@ public static class PolarRadarEndpoint
         var remaining = RemainingDistance(status, x, y, maxSpeed);
         var remainingSeconds = RemainingSeconds(status, x, y, maxSpeed);
         var inTransit = mode != "idle";
+        var isDrifting = inTransit && maxSpeed > 0 && IsTankEmpty(entity);
         var observer = new PolarObserverDto
         {
             EntityId = shipId.ToString(CultureInfo.InvariantCulture),
             CurrentGlyph = codec.EncodeStable(x, y),
             InTransit = inTransit,
+            IsDrifting = isDrifting,
             CourseMode = mode,
             TargetGlyph = targetGlyph,
             HeadingDeg = ResolveHeadingDeg(status, x, y),
@@ -140,6 +142,11 @@ public static class PolarRadarEndpoint
 
         var data = await profile.GetAsync(shipId, ct);
         return Math.Min(long.MaxValue, (long)data.Settings.PulseCost);
+    }
+
+    private static bool IsTankEmpty(Izotope.Core.Storage.WorldEntityRecord entity)
+    {
+        return FuelTankFill.TryReadState(entity.State, out var fill, out _) && fill == UInt128.Zero;
     }
 
     private static UInt128 RemainingDistance(

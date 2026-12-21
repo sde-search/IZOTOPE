@@ -258,6 +258,27 @@ public sealed class NavigationRepository : INavigationRepository
         return results;
     }
 
+    /// <summary>Пакетно читает режимы курса (id → mode) одним SELECT без N+1.</summary>
+    public async Task<IReadOnlyDictionary<long, string>> GetCourseModesAsync(
+        IReadOnlyCollection<long> shipIds, CancellationToken ct = default)
+    {
+        var ids = shipIds.Where(id => id > 0).Distinct().ToArray();
+        var result = new Dictionary<long, string>();
+        if (ids.Length == 0)
+            return result;
+
+        await using var conn = new NpgsqlConnection(_connectionString);
+        await conn.OpenAsync(ct);
+
+        const string sql = "SELECT ship_entity_id, mode FROM ship_navigation WHERE ship_entity_id = ANY(@ids)";
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("ids", ids);
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+            result[reader.GetInt64(0)] = reader.GetString(1);
+        return result;
+    }
+
     /// <summary>
     /// Обновляет координаты корабля и оставшиеся часы (для режима heading) или закрывает курс при прибытии.
     /// </summary>

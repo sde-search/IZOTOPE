@@ -14,5 +14,7 @@ public sealed class OwnedObjectDto
     public bool HasMining { get; init; }
     public bool HasCargo { get; init; }
     public bool HasSpeed { get; init; }
+    public bool InTransit { get; init; }
+    public string CourseMode { get; init; } = "idle";
     public IReadOnlyList<string> Mechanics { get; init; } = [];
 }

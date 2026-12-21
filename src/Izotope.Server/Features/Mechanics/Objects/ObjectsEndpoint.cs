@@ -23,7 +23,8 @@ public static class ObjectsEndpoint
             PropertyFileStore? properties,
             MechanicRegistry? mechanics,
             GlyphCodec codec,
-            CancellationToken ct) =>
+            NavigationRepository? navigation = null,
+            CancellationToken ct = default) =>
         {
             if (!TryGetPlayer(http, out var player))
                 return Results.Unauthorized();
@@ -32,8 +33,11 @@ public static class ObjectsEndpoint
 
             var entities = await world!.GetOwnedEntitiesAsync(
                 player.PlayerId, player.ShipEntityId, ct);
+            var modes = navigation != null
+                ? await navigation.GetCourseModesAsync(entities.Select(entity => entity.Id).ToArray(), ct)
+                : new Dictionary<long, string>();
             var objects = Describe(
-                entities, player.PlayerId, player.ShipEntityId, properties!.Catalog(), codec, mechanics);
+                entities, player.PlayerId, player.ShipEntityId, properties!.Catalog(), codec, mechanics, modes);
             return Results.Ok(new { objects });
         });
 
@@ -68,7 +72,8 @@ public static class ObjectsEndpoint
         long shipId,
         IReadOnlyDictionary<string, GameProperty> catalog,
         GlyphCodec codec,
-        MechanicRegistry? registry = null)
+        MechanicRegistry? registry = null,
+        IReadOnlyDictionary<long, string>? courseModes = null)
     {
         ArgumentNullException.ThrowIfNull(codec);
         var result = new List<OwnedObjectDto>();
@@ -82,6 +87,11 @@ public static class ObjectsEndpoint
                 .Where(property => property != null)
                 .Select(property => property!)
                 .ToList();
+            var mode = courseModes != null && courseModes.TryGetValue(entity.Id, out var found)
+                ? found
+                : "idle";
+            if (string.IsNullOrWhiteSpace(mode))
+                mode = "idle";
             result.Add(new OwnedObjectDto
             {
                 Id = entity.Id.ToString(CultureInfo.InvariantCulture),
@@ -98,6 +108,8 @@ public static class ObjectsEndpoint
                     key.StartsWith("mining.", StringComparison.Ordinal)),
                 HasCargo = mechanics.Contains("cargo", StringComparer.Ordinal),
                 HasSpeed = OwnedEntityRules.HasSpeedProperty(attached, registry),
+                InTransit = !string.Equals(mode, "idle", StringComparison.OrdinalIgnoreCase),
+                CourseMode = mode,
                 Mechanics = mechanics,
             });
         }
