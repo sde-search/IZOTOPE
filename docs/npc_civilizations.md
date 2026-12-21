@@ -60,7 +60,24 @@ hasPlanetCiv(p) = !spaceCiv(parentStar(p))
 - **`civilization_profiles` (новая таблица):** `entity_id PK`, `host_entity_id`, `kind`, `name`, `persona_text`/`persona_json`, `prompt_version`, `created_turn`; при необходимости `owner_player_id NULL`.
 - **`civilization_dialog_messages` (новая таблица):** очередь и история диалога (см. раздел 5).
 - Никаких авторитетных балансов в этих таблицах; только метаданные, состояние и очередь.
-- Профиль/промт можно генерировать детерминированно при Genesis: имя из `IdNameGenerator.Generate(id, NameKind.Civilization)` (уже есть), биотип/специализация — из состава звезды/планеты, стадия/характер — из seed.
+- Профиль/промт можно генерировать детерминированно при Genesis: имя — существующим `IdNameGenerator.Generate(entityId, NameKind.Player)` (как у игрока, см. 3.3), биотип/специализация — из состава звезды/планеты, стадия/характер — из seed.
+
+### 3.3. Имена и портреты цивилизаций
+
+**Имена — только существующим генератором `IdNameGenerator`:**
+- Проект `src/Izotope.Naming/`: `IdNameGenerator.Generate(long id, NameKind kind)` / `Generate(ulong id, NameKind kind)`, `NameKind` (`Star`, `Planet`, `Civilization`, `Player`), `SyllableWordBuilder`/`PhoneticAlphabet`.
+- **Решение:** для NPC-цивилизаций использовать **`NameKind.Player` — тот же тип имени, что у игрока**: 3 слова (`wordIndex` 304/305/306), каждое 2–3 слога, латиница `A–Z`, детерминированно от `entityId`; фонетические ограничения — без трёх согласных и двух гласных подряд (проверяются тестом `IdNameGeneratorTests`).
+- В `NameKind` уже есть `NameKind.Civilization` (2 слова, `wordIndex` 203/204), но по требованию оператора для имён цивилизаций он **не используется** (остаётся в enum/тесте как задел).
+- Имя генерируется один раз при создании цивилизации (в Genesis/сервисе создания), сохраняется в `civilization_profiles.name` и `world_entities.display_name`; в тике не перегенерируется. Уникальность ID-детерминированная; отдельной проверки коллизий нет.
+- `NameKind.Player` уже применяется в продакшене для игроков `1001`/`1002` (`WorldGenerator`); старый `NameGenerator` (`SHP-XXXX`) к цивилизациям не относится.
+
+**Портреты — только существующим `PortraitRenderer`:**
+- `src/Izotope.Server/Features/Icons/PortraitRenderer.cs` (`Izotope.Server.Features.Icons`): `public const int Size = 64`; `public static byte[] RenderPng(long playerId)` → валидный PNG 64×64; `public static byte[] RenderRgba(long playerId)` → 16384 байта RGBA. Вход — только `long` seed; рендер детерминирован (SplitMix64, палитра 8 предтеч, 6 архетипов, апскейл 32→64). Кодирование PNG — `PortraitPngEncoder.Encode(rgba, width, height)` (внутренний, `ZLibStream`).
+- Для цивилизации переиспользовать этот же рендерер: seed = `entityId` цивилизации, `PortraitRenderer.RenderPng(civEntityId)` — отдельный генератор/модель не нужны. Портрет можно не хранить в БД: детерминированно генерируется лениво и кэшируется в памяти (по образцу `PortraitPngCache` в `IconsEndpoint`).
+- Сейчас портретный рендерер подключён только к игроку: `IconsEndpoint` (`Features/Icons/IconsEndpoint.cs`, `[EndpointMap(EndpointHost.Both)]`) отдаёт `GET /api/player/portrait` и `GET /api/player/{id:long}/portrait`, кэш `ConcurrentDictionary<long, byte[]>` в памяти, без авторизации/404/503 (любой `long` даёт PNG).
+- Для NPC добавить отдельный маршрут (например `GET /api/civilization/{id:long}/portrait`, точный путь — в issue) поверх того же `PortraitRenderer` и с проверкой видимости/тумана: неизвестная/необнаруженная цивилизация не должна раскрываться через портрет (в отличие от текущего безусловного `/api/player/{id}/portrait`); для планетарной — только после контакта/совпадения координат.
+- `PortraitRenderer` живёт в `Izotope.Server` и использует `Math`/`double` (для `Server` допустимо), поэтому **не переносить его в `Izotope.Core`** и не вызывать из `Genesis`; достаточно детерминированного `entityId`, а рендер/кэш — на сервере по запросу.
+- Это **не** 32×32 иконка сущности: `GET /api/icon/{id}` использует `EntityTemplates.GetMapKind` + `EntityIconRecipe.Render(kind, id)` (`Izotope.Core/Icons`), `IconFingerprint.PortraitKey` и старый план `player_portraits` не задействованы. Для варианта B с отдельным шаблоном карта/радар всё равно потребуют своей иконки/`MapKind`, а портрет — отдельно.
 
 ## 4. Экономика, население и биотипы
 
@@ -150,7 +167,7 @@ hasPlanetCiv(p) = !spaceCiv(parentStar(p))
 - `IMechanic`/`IStatefulMechanic`/`ITurnMechanic`/`IAsyncTurnMechanic`, `MechanicTurnPhase` (Order 400), `MechanicRuntimeContext` с `DtSeconds`, `EffectExecutor` и эффекты.
 - `ActiveEntityTracker`/`ActiveFlags`/`SimulationWarmupService`.
 - `Mining` (поиск целей по звёздам/планетам, перенос, удаление пустых), `Construction`/`Craft` (BuildEntityEffect, escrow, dt-прогресс), `AiMechanic`, `FuelTurnHandler`, `SignalWaveTickHandler`.
-- `IdNameGenerator` (`NameKind.Civilization`), `SignalEndpoint`, `comms.message.received`, `player_events`/`world_events`, `NtfyNotificationService`, SignalR, WebClient, MCP.
+- `IdNameGenerator` (`src/Izotope.Naming/`: `NameKind.Star/Planet/Civilization/Player`, `Generate(id, kind)`; `Player` — 3 слова, `Civilization` — 2 слова), `PortraitRenderer`/`PortraitPngEncoder` + `IconsEndpoint` (детерминированный 64×64 PNG игрока, кэш `PortraitPngCache` в памяти), `SignalEndpoint`, `comms.message.received`, `player_events`/`world_events`, `NtfyNotificationService`, SignalR, WebClient, MCP.
 - Правила: глифы вместо `x/y`, `Idempotency-Key`, Bearer, строковые `UInt128`, отсутствие `float/double/decimal` в Core.
 
 ### 6.2. Нужно добавить/изменить
@@ -160,6 +177,8 @@ hasPlanetCiv(p) = !spaceCiv(parentStar(p))
 | Размещение | Детерминированный отбор в Genesis: 10% звёзд — звёздные цивилизации; 10% планет систем без звёздной — планетарные (≤1 на планету). `GenesisReset` чистит новые таблицы/записи. |
 | Сущность/шаблон | При варианте B — новый тип/шаблон (`EntityTemplates` + `CapabilitiesMap` + `GetMapKind`), категория/чертёж при необходимости, SQL-фильтры `WorldRepository`/`MiningTargetQuery`, иконки `EntityIconRecipe`, радар/карта. При варианте A — свойство на звезде/планете. |
 | Экономика/население | Чистая математика в `Izotope.Core` (целые, остатки в `ENTROPY_SINK`), механика `civilization` (или отдельные ключи), тесты сохранения; интеграция в Active Set/warmup. |
+| Имена | Использовать существующий `IdNameGenerator.Generate(civEntityId, NameKind.Player)` (3 слова, как у игрока); `NameKind.Civilization` (2 слова) не использовать; имя в `civilization_profiles.name`/`display_name`, генерируется один раз. |
+| Портреты | Использовать существующий `PortraitRenderer.RenderPng(civEntityId)`/`RenderRgba` + `PortraitPngEncoder` (64×64 PNG, детерминированно от `entityId`); новый маршрут портрета цивилизации с проверкой видимости/контакта и кэшем в памяти; не путать с 32×32 иконкой `EntityIconRecipe`/`/api/icon/{id}`; `PortraitRenderer` оставить в `Izotope.Server`. |
 | Владение/защита | NPC не является игроком (`players`/`CreatePlayerEffect` не использовать); не считать население/склад цивилизации обычной добычей игрока; исключить/защитить в `FindNearestAllowedTargetAsync`, `MiningTargetCleanup`, `OwnedEntityRules`, `ObjectsEndpoint`, радаре/тумане. |
 | Системные границы | Для звёздного чата определить радиус системы (например, максимальная орбита планет системы + запас), проверять принадлежность/расстояние; волны цивилизации не выходят за границу. |
 | Планетарный контакт | Проверка точного совпадения координат корабля и планеты; при необходимости — явный шаг посадки/контакта; без совпадения API/чат отказывает. |
@@ -171,6 +190,7 @@ hasPlanetCiv(p) = !spaceCiv(parentStar(p))
 ### 6.3. Ограничения и подводные камни
 
 - **Волны чата** сейчас предполагают отправителя-корабль с антенной; сообщение от звезды/цивилизации потребует отдельного `sender_kind` или сущности-посредника и проверки системы.
+- **Портреты:** `PortraitRenderer` находится в `Izotope.Server/Features/Icons` и использует `Math`/`double` — в `Izotope.Core` его не переносить; текущие маршруты `/api/player/{id}/portrait` безусловны (нет auth/404), поэтому новый маршрут цивилизации обязан учитывать туман/контакт, иначе раскроет скрытые цивилизации. `IconFingerprint.PortraitKey` и таблица `player_portraits` из старого плана не используются.
 - **Текущие lab-чертежи** звезды бедны (одна ячейка `1`), а планета содержит `2/101/312` — для осмысленной экономики и биотипов нужны данные конструктора и перегенерация мира.
 - **Mining target cleanup** удаляет пустые нейтральные сущности без свойств; сущности цивилизаций и их счета должны быть защищены от удаления/добычи без явного правила.
 - **Realtime Active Set:** новые механики не попадают в обход автоматически; без флага/периода NPC не будет обновляться.
