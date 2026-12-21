@@ -1,7 +1,19 @@
 # Память агента: текущее состояние IZOTOPE
 
-**Обновлено:** 2026-12-21. Ветка `feature/cursor-realtime-ui` (от `feature/cursor-postgres-ledger`).
+**Обновлено:** 2026-12-21. Ветка `feature/cursor-android-monitor` (от `feature/cursor-realtime-ui`); предыдущие записи RT-5…RT-8 относятся к `feature/cursor-realtime-ui`.
 **Назначение:** короткая карта, чтобы не перечитывать проект. Подробности — в `AGENTS.md`, `docs/`, открытых GitHub Issues. `Documents/plans/` — архив до 2026-12-20.
+
+## Шаг 1 Android-монитора: `/app/mobile.html` (`[Добавлено 2026-12-21]`)
+
+- Ветка `feature/cursor-android-monitor`; `.gitea/workflows/deploy-test.yml` запускается и на неё. Прод `:7777` не трогается.
+- Лёгкий Vite-entry в `src/Izotope.WebClient`: `mobile.html`, `src/mobile/{main.tsx,MonitorApp.tsx,MobileLogin.tsx,AssetCard.tsx,AssetDetailsPanel.tsx,MiningSummary.tsx,MiningDetails.tsx,GlyphCopyButton.tsx,useMonitor.ts,monitorModel.ts,monitorFormat.ts,monitorFetch.ts,mobile.css}`; `vite.config.ts` multi-page (`main` + `mobile`), `base: '/app/'`; сборка в `wwwroot/app/mobile.html` + `assets/mobile-*.{js,css}`. Desktop `App.tsx`/`store.ts`/Pixi не менялись.
+- Экран входа: `resolveSession()` (test-сервер автовход через `/api/auth/dev-key`), иначе ручной API-ключ (`loginWithKey`), выход через `setApiKey('')`; `401` в опросе останавливает его и показывает «ВОЙТИ ЗАНОВО».
+- Опрос 4 с только при видимом экране (`visibilitychange`), кнопка «ОБНОВИТЬ», защита от наложения запросов, ошибки не стирают последние успешные данные. Базово: `GET /api/mechanics/objects`; для `inTransit` — `GET /api/radar/polar?entityId=`; для `hasMining` — `GET /api/mechanics/mining/status?entityId=`.
+- Расширенная карточка (одна раскрытая): `radar/polar` (наблюдатель, ETA, остаток, скорость, цель/азимут, дрейф, антенна), `GET /api/antenna/status?entityId=` (для `offlineUntilUtc`), `GET /api/ship/fuel?entityId=`, `GET /api/ship/cargo?entityId=`, `GET /api/world/entity/{id}` (проектный состав), `mining/status` (каналы, вещество, цель, прогресс `permille/10`, ставка `effectiveRateMilliPerHour/1000`, причины простоя). BigInt-строки форматируются без `Number()`; копирование полного глифа `copyTextToClipboard`.
+- Тесты WebClient: 27 файлов / **103/103** (новые `monitorModel.test.ts`, `AssetCard.test.tsx`, `MonitorApp.test.tsx`, `monitorFetch.test.ts` — 30 тестов), `npm run build` OK. Запускать Vitest на Node v24.21.0 (`~/.nvm/versions/node/v24.21.0/bin`): системный Node v20.19.2 падает на `undici` из `node_modules` до запуска тестов.
+- По ревью исправлены: удаление устаревших `radar`/`mining` после прибытия/остановки/потери `hasMining` (`mergeLiveEntries` с флагами запросов), гонка `inFlightRef` при смене сессии (сброс только для своего поколения), `401` во вспомогательных запросах останавливает опрос, нейтральный экран входа после штатного выхода. Добавлены тесты на переходы статусов, сохранение данных при ошибке, кнопку «ОБНОВИТЬ» и паузу опроса при скрытой вкладке.
+- Общие проверки: `dotnet build` — 0 ошибок; `dotnet test --no-build` — **871/871** (база включает RT-9 `1f0128e`); `tests/ui` — **163/163**; `mcp/tests` — **44/44**; локальный smoke на `:17999` — `/app/mobile.html` и `/app/index.html` `200 text/html`, `mobile-*.js` `200 text/javascript`, отсутствующий JS `404`.
+- Не сделано (следующие шаги): шаг 2 — Capacitor-обёртка/APK/CI; шаг 3 — уведомления `/api/events`; шаг 4 — персональный ntfy-топик; шаг 5 — `/api/mobile/assets` и события мира.
 
 ## RT-8: крупные горизонтальные окна +/− и ресайз, шрифты +20%, состав веществ, короткие глифы и карточка цели (`[Добавлено 2026-12-21]`)
 
