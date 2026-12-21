@@ -36,6 +36,14 @@
 - Папка `artifacts/android/` в корне проекта добавлена в `.gitignore` (`/artifacts/`); APK не коммитятся, имена версионированные: `izotope-monitor-<version>.apk` (например `izotope-monitor-0.0.314.apk`, `0.0.315.apk`).
 - `scripts/build-android-apk.sh` пишет APK в `artifacts/android/izotope-monitor-<version>.apk`; повторная сборка той же версии блокируется, если не задан `IZOTOPE_APK_OVERWRITE=1` (или новый `VERSION_NAME`/`OUT_APK`).
 - Публикация: `scripts/publish-android-apk.sh` (Gitea API, `GITEA_TOKEN`, идемпотентно) + workflow `.gitea/workflows/android-release.yml` (push тега `android-v<version>` или `workflow_dispatch` с `version`; APK ожидается в `/opt/izotope/android/izotope-monitor-<version>.apk` на host-runner). Релиз доступен по `http://192.168.1.105:3030/enot/IZOTOPE/releases/tag/android-v<version>`.
+## NPC-цивилизации — проект (`[Добавлено 2026-12-21]`)
+
+Документ: `docs/npc_civilizations.md` (код не написан; `Documents/planetary_civilizations.md` помечен как исторический).
+
+- **Размещение:** звёздные (космические) цивилизации — ~10% звёзд; выход в космос, сообщения только в своей звёздной системе, все планеты системы помечаются принадлежащими ей; планетарные — в системах без звёздной, ~10% планет, максимум 1 на планету, контакт только при совпадении координат корабля и планеты.
+- **LLM-диалог:** одна общая небольшая модель в опциональном sidecar; уникальный профиль/промт/память на цивилизацию; вне `MechanicTurnPhase` и тика 1 Гц; асинхронная очередь в PostgreSQL, single-flight, лимиты, fallback без модели; при отсутствии контактов — 0 запросов.
+- **Реализация:** детерминированный отбор в Genesis (10%/10%), сохранение вещества только через леджер, `IMechanic`/`IStatefulMechanic`/`IAsyncTurnMechanic` + `dt`-накопители, новые таблицы профилей/диалогов, расширение волн/контакта для звёздных и планетарных правил, защита от добычи/удаления, глифы без `x/y`, Active Set/warmup, тесты сохранения; открытые вопросы — в документе. `Data/*.json` не менялись.
+
 ## RT-9: Флот → Цель, стили и клики, масштаб окон ±30%, окно результатов скана, антиспам и трюмный Protium 101 (`[Добавлено 2026-12-21]`)
 
 Issues: Epic #76, подзадачи #71–#75 (закрыты по мере выполнения). Ветка `feature/cursor-realtime-ui`; коммиты `1f0128e` (#71), `5f73cdc` (#72), `c440120` (#73), `c9dbc24` (#74), docs/9.5 — текущий коммит. Прод `:7777` не трогается.
