@@ -12,6 +12,7 @@ import { BlueprintMatrix } from './BlueprintMatrix';
 import { ConstructionTab } from './ConstructionTab';
 import { MiningCraftTab } from './MiningCraftTab';
 import { AiOverlay } from './AiOverlay';
+import { ScanResultsWindow } from './ScanResultsWindow';
 
 function ModuleBody({ id }: { id: ModuleId }) {
   const selectedEntityId = useAppStore((s) => s.selectedEntityId);
@@ -52,6 +53,8 @@ function ModuleBody({ id }: { id: ModuleId }) {
       return <div className="ai-window-grid"><AiOverlay embedded /></div>;
     case 'ether':
       return <div className="module-stack ether-window-grid"><EventConsole /></div>;
+    case 'scanResults':
+      return <div className="module-stack scan-results-window-grid"><ScanResultsWindow /></div>;
     default:
       return null;
   }
@@ -65,7 +68,8 @@ export function WindowLayer() {
   const closeModule = useAppStore((s) => s.closeModule);
   const moveModule = useAppStore((s) => s.moveModule);
   const resizeModule = useAppStore((s) => s.resizeModule);
-  const scaleModule = useAppStore((s) => s.scaleModule);
+  const stepModuleScale = useAppStore((s) => s.stepModuleScale);
+  const resetModuleScale = useAppStore((s) => s.resetModuleScale);
 
   return (
     <div className="window-layer" aria-label="Модульные мини-окна">
@@ -83,7 +87,8 @@ export function WindowLayer() {
             onClose={() => closeModule(id)}
             onMove={(x, y) => moveModule(id, x, y)}
             onResize={(width, height) => resizeModule(id, width, height)}
-            onScale={(factor) => scaleModule(id, factor)}
+            onStepScale={(delta) => stepModuleScale(id, delta)}
+            onResetScale={() => resetModuleScale(id)}
           >
             <ModuleBody id={id} />
           </FloatingWindow>

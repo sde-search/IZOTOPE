@@ -6,6 +6,7 @@ import { useRadarInteraction } from '../hooks/useRadarInteraction';
 import { useAppStore } from '../store';
 import type { PolarSnapshot } from '../api/types';
 import type { RadarDragState, RadarTarget } from '../radar/radarTypes';
+import { formatExact, formatUInt128 } from '../realtime/bigint';
 
 const snapshot: PolarSnapshot = {
   serverUtc: '2026-01-01T00:00:00Z',
@@ -27,7 +28,9 @@ const snapshot: PolarSnapshot = {
   scanner: {
     nearPassiveRadius: 300, baseRange360: 1000, maxBeamRange: 36000,
     minSectorDeg: 10, scannerPowerPercent: 100, pulseFuelCost: 100,
+    cargoProtium: '9007199254740993', hasCargo: true, hasTank: true, effectivePulseFuelCost: '100',
   },
+  activeScan: { active: false, pendingEchoes: 0 },
   contacts: [],
   waves: [],
   echoes: [],
@@ -144,7 +147,7 @@ describe('radar pointer interaction', () => {
     const pans: Array<{ x: number; y: number }> = [];
     const sendPulseCalls: unknown[] = [];
     const previousSendPulse = useAppStore.getState().sendPulse;
-    useAppStore.setState({ sendPulse: async (...args: unknown[]) => { sendPulseCalls.push(args); } });
+    useAppStore.setState({ sendPulse: async (...args: unknown[]) => { sendPulseCalls.push(args); return null; } });
 
     function Probe() {
       const wrapperRef = useRef<HTMLDivElement | null>(null);
@@ -186,7 +189,7 @@ describe('radar pointer interaction', () => {
     expect(pans.at(-1)).toEqual({ x: 40, y: -30 });
     expect(api.panning).toBe(false);
     expect(sendPulseCalls).toHaveLength(0);
-    useAppStore.setState({ sendPulse: previousSendPulse });
+    await act(async () => { useAppStore.setState({ sendPulse: previousSendPulse }); });
   });
 
   it('СКАНИРОВАТЬ button sends pulse only on explicit click with selected sector', async () => {
@@ -196,10 +199,12 @@ describe('radar pointer interaction', () => {
       selectedEntityId: '33720',
       radar: snapshot,
       pending: [],
+      scanSession: null,
+      timeOffsetMs: 0,
       scannerMode: 'sector',
       scannerSectorWidthDeg: 30,
       scannerAimDeg: 42,
-      sendPulse: async (...args: unknown[]) => { calls.push(args); },
+      sendPulse: async (...args: unknown[]) => { calls.push(args); return null; },
     });
     await act(async () => root!.render(<ScannerPanel />));
     const button = container!.querySelector<HTMLButtonElement>('button.scanner-fire-btn')!;
@@ -209,14 +214,119 @@ describe('radar pointer interaction', () => {
     await act(async () => { button.click(); });
     expect(calls).toHaveLength(1);
     expect(calls[0]).toEqual([27, 57]);
-    useAppStore.setState({
-      selectedEntityId: previous.selectedEntityId,
-      radar: previous.radar,
-      pending: previous.pending,
-      scannerMode: previous.scannerMode,
-      scannerSectorWidthDeg: previous.scannerSectorWidthDeg,
-      scannerAimDeg: previous.scannerAimDeg,
-      sendPulse: previous.sendPulse,
+    await act(async () => {
+      useAppStore.setState({
+        selectedEntityId: previous.selectedEntityId,
+        radar: previous.radar,
+        pending: previous.pending,
+        scanSession: previous.scanSession,
+        scannerMode: previous.scannerMode,
+        scannerSectorWidthDeg: previous.scannerSectorWidthDeg,
+        scannerAimDeg: previous.scannerAimDeg,
+        sendPulse: previous.sendPulse,
+      });
     });
+  });
+});
+
+function withScannerSnapshot(patch: Partial<PolarSnapshot>): PolarSnapshot {
+  return {
+    ...snapshot,
+    scanner: { ...snapshot.scanner!, ...(patch.scanner ?? {}) },
+    ...patch,
+  };
+}
+
+describe('ScannerPanel cargo Protium 101 and active scan', () => {
+  const substances = {
+    '101': {
+      ledgerId: '101', name: 'T1_Protium', tier: 'tier1', created: '1',
+      free: '0', vault: '0', entropy: '0', balanced: false,
+    },
+  };
+
+  it('shows cargo Protium 101 and effective pulse fuel cost with enabled fire button', async () => {
+    const before = useAppStore.getState();
+    useAppStore.setState({
+      selectedEntityId: '33720',
+      radar: snapshot,
+      pending: [],
+      scanSession: null,
+      timeOffsetMs: 0,
+      substancesById: substances,
+    });
+    await act(async () => root!.render(<ScannerPanel />));
+    const text = container!.textContent ?? '';
+    expect(text).toContain(`в трюме: ${formatUInt128('9007199254740993')}`);
+    expect(text).toContain('Расход импульса: 100');
+    const fuelSpans = Array.from(container!.querySelectorAll<HTMLElement>('.scanner-fuel-line > span'));
+    expect(fuelSpans[0].title).toBe(formatExact('9007199254740993'));
+    expect(fuelSpans[1].title).toBe(formatExact('100'));
+    expect(container!.querySelector('.scanner-fuel-line .substance-name')?.textContent).toContain('T1_Protium');
+    const button = container!.querySelector<HTMLButtonElement>('button.scanner-fire-btn')!;
+    expect(button.disabled).toBe(false);
+    expect(container!.querySelector('.scanner-warning')).toBeNull();
+    expect(container!.querySelector('.scanner-aim-line')?.textContent).not.toContain('импульс');
+    await act(async () => { useAppStore.setState(before); });
+  });
+
+  it('disables pulse without cargo hold or with insufficient cargo Protium', async () => {
+    const before = useAppStore.getState();
+    useAppStore.setState({
+      selectedEntityId: '33720',
+      radar: withScannerSnapshot({ scanner: { ...snapshot.scanner!, hasCargo: false, cargoProtium: '150' } }),
+      pending: [],
+      scanSession: null,
+      substancesById: substances,
+    });
+    await act(async () => root!.render(<ScannerPanel />));
+    let button = container!.querySelector<HTMLButtonElement>('button.scanner-fire-btn')!;
+    expect(container!.querySelector('.scanner-warning')?.textContent).toContain('У объекта нет трюма');
+    expect(button.disabled).toBe(true);
+
+    await act(async () => {
+      useAppStore.setState({
+        radar: withScannerSnapshot({ scanner: { ...snapshot.scanner!, hasCargo: true, cargoProtium: '50', effectivePulseFuelCost: '100' } }),
+      });
+    });
+    button = container!.querySelector<HTMLButtonElement>('button.scanner-fire-btn')!;
+    expect(container!.querySelector('.scanner-warning')?.textContent)
+      .toContain('Недостаточно Protium 101 в трюме (перекачайте из бака в трюм)');
+    expect(button.disabled).toBe(true);
+    await act(async () => { useAppStore.setState(before); });
+  });
+
+  it('shows countdown and open-results shortcut while activeScan is active', async () => {
+    const before = useAppStore.getState();
+    const expiresAtUtc = new Date(Date.now() + 5000).toISOString();
+    useAppStore.setState({
+      selectedEntityId: '33720',
+      radar: withScannerSnapshot({
+        scanner: { ...snapshot.scanner! },
+        activeScan: {
+          active: true, waveId: 9, kind: 'scan_pulse', angleStart: 0, angleEnd: 360,
+          currentRadius: 100, maxRadius: 1000, expiresAtUtc, pendingEchoes: 2,
+        },
+      }),
+      pending: [],
+      scanSession: {
+        entityId: '33720', waveId: 9, angleStart: 0, angleEnd: 360, maxRadius: 1000,
+        cargoProtium: '50', fuelSpent: '100', results: [], localPending: false,
+      },
+      timeOffsetMs: 0,
+      substancesById: substances,
+    });
+    await act(async () => root!.render(<ScannerPanel />));
+    const button = container!.querySelector<HTMLButtonElement>('button.scanner-fire-btn')!;
+    expect(button.disabled).toBe(true);
+    expect(button.textContent).toContain('СКАНИРОВАНИЕ…');
+    expect(button.textContent).toContain('ост.');
+    const openBtn = container!.querySelector<HTMLButtonElement>('button.scanner-open-results')!;
+    expect(openBtn.textContent).toContain('ОТКРЫТЬ РЕЗУЛЬТАТЫ');
+    expect(useAppStore.getState().windows.scanResults.open).toBe(false);
+    await act(async () => { openBtn.click(); });
+    expect(useAppStore.getState().windows.scanResults.open).toBe(true);
+    expect(openBtn).not.toBeNull();
+    await act(async () => { useAppStore.setState(before); });
   });
 });

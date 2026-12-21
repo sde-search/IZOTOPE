@@ -9,6 +9,7 @@ export const MODULE_DEFS = [
   { id: 'blueprints', title: 'ЧЕРТЕЖИ' },
   { id: 'ai', title: 'ИИ' },
   { id: 'ether', title: 'ЭФИР' },
+  { id: 'scanResults', title: 'РЕЗ. СКАНА' },
 ] as const;
 
 export type ModuleId = (typeof MODULE_DEFS)[number]['id'];
@@ -20,6 +21,7 @@ export interface WindowState {
   width: number;
   height: number;
   zIndex: number;
+  scale: number;
 }
 
 export type WindowLayout = Record<ModuleId, WindowState>;
@@ -32,8 +34,17 @@ export interface Viewport {
 export const WINDOW_STORAGE_KEY = 'izo_windows_v2';
 export const LEGACY_WINDOW_STORAGE_KEY = 'izo_windows_v1';
 export const TOPBAR_HEIGHT = 46;
+export const MIN_WINDOW_SCALE = 0.7;
+export const MAX_WINDOW_SCALE = 1.3;
+export const WINDOW_SCALE_STEP = 0.1;
 const MIN_WIDTH = 200;
 const MIN_HEIGHT = 120;
+
+export function clampWindowScale(value: unknown): number {
+  const numeric = typeof value === 'number' && Number.isFinite(value) ? value : 1;
+  const clamped = Math.min(MAX_WINDOW_SCALE, Math.max(MIN_WINDOW_SCALE, numeric));
+  return Math.round(clamped * 10) / 10;
+}
 
 /** Минимальные размеры конкретного модуля: кнопка − не даёт сжать окно ниже. */
 const MIN_SIZES: Record<ModuleId, { width: number; height: number }> = {
@@ -47,6 +58,7 @@ const MIN_SIZES: Record<ModuleId, { width: number; height: number }> = {
   blueprints: { width: 620, height: 380 },
   ai: { width: 620, height: 420 },
   ether: { width: 380, height: 260 },
+  scanResults: { width: 420, height: 320 },
 };
 
 export function minWindowSize(id: ModuleId): { width: number; height: number } {
@@ -75,7 +87,7 @@ export function clampWindowBox(win: WindowState, viewport: Viewport, id?: Module
   const maxY = Math.max(TOPBAR_HEIGHT, vh - height);
   const x = Math.min(Math.max(0, Math.round(win.x || 0)), maxX);
   const y = Math.min(Math.max(TOPBAR_HEIGHT, Math.round(win.y || TOPBAR_HEIGHT)), maxY);
-  return { ...win, x, y, width, height };
+  return { ...win, x, y, width, height, scale: clampWindowScale(win.scale) };
 }
 
 export function defaultWindows(viewport: Viewport): WindowLayout {
@@ -83,16 +95,17 @@ export function defaultWindows(viewport: Viewport): WindowLayout {
   const vh = Math.max(240, Math.round(viewport.height || 900));
   const top = TOPBAR_HEIGHT + 10;
   const raw: WindowLayout = {
-    navigation: { open: true, x: 12, y: top, width: 880, height: 640, zIndex: 2 },
-    scanner: { open: true, x: Math.max(12, vw - 592), y: Math.max(top, vh - 452), width: 580, height: 440, zIndex: 1 },
-    fleet: { open: false, x: 12, y: top, width: 460, height: 540, zIndex: 3 },
-    cargo: { open: false, x: Math.max(12, vw - 632), y: top, width: 620, height: 620, zIndex: 4 },
-    mining: { open: false, x: Math.max(12, Math.round((vw - 1020) / 2)), y: Math.max(top, 56), width: 1020, height: 620, zIndex: 5 },
-    craft: { open: false, x: Math.max(12, vw - 1032), y: Math.max(top, 60), width: 1020, height: 640, zIndex: 6 },
-    construction: { open: false, x: Math.max(12, vw - 1032), y: Math.max(top, 56), width: 1020, height: 660, zIndex: 7 },
-    blueprints: { open: false, x: Math.max(12, vw - 1212), y: Math.max(top, 52), width: 1200, height: 760, zIndex: 8 },
-    ai: { open: false, x: Math.max(12, vw - 1132), y: Math.max(top, 52), width: 1120, height: 740, zIndex: 9 },
-    ether: { open: false, x: Math.max(12, vw - 732), y: Math.max(top, vh - 532), width: 720, height: 520, zIndex: 10 },
+    navigation: { open: true, x: 12, y: top, width: 880, height: 640, zIndex: 2, scale: 1 },
+    scanner: { open: true, x: Math.max(12, vw - 592), y: Math.max(top, vh - 452), width: 580, height: 440, zIndex: 1, scale: 1 },
+    fleet: { open: false, x: 12, y: top, width: 460, height: 540, zIndex: 3, scale: 1 },
+    cargo: { open: false, x: Math.max(12, vw - 632), y: top, width: 620, height: 620, zIndex: 4, scale: 1 },
+    mining: { open: false, x: Math.max(12, Math.round((vw - 1020) / 2)), y: Math.max(top, 56), width: 1020, height: 620, zIndex: 5, scale: 1 },
+    craft: { open: false, x: Math.max(12, vw - 1032), y: Math.max(top, 60), width: 1020, height: 640, zIndex: 6, scale: 1 },
+    construction: { open: false, x: Math.max(12, vw - 1032), y: Math.max(top, 56), width: 1020, height: 660, zIndex: 7, scale: 1 },
+    blueprints: { open: false, x: Math.max(12, vw - 1212), y: Math.max(top, 52), width: 1200, height: 760, zIndex: 8, scale: 1 },
+    ai: { open: false, x: Math.max(12, vw - 1132), y: Math.max(top, 52), width: 1120, height: 740, zIndex: 9, scale: 1 },
+    ether: { open: false, x: Math.max(12, vw - 732), y: Math.max(top, vh - 532), width: 720, height: 520, zIndex: 10, scale: 1 },
+    scanResults: { open: false, x: Math.max(12, vw - 652), y: top, width: 640, height: 460, zIndex: 11, scale: 1 },
   };
   const result = {} as WindowLayout;
   for (const def of MODULE_DEFS) result[def.id] = clampWindowBox(raw[def.id], viewport, def.id);
@@ -163,21 +176,24 @@ export function resizeWindow(
   return { ...layout, [id]: clampWindowBox({ ...win, width, height }, viewport, id) };
 }
 
-export function scaleWindow(
+export function stepWindowScale(
   layout: WindowLayout,
   id: ModuleId,
-  factor: number,
-  viewport: Viewport,
+  delta: number,
+  _viewport?: Viewport,
 ): WindowLayout {
   const win = layout[id];
-  if (!win || !Number.isFinite(factor) || factor <= 0) return layout;
-  return resizeWindow(
-    layout,
-    id,
-    Math.round(win.width * factor),
-    Math.round(win.height * factor),
-    viewport,
-  );
+  if (!win) return layout;
+  const step = Number.isFinite(delta) ? delta : 0;
+  const next = clampWindowScale(win.scale + step);
+  if (next === win.scale) return layout;
+  return { ...layout, [id]: { ...win, scale: next } };
+}
+
+export function resetWindowScale(layout: WindowLayout, id: ModuleId): WindowLayout {
+  const win = layout[id];
+  if (!win || win.scale === 1) return layout;
+  return { ...layout, [id]: { ...win, scale: 1 } };
 }
 
 export function clampAllWindows(layout: WindowLayout, viewport: Viewport): WindowLayout {
@@ -209,6 +225,7 @@ export function parseWindows(raw: string | null, viewport: Viewport): WindowLayo
         width: num(saved.width, base.width),
         height: num(saved.height, base.height),
         zIndex: Math.max(0, Math.round(num(saved.zIndex, base.zIndex))),
+        scale: clampWindowScale(num(saved.scale, base.scale)),
       }, viewport, def.id);
     }
     return merged;

@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { PolarScanner } from '../api/types';
 import { useAppStore } from '../store';
 import { beamRange, sectorFromAim } from '../radar/radarMath';
-import { formatExact } from '../realtime/bigint';
+import { formatExact, formatUInt128, parseBigInt } from '../realtime/bigint';
+import { SubstanceName } from './SubstanceName';
 
 const PRESETS = [
   { width: 15, label: '15° УЗКИЙ' },
@@ -18,12 +19,20 @@ const DEFAULT_SCANNER: PolarScanner = {
   minSectorDeg: 10,
   scannerPowerPercent: 100,
   pulseFuelCost: 100,
+  cargoProtium: '0',
+  hasCargo: false,
+  hasTank: false,
+  effectivePulseFuelCost: '0',
 };
 
 /** Настройки луча сканера, прицел/импульс и физический чат в окне «Сканер». */
 export function ScannerPanel() {
   const scanner = useAppStore((s) => s.radar?.scanner ?? DEFAULT_SCANNER);
   const observer = useAppStore((s) => s.radar?.observer ?? null);
+  const activeScan = useAppStore((s) => s.radar?.activeScan ?? null);
+  const scanSession = useAppStore((s) => s.scanSession);
+  const timeOffsetMs = useAppStore((s) => s.timeOffsetMs);
+  const openModule = useAppStore((s) => s.openModule);
   const mode = useAppStore((s) => s.scannerMode);
   const setMode = useAppStore((s) => s.setScannerMode);
   const width = useAppStore((s) => s.scannerSectorWidthDeg);
@@ -34,14 +43,44 @@ export function ScannerPanel() {
   const sendPulse = useAppStore((s) => s.sendPulse);
   const sendChat = useAppStore((s) => s.sendChat);
   const [message, setMessage] = useState('');
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const minSectorDeg = Math.max(1, Math.min(360, scanner.minSectorDeg || 10));
   const effectiveWidth = Math.max(minSectorDeg, Math.min(360, width));
   const rangeNow = beamRange(scanner.baseRange360, effectiveWidth, scanner.scannerPowerPercent, scanner.maxBeamRange);
   const sector = sectorFromAim(aim, effectiveWidth);
   const rangeText = formatExact(Math.max(0, Math.round(rangeNow)));
+  const cargoProtium = scanner.cargoProtium ?? '0';
+  const pulseCost = scanner.effectivePulseFuelCost ?? String(scanner.pulseFuelCost ?? 0);
+  const hasCargo = scanner.hasCargo ?? false;
+  const insufficientCargo = parseBigInt(cargoProtium) < parseBigInt(pulseCost);
   const busy = pending.some((item) => item.label === 'Импульс сканера' || item.label === 'Сообщение в эфир');
   const antennaOnline = observer?.antenna?.online ?? false;
+  const activeWave = activeScan?.active ? activeScan : null;
+  const sessionForEntity = scanSession && scanSession.entityId === entityId ? scanSession : null;
+  const scanning = Boolean(activeWave) || Boolean(sessionForEntity?.localPending);
+  const expiresMs = activeWave?.expiresAtUtc ? Date.parse(activeWave.expiresAtUtc) : NaN;
+  const remainingSec = Number.isFinite(expiresMs)
+    ? Math.max(0, Math.ceil((expiresMs - (now + timeOffsetMs)) / 1000))
+    : null;
+  const scanningLabel = remainingSec != null
+    ? `СКАНИРОВАНИЕ… (ост. ${remainingSec} с)`
+    : 'СКАНИРОВАНИЕ…';
+  const fireDisabled = !entityId || busy || scanning || !hasCargo || insufficientCargo;
+  const fireTitle = !antennaOnline
+    ? 'Антенна на перестройке/выключена'
+    : !hasCargo
+      ? 'У объекта нет трюма'
+      : insufficientCargo
+        ? 'Недостаточно Protium 101 в трюме'
+        : scanning
+          ? 'Сканирование уже выполняется'
+          : 'Запустить импульс в выбранном направлении';
 
   return (
     <div className="scanner-panel module-panel">
@@ -82,23 +121,43 @@ export function ScannerPanel() {
           ? `Круг 360° → дальность ${rangeText} ед.`
           : `Луч ${effectiveWidth}° → дальность ${rangeText} ед.`}
       </div>
+      <div className="scanner-fuel-line mono">
+        <span title={formatExact(cargoProtium)}>
+          <SubstanceName ledgerId={101} fallbackName="Protium" showId /> в трюме: {formatUInt128(cargoProtium)}
+        </span>
+        <span title={formatExact(pulseCost)}>Расход импульса: {formatUInt128(pulseCost)}</span>
+      </div>
       <div className="scanner-aim">
         <div className="scanner-aim-line">
           <span>Прицел {aim}° · сектор {sector.start}°–{sector.end}°</span>
-          <span>импульс {(scanner.pulseFuelCost ?? 0)} топл.</span>
         </div>
+        {!hasCargo && (
+          <div className="scanner-warning">У объекта нет трюма</div>
+        )}
+        {hasCargo && insufficientCargo && (
+          <div className="scanner-warning">Недостаточно Protium 101 в трюме (перекачайте из бака в трюм)</div>
+        )}
         <button
           className="btn primary full scanner-fire-btn"
-          disabled={!entityId || busy}
-          title={antennaOnline ? 'Запустить импульс в выбранном направлении' : 'Антенна на перестройке/выключена'}
+          disabled={fireDisabled}
+          title={fireTitle}
           onClick={() => void sendPulse(sector.start, sector.end)}
         >
-          {busy
-            ? 'СКАНИРОВАНИЕ…'
-            : effectiveWidth >= 360
-              ? 'СКАНИРОВАТЬ 360°'
-              : `СКАНИРОВАТЬ ${aim}° · ±${Math.round(effectiveWidth / 2)}°`}
+          {scanning
+            ? scanningLabel
+            : busy
+              ? 'СКАНИРОВАНИЕ…'
+              : effectiveWidth >= 360
+                ? 'СКАНИРОВАТЬ 360°'
+                : `СКАНИРОВАТЬ ${aim}° · ±${Math.round(effectiveWidth / 2)}°`}
         </button>
+        {(scanning || sessionForEntity) && (
+          <button
+            type="button"
+            className="btn small scanner-open-results"
+            onClick={() => openModule('scanResults')}
+          >ОТКРЫТЬ РЕЗУЛЬТАТЫ</button>
+        )}
         <div className="chat-row">
           <input
             value={message}

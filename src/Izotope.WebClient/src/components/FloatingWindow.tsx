@@ -1,5 +1,13 @@
 import { useRef, type ReactNode } from 'react';
-import { clampWindowBox, type ModuleId, type Viewport, type WindowState } from '../windows/WindowManager';
+import {
+  MAX_WINDOW_SCALE,
+  MIN_WINDOW_SCALE,
+  WINDOW_SCALE_STEP,
+  clampWindowBox,
+  type ModuleId,
+  type Viewport,
+  type WindowState,
+} from '../windows/WindowManager';
 
 interface Props {
   id: ModuleId;
@@ -10,19 +18,21 @@ interface Props {
   onClose: () => void;
   onMove: (x: number, y: number) => void;
   onResize: (width: number, height: number) => void;
-  onScale: (factor: number) => void;
+  onStepScale: (delta: number) => void;
+  onResetScale: () => void;
   children: ReactNode;
 }
 
-const SCALE_UP = 1.15;
-const SCALE_DOWN = 1 / 1.15;
-
 /** Перетаскиваемое независимое мини-окно поверх полноэкранного космоса. */
 export function FloatingWindow({
-  id, title, win, viewport, onFocus, onClose, onMove, onResize, onScale, children,
+  id, title, win, viewport, onFocus, onClose, onMove, onResize, onStepScale, onResetScale, children,
 }: Props) {
   const dragRef = useRef<{ dx: number; dy: number } | null>(null);
   const resizeRef = useRef<{ startX: number; startY: number; width: number; height: number } | null>(null);
+  const scale = Number.isFinite(win.scale) ? win.scale : 1;
+  const atMin = scale <= MIN_WINDOW_SCALE + 1e-9;
+  const atMax = scale >= MAX_WINDOW_SCALE - 1e-9;
+  const showScale = Math.abs(scale - 1) > 1e-9;
 
   const endDrag = () => {
     dragRef.current = null;
@@ -81,16 +91,26 @@ export function FloatingWindow({
         <div className="floating-window-actions">
           <button
             className="icon-btn window-action-btn"
-            title={`Уменьшить окно ${title} на 15%`}
-            aria-label={`Уменьшить окно ${title}`}
-            onClick={(event) => { event.stopPropagation(); onScale(SCALE_DOWN); }}
+            title={atMin ? `Минимальный масштаб содержимого (${Math.round(MIN_WINDOW_SCALE * 100)}%)` : `Уменьшить содержимое окна ${title} на 10%`}
+            aria-label={`Уменьшить содержимое окна ${title}`}
+            disabled={atMin}
+            onClick={(event) => { event.stopPropagation(); onStepScale(-WINDOW_SCALE_STEP); }}
           >−</button>
           <button
             className="icon-btn window-action-btn"
-            title={`Увеличить окно ${title} на 15%`}
-            aria-label={`Увеличить окно ${title}`}
-            onClick={(event) => { event.stopPropagation(); onScale(SCALE_UP); }}
+            title={atMax ? `Максимальный масштаб содержимого (${Math.round(MAX_WINDOW_SCALE * 100)}%)` : `Увеличить содержимое окна ${title} на 10%`}
+            aria-label={`Увеличить содержимое окна ${title}`}
+            disabled={atMax}
+            onClick={(event) => { event.stopPropagation(); onStepScale(WINDOW_SCALE_STEP); }}
           >+</button>
+          {showScale && (
+            <button
+              className="icon-btn window-scale-indicator"
+              title={`Сбросить масштаб содержимого окна ${title} до 100%`}
+              aria-label={`Сбросить масштаб содержимого окна ${title} до 100%`}
+              onClick={(event) => { event.stopPropagation(); onResetScale(); }}
+            >{Math.round(scale * 100)}%</button>
+          )}
           <button
             className="icon-btn floating-window-close window-action-btn"
             title={`Закрыть окно ${title}`}
@@ -99,7 +119,11 @@ export function FloatingWindow({
           >×</button>
         </div>
       </header>
-      <div className="floating-window-body">{children}</div>
+      <div className="floating-window-body">
+        <div className="window-scale-root" style={{ zoom: scale }} data-scale={scale}>
+          {children}
+        </div>
+      </div>
       <div
         className="floating-window-resize"
         title="Потяните, чтобы изменить размер окна"

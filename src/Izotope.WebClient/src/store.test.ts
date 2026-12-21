@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAppStore } from './store';
-import type { PolarSnapshot, PolarWave } from './api/types';
+import { api } from './api/endpoints';
+import type { PolarEcho, PolarSnapshot, PolarWave } from './api/types';
 
 function wave(id: number, isOwn: boolean): PolarWave {
   return {
@@ -259,5 +260,180 @@ describe('echo fixation alerts and unread ether', () => {
 
     useAppStore.getState().dismissEchoAlert(useAppStore.getState().echoAlerts[0].id);
     expect(useAppStore.getState().echoAlerts).toHaveLength(0);
+  });
+});
+
+function echoPayload(overrides: Partial<PolarEcho> & { echoId: number; waveId: number }): Record<string, unknown> {
+  return {
+    entityId: overrides.entityId ?? `e-${overrides.echoId}`,
+    charted: false,
+    glyph: `g-${overrides.echoId}`,
+    bearingDeg: 42,
+    distance: 1000,
+    signalStrength: 1,
+    signatureClass: 'RockyPlanet',
+    discoveryStatus: 'transient',
+    detectedAtUtc: '2026-01-01T00:00:00Z',
+    expiresAtUtc: '2026-01-01T00:10:00Z',
+    ...overrides,
+  };
+}
+
+describe('scan sessions and results in store', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('sendPulse returns waveId, opens scanResults window and creates scan session', async () => {
+    const pulseSpy = vi.spyOn(api, 'pulse').mockResolvedValue({
+      waveId: 9, kind: 'scan_pulse', maxRadius: 1000, speed: 300,
+      cargoProtium: '50', fuelSpent: '100', fuelSource: 'cargo',
+    });
+    const activeSnapshot: PolarSnapshot = {
+      ...snapshot(),
+      activeScan: {
+        active: true, waveId: 9, kind: 'scan_pulse', angleStart: 30, angleEnd: 60,
+        currentRadius: 0, maxRadius: 1000, pendingEchoes: 0, expiresAtUtc: '2026-01-01T00:10:00Z',
+      },
+      echoes: [],
+    };
+    const radarSpy = vi.spyOn(api, 'radar').mockResolvedValue(activeSnapshot);
+    const fuelSpy = vi.spyOn(api, 'fuel').mockRejectedValue(new Error('skip'));
+    const cargoSpy = vi.spyOn(api, 'cargo').mockRejectedValue(new Error('skip'));
+    const windowsBefore = useAppStore.getState().windows;
+    useAppStore.setState({
+      selectedEntityId: '33720',
+      radar: snapshot(),
+      scanSession: null,
+      pending: [],
+      windows: { ...windowsBefore, scanResults: { ...windowsBefore.scanResults, open: false } },
+    });
+
+    const result = await useAppStore.getState().sendPulse(30, 60);
+    expect(result?.waveId).toBe(9);
+    expect(result?.cargoProtium).toBe('50');
+    expect(pulseSpy).toHaveBeenCalledWith('33720', 30, 60, expect.any(String));
+    expect(useAppStore.getState().windows.scanResults.open).toBe(true);
+    expect(useAppStore.getState().scanSession).toMatchObject({
+      entityId: '33720', waveId: 9, angleStart: 30, angleEnd: 60,
+      maxRadius: 1000, cargoProtium: '50', fuelSpent: '100', results: [],
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(radarSpy).toHaveBeenCalledWith('33720');
+    expect(fuelSpy).toHaveBeenCalledWith('33720');
+    expect(cargoSpy).toHaveBeenCalledWith('33720');
+    useAppStore.setState({ windows: windowsBefore, pending: [], scanSession: null });
+  });
+
+  it('adds echo results of all statuses for matching waveId and deduplicates by echoId and entityId', () => {
+    const radarSpy = vi.spyOn(api, 'radar').mockRejectedValue(new Error('skip'));
+    useAppStore.setState({
+      selectedEntityId: '33720',
+      radar: snapshot(),
+      scanSession: {
+        entityId: '33720', waveId: 5, angleStart: 0, angleEnd: 360, maxRadius: 15000,
+        cargoProtium: '50', fuelSpent: '100', results: [], localPending: false,
+      },
+    });
+    const envelope = (echoId: number, waveId: number, overrides: Partial<PolarEcho>) => ({
+      schemaVersion: 1 as const,
+      stream: 'entity:33720',
+      seq: echoId,
+      turn: 1,
+      serverUtc: '2026-01-01T00:00:00Z',
+      type: 'radar.echo.received',
+      payload: echoPayload({ echoId, waveId, ...overrides }),
+    });
+
+    useAppStore.getState().handleEnvelope(envelope(1, 5, {
+      entityId: '40041', glyph: 'g-new', discoveryStatus: 'new', charted: true, signatureClass: 'RockyPlanet',
+    }));
+    useAppStore.getState().handleEnvelope(envelope(2, 5, {
+      entityId: '40042', glyph: 'g-rep', discoveryStatus: 'repeat', charted: false, signatureClass: 'Star',
+    }));
+    useAppStore.getState().handleEnvelope(envelope(3, 5, {
+      entityId: '40043', glyph: 'g-tr', discoveryStatus: 'transient', charted: false, signatureClass: 'PlayerShip',
+    }));
+    useAppStore.getState().handleEnvelope(envelope(4, 99, { entityId: '40044', discoveryStatus: 'new' }));
+
+    let results = useAppStore.getState().scanSession!.results;
+    expect(results).toHaveLength(3);
+    expect(results.map((item) => item.discoveryStatus)).toEqual(['new', 'repeat', 'transient']);
+    expect(results.map((item) => item.entityId)).toEqual(['40041', '40042', '40043']);
+
+    // duplicate echoId updates the row instead of appending
+    useAppStore.getState().handleEnvelope(envelope(2, 5, {
+      entityId: '40042', glyph: 'g-rep-2', discoveryStatus: 'repeat', charted: false, bearingDeg: 77,
+    }));
+    results = useAppStore.getState().scanSession!.results;
+    expect(results).toHaveLength(3);
+    expect(results.find((item) => item.echoId === 2)).toMatchObject({ glyph: 'g-rep-2', bearingDeg: 77 });
+
+    // same entityId with a new echo replaces the row for that object
+    useAppStore.getState().handleEnvelope(envelope(5, 5, {
+      entityId: '40041', glyph: 'g-new-2', discoveryStatus: 'repeat', charted: true,
+    }));
+    results = useAppStore.getState().scanSession!.results;
+    expect(results).toHaveLength(3);
+    expect(results.some((item) => item.echoId === 1)).toBe(false);
+    expect(results.some((item) => item.echoId === 5 && item.entityId === '40041')).toBe(true);
+    expect(radarSpy).toHaveBeenCalled();
+  });
+
+  it('refreshRadar adopts activeScan wave and snapshot echoes with dedup', async () => {
+    const activeSnapshot: PolarSnapshot = {
+      ...snapshot(),
+      activeScan: {
+        active: true, waveId: 9, kind: 'scan_pulse', angleStart: 10, angleEnd: 120,
+        currentRadius: 500, maxRadius: 2000, pendingEchoes: 1, expiresAtUtc: '2026-01-01T00:20:00Z',
+      },
+      echoes: [
+        echoPayload({ echoId: 11, waveId: 9, entityId: '40040', glyph: 'g-11', discoveryStatus: 'new', charted: true }) as unknown as PolarEcho,
+        echoPayload({ echoId: 12, waveId: 9, entityId: '40041', glyph: 'g-12', discoveryStatus: 'repeat' }) as unknown as PolarEcho,
+        echoPayload({ echoId: 13, waveId: 7, entityId: '40042', glyph: 'g-13', discoveryStatus: 'new' }) as unknown as PolarEcho,
+      ],
+    };
+    const radarSpy = vi.spyOn(api, 'radar').mockResolvedValue(activeSnapshot);
+    useAppStore.setState({ selectedEntityId: '33720', radar: snapshot(), scanSession: null });
+
+    await useAppStore.getState().refreshRadar();
+    let state = useAppStore.getState();
+    expect(state.radar?.activeScan?.waveId).toBe(9);
+    expect(state.scanSession).toMatchObject({
+      entityId: '33720', waveId: 9, angleStart: 10, angleEnd: 120, maxRadius: 2000, localPending: false,
+    });
+    expect(state.scanSession?.results.map((item) => item.echoId)).toEqual([11, 12]);
+
+    await useAppStore.getState().refreshRadar();
+    state = useAppStore.getState();
+    expect(state.scanSession?.results.map((item) => item.echoId)).toEqual([11, 12]);
+    expect(radarSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('selectEntity clears previous scan session and results', async () => {
+    vi.spyOn(api, 'radar').mockResolvedValue({ ...snapshot(), activeScan: { active: false, pendingEchoes: 0 } });
+    vi.spyOn(api, 'fuel').mockRejectedValue(new Error('skip'));
+    vi.spyOn(api, 'cargo').mockRejectedValue(new Error('skip'));
+    vi.spyOn(api, 'antenna').mockRejectedValue(new Error('skip'));
+    vi.spyOn(api, 'entity').mockRejectedValue(new Error('skip'));
+    useAppStore.setState({
+      selectedEntityId: '33720',
+      radar: snapshot(),
+      scanSession: {
+        entityId: '33720', waveId: 5, angleStart: 0, angleEnd: 360, maxRadius: 15000,
+        cargoProtium: '50', fuelSpent: '100',
+        results: [{
+          echoId: 1, waveId: 5, entityId: '40041', glyph: 'g-1', signatureClass: 'RockyPlanet',
+          discoveryStatus: 'new', charted: true, bearingDeg: 42, distance: 1000,
+          detectedAtUtc: '2026-01-01T00:00:00Z', expiresAtUtc: '2026-01-01T00:10:00Z',
+        }],
+        localPending: false,
+      },
+    });
+
+    await useAppStore.getState().selectEntity('34000');
+    expect(useAppStore.getState().selectedEntityId).toBe('34000');
+    expect(useAppStore.getState().scanSession).toBeNull();
   });
 });
