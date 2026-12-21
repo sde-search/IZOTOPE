@@ -39,6 +39,24 @@ public class FuelEndpointTests
     }
 
     [Fact]
+    public void TankDiagnostics_reports_raw_balance_installed_cell_and_free_reserve()
+    {
+        var resolved = FuelEndpoint.TankDiagnostics(
+            balanceProtium: new UInt128(0, 15628),
+            installedProtium: new UInt128(0, 40650),
+            fill: new UInt128(0, 15628));
+        Assert.Equal(new UInt128(0, 15628), resolved.BalanceProtium);
+        Assert.Equal(new UInt128(0, 40650), resolved.InstalledCell101);
+        Assert.Equal(UInt128.Zero, resolved.FreeTankReserve);
+
+        var free = FuelEndpoint.TankDiagnostics(
+            balanceProtium: new UInt128(0, 30000),
+            installedProtium: new UInt128(0, 10000),
+            fill: new UInt128(0, 30000));
+        Assert.Equal(new UInt128(0, 20000), free.FreeTankReserve);
+    }
+
+    [Fact]
     public void CheckEntityAccess_allows_ship_and_owned_entity()
     {
         Assert.Null(FuelEndpoint.CheckEntityAccess(10, Player, Entity(10, controller: 1002)));

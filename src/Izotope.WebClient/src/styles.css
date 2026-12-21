@@ -318,11 +318,15 @@ input[type='range'] {
 .pump-controls { display: flex; flex-direction: column; gap: 5px; margin-top: auto; }
 .pump-direction { display: flex; gap: 4px; }
 .pump-direction .chip { flex: 1; text-align: center; }
+.pump-summary { font-family: var(--font-mono); font-size: var(--fs-9-5); color: var(--text-muted); }
 .pump-slider-row { display: flex; align-items: center; gap: 6px; font-size: var(--fs-10); }
 .pump-slider-row span { width: 44px; text-align: right; color: var(--amber); }
 .pump-amount-row { display: flex; justify-content: space-between; align-items: center; }
 .pump-amount-row .amount { font-family: var(--font-mono); color: var(--amber); font-size: var(--fs-12); }
+.pump-reason { font-size: var(--fs-9-5); line-height: 1.35; color: var(--amber); border-left: 2px solid var(--amber); padding-left: 6px; }
+.pump-hint { font-size: var(--fs-9-5); color: var(--text-muted); }
 .pump-actions { display: flex; }
+.pump-actions .btn:disabled { opacity: 0.45; cursor: not-allowed; background: var(--bg-void); border-color: var(--border-dim); color: var(--text-muted); box-shadow: none; }
 
 /* ---------- Progress ---------- */
 .progress { height: 6px; background: var(--bg-void); border: 1px solid var(--border-dim); overflow: hidden; }

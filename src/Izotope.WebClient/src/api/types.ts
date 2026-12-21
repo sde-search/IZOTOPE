@@ -239,6 +239,9 @@ export interface FuelState {
   protium: string;
   tankCapacity: string;
   cargoProtium: string;
+  balanceProtium?: string;
+  installedCell101?: string;
+  freeTankReserve?: string;
   slag: string;
   inTransit: boolean;
   antennaMode: string;
