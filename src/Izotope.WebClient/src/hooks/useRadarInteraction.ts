@@ -1,3 +1,4 @@
+import { useRef, useState } from 'react';
 import type React from 'react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { PolarSnapshot } from '../api/types';
@@ -6,9 +7,9 @@ import {
   bearingFromCenter,
   hoursFromDrag,
   pointerToWorldDistance,
-  sectorFromAim,
   worldToScreen,
 } from '../radar/radarMath';
+import { panByDrag, type PanOffset } from '../radar/panMath';
 
 interface Options {
   wrapperRef: MutableRefObject<HTMLDivElement | null>;
@@ -16,15 +17,15 @@ interface Options {
   viewportRef: MutableRefObject<{ cx: number; cy: number; scale: number; width: number; height: number; viewRange: number }>;
   pointerRef: MutableRefObject<{ nx: number; ny: number }>;
   aimRef: MutableRefObject<number>;
-  widthRef: MutableRefObject<number>;
   dragRef: MutableRefObject<RadarDragState | null>;
+  panRef: MutableRefObject<PanOffset>;
+  onPan: (pan: PanOffset) => void;
   mode: InteractionMode;
   busy: boolean;
   setTarget: Dispatch<SetStateAction<RadarTarget | null>>;
   setDrag: Dispatch<SetStateAction<RadarDragState | null>>;
   setHover: Dispatch<SetStateAction<{ glyph: string; x: number; y: number } | null>>;
   hoverRef: MutableRefObject<{ glyph: string; x: number; y: number } | null>;
-  onPulse: (start: number, end: number) => void;
   onHeading: (deg: number, hours: number) => void;
   onAim?: (deg: number) => void;
 }
@@ -32,9 +33,11 @@ interface Options {
 /** Pointer-события глубокого космоса: курс drag, прицел сканера, выбор цели, hover-подпись. */
 export function useRadarInteraction(options: Options) {
   const {
-    wrapperRef, snapshotRef, viewportRef, pointerRef, aimRef, widthRef, dragRef,
-    mode, busy, setTarget, setDrag, setHover, hoverRef, onPulse, onHeading, onAim,
+    wrapperRef, snapshotRef, viewportRef, pointerRef, aimRef, dragRef, panRef, onPan,
+    mode, busy, setTarget, setDrag, setHover, hoverRef, onHeading, onAim,
   } = options;
+  const [panning, setPanning] = useState(false);
+  const panDragRef = useRef<{ startX: number; startY: number; startPan: PanOffset } | null>(null);
 
   const localPoint = (event: React.PointerEvent<HTMLDivElement>) => {
     const rect = wrapperRef.current!.getBoundingClientRect();
@@ -86,6 +89,19 @@ export function useRadarInteraction(options: Options) {
   };
 
   const onPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.button === 2) {
+      event.preventDefault();
+      event.stopPropagation();
+      event.currentTarget.setPointerCapture(event.pointerId);
+      panDragRef.current = {
+        startX: event.clientX,
+        startY: event.clientY,
+        startPan: { x: panRef.current.x, y: panRef.current.y },
+      };
+      setPanning(true);
+      return;
+    }
+    if (event.button !== 0) return;
     if (busy) return;
     const point = localPoint(event);
     updatePointer(point);
@@ -118,6 +134,11 @@ export function useRadarInteraction(options: Options) {
   };
 
   const onPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    const panDrag = panDragRef.current;
+    if (panDrag) {
+      onPan(panByDrag(panDrag.startPan, event.clientX - panDrag.startX, event.clientY - panDrag.startY));
+      return;
+    }
     const point = localPoint(event);
     updatePointer(point);
     const { cx, cy, scale } = viewportRef.current;
@@ -155,6 +176,12 @@ export function useRadarInteraction(options: Options) {
   };
 
   const onPointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (panDragRef.current) {
+      panDragRef.current = null;
+      setPanning(false);
+      try { event.currentTarget.releasePointerCapture(event.pointerId); } catch { /* ignore */ }
+      return;
+    }
     const current = dragRef.current;
     dragRef.current = null;
     setDrag(null);
@@ -168,11 +195,10 @@ export function useRadarInteraction(options: Options) {
     updatePointer(point);
     const { cx, cy, scale } = viewportRef.current;
     if (current.mode === 'sector') {
+      // Только фиксируем направление луча; импульс запускается кнопкой «СКАНИРОВАТЬ».
       const bearing = bearingFromCenter(point.x - cx, point.y - cy);
       aimRef.current = bearing;
       onAim?.(bearing);
-      const sector = sectorFromAim(bearing, widthRef.current);
-      onPulse(sector.start, sector.end);
       return;
     }
     const moved = Math.hypot(point.x - current.startX, point.y - current.startY);
@@ -194,5 +220,5 @@ export function useRadarInteraction(options: Options) {
     }
   };
 
-  return { onPointerDown, onPointerMove, onPointerUp, onPointerLeave };
+  return { onPointerDown, onPointerMove, onPointerUp, onPointerLeave, panning };
 }

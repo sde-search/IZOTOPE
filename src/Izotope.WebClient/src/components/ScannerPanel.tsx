@@ -88,11 +88,17 @@ export function ScannerPanel() {
           <span>импульс {(scanner.pulseFuelCost ?? 0)} топл.</span>
         </div>
         <button
-          className="btn primary full"
+          className="btn primary full scanner-fire-btn"
           disabled={!entityId || busy}
-          title={antennaOnline ? 'Запустить импульс в сторону прицела' : 'Антенна на перестройке/выключена'}
+          title={antennaOnline ? 'Запустить импульс в выбранном направлении' : 'Антенна на перестройке/выключена'}
           onClick={() => void sendPulse(sector.start, sector.end)}
-        >{mode === 'sector' ? 'ИМПУЛЬС ПО ПРИЦЕЛУ' : 'ИМПУЛЬС · ВКЛЮЧИТЕ РЕЖИМ СКАНЕРА'}</button>
+        >
+          {busy
+            ? 'СКАНИРОВАНИЕ…'
+            : effectiveWidth >= 360
+              ? 'СКАНИРОВАТЬ 360°'
+              : `СКАНИРОВАТЬ ${aim}° · ±${Math.round(effectiveWidth / 2)}°`}
+        </button>
         <div className="chat-row">
           <input
             value={message}
@@ -110,7 +116,7 @@ export function ScannerPanel() {
           >ЧАТ</button>
         </div>
         <div className="hint">
-          В режиме «СКАНЕР» клик/протяжка по космосу задают прицел и сразу запускают импульс; в «КУРС» — протяжка задаёт азимут.
+          Выберите направление ЛКМ по космосу (без автозапуска), затем нажмите «СКАНИРОВАТЬ». ПКМ по космосу — панорамирование, колесо — зум до ×64.
         </div>
       </div>
     </div>

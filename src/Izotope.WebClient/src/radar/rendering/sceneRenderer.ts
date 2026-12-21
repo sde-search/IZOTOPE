@@ -3,6 +3,7 @@ import type { PolarScanner, PolarSnapshot } from '../../api/types';
 import type { StarLayer } from '../deepSpace';
 import type { InteractionMode, RadarDragState, RadarTarget } from '../radarTypes';
 import { beamRange } from '../radarMath';
+import { sceneCenter } from '../panMath';
 import { drawStarField } from './starField';
 import { drawWaves } from './waveRenderer';
 import { drawContacts, drawEchoes, drawFlightVector, drawShip } from './worldObjects';
@@ -24,18 +25,22 @@ export interface SceneRenderInput {
   drag: RadarDragState | null;
   target: RadarTarget | null;
   highlightGlyph: string | null;
+  panX?: number;
+  panY?: number;
+  showAimBeam?: boolean;
 }
 
 /** Один кадр глубокого космоса; возвращает масштаб для hit-test/оверлеев. */
-export function renderDeepSpaceScene(input: SceneRenderInput): { scale: number; viewRange: number } {
+export function renderDeepSpaceScene(input: SceneRenderInput): { scale: number; viewRange: number; cx: number; cy: number } {
   const { g, width, height, snapshot, scanner } = input;
-  const cx = width / 2;
-  const cy = height / 2;
+  const baseCx = width / 2;
+  const baseCy = height / 2;
+  const { cx, cy } = sceneCenter(width, height, { x: input.panX ?? 0, y: input.panY ?? 0 });
   g.clear();
-  drawStarField(g, input.starLayers, width, height, cx, cy, input.zoom, input.pointer, snapshot?.observer.currentGlyph ?? '');
+  drawStarField(g, input.starLayers, width, height, baseCx, baseCy, input.zoom, input.pointer, snapshot?.observer.currentGlyph ?? '', input.panX ?? 0, input.panY ?? 0);
   if (!snapshot) {
     g.circle(cx, cy, 2.8).fill({ color: 0xd89a3c, alpha: 0.95 });
-    return { scale: 1, viewRange: 4000 };
+    return { scale: 1, viewRange: 4000, cx, cy };
   }
 
   const baseRange360 = Math.max(1, scanner.baseRange360 || 1000);
@@ -61,10 +66,10 @@ export function renderDeepSpaceScene(input: SceneRenderInput): { scale: number; 
     input.highlightGlyph,
   );
   drawFlightVector(g, snapshot, cx, cy, scale, width, height);
-  if (input.mode === 'sector') {
+  if (input.mode === 'sector' || input.showAimBeam) {
     drawAimBeam(g, cx, cy, scale, input.widthDeg, input.aimDeg, scanner, beamRange);
   }
   drawCourseDrag(g, input.drag, cx, cy, scale, snapshot.observer);
   drawShip(g, snapshot.observer, cx, cy);
-  return { scale, viewRange };
+  return { scale, viewRange, cx, cy };
 }

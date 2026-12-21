@@ -50,6 +50,7 @@ export interface PolarObserver {
   entityId: string;
   currentGlyph: string;
   inTransit: boolean;
+  isDrifting?: boolean;
   courseMode: string;
   targetGlyph?: string | null;
   headingDeg?: number | null;

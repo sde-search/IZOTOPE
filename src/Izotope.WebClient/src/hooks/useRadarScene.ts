@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { MutableRefObject } from 'react';
 import { Application, Container, Graphics } from 'pixi.js';
+import { zoomFromWheel } from '../radar/panMath';
 
 interface Options {
   drawRef: MutableRefObject<() => void>;
@@ -69,7 +70,7 @@ export function useRadarScene({ drawRef, zoomRef, onZoomChange }: Options) {
     if (!wrapper) return;
     const onWheel = (event: WheelEvent) => {
       event.preventDefault();
-      const next = Math.max(0.3, Math.min(8, zoomRef.current * (event.deltaY < 0 ? 1.14 : 0.88)));
+      const next = zoomFromWheel(zoomRef.current, event.deltaY);
       zoomRef.current = next;
       onZoomRef.current(next);
     };

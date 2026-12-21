@@ -151,7 +151,6 @@ export function App() {
           busy={radarBusy}
           onCourse={(glyph) => void useAppStore.getState().setCourse(glyph)}
           onHeading={(deg, hours) => void useAppStore.getState().setHeading(deg, hours)}
-          onPulse={(start, end) => void useAppStore.getState().sendPulse(start, end)}
         />
       </div>
       <TopBar />
