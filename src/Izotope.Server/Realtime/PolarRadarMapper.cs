@@ -44,10 +44,14 @@ public static class PolarRadarMapper
         long observerX,
         long observerY,
         string? entityId = null,
-        bool charted = false)
+        bool? charted = null,
+        string? discoveryStatus = null)
     {
         var (bearing, distance) =
             PolarProjection.Compute(observerX, observerY, echo.TargetX, echo.TargetY);
+        var resolvedStatus = !string.IsNullOrWhiteSpace(discoveryStatus)
+            ? discoveryStatus
+            : string.IsNullOrWhiteSpace(echo.DiscoveryStatus) ? "transient" : echo.DiscoveryStatus;
         return new PolarEchoDto
         {
             EchoId = echo.Id,
@@ -55,14 +59,28 @@ public static class PolarRadarMapper
             EntityId = entityId ?? (echo.TargetEntityId.HasValue
                 ? echo.TargetEntityId.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)
                 : string.Empty),
-            Charted = charted,
+            Charted = charted ?? echo.Charted,
             Glyph = echo.TargetGlyph,
             BearingDeg = bearing,
             Distance = distance,
             SignalStrength = Math.Clamp(echo.SignalStrengthPermille / 1000.0, 0.0, 1.0),
             SignatureClass = echo.SignatureClass,
+            DiscoveryStatus = resolvedStatus,
             DetectedAtUtc = echo.DetectedAtUtc,
             ExpiresAtUtc = echo.ExpiresAtUtc,
         };
     }
+
+    public static PolarActiveScanDto ToActiveScanDto(ActiveScanInfo info) => new()
+    {
+        Active = info.Active,
+        WaveId = info.WaveId,
+        Kind = info.Kind,
+        AngleStart = info.AngleStart,
+        AngleEnd = info.AngleEnd,
+        CurrentRadius = info.CurrentRadius,
+        MaxRadius = info.MaxRadius,
+        ExpiresAtUtc = info.ExpiresAtUtc,
+        PendingEchoes = info.PendingEchoes,
+    };
 }

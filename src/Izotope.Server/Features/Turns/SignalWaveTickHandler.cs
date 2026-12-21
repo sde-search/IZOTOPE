@@ -293,10 +293,20 @@ public sealed class SignalWaveTickHandler : IServerTurnPhase
             var glyph = _codec?.EncodeStable(echo.TargetX, echo.TargetY);
             if (glyph != null)
             {
-                var charted = _discoveryRepo != null
-                    && await _discoveryRepo.RecordIfStaticAsync(
+                var charted = false;
+                var discoveryStatus = "transient";
+                if (_discoveryRepo != null
+                    && !EntityTemplates.HasCapability(echo.TargetTemplate, EntityCapabilities.CanMove))
+                {
+                    var alreadyKnown = await _discoveryRepo.GetAsync(
+                        echo.SenderPlayerId, echo.TargetEntityId, ct) != null;
+                    charted = await _discoveryRepo.RecordIfStaticAsync(
                         echo.SenderPlayerId, echo.TargetEntityId, echo.TargetTemplate,
                         echo.TargetX, echo.TargetY, glyph, ct);
+                    if (charted)
+                        discoveryStatus = alreadyKnown ? "repeat" : "new";
+                }
+
                 var detected = DateTimeOffset.UtcNow;
                 var ttl = (_timing ?? new RadarTimingOptions()).EchoTtl();
                 var record = new RadarEchoRecord
@@ -312,6 +322,8 @@ public sealed class SignalWaveTickHandler : IServerTurnPhase
                     SignalStrengthPermille = 1000,
                     DetectedAtUtc = detected,
                     ExpiresAtUtc = detected + ttl,
+                    Charted = charted,
+                    DiscoveryStatus = discoveryStatus,
                 };
                 var echoId = _echoRepo != null ? await _echoRepo.AddAsync(record, ct) : 0;
 
@@ -334,11 +346,13 @@ public sealed class SignalWaveTickHandler : IServerTurnPhase
                         SignalStrengthPermille = record.SignalStrengthPermille,
                         DetectedAtUtc = record.DetectedAtUtc,
                         ExpiresAtUtc = record.ExpiresAtUtc,
+                        Charted = record.Charted,
+                        DiscoveryStatus = record.DiscoveryStatus,
                     };
                     var dto = PolarRadarMapper.ToEchoDto(
                         stored, observer?.X ?? 0, observer?.Y ?? 0,
                         echo.TargetEntityId.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                        charted);
+                        charted, discoveryStatus);
                     realtime.Enqueue(
                         RealtimeStreams.Entity(echo.SenderShipId),
                         currentTurn,

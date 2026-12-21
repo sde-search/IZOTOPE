@@ -139,6 +139,9 @@ public sealed class SchemaInitializer
             ALTER TABLE signal_waves
                 ADD COLUMN IF NOT EXISTS radius_remainder BIGINT NOT NULL DEFAULT 0;
 
+            CREATE INDEX IF NOT EXISTS idx_signal_waves_sender_kind
+                ON signal_waves (sender_ship_id, kind);
+
             CREATE TABLE IF NOT EXISTS pending_echoes (
                 id                BIGSERIAL PRIMARY KEY,
                 sender_player_id  BIGINT    NOT NULL,
@@ -161,6 +164,9 @@ public sealed class SchemaInitializer
             CREATE INDEX IF NOT EXISTS idx_pending_echoes_arrival
                 ON pending_echoes (arrival_turn);
 
+            CREATE INDEX IF NOT EXISTS idx_pending_echoes_sender_arrival
+                ON pending_echoes (sender_ship_id, arrival_utc);
+
             CREATE TABLE IF NOT EXISTS radar_echoes (
                 id                       BIGSERIAL PRIMARY KEY,
                 observer_entity_id       BIGINT      NOT NULL,
@@ -173,8 +179,15 @@ public sealed class SchemaInitializer
                 signature_class          TEXT        NOT NULL DEFAULT 'unknown_mass',
                 signal_strength_permille INT         NOT NULL DEFAULT 1000,
                 detected_at_utc          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-                expires_at_utc           TIMESTAMPTZ NOT NULL
+                expires_at_utc           TIMESTAMPTZ NOT NULL,
+                charted                  BOOLEAN     NOT NULL DEFAULT FALSE,
+                discovery_status         TEXT        NOT NULL DEFAULT 'transient'
             );
+
+            ALTER TABLE radar_echoes
+                ADD COLUMN IF NOT EXISTS charted BOOLEAN NOT NULL DEFAULT FALSE;
+            ALTER TABLE radar_echoes
+                ADD COLUMN IF NOT EXISTS discovery_status TEXT NOT NULL DEFAULT 'transient';
 
             CREATE INDEX IF NOT EXISTS idx_radar_echoes_observer_expires
                 ON radar_echoes (observer_entity_id, expires_at_utc);

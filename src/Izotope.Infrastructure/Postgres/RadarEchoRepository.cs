@@ -22,11 +22,11 @@ public sealed class RadarEchoRepository
             INSERT INTO radar_echoes
                 (observer_entity_id, observer_player_id, wave_id, target_entity_id,
                  target_glyph, target_x, target_y, signature_class, signal_strength_permille,
-                 detected_at_utc, expires_at_utc)
+                 detected_at_utc, expires_at_utc, charted, discovery_status)
             VALUES
                 (@observerEntity, @observerPlayer, @waveId, @targetEntity,
                  @targetGlyph, @targetX, @targetY, @signatureClass, @strength,
-                 @detectedAt, @expiresAt)
+                 @detectedAt, @expiresAt, @charted, @discoveryStatus)
             RETURNING id
             """;
 
@@ -43,6 +43,9 @@ public sealed class RadarEchoRepository
         cmd.Parameters.AddWithValue("strength", echo.SignalStrengthPermille);
         cmd.Parameters.AddWithValue("detectedAt", echo.DetectedAtUtc.UtcDateTime);
         cmd.Parameters.AddWithValue("expiresAt", echo.ExpiresAtUtc.UtcDateTime);
+        cmd.Parameters.AddWithValue("charted", echo.Charted);
+        cmd.Parameters.AddWithValue("discoveryStatus",
+            string.IsNullOrWhiteSpace(echo.DiscoveryStatus) ? "transient" : echo.DiscoveryStatus);
 
         var result = await cmd.ExecuteScalarAsync(ct);
         return result is long id ? id : 0;
@@ -58,7 +61,7 @@ public sealed class RadarEchoRepository
         const string sql = """
             SELECT id, observer_entity_id, observer_player_id, wave_id, target_entity_id,
                    target_glyph, target_x, target_y, signature_class, signal_strength_permille,
-                   detected_at_utc, expires_at_utc
+                   detected_at_utc, expires_at_utc, charted, discovery_status
             FROM radar_echoes
             WHERE observer_entity_id = @observerEntityId
               AND expires_at_utc > NOW()
@@ -86,6 +89,8 @@ public sealed class RadarEchoRepository
                 SignalStrengthPermille = reader.GetInt32(9),
                 DetectedAtUtc = reader.GetFieldValue<DateTimeOffset>(10),
                 ExpiresAtUtc = reader.GetFieldValue<DateTimeOffset>(11),
+                Charted = reader.GetBoolean(12),
+                DiscoveryStatus = reader.GetString(13),
             });
         }
 

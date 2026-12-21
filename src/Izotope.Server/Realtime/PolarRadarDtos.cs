@@ -34,6 +34,9 @@ public sealed record PolarRadarSnapshotDto
 
     [JsonPropertyName("echoes")]
     public IReadOnlyList<PolarEchoDto> Echoes { get; init; } = [];
+
+    [JsonPropertyName("activeScan")]
+    public PolarActiveScanDto ActiveScan { get; init; } = new();
 }
 
 public sealed record PolarObserverDto
@@ -202,6 +205,10 @@ public sealed record PolarEchoDto
 
     [JsonPropertyName("signatureClass")]
     public required string SignatureClass { get; init; }
+
+    /// <summary>new — первое открытие статического объекта; repeat — уже открыт; transient — подвижный/временный.</summary>
+    [JsonPropertyName("discoveryStatus")]
+    public string DiscoveryStatus { get; init; } = "transient";
 
     [JsonPropertyName("detectedAtUtc")]
     public DateTimeOffset DetectedAtUtc { get; init; }

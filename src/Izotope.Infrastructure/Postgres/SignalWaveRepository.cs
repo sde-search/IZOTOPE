@@ -5,7 +5,7 @@ namespace Izotope.Infrastructure.Postgres;
 /// <summary>
 /// Репозиторий активных волн (signal_waves) и отражённого эха сканера (pending_echoes).
 /// </summary>
-public sealed class SignalWaveRepository
+public sealed partial class SignalWaveRepository
 {
     private readonly string _connectionString;
 
