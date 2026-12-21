@@ -13,7 +13,14 @@
 - Тесты WebClient: 27 файлов / **103/103** (новые `monitorModel.test.ts`, `AssetCard.test.tsx`, `MonitorApp.test.tsx`, `monitorFetch.test.ts` — 30 тестов), `npm run build` OK. Запускать Vitest на Node v24.21.0 (`~/.nvm/versions/node/v24.21.0/bin`): системный Node v20.19.2 падает на `undici` из `node_modules` до запуска тестов.
 - По ревью исправлены: удаление устаревших `radar`/`mining` после прибытия/остановки/потери `hasMining` (`mergeLiveEntries` с флагами запросов), гонка `inFlightRef` при смене сессии (сброс только для своего поколения), `401` во вспомогательных запросах останавливает опрос, нейтральный экран входа после штатного выхода. Добавлены тесты на переходы статусов, сохранение данных при ошибке, кнопку «ОБНОВИТЬ» и паузу опроса при скрытой вкладке.
 - Общие проверки: `dotnet build` — 0 ошибок; `dotnet test --no-build` — **871/871** (база включает RT-9 `1f0128e`); `tests/ui` — **163/163**; `mcp/tests` — **44/44**; локальный smoke на `:17999` — `/app/mobile.html` и `/app/index.html` `200 text/html`, `mobile-*.js` `200 text/javascript`, отсутствующий JS `404`.
-- Не сделано (следующие шаги): шаг 2 — Capacitor-обёртка/APK/CI; шаг 3 — уведомления `/api/events`; шаг 4 — персональный ntfy-топик; шаг 5 — `/api/mobile/assets` и события мира.
+- Не сделано (следующие шаги): шаг 3 — уведомления `/api/events`; шаг 4 — персональный ntfy-топик; шаг 5 — `/api/mobile/assets` и события мира.
+
+## Шаг 2 Android-монитора: WebView-обёртка APK (`[Добавлено 2026-12-21]`)
+
+- Для LineageOS без Google-сервисов: минимальный нативный WebView-wrapper без Capacitor/Gradle/Google Play Services — `android/AndroidManifest.xml`, `android/src/org/izotope/monitor/MainActivity.java`, `android/res/`, `android/README.md`.
+- `org.izotope.monitor`, minSdk 26, targetSdk 35, `INTERNET`, `usesCleartextTraffic=true`, JavaScript + DOM storage, старт `http://192.168.1.105:7778/app/mobile.html`, сохранение состояния WebView, кнопка «Назад». Уведомления — через внешнее приложение ntfy (F-Droid), без FCM.
+- Сборка: `scripts/build-android-apk.sh` (требует JDK 21 и Android SDK `platforms;android-35`, `build-tools;35.0.0` в `$HOME/.cache/izotope-android-tools`; keystore/пароль в `$HOME/.izotope-android/`, вне git). Скрипт использует `aapt2`, `javac`, `d8`, `zipalign`, `apksigner`; APK по умолчанию `/tmp/opencode/izotope-monitor.apk` (~13 КБ), копия `$HOME/izotope-monitor.apk`. Проверено `aapt2 dump badging` и `apksigner verify` (v2/v3).
+- Ветка `feature/cursor-android-monitor` слита с `feature/cursor-realtime-ui` (RT-9.2 `5f73cdc`) перед шагом 2; пуш обновляет test без отката RT-9.2. CI-сборка APK пока не добавлена (локальная сборка).
 
 ## RT-8: крупные горизонтальные окна +/− и ресайз, шрифты +20%, состав веществ, короткие глифы и карточка цели (`[Добавлено 2026-12-21]`)
 
