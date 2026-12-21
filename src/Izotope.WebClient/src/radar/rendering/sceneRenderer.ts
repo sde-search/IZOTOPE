@@ -60,7 +60,7 @@ export function renderDeepSpaceScene(input: SceneRenderInput): { scale: number; 
     input.target?.kind === 'contact' ? input.target.glyph : null,
     input.highlightGlyph,
   );
-  drawFlightVector(g, snapshot, cx, cy, scale, viewRange);
+  drawFlightVector(g, snapshot, cx, cy, scale, width, height);
   if (input.mode === 'sector') {
     drawAimBeam(g, cx, cy, scale, input.widthDeg, input.aimDeg, scanner, beamRange);
   }

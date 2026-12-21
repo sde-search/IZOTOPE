@@ -190,3 +190,69 @@ describe('scanner module state', () => {
     expect(useAppStore.getState().scannerSectorWidthDeg).toBe(1);
   });
 });
+
+describe('echo fixation alerts and unread ether', () => {
+  beforeEach(() => {
+    useAppStore.setState({
+      selectedEntityId: '33720',
+      radar: snapshot(),
+      liveLines: [],
+      echoAlerts: [],
+      unreadEther: 0,
+      pendingTarget: null,
+      windows: { ...useAppStore.getState().windows, ether: { ...useAppStore.getState().windows.ether, open: false } },
+    });
+  });
+
+  const echoEnvelope = {
+    schemaVersion: 1 as const,
+    stream: 'entity:33720',
+    seq: 1,
+    turn: 1,
+    serverUtc: '2026-01-01T00:00:00Z',
+    type: 'radar.echo.received',
+    payload: {
+      echoId: 77,
+      waveId: 5,
+      entityId: '40040',
+      charted: true,
+      glyph: 'g-planet-40',
+      bearingDeg: 42,
+      distance: 1000,
+      signalStrength: 1,
+      signatureClass: 'RockyPlanet',
+      detectedAtUtc: '2026-01-01T00:00:00Z',
+      expiresAtUtc: '2026-01-01T00:10:00Z',
+    },
+  };
+
+  it('adds charted contact, echo, toast alert and unread ether marker', () => {
+    useAppStore.getState().handleEnvelope(echoEnvelope);
+    const state = useAppStore.getState();
+    expect(state.radar?.contacts.some((c) => c.entityId === '40040' && c.source === 'charted')).toBe(true);
+    expect(state.radar?.echoes.some((e) => e.echoId === 77)).toBe(true);
+    expect(state.echoAlerts).toHaveLength(1);
+    expect(state.echoAlerts[0]).toMatchObject({
+      echoId: 77, entityId: '40040', kindLabel: 'ПЛАНЕТА', charted: true, bearingDeg: 42,
+    });
+    expect(state.unreadEther).toBe(1);
+  });
+
+  it('clears unread ether when opening ether module and opens target card', () => {
+    useAppStore.getState().handleEnvelope(echoEnvelope);
+    expect(useAppStore.getState().unreadEther).toBe(1);
+
+    useAppStore.getState().openModule('ether');
+    expect(useAppStore.getState().unreadEther).toBe(0);
+
+    useAppStore.getState().openRadarTarget({
+      kind: 'contact', entityId: '40040', glyph: 'g-planet-40',
+      bearingDeg: 42, distance: 1000, label: 'RockyPlanet', source: 'charted',
+    });
+    expect(useAppStore.getState().pendingTarget?.glyph).toBe('g-planet-40');
+    expect(useAppStore.getState().highlightGlyph).toBe('g-planet-40');
+
+    useAppStore.getState().dismissEchoAlert(useAppStore.getState().echoAlerts[0].id);
+    expect(useAppStore.getState().echoAlerts).toHaveLength(0);
+  });
+});

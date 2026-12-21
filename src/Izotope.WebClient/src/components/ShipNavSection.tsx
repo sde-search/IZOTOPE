@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { PolarObserver } from '../api/types';
 import { useAppStore } from '../store';
 import { formatUInt128 } from '../realtime/bigint';
-import { formatEta } from '../radar/shipStatusMath';
+import { formatEta, observerSpeedView } from '../radar/shipStatusMath';
 
 interface Props {
   observer: PolarObserver | null;
@@ -36,6 +36,7 @@ export function ShipNavSection({ observer, clockTurn, inTransit, etaSeconds, bus
     setHighlightGlyph(null);
   };
 
+  const speed = observerSpeedView(observer);
   const targetLabel = observer?.inTransit
     ? observer.courseMode === 'heading'
       ? `Азимут ${observer.headingDeg ?? 0}°`
@@ -52,7 +53,7 @@ export function ShipNavSection({ observer, clockTurn, inTransit, etaSeconds, bus
       <div className="ship-kv"><span>Цель / курс</span><b>{targetLabel}</b></div>
       <div className="ship-kv">
         <span>Скорость</span>
-        <b>{observer?.speed ?? 0} / {observer?.maxSpeed ?? 0} {observer?.speedUnit ?? 'ед./ч'}</b>
+        <b>{speed.current} / {speed.max} {observer?.speedUnit ?? 'ед./ч'}</b>
       </div>
       <div className="ship-kv">
         <span>Остаток пути</span>

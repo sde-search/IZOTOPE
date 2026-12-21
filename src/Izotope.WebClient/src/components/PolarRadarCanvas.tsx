@@ -1,10 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import type { FuelState, PolarScanner, PolarSnapshot } from '../api/types';
+import type { FuelState, PolarEcho, PolarScanner, PolarSnapshot } from '../api/types';
 import { RadarTargetCard } from './RadarTargetCard';
 import { RadarObserverHud } from './RadarObserverHud';
 import { estimateBurnForHours } from '../radar/contactMath';
 import type { InteractionMode, RadarDragState, RadarTarget } from '../radar/radarTypes';
 import { createStarLayers } from '../radar/deepSpace';
+import { worldToScreen } from '../radar/radarMath';
+import { FIXATION_MS } from '../radar/rendering/worldObjects';
+import { signatureKindLabel } from '../radar/echoAlertMath';
+import { observerSpeedView } from '../radar/shipStatusMath';
 import { renderDeepSpaceScene } from '../radar/rendering/sceneRenderer';
 import { useRadarScene } from '../hooks/useRadarScene';
 import { useRadarInteraction } from '../hooks/useRadarInteraction';
@@ -42,6 +46,8 @@ export function PolarRadarCanvas({
   const setSectorWidthDeg = useAppStore((s) => s.setScannerSectorWidth);
   const scannerAimDeg = useAppStore((s) => s.scannerAimDeg);
   const setScannerAimDeg = useAppStore((s) => s.setScannerAimDeg);
+  const pendingTarget = useAppStore((s) => s.pendingTarget);
+  const clearPendingTarget = useAppStore((s) => s.clearPendingTarget);
   const viewportRef = useRef({ cx: 0, cy: 0, scale: 1, width: 0, height: 0, viewRange: 4000 });
   const snapshotRef = useRef<PolarSnapshot | null>(snapshot);
   const highlightRef = useRef<string | null | undefined>(highlightGlyph);
@@ -56,6 +62,7 @@ export function PolarRadarCanvas({
   const pointerRef = useRef({ nx: 0, ny: 0 });
   const hoverRef = useRef<{ glyph: string; x: number; y: number } | null>(null);
   const starsRef = useRef<ReturnType<typeof createStarLayers> | null>(null);
+  const fixationLabelRef = useRef<HTMLDivElement | null>(null);
   if (!starsRef.current) starsRef.current = createStarLayers();
   const drawRef = useRef<() => void>(() => undefined);
 
@@ -94,6 +101,31 @@ export function PolarRadarCanvas({
       highlightGlyph: highlightRef.current ?? null,
     });
     viewportRef.current = { cx, cy, scale: result.scale, width, height, viewRange: result.viewRange };
+    const label = fixationLabelRef.current;
+    if (label) {
+      const now = serverNowRef.current();
+      let active: PolarEcho | null = null;
+      let bestAge = Infinity;
+      for (const echo of snapshotRef.current?.echoes ?? []) {
+        const detected = Date.parse(echo.detectedAtUtc);
+        if (!Number.isFinite(detected)) continue;
+        const age = now - detected;
+        if (age >= 0 && age < FIXATION_MS && age < bestAge) {
+          active = echo;
+          bestAge = age;
+        }
+      }
+      if (active) {
+        const pos = worldToScreen(cx, cy, result.scale, active.bearingDeg, active.distance);
+        label.style.display = 'block';
+        label.style.left = `${Math.round(pos.x + 14)}px`;
+        label.style.top = `${Math.round(pos.y - 24)}px`;
+        const text = `ОБНАРУЖЕНО · ${signatureKindLabel(active.signatureClass)} · ${Math.round(active.bearingDeg)}°`;
+        if (label.textContent !== text) label.textContent = text;
+      } else {
+        label.style.display = 'none';
+      }
+    }
   };
 
 
@@ -120,8 +152,14 @@ export function PolarRadarCanvas({
     });
   }, [snapshot]);
 
+  useEffect(() => {
+    if (!pendingTarget) return;
+    setTarget(pendingTarget);
+    clearPendingTarget();
+  }, [pendingTarget, clearPendingTarget]);
+
   const observer = snapshot?.observer;
-  const speed = observer?.maxSpeed ?? 0;
+  const speedView = observerSpeedView(observer);
 
   return (
     <div className="radar-shell deep-space">
@@ -135,6 +173,11 @@ export function PolarRadarCanvas({
             >{item === 'course' ? 'КУРС' : item === 'sector' ? 'СКАНЕР' : 'ОСМОТР'}</button>
           ))}
         </div>
+        <button
+          className="chip"
+          title="Сбросить зум и показать все открытые объекты и волны"
+          onClick={() => { zoomRef.current = 1; setZoom(1); }}
+        >ПОКАЗАТЬ ОТКРЫТЫЕ</button>
         <span className="radar-scale">МОЩНОСТЬ {scanner.scannerPowerPercent}% · ×{zoom.toFixed(2)}</span>
         {pending && <span className="radar-pending">PENDING…</span>}
       </div>
@@ -169,6 +212,18 @@ export function PolarRadarCanvas({
         {hover && (
           <div className="radar-hover-label" style={{ left: hover.x + 12, top: hover.y - 10 }}>{hover.glyph}</div>
         )}
+        {observer?.inTransit && observer.headingDeg != null && (
+          <div
+            className="radar-vector-label mono"
+            style={{
+              left: `calc(50% + ${Math.cos((observer.headingDeg * Math.PI) / 180) * 112}px)`,
+              top: `calc(50% + ${Math.sin((observer.headingDeg * Math.PI) / 180) * 112}px)`,
+            }}
+          >
+            {Math.round(observer.headingDeg)}° · {speedView.current} ед./ч
+          </div>
+        )}
+        <div ref={fixationLabelRef} className="radar-fixation-label" style={{ display: 'none' }} />
         <div className="radar-hint">
           {mode === 'course' && 'Потяните от центра для азимута; клик по точке — карточка цели.'}
           {mode === 'sector' && 'Наведите прицел и кликните — волна выбранной ширины и дальности.'}
@@ -178,7 +233,10 @@ export function PolarRadarCanvas({
       <div className="radar-burn-line">
         <span>РАСХОД {estimateBurnForHours(snapshot, fuel, 1)} квант/ч</span>
         <span>{observer?.inTransit ? 'СЖИГАЕТ ТОПЛИВО' : 'СБОР / ОЖИДАНИЕ'}</span>
-        <span>СКОРОСТЬ {speed} ед./ч</span>
+        <span>
+          СКОРОСТЬ {speedView.current} ед./ч
+          {!speedView.inTransit && speedView.max > 0 ? ` · МАКС. ${speedView.max}` : ''}
+        </span>
       </div>
     </div>
   );

@@ -7,7 +7,8 @@ import { generateIdempotencyKey } from './realtime/idempotency';
 import type { ConnectionStatus, RealtimeEnvelope, TickBundleEnvelope } from './realtime/signalr';
 import { parseBigInt } from './realtime/bigint';
 import { mergeSyncedWaves } from './realtime/radarSync';
-import type { InteractionMode } from './radar/radarTypes';
+import type { InteractionMode, RadarTarget } from './radar/radarTypes';
+import { signatureKindLabel } from './radar/echoAlertMath';
 import {
   clampAllWindows,
   closeWindow,
@@ -41,6 +42,20 @@ export interface AudioCue {
   strength?: number;
 }
 
+export interface EchoAlert {
+  id: string;
+  echoId: number;
+  entityId?: string;
+  glyph: string;
+  charted: boolean;
+  signatureClass: string;
+  kindLabel: string;
+  bearingDeg: number;
+  distance: number;
+  detectedAtUtc: string;
+  expiresAtUtc: string;
+}
+
 export interface AppState {
   sessionMe: PlayerMe | null;
   sessionLoading: boolean;
@@ -70,6 +85,9 @@ export interface AppState {
   scannerMode: InteractionMode;
   scannerSectorWidthDeg: number;
   scannerAimDeg: number;
+  echoAlerts: EchoAlert[];
+  unreadEther: number;
+  pendingTarget: RadarTarget | null;
   mechanicVersion: number;
   audioCue: AudioCue | null;
   soundMuted: boolean;
@@ -105,6 +123,10 @@ export interface AppState {
   setScannerMode: (mode: InteractionMode) => void;
   setScannerSectorWidth: (deg: number) => void;
   setScannerAimDeg: (deg: number) => void;
+  dismissEchoAlert: (id: string) => void;
+  markEtherRead: () => void;
+  openRadarTarget: (target: RadarTarget) => void;
+  clearPendingTarget: () => void;
   syncWindowsViewport: () => void;
   resetModules: () => void;
   syncPending: () => void;
@@ -230,6 +252,9 @@ export const useAppStore = create<AppState>()((set, get) => {
     scannerMode: 'course',
     scannerSectorWidthDeg: 45,
     scannerAimDeg: 0,
+    echoAlerts: [],
+    unreadEther: 0,
+    pendingTarget: null,
     mechanicVersion: 0,
     audioCue: null,
     soundMuted: (() => {
@@ -440,12 +465,12 @@ export const useAppStore = create<AppState>()((set, get) => {
     toggleModule: (id) => set((state) => {
       const windows = toggleWindow(state.windows, id, state.windowsViewport);
       saveWindows(windows);
-      return { windows };
+      return id === 'ether' && windows.ether.open ? { windows, unreadEther: 0 } : { windows };
     }),
     openModule: (id) => set((state) => {
       const windows = openWindow(state.windows, id, state.windowsViewport);
       saveWindows(windows);
-      return { windows };
+      return id === 'ether' && windows.ether.open ? { windows, unreadEther: 0 } : { windows };
     }),
     closeModule: (id) => set((state) => {
       const windows = closeWindow(state.windows, id);
@@ -470,6 +495,12 @@ export const useAppStore = create<AppState>()((set, get) => {
     setScannerAimDeg: (deg) => set({
       scannerAimDeg: ((Math.round(Number.isFinite(deg) ? deg : 0) % 360) + 360) % 360,
     }),
+    dismissEchoAlert: (id) => set((state) => ({
+      echoAlerts: state.echoAlerts.filter((item) => item.id !== id),
+    })),
+    markEtherRead: () => set({ unreadEther: 0 }),
+    openRadarTarget: (target) => set({ pendingTarget: target, highlightGlyph: target.glyph }),
+    clearPendingTarget: () => set({ pendingTarget: null }),
     syncWindowsViewport: () => set((state) => {
       const viewport = resolveViewport();
       const windows = clampAllWindows(state.windows, viewport);
@@ -829,28 +860,48 @@ export const useAppStore = create<AppState>()((set, get) => {
           if (!forSelected) break;
           const glyph = payloadString(payload, 'glyph') ?? '';
           pushLive('echo', `Эхо: контакт ${glyph}${payload.charted ? ' · закреплено на карте' : ''}`);
-          triggerOsc('echo', 0.8);
+          triggerOsc('echo', 1);
           const current = get().radar;
-          if (current && typeof payload.echoId === 'number'
+          if (typeof payload.echoId === 'number'
             && typeof payload.bearingDeg === 'number' && typeof payload.distance === 'number') {
             const echo = payload as unknown as PolarEcho;
-            const echoes = [...current.echoes.filter((item) => item.echoId !== echo.echoId), echo];
-            let contacts = current.contacts;
-            if (echo.charted && echo.entityId && !contacts.some((item) => item.entityId === echo.entityId)) {
-              const chartedContact: PolarContact = {
-                entityId: echo.entityId,
-                glyph: echo.glyph,
-                bearingDeg: echo.bearingDeg,
-                distance: echo.distance,
-                explored: true,
-                kind: echo.signatureClass && echo.signatureClass !== 'unknown_mass'
-                  ? echo.signatureClass
-                  : 'unknown',
-                source: 'charted',
-              };
-              contacts = [...contacts, chartedContact];
+            const kindLabel = signatureKindLabel(echo.signatureClass);
+            const alert: EchoAlert = {
+              id: `echo-${echo.echoId}-${Date.now()}`,
+              echoId: echo.echoId,
+              entityId: echo.entityId,
+              glyph: echo.glyph,
+              charted: Boolean(echo.charted),
+              signatureClass: echo.signatureClass,
+              kindLabel,
+              bearingDeg: echo.bearingDeg,
+              distance: echo.distance,
+              detectedAtUtc: echo.detectedAtUtc,
+              expiresAtUtc: echo.expiresAtUtc,
+            };
+            set((state) => ({
+              echoAlerts: [alert, ...state.echoAlerts.filter((item) => item.echoId !== alert.echoId)].slice(0, 4),
+              unreadEther: state.windows.ether.open ? 0 : state.unreadEther + 1,
+            }));
+            if (current) {
+              const echoes = [...current.echoes.filter((item) => item.echoId !== echo.echoId), echo];
+              let contacts = current.contacts;
+              if (echo.charted && echo.entityId && !contacts.some((item) => item.entityId === echo.entityId)) {
+                const chartedContact: PolarContact = {
+                  entityId: echo.entityId,
+                  glyph: echo.glyph,
+                  bearingDeg: echo.bearingDeg,
+                  distance: echo.distance,
+                  explored: true,
+                  kind: echo.signatureClass && echo.signatureClass !== 'unknown_mass'
+                    ? echo.signatureClass
+                    : 'unknown',
+                  source: 'charted',
+                };
+                contacts = [...contacts, chartedContact];
+              }
+              set({ radar: { ...current, echoes, contacts } });
             }
-            set({ radar: { ...current, echoes, contacts } });
           }
           void get().refreshRadar();
           break;

@@ -121,3 +121,22 @@ export function formatFlowLine(ratePerHour: string | bigint, kind: 'burn' | 'har
   const perTick = formatPerTick(rate);
   return `${kind === 'burn' ? 'Расход' : 'Сбор'}: ${sign}${formatExact(rate)}/ч (${sign}${perTick}/тик)`;
 }
+
+export interface ObserverSpeedView {
+  inTransit: boolean;
+  current: number;
+  max: number;
+}
+
+/** Честная текущая скорость: на стоянке всегда 0, в пути — скорость наблюдателя. */
+export function observerSpeedView(
+  observer: { inTransit?: boolean; speed?: number | null; maxSpeed?: number | null } | null | undefined,
+): ObserverSpeedView {
+  const maxRaw = Number(observer?.maxSpeed ?? 0);
+  const max = Number.isFinite(maxRaw) ? Math.max(0, maxRaw) : 0;
+  const inTransit = Boolean(observer?.inTransit);
+  if (!inTransit) return { inTransit, current: 0, max };
+  const raw = observer?.speed != null ? Number(observer.speed) : max;
+  const current = Number.isFinite(raw) ? Math.max(0, raw) : 0;
+  return { inTransit, current, max };
+}

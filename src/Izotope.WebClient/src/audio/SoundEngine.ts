@@ -148,9 +148,12 @@ export class SoundEngine {
           this.blip(ctx, now + 0.01, 'sine', 540, 210, 0.55, 0.07 * level);
           break;
         case 'echo':
-          this.blip(ctx, now, 'triangle', 190, 120, 0.38, 0.14 * level);
-          this.blip(ctx, now, 'triangle', 287, 173, 0.28, 0.08 * level);
-          this.noiseBurst(ctx, now, 0.16, 420, 0.08 * level, 'bandpass', 2.5);
+          // Заметный двойной сонарный отклик поверх дрона.
+          this.blip(ctx, now, 'sine', 1320, 980, 0.24, 0.3 * level);
+          this.blip(ctx, now + 0.14, 'sine', 1000, 720, 0.36, 0.24 * level);
+          this.blip(ctx, now, 'triangle', 190, 120, 0.46, 0.2 * level);
+          this.blip(ctx, now, 'triangle', 287, 173, 0.32, 0.11 * level);
+          this.noiseBurst(ctx, now, 0.18, 520, 0.12 * level, 'bandpass', 2.2);
           break;
         case 'comms':
           this.noiseBurst(ctx, now, 0.26, 1700, 0.13 * level, 'bandpass', 1.1);

@@ -48,3 +48,14 @@ describe('shipStatusMath', () => {
     expect(active.find((item) => item.id === 'drift')?.tone).toBe('danger');
   });
 });
+
+describe('observerSpeedView', () => {
+  it('reports zero current speed while idle and actual speed in transit', async () => {
+    const { observerSpeedView } = await import('./shipStatusMath');
+    expect(observerSpeedView({ inTransit: false, speed: 9, maxSpeed: 9 }))
+      .toEqual({ inTransit: false, current: 0, max: 9 });
+    expect(observerSpeedView({ inTransit: true, speed: 7, maxSpeed: 7 }))
+      .toEqual({ inTransit: true, current: 7, max: 7 });
+    expect(observerSpeedView(null)).toEqual({ inTransit: false, current: 0, max: 0 });
+  });
+});

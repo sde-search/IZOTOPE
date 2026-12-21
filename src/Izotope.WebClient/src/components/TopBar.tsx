@@ -18,6 +18,7 @@ export function TopBar() {
   const windows = useAppStore((s) => s.windows);
   const toggleModule = useAppStore((s) => s.toggleModule);
   const pending = useAppStore((s) => s.pending);
+  const unreadEther = useAppStore((s) => s.unreadEther);
   const soundMuted = useAppStore((s) => s.soundMuted);
   const soundVolume = useAppStore((s) => s.soundVolume);
   const setSoundMuted = useAppStore((s) => s.setSoundMuted);
@@ -62,10 +63,15 @@ export function TopBar() {
           return (
             <button
               key={mod.id}
-              className={`module-btn ${win.open ? 'open' : ''} ${topId === mod.id ? 'focused' : ''}`}
-              title={win.open && topId === mod.id ? 'Свернуть окно' : 'Открыть / фокус окна'}
+              className={`module-btn ${win.open ? 'open' : ''} ${topId === mod.id ? 'focused' : ''} ${mod.id === 'ether' && unreadEther > 0 ? 'unread' : ''}`}
+              title={mod.id === 'ether' && unreadEther > 0
+                ? `Непрочитанных событий эфира: ${unreadEther}`
+                : win.open && topId === mod.id ? 'Свернуть окно' : 'Открыть / фокус окна'}
               onClick={() => toggleModule(mod.id)}
-            >{mod.title}</button>
+            >
+              {mod.title}
+              {mod.id === 'ether' && unreadEther > 0 && <i className="module-unread">{unreadEther}</i>}
+            </button>
           );
         })}
       </nav>

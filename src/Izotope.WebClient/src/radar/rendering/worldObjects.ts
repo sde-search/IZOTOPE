@@ -1,6 +1,7 @@
 import type { Graphics } from 'pixi.js';
 import type { PolarContact, PolarEcho, PolarObserver, PolarSnapshot } from '../../api/types';
 import { echoAlpha, worldToScreen } from '../radarMath';
+import { flightVectorGeometry } from '../flightVectorMath';
 
 const COLOR_SONAR = 0x4fa8a0;
 const COLOR_AMBER = 0xd89a3c;
@@ -8,6 +9,7 @@ const COLOR_STAR = 0xf0b46a;
 const COLOR_PLANET = 0x8fb8b0;
 const COLOR_BASE = 0x6ad7e8;
 const COLOR_PASSIVE = 0x8294a6;
+export const FIXATION_MS = 6000;
 
 export function drawEchoes(
   g: Graphics,
@@ -27,10 +29,22 @@ export function drawEchoes(
     const highlighted = highlightGlyph === echo.glyph;
     const detectedMs = Date.parse(echo.detectedAtUtc);
     const age = Number.isFinite(detectedMs) ? now - detectedMs : 9999;
-    if (age >= 0 && age < 1500) {
-      const progress = age / 1500;
-      g.circle(pos.x, pos.y, 6 + progress * 28)
-        .stroke({ width: 1.6, color: COLOR_AMBER, alpha: (1 - progress) * 0.8 });
+    if (age >= 0 && age < FIXATION_MS) {
+      const progress = age / FIXATION_MS;
+      const fixColor = echo.charted ? COLOR_SONAR : COLOR_AMBER;
+      const pulse = 0.55 + 0.45 * Math.sin(now / 140);
+      g.circle(pos.x, pos.y, 8 + progress * 46)
+        .stroke({ width: 2.2, color: fixColor, alpha: (1 - progress) * 0.88 });
+      g.circle(pos.x, pos.y, 4 + progress * 28)
+        .stroke({ width: 1.4, color: fixColor, alpha: (1 - progress) * 0.55 });
+      const arm = 10 + progress * 6;
+      const gap = 4;
+      const tickAlpha = (1 - progress) * pulse;
+      g.moveTo(pos.x - arm, pos.y).lineTo(pos.x - gap, pos.y)
+        .moveTo(pos.x + gap, pos.y).lineTo(pos.x + arm, pos.y)
+        .moveTo(pos.x, pos.y - arm).lineTo(pos.x, pos.y - gap)
+        .moveTo(pos.x, pos.y + gap).lineTo(pos.x, pos.y + arm)
+        .stroke({ width: 1.8, color: fixColor, alpha: tickAlpha });
     }
     g.circle(pos.x, pos.y, 7).fill({ color: COLOR_AMBER, alpha: alpha * 0.16 });
     g.circle(pos.x, pos.y, 2.4 + echo.signalStrength * 1.4)
@@ -80,27 +94,39 @@ export function drawFlightVector(
   cx: number,
   cy: number,
   scale: number,
-  viewRange: number,
+  width: number,
+  height: number,
 ): void {
-  if (!snapshot.observer.inTransit) return;
-  const speed = Math.max(0, snapshot.observer.maxSpeed || snapshot.observer.speed || 0);
-  if (snapshot.observer.courseMode === 'heading' && snapshot.observer.headingDeg != null) {
-    const distance = Math.min(viewRange, Math.max(500, speed * 8));
-    const end = worldToScreen(cx, cy, scale, snapshot.observer.headingDeg, distance);
-    g.moveTo(cx, cy).lineTo(end.x, end.y).stroke({ width: 1.5, color: COLOR_AMBER, alpha: 0.7 });
-  } else if (snapshot.observer.targetGlyph) {
-    const match = snapshot.contacts.find((item) => item.glyph === snapshot.observer.targetGlyph);
-    if (match) {
-      const end = worldToScreen(cx, cy, scale, match.bearingDeg, match.distance);
-      g.moveTo(cx, cy).lineTo(end.x, end.y).stroke({ width: 1.5, color: COLOR_AMBER, alpha: 0.65 });
-    }
+  const vec = flightVectorGeometry(
+    snapshot.observer, snapshot.contacts, cx, cy, scale, width, height,
+  );
+  if (!vec) return;
+  const { from, to, dirX, dirY, lengthPx } = vec;
+  g.moveTo(from.x, from.y).lineTo(to.x, to.y)
+    .stroke({ width: 7, color: COLOR_AMBER, alpha: 0.14 });
+  g.moveTo(from.x, from.y).lineTo(to.x, to.y)
+    .stroke({ width: 2.2, color: COLOR_AMBER, alpha: 0.92 });
+  g.circle(from.x, from.y, 3.5).fill({ color: COLOR_AMBER, alpha: 0.85 });
+  const head = Math.max(9, Math.min(18, lengthPx * 0.3));
+  const half = head * 0.48;
+  const perpX = -dirY;
+  const perpY = dirX;
+  const baseX = to.x - dirX * head;
+  const baseY = to.y - dirY * head;
+  g.poly([
+    to.x, to.y,
+    baseX + perpX * half, baseY + perpY * half,
+    baseX - perpX * half, baseY - perpY * half,
+  ]).fill({ color: COLOR_AMBER, alpha: 0.96 });
+  if (vec.targetGlyph) {
+    g.circle(to.x, to.y, 9).stroke({ width: 1.4, color: COLOR_AMBER, alpha: 0.75 });
   }
 }
 
 export function drawShip(g: Graphics, observer: PolarObserver, cx: number, cy: number): void {
   g.circle(cx, cy, 8).fill({ color: COLOR_AMBER, alpha: 0.12 });
-  const headingRad = observer.courseMode === 'heading' && observer.headingDeg != null
-    ? ((observer.headingDeg - 90) * Math.PI) / 180
+  const headingRad = observer.headingDeg != null && Number.isFinite(observer.headingDeg)
+    ? (observer.headingDeg * Math.PI) / 180
     : 0;
   const tip = { x: cx + Math.cos(headingRad) * 8, y: cy + Math.sin(headingRad) * 8 };
   const left = {

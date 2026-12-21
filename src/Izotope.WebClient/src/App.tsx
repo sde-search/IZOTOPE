@@ -4,6 +4,7 @@ import { RealtimeManager, type ConnectionStatus, type RealtimeEnvelope, type Tic
 import { TopBar } from './components/TopBar';
 import { PolarRadarCanvas } from './components/PolarRadarCanvas';
 import { WindowLayer } from './components/WindowLayer';
+import { ScannerToast } from './components/ScannerToast';
 import { LoginScreen } from './components/LoginScreen';
 import { SoundEngine } from './audio/SoundEngine';
 
@@ -155,6 +156,7 @@ export function App() {
       </div>
       <TopBar />
       <WindowLayer />
+      <ScannerToast />
       <div className="crt-scanlines" aria-hidden="true" />
       <div className="crt-vignette" aria-hidden="true" />
     </div>

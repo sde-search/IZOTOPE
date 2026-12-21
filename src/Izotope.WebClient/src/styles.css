@@ -899,3 +899,41 @@ input[type='range'] {
   font-family: var(--font-mono); font-size: 8.5px; letter-spacing: 0.1em; text-transform: uppercase;
 }
 .process-link:hover { color: #f3bd68; text-decoration: underline; }
+
+/* ---------- RT-6.4: vector label, fixation label, scanner toast, unread badge ---------- */
+.module-btn.unread { color: var(--amber); border-color: var(--amber); animation: pulse-border 1.2s infinite; }
+.module-unread {
+  display: inline-block; margin-left: 4px; padding: 0 3px; font-style: normal;
+  font-family: var(--font-mono); font-size: 8px; color: #07090c; background: var(--amber); border-radius: 1px;
+}
+.radar-vector-label {
+  position: absolute; z-index: 4; transform: translate(-50%, -50%); pointer-events: none;
+  white-space: nowrap; font-size: 9px; color: var(--amber); background: rgba(7, 9, 12, 0.78);
+  border: 1px solid rgba(216, 154, 60, 0.45); padding: 1px 5px; text-shadow: 0 0 6px var(--amber-glow);
+}
+.radar-fixation-label {
+  position: absolute; z-index: 6; pointer-events: none; white-space: nowrap;
+  font-family: var(--font-mono); font-size: 9px; letter-spacing: 0.05em; color: var(--sonar);
+  background: rgba(7, 9, 12, 0.9); border: 1px solid rgba(79, 168, 160, 0.6); padding: 2px 6px;
+  box-shadow: 0 0 12px rgba(79, 168, 160, 0.25);
+}
+.scanner-toast-stack {
+  position: fixed; top: 48px; right: 12px; z-index: 75; display: flex; flex-direction: column;
+  gap: 6px; width: 318px; max-width: calc(100vw - 24px); pointer-events: none;
+}
+.scanner-toast-card {
+  pointer-events: auto; display: flex; align-items: flex-start; gap: 7px; padding: 7px 8px;
+  background: rgba(9, 13, 18, 0.97); border: 1px solid var(--sonar);
+  box-shadow: 0 6px 26px rgba(0, 0, 0, 0.7), 0 0 16px var(--sonar-glow);
+  animation: toast-in 0.22s ease-out;
+}
+.scanner-toast-icon {
+  width: 36px; height: 36px; flex: 0 0 auto; border: 1px solid var(--border-active);
+  background: #07090c; border-radius: 1px; object-fit: cover;
+}
+.scanner-toast-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.scanner-toast-text b { font-family: var(--font-mono); font-size: 9px; letter-spacing: 0.07em; color: var(--sonar); }
+.scanner-toast-text .mono { font-size: 9px; color: var(--text-main); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scanner-toast-text small { font-size: 8.5px; color: var(--text-muted); }
+.scanner-toast-text .btn { margin-top: 3px; align-self: flex-start; }
+@keyframes toast-in { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: translateX(0); } }
