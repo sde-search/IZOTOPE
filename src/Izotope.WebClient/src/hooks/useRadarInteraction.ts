@@ -3,6 +3,7 @@ import type React from 'react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { PolarSnapshot } from '../api/types';
 import type { RadarDragState, RadarHoverState, RadarTarget } from '../radar/radarTypes';
+import { contactMarkerHitRadius } from '../radar/rendering/contactMarkers';
 import {
   bearingFromCenter,
   hoursFromDrag,
@@ -14,7 +15,9 @@ import { panByDrag, type PanOffset } from '../radar/panMath';
 interface Options {
   wrapperRef: MutableRefObject<HTMLDivElement | null>;
   snapshotRef: MutableRefObject<PolarSnapshot | null>;
-  viewportRef: MutableRefObject<{ cx: number; cy: number; scale: number; width: number; height: number; viewRange: number }>;
+  viewportRef: MutableRefObject<{
+    cx: number; cy: number; scale: number; width: number; height: number; viewRange: number; zoom?: number;
+  }>;
   pointerRef: MutableRefObject<{ nx: number; ny: number }>;
   aimRef: MutableRefObject<number>;
   dragRef: MutableRefObject<RadarDragState | null>;
@@ -47,7 +50,8 @@ export function useRadarInteraction(options: Options) {
   const hitTest = (x: number, y: number): RadarTarget | null => {
     const snap = snapshotRef.current;
     if (!snap) return null;
-    const { cx, cy, scale } = viewportRef.current;
+    const { cx, cy, scale, zoom: viewportZoom } = viewportRef.current;
+    const markerZoom = viewportZoom ?? 1;
     let best: { target: RadarTarget; dist: number } | null = null;
     for (const echo of snap.echoes) {
       const pos = worldToScreen(cx, cy, scale, echo.bearingDeg, echo.distance);
@@ -67,7 +71,8 @@ export function useRadarInteraction(options: Options) {
     for (const contact of snap.contacts) {
       const pos = worldToScreen(cx, cy, scale, contact.bearingDeg, contact.distance);
       const d = Math.hypot(pos.x - x, pos.y - y);
-      if (d <= 14 && (!best || d < best.dist)) {
+      const radius = Math.max(14, contactMarkerHitRadius(contact, markerZoom));
+      if (d <= radius && (!best || d < best.dist)) {
         best = {
           dist: d,
           target: {

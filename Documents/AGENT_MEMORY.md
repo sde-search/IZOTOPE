@@ -3,6 +3,13 @@
 **Обновлено:** 2026-12-21. Ветка `feature/cursor-realtime-ui` (от `feature/cursor-postgres-ledger`).
 **Назначение:** короткая карта, чтобы не перечитывать проект. Подробности — в `AGENTS.md`, `docs/`, открытых GitHub Issues. `Documents/plans/` — архив до 2026-12-20.
 
+## Карта WebClient: крупные звёзды/планеты с масштабированием от зума (`[Добавлено 2026-12-21]`, issue #110)
+
+- `src/Izotope.WebClient/src/radar/rendering/contactMarkers.ts`: `contactMarkerScale(zoom) = clamp(sqrt(zoom), 0.75, 4.2)` (×1→1, ×4→2, ×16→4, ×64→4.2; NaN/Infinity→1), `contactMarkerHitRadius(contact, zoom)` — star 24 / gas 20 / planet 17 / base 12 / ship 11 / unknown 8 / other 10, умноженные на масштаб; `drawContactMarker(g, contact, x, y, zoom = 1)`.
+- Базовые размеры (×m): звезда — ореол 22, ядро 8, лучи 9.5→19 (stroke 1.5), блик 2.6; газовый гигант — ореол 18, тело 7.5, кольца 14×5 и 10×3.4; планета — ореол 16, тело 6.5 (обводка 1.3), блик 1.6; база/корабль/unknown/other слегка масштабированы; толщина stroke `max(1, base*m)`.
+- `worldObjects.drawContacts(..., zoom = 1)` передаёт зум в маркеры и рисует кольцо выделения `max(11, contactMarkerHitRadius(contact, zoom) + 2)`; `sceneRenderer.renderDeepSpaceScene` возвращает `zoom` и передаёт `input.zoom` в `drawContacts`; `PolarRadarCanvas.viewportRef.zoom` обновляется из результата; `useRadarInteraction` в hit-test контактов использует `max(14, contactMarkerHitRadius(contact, markerZoom))`.
+- Тест `contactMarkers.test.ts` (8): масштаб/потолок/NaN, рост hit-радиуса, фактические радиусы и stroke через мок Pixi Graphics, `drawContacts` с кольцом выделения. Проверки: `npx tsc --noEmit` — 0 ошибок; WebClient `npm test` — **158/158** (36 файлов). Прод `:7777` не трогался.
+
 ## RT-12: экстренная остановка со штрафом, снимки состава, `/api/radar/discoveries`, контраст UI и окно АТЛАС (`[Добавлено 2026-12-21]`)
 
 Issues: Epic #108, подзадачи #103 (12.1), #104 (12.2), #105 (12.3), #106 (12.4), #107 (12.5). Коммиты: `6e07f2a` (#103), `9971000` (#104), `061f4ed` (#105), `078f79c` (#106), финальный коммит #107. Прод `:7777` не трогается.

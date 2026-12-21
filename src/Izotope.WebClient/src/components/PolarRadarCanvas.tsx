@@ -53,7 +53,7 @@ export function PolarRadarCanvas({
   const mapPan = useAppStore((s) => s.mapPan);
   const setMapZoom = useAppStore((s) => s.setMapZoom);
   const setMapPan = useAppStore((s) => s.setMapPan);
-  const viewportRef = useRef({ cx: 0, cy: 0, scale: 1, width: 0, height: 0, viewRange: 4000 });
+  const viewportRef = useRef({ cx: 0, cy: 0, scale: 1, width: 0, height: 0, viewRange: 4000, zoom: 1 });
   const snapshotRef = useRef<PolarSnapshot | null>(snapshot);
   const highlightRef = useRef<string | null | undefined>(highlightGlyph);
   const zoomRef = useRef(mapZoom);
@@ -112,7 +112,10 @@ export function PolarRadarCanvas({
       panX: panRef.current.x, panY: panRef.current.y,
       showAimBeam: scannerWindowOpen,
     });
-    viewportRef.current = { cx: result.cx, cy: result.cy, scale: result.scale, width, height, viewRange: result.viewRange };
+    viewportRef.current = {
+      cx: result.cx, cy: result.cy, scale: result.scale, width, height,
+      viewRange: result.viewRange, zoom: result.zoom,
+    };
     const label = fixationLabelRef.current;
     if (label) {
       const now = serverNowRef.current();

@@ -3,7 +3,7 @@ import type { PolarEcho, PolarObserver, PolarSnapshot } from '../../api/types';
 import { echoAlpha, worldToScreen } from '../radarMath';
 import { flightVectorGeometry } from '../flightVectorMath';
 import { drawDashedLine } from '../dashedLine';
-import { COLOR_AMBER, COLOR_SONAR, drawContactMarker } from './contactMarkers';
+import { COLOR_AMBER, COLOR_SONAR, contactMarkerHitRadius, drawContactMarker } from './contactMarkers';
 
 export const FIXATION_MS = 6000;
 
@@ -59,14 +59,16 @@ export function drawContacts(
   scale: number,
   selectedGlyph: string | null,
   highlightGlyph: string | null,
+  zoom = 1,
 ): void {
   for (const contact of contacts) {
     const pos = worldToScreen(cx, cy, scale, contact.bearingDeg, contact.distance);
     const selected = selectedGlyph != null && selectedGlyph === contact.glyph;
     const highlighted = highlightGlyph != null && highlightGlyph === contact.glyph;
-    drawContactMarker(g, contact, pos.x, pos.y);
+    drawContactMarker(g, contact, pos.x, pos.y, zoom);
     if (selected || highlighted) {
-      g.circle(pos.x, pos.y, 11).stroke({ width: 1.8, color: COLOR_AMBER, alpha: 0.9 });
+      const ring = Math.max(11, contactMarkerHitRadius(contact, zoom) + 2);
+      g.circle(pos.x, pos.y, ring).stroke({ width: 1.8, color: COLOR_AMBER, alpha: 0.9 });
       g.moveTo(cx, cy).lineTo(pos.x, pos.y).stroke({ width: 1, color: COLOR_AMBER, alpha: 0.35 });
     }
   }

@@ -30,7 +30,13 @@ export interface SceneRenderInput {
 }
 
 /** Один кадр глубокого космоса; возвращает масштаб для hit-test/оверлеев. */
-export function renderDeepSpaceScene(input: SceneRenderInput): { scale: number; viewRange: number; cx: number; cy: number } {
+export function renderDeepSpaceScene(input: SceneRenderInput): {
+  scale: number;
+  viewRange: number;
+  cx: number;
+  cy: number;
+  zoom: number;
+} {
   const { g, width, height, snapshot, scanner } = input;
   const baseCx = width / 2;
   const baseCy = height / 2;
@@ -39,7 +45,7 @@ export function renderDeepSpaceScene(input: SceneRenderInput): { scale: number; 
   drawStarField(g, input.starLayers, width, height, baseCx, baseCy, input.zoom, input.pointer, snapshot?.observer.currentGlyph ?? '', input.panX ?? 0, input.panY ?? 0);
   if (!snapshot) {
     g.circle(cx, cy, 2.8).fill({ color: 0xd89a3c, alpha: 0.95 });
-    return { scale: 1, viewRange: 4000, cx, cy };
+    return { scale: 1, viewRange: 4000, cx, cy, zoom: input.zoom };
   }
 
   const baseRange360 = Math.max(1, scanner.baseRange360 || 1000);
@@ -63,6 +69,7 @@ export function renderDeepSpaceScene(input: SceneRenderInput): { scale: number; 
     g, snapshot.contacts, cx, cy, scale,
     input.target?.kind === 'contact' ? input.target.glyph : null,
     input.highlightGlyph,
+    input.zoom,
   );
   drawFlightVector(g, snapshot, cx, cy, scale, width, height);
   drawContactVectors(g, snapshot, cx, cy, scale, width, height);
@@ -71,5 +78,5 @@ export function renderDeepSpaceScene(input: SceneRenderInput): { scale: number; 
   }
   drawCourseDrag(g, input.drag, cx, cy, scale, snapshot.observer);
   drawShip(g, snapshot.observer, cx, cy);
-  return { scale, viewRange, cx, cy };
+  return { scale, viewRange, cx, cy, zoom: input.zoom };
 }
