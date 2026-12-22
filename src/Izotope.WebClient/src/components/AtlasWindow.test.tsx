@@ -154,7 +154,7 @@ beforeEach(() => {
     activeTarget: null,
     highlightGlyph: null,
     refreshDiscoveries: refreshMock as unknown as () => Promise<void>,
-    setCourse: setCourseMock as unknown as (glyph: string, entityId?: string) => Promise<void>,
+    setCourse: setCourseMock as unknown as (glyph: string, entityId?: string, targetEntityId?: string) => Promise<void>,
   });
 });
 
@@ -176,6 +176,7 @@ describe('AtlasWindow', () => {
         systemName: 'Tikudrat',
         composition: fourComposition,
         compositionSource: 'snapshot',
+        orbit: { starEntityId: '40002', radius: 100, periodHours: 720, phasePermille: 0, epochTurn: 0 },
       },
     );
     const star = makeItem(
@@ -201,6 +202,7 @@ describe('AtlasWindow', () => {
     expect(icon?.width).toBe(28);
     expect(planetRow.querySelector('.atlas-type-badge')?.textContent).toBe('Планета');
     expect(planetRow.querySelector('.atlas-system')?.textContent).toBe('· Tikudrat');
+    expect(planetRow.querySelector('.atlas-orbit')?.textContent).toBe('R 100 · 30д');
     expect(planetRow.querySelector('.atlas-distance')?.textContent)
       .toBe(formatBearingDistance(100, 42, 'ед./ч'));
     expect(planetRow.querySelector('.atlas-eta')?.textContent)
@@ -332,7 +334,7 @@ describe('AtlasWindow', () => {
     expect(goButton.disabled).toBe(false);
     await act(async () => { goButton.click(); });
     expect(setCourseMock).toHaveBeenCalledTimes(1);
-    expect(setCourseMock).toHaveBeenCalledWith(FULL);
+    expect(setCourseMock).toHaveBeenCalledWith(FULL, undefined, '40001');
 
     await act(async () => { row.querySelector<HTMLButtonElement>('.atlas-btn-target')!.click(); });
     expect(useAppStore.getState().activeTarget).toMatchObject({

@@ -528,3 +528,51 @@ describe('ЭФИР: служебные тики механик не попада
     spy.mockRestore();
   });
 });
+
+describe('RT-18: орбиты и сопровождение цели', () => {
+  it('world.orbits.updated тихо обновляет радар и атлас без строк в liveLines', async () => {
+    const radarSpy = vi.spyOn(api, 'radar').mockResolvedValue(snapshot());
+    const discoveriesSpy = vi.spyOn(api, 'discoveries').mockResolvedValue({ discoveries: [] });
+    const windows = useAppStore.getState().windows;
+    useAppStore.setState({
+      selectedEntityId: '33720',
+      radar: snapshot(),
+      liveLines: [],
+      windows: { ...windows, atlas: { ...windows.atlas, open: true } },
+    });
+
+    useAppStore.getState().handleEnvelope({
+      schemaVersion: 1,
+      stream: 'world:clock',
+      seq: 1,
+      turn: 1,
+      serverUtc: '2026-01-01T00:00:00Z',
+      type: 'world.orbits.updated',
+      payload: { simSeconds: 120, movedCount: 3 },
+    });
+
+    await vi.waitFor(() => {
+      expect(radarSpy).toHaveBeenCalled();
+      expect(discoveriesSpy).toHaveBeenCalled();
+    });
+    expect(useAppStore.getState().liveLines).toHaveLength(0);
+    radarSpy.mockRestore();
+    discoveriesSpy.mockRestore();
+  });
+
+  it('setCourse пробрасывает targetEntityId в api.course', async () => {
+    const courseSpy = vi.spyOn(api, 'course').mockResolvedValue({
+      message: 'Курс проложен', glyph: 'g-target', speed: 7, targetEntityId: '40001',
+    });
+    const radarSpy = vi.spyOn(api, 'radar').mockResolvedValue(snapshot());
+    const fuelSpy = vi.spyOn(api, 'fuel').mockRejectedValue(new Error('skip'));
+    useAppStore.setState({ selectedEntityId: '33720', pending: [], radar: snapshot() });
+
+    await useAppStore.getState().setCourse('g-target', undefined, '40001');
+
+    expect(courseSpy).toHaveBeenCalledWith('33720', 'g-target', expect.any(String), '40001');
+    courseSpy.mockRestore();
+    radarSpy.mockRestore();
+    fuelSpy.mockRestore();
+  });
+});

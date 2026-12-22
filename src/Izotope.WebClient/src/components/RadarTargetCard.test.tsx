@@ -408,4 +408,38 @@ describe('RadarTargetCard public container', () => {
     expect(block.textContent).not.toContain('T2_Slag');
     await act(async () => { useAppStore.setState(before); });
   });
+  it('shows orbit summary, companion target and passes target entityId on course click', async () => {
+    const orbitDetails: RadarContactDetails = {
+      entityId: '40001', glyph: FULL, kind: 'RockyPlanet', name: 'Планета-101', source: 'charted',
+      bearingDeg: 0, distance: 1000, totalMass: '100', extractable: false, tiers: [], composition: [], properties: [],
+      orbit: { starEntityId: '100', radius: 100, periodHours: 720, phasePermille: 0, epochTurn: 0 },
+    };
+    const onCourse = vi.fn();
+    const followObserver: PolarObserver = {
+      ...observer,
+      targetEntityId: '40001',
+      targetName: 'Планета-101',
+    };
+    radarContactMock.mockResolvedValue(orbitDetails);
+    await act(async () => {
+      root!.render(
+        <RadarTargetCard
+          target={{
+            kind: 'contact', entityId: '40001', glyph: FULL, bearingDeg: 0, distance: 1000,
+            label: 'RockyPlanet', source: 'charted', name: 'Планета-101', orbit: orbitDetails.orbit,
+          }}
+          observer={followObserver}
+          fuel={null}
+          onCourse={onCourse}
+          onClose={() => undefined}
+        />,
+      );
+    });
+    await act(async () => { await Promise.resolve(); });
+    expect(container!.textContent).toContain('Орбита: R 100 ед. · период 30д');
+    expect(container!.textContent).toContain('Сопровождение цели: Планета-101');
+    const button = container!.querySelector<HTMLButtonElement>('.btn.primary.full')!;
+    await act(async () => { button.click(); });
+    expect(onCourse).toHaveBeenCalledWith(FULL, '40001');
+  });
 });
