@@ -87,7 +87,9 @@ describe('orbitInterpolation', () => {
     expect(shift60.dx).toBeLessThan(0);
 
     // Quarter period later the planet moves from (R,0) to (0,R): negative dx, positive dy.
-    const quarter = computeInterpolatedPlanetOffset(contact({ orbit }), star, 0, 3600);
+    // Берём короткую орбиту (360 с), чтобы quarter period 90 с укладывался в clamp 120 с.
+    const fastOrbit: OrbitInfo = { ...orbit, periodHours: 0.1 };
+    const quarter = computeInterpolatedPlanetOffset(contact({ orbit: fastOrbit }), star, 0, 90);
     expect(quarter.dx).toBeCloseTo(-100, 8);
     expect(quarter.dy).toBeCloseTo(100, 8);
   });
@@ -159,7 +161,7 @@ describe('orbitRenderer', () => {
     expect(huge.circles).toHaveLength(0);
 
     const arrow = mockGraphics();
-    drawOrbitArrows(arrow.g, snapshot, 400, 300, 1, 0, 0, 60, 800, 600);
+    drawOrbitArrows(arrow.g, snapshot, 400, 300, 0.2, 0, 0, 60, 800, 600);
     expect(arrow.lines.length).toBeGreaterThanOrEqual(4);
     expect(arrow.strokes[0]).toMatchObject({ width: 1, color: 0x63c7bd, alpha: 0.45 });
   });
