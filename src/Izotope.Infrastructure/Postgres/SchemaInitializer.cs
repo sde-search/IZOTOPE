@@ -57,11 +57,15 @@ public sealed class SchemaInitializer
 
             CREATE TABLE IF NOT EXISTS world_state (
                 id              INT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
-                current_turn    BIGINT NOT NULL DEFAULT 0
+                current_turn    BIGINT NOT NULL DEFAULT 0,
+                sim_seconds     BIGINT NOT NULL DEFAULT 0,
+                orbit_last_hour BIGINT NOT NULL DEFAULT 0
             );
 
             ALTER TABLE world_state ADD COLUMN IF NOT EXISTS next_tick_utc TIMESTAMPTZ NULL;
             ALTER TABLE world_state ADD COLUMN IF NOT EXISTS next_entity_id BIGINT NOT NULL DEFAULT 0;
+            ALTER TABLE world_state ADD COLUMN IF NOT EXISTS sim_seconds BIGINT NOT NULL DEFAULT 0;
+            ALTER TABLE world_state ADD COLUMN IF NOT EXISTS orbit_last_hour BIGINT NOT NULL DEFAULT 0;
 
             INSERT INTO world_state (id, current_turn)
             VALUES (1, 0)
@@ -79,6 +83,8 @@ public sealed class SchemaInitializer
                 target_y        BIGINT NOT NULL,
                 speed           BIGINT NOT NULL DEFAULT 42
             );
+
+            ALTER TABLE ship_navigation ADD COLUMN IF NOT EXISTS target_entity_id BIGINT NULL;
 
             CREATE TABLE IF NOT EXISTS ship_antenna (
                 ship_entity_id      BIGINT PRIMARY KEY,

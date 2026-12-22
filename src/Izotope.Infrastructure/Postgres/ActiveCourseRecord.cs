@@ -16,4 +16,6 @@ public sealed class ActiveCourseRecord
     public int? HeadingDeg { get; init; }
     public long? RemainingHours { get; init; }
     public long? RemainingSeconds { get; init; }
+    /// <summary>Движущаяся цель курса (планета); null — статичная точка.</summary>
+    public long? TargetEntityId { get; init; }
 }

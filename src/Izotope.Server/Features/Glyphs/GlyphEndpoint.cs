@@ -136,15 +136,35 @@ public static class GlyphEndpoint
             if (statusRow.Mode != "idle")
                 return Remember(memory, idem, 409, new { error = "Корабль уже в пути, смена курса невозможна" });
 
-            if (!codec.TryDecode(req.Glyph, out var goalX, out var goalY))
-                return Remember(memory, idem, 400, new { error = "Глиф не читается" });
+            long goalX;
+            long goalY;
+            long? goalEntityId = null;
+            var targetText = req.TargetEntityId?.Trim();
+            if (!string.IsNullOrEmpty(targetText))
+            {
+                if (!long.TryParse(targetText, out var parsedTargetId) || parsedTargetId <= 0)
+                    return Remember(memory, idem, 400, new { error = "targetEntityId должен быть положительным целым" });
+                if (parsedTargetId == shipId)
+                    return Remember(memory, idem, 400, new { error = "Цель совпадает с кораблём" });
+                var goalEntity = await world.GetEntityWithSlotsAsync(parsedTargetId, ct);
+                if (goalEntity == null)
+                    return Remember(memory, idem, 404, new { error = "Цель не найдена" });
+                goalX = goalEntity.X;
+                goalY = goalEntity.Y;
+                goalEntityId = goalEntity.Id;
+            }
+            else
+            {
+                if (!codec.TryDecode(req.Glyph, out goalX, out goalY))
+                    return Remember(memory, idem, 400, new { error = "Глиф не читается" });
+            }
 
-            if (goalX == statusRow.X && goalY == statusRow.Y)
+            if (goalX == statusRow.X && goalY == statusRow.Y && goalEntityId == null)
                 return Remember(memory, idem, 400, new { error = "Цель совпадает с текущей позицией" });
 
             var courseStats = await shipStats.GetShipStatsAsync(shipId, ct);
             var speed = Math.Max(1L, courseStats.MaxSpeed);
-            await navRepo.SetCourseAsync(shipId, goalX, goalY, speed);
+            await navRepo.SetCourseAsync(shipId, goalX, goalY, speed, goalEntityId);
             tracker?.Add(shipId, ActiveFlags.InTransit);
 
             var turn = await turnRepo.GetCurrentTurnAsync();
@@ -174,7 +194,13 @@ public static class GlyphEndpoint
                         shipId, "receive", turn + 1, turn));
             }
 
-            return Remember(memory, idem, 200, new { message = "Курс проложен", glyph = toGlyph, speed });
+            return Remember(memory, idem, 200, new
+            {
+                message = "Курс проложен",
+                glyph = toGlyph,
+                speed,
+                targetEntityId = goalEntityId?.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            });
         });
 
         app.MapPost("/api/glyphs/heading", async (

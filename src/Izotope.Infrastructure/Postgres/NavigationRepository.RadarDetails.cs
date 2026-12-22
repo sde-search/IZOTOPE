@@ -20,9 +20,13 @@ public sealed partial class NavigationRepository
         await conn.OpenAsync(ct);
 
         const string sql = """
-            SELECT e.id, e.x, e.y, n.target_x, n.target_y, n.speed, n.mode, n.heading_deg, n.remaining_hours, n.remaining_seconds
+            SELECT e.id, e.x, e.y,
+                   COALESCE(t.x, n.target_x), COALESCE(t.y, n.target_y),
+                   n.speed, n.mode, n.heading_deg, n.remaining_hours, n.remaining_seconds,
+                   n.target_entity_id
             FROM ship_navigation n
             JOIN world_entities e ON e.id = n.ship_entity_id
+            LEFT JOIN world_entities t ON t.id = n.target_entity_id
             WHERE n.ship_entity_id = ANY(@ids)
             """;
 
@@ -43,6 +47,7 @@ public sealed partial class NavigationRepository
                 HeadingDeg = reader.IsDBNull(7) ? null : reader.GetInt32(7),
                 RemainingHours = reader.IsDBNull(8) ? null : reader.GetInt64(8),
                 RemainingSeconds = reader.IsDBNull(9) ? null : reader.GetInt64(9),
+                TargetEntityId = reader.IsDBNull(10) ? null : reader.GetInt64(10),
             };
             result[record.ShipId] = record;
         }

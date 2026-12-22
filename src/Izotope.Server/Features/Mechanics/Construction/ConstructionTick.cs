@@ -83,8 +83,13 @@ internal static class ConstructionTick
             if (builder == null)
                 builder = await context.World.GetEntityAsync(checked((long)context.EntityId.Value), ct)
                     ?? throw new InvalidOperationException("Строитель не найден.");
-            var x = order.ParentEntityId == null ? builder.X : order.X;
-            var y = order.ParentEntityId == null ? builder.Y : order.Y;
+            // Наземная постройка следует за планетой: берём её актуальные координаты,
+            // а не точка на момент постановки заказа.
+            var parent = order.ParentEntityId is { } parentId
+                ? await context.World.GetEntityAsync(parentId, ct)
+                : null;
+            var x = order.ParentEntityId == null ? builder.X : parent?.X ?? order.X;
+            var y = order.ParentEntityId == null ? builder.Y : parent?.Y ?? order.Y;
 
             builds.Add(new BuildEntityEffect(
                 context.EntityId,

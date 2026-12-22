@@ -76,33 +76,38 @@ public sealed class TurnProcessor
             for (var t = 0; t < safeCount; t++)
             {
                 var tickStarted = Stopwatch.StartNew();
+                var tickDt = Math.Max(1, dtSeconds ?? _options.DtSeconds);
                 var openTurn = await _turnRepo.GetCurrentTurnAsync(ct);
                 var logged = _phaseLog != null
                     ? await _phaseLog.GetCompletedOrdersAsync(openTurn, ct)
                     : new HashSet<int>();
 
                 long currentTurn;
+                long simSeconds;
                 IReadOnlySet<int> done;
                 if (TurnPhaseGate.ShouldResumeOpenTurn(logged, _phaseOrders))
                 {
                     currentTurn = openTurn;
+                    simSeconds = await _turnRepo.GetSimSecondsAsync(ct);
                     done = logged;
                 }
                 else
                 {
-                    currentTurn = await _turnRepo.IncrementTurnAsync(ct);
+                    var advanced = await _turnRepo.AdvanceTurnAsync(tickDt, ct);
+                    currentTurn = advanced.Turn;
+                    simSeconds = advanced.SimSeconds;
                     done = new HashSet<int>();
                 }
 
                 using var scope = _scopeFactory?.CreateScope();
                 var realtime = scope?.ServiceProvider.GetService<IRealtimeBuffer>()
                     ?? new RealtimeBuffer();
-                var tickDt = Math.Max(1, dtSeconds ?? _options.DtSeconds);
                 var tickUtc = DateTimeOffset.UtcNow;
                 var ctx = new TurnTickContext(currentTurn)
                 {
                     Realtime = realtime,
                     DtSeconds = tickDt,
+                    SimSeconds = simSeconds,
                     ServerUtc = tickUtc,
                 };
                 var phaseMs = new Dictionary<int, long>();

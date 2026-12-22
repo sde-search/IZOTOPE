@@ -1,6 +1,6 @@
 # Движение планет вокруг звёзд: почасовые орбиты и привязанные объекты
 
-Статус: проектная записка, код не написан. Дата: 2026-12-21.
+Статус: шаги 1–5 реализованы (2026-12-22, issue #82); шаги 6–7 (стабильный глиф сущности и клиентская интерполяция) отложены. Дата: 2026-12-21.
 
 ## 1. Идея
 
@@ -327,3 +327,20 @@ Server:
   корабля с планетой; вероятно, нужен контакт «на орбите/в радиусе»).
 - Нужен ли клиенту поток «планета сдвинулась» (SignalR) или достаточно
   периодического полярного снапшота.
+
+## 15. Статус реализации (2026-12-22, issue #82)
+
+**Реализовано (шаги 1–5).**
+
+- **Core:** `OrbitSpec` (`starId`, `radius`, `periodTurns` — период в игровых часах по 3600 с, `phasePermille` 0..999, `epochTurn`, `Validate()`; `radius ≤ 10_000_000`), `OrbitMath` (CORDIC `SinCos` в масштабе `1e9`, `FullTurn = 1<<30`, `AngleUnits`, `Position(starX, starY, orbit, simSeconds)`; чистая функция времени, `Int128`, без `float/double/decimal`), `OrbitStateJson` (`state["orbit"]`, `TryRead`/`WithOrbit`), `AnchorSpec`/`AnchorStateJson` (`state["anchor"] = {entityId, dx, dy}`). Тесты `OrbitMathTests`.
+- **Genesis:** `PlanetGeneration.OrbitPeriodTurnsMin=720`, `OrbitPeriodTurnsMax=2160`; `GenesisSpawner` для `spawn placement=planet` задаёт `state["orbit"]` и `parent_entity_id=starId`. Радиусы планет одной звезды упорядочены детерминированно с зазором `MinDistanceBetweenPlanets`, период/фаза — от seed/звезды/слота. Миры/легаси-путь без `state["orbit"]` статичны; backfill старых планет не делался.
+- **Часы и фаза:** `world_state.sim_seconds` и `world_state.orbit_last_hour` (`SchemaInitializer`, `TurnStateRepository.AdvanceTurnAsync(dtSeconds)`, `GetSimSecondsAsync`, `GetOrbitLastHourAsync`, сброс в `ResetTurnAsync`/`GenesisReset`). `TurnTickContext.SimSeconds` заполняет `TurnProcessor`. `OrbitalMotionPhase` (`IServerTurnPhase`, `Order = 50`): при переходе на новый игровой час (`sim_seconds / 3600 > orbit_last_hour`) пересчитывает позиции планет и якорей и пишет одним вызовом `WorldRepository.ApplyOrbitMovesAsync` (одна транзакция: батч `UPDATE world_entities`, обновление `target_x/target_y/target_glyph` у `player_discovered_entities`, `orbit_last_hour = GREATEST(...)`; строки с неизменившимися координатами не пишутся). После коммита обновляется `SpatialGrid`. Повтор того же часа — no-op; позиция при рестарте/догоняющем тике совпадает с формулой.
+- **Якоря:** `AnchorResolver` в `BuildEntityEffectHandler`: немобильная постройка (`Base`/`Base`-производные) с родителем-планетой, с родителем, уже имеющим `anchor`, или стоящая в точке планеты получает `state["anchor"]` (смещение от планеты); подвижные (`CanMove`, корабли) — без якоря. `ConstructionTick` берёт актуальные координаты планеты-родителя, а не точку на момент заказа. `HasChildrenAsync` теперь также учитывает `state->'anchor'->>'entityId'`, поэтому планета с привязанными объектами не удаляется как пустая цель добычи.
+- **Курс на движущуюся цель:** `ship_navigation.target_entity_id` (`SchemaInitializer`). `POST /api/glyphs/course` принимает `targetEntityId` (строка, приоритетнее `glyph`; валидирует цель 400/404, возвращает `targetEntityId` в ответе). `NavigationRepository.GetFullStatusAsync`, `GetActiveCourseDetailsAsync`, `GetDetailsByShipIdsAsync` читают текущие координаты цели через `LEFT JOIN world_entities t ON t.id = n.target_entity_id` (`COALESCE(t.x, n.target_x)`), поэтому шаг `MovementAndFuelPhase` и статусы/радар видят актуальную точку без переписывания `ship_navigation`. Старые курсы без `target_entity_id` работают как раньше.
+- **Разведка:** `player_discovered_entities` обновляется в той же транзакции, что и движение; `explored_sectors` орбитальным шагом не пополняется.
+- **Проверки:** `dotnet build` — 0 ошибок; `dotnet test` — 926/926 (Core 314 + Server 612; включая `OrbitalMotionPhaseTests`: атомарность планета+якорь+discovery, идемпотентность часа, часы симуляции и сброс, неизменность сумм леджера, автоякорь постройки, курс на движущуюся цель; `PlanetaryOrbitGenesisTests`; архитектурные тесты).
+
+**Не сделано (следующие шаги issue #82).**
+
+- Шаг 6: стабильный глиф-идентификатор сущности отдельно от координатного глифа (сейчас глиф планеты меняется раз в час вместе с координатой; charted-записи обновляются, но AI `fly_to` и старые сохранённые глифы на движущуюся планету не наводятся).
+- Шаг 7: плавная клиентская интерполяция положения контактов между часовыми обновлениями; сервер пока отдаёт позиции из БД (контакт «прыгает» раз в час при обновлении снимка).

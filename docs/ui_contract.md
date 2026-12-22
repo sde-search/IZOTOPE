@@ -31,6 +31,17 @@
 `GET /api/mechanics/objects` отдаёт у объектов `hasSpeed`; карта при выборе своего
 объекта с `hasSpeed` добавляет его `entityId` в тело курса.
 
+Курс на движущуюся цель (Issue #82): `POST /api/glyphs/course` принимает
+необязательное поле `targetEntityId` (строка id сущности, например планеты;
+приоритетнее `glyph`). Тогда `ship_navigation.target_entity_id` хранит цель, а
+`GET /api/navigation/status`, `GET /api/radar/polar` и `MovementAndFuelPhase`
+читают текущие координаты цели по `LEFT JOIN world_entities` (при удалении цели
+остаётся сохранённая точка). Ответ курса содержит `targetEntityId` (`null` для
+курса по точке). Планеты и привязанные к ним постройки обновляют координаты
+`world_entities.x/y` раз в игровой час (`world_state.sim_seconds`, 3600 с);
+`player_discovered_entities.target_x/target_y/target_glyph` синхронизируются в
+той же транзакции.
+
 ## Эндпоинт карточки сущности
 
 `GET /api/world/entity/{id}` (публичный, read-only, без ключа игрока) — состав
