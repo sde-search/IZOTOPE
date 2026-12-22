@@ -56,8 +56,8 @@ export function ProtiumSplitter() {
   const busy = pending.some((item) => item.label.startsWith('Перекачка'));
 
   const summaryExact = `Бак: ${formatExact(fill)} / ${formatExact(capacity)} · В трюме: ${formatExact(cargoProtium)}`;
-  const detailsExact = `${summaryExact} · свободно в баке ${formatExact(freeTank)}`
-    + ` · установленная ячейка 101 ${formatExact(installed)}`
+  const detailsExact = `${summaryExact} · излишек сверх запаса чертежа: ${formatExact(freeTank)}`
+    + ` · запас топлива в чертеже (ячейка 101): ${formatExact(installed)}`
     + ` · трюм ${formatExact(cargoUsed)} / ${formatExact(cargoCapacity)}`;
 
   const reason = useMemo<PumpReason | null>(() => {
@@ -80,7 +80,7 @@ export function ProtiumSplitter() {
       return { node: text, text };
     }
     if (installed > 0n && freeTank === 0n) {
-      const text = `Весь остаток в баке (${formatUInt128(fill)}) зарезервирован установленной ячейкой (${formatUInt128(installed)}) — перекачка недоступна`;
+      const text = `В баке ${formatUInt128(fill)}. Запас топлива, заложенный в чертеже корабля (ячейка 101), — ${formatUInt128(installed)}: в трюм можно перекачать только излишек сверх него. Сейчас излишка нет`;
       return { node: text, text };
     }
     if (cargoFree === 0n) {

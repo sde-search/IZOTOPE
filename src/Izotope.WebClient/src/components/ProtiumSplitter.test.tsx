@@ -83,7 +83,7 @@ function submitButton(): HTMLButtonElement {
 }
 
 describe('ProtiumSplitter', () => {
-  it('explains reserve by installed cell 101 for to_cargo and renders compact summary', async () => {
+  it('explains no excess above blueprint fuel reserve for to_cargo and renders compact summary', async () => {
     await renderSplitter();
     expect(container!.querySelector('.pump-summary')?.textContent)
       .toBe('Бак: 15.6K / 50K · В трюме: 0');
@@ -92,13 +92,15 @@ describe('ProtiumSplitter', () => {
     await clickDirection('БАК → ТРЮМ');
     const reason = container!.querySelector('.pump-reason');
     expect(reason).not.toBeNull();
-    expect(reason!.textContent).toContain('зарезервирован установленной ячейкой');
+    expect(reason!.textContent).toContain('Запас топлива, заложенный в чертеже корабля (ячейка 101)');
+    expect(reason!.textContent).toContain('Сейчас излишка нет');
     expect(reason!.textContent).toContain('15.6K');
     expect(reason!.textContent).toContain('40.6K');
+    expect(reason!.textContent).not.toContain('зарезервирован установленной ячейкой');
     expect(reason!.getAttribute('title')).toContain('40 650');
     expect(container!.querySelector('.pump-amount-row')?.textContent).toContain('Доступно: 0');
     expect(submitButton().disabled).toBe(true);
-    expect(submitButton().getAttribute('title')).toContain('зарезервирован установленной ячейкой');
+    expect(submitButton().getAttribute('title')).toContain('чертеже корабля (ячейка 101)');
     expect(container!.textContent).not.toContain('T1_Protium');
   });
 
@@ -268,7 +270,7 @@ describe('ProtiumSplitter', () => {
     await renderSplitter();
     await clickDirection('БАК → ТРЮМ');
     expect(container!.querySelector('.pump-reason')?.textContent)
-      .toContain('зарезервирован установленной ячейкой');
+      .toContain('чертеже корабля (ячейка 101)');
     expect(submitButton().disabled).toBe(true);
   });
 });
