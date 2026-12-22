@@ -3,6 +3,11 @@
 **Обновлено:** 2026-12-22. Ветка `feature/cursor-realtime-ui` (интегрированы `feature/cursor-npc`, `feature/cursor-planetary-orbits`, `feature/cursor-android-monitor`).
 **Назначение:** короткая карта, чтобы не перечитывать проект. Подробности — в `AGENTS.md`, `docs/`, открытых GitHub Issues. `Documents/plans/` — архив до 2026-12-20.
 
+## Интеграция и мир test (`[Добавлено 2026-12-22]`)
+
+- В `feature/cursor-realtime-ui` слиты `feature/cursor-npc` (NPC-1, NPC-9), `feature/cursor-android-monitor` (mobile.html + Android workflow) и `feature/cursor-planetary-orbits` (орбиты #82, фиксированный курс); конфликты `AGENTS.md`/`AGENT_MEMORY.md`/`Genesis/Program.cs`/`WorldGenerator.cs` сведены, тесты NPC перенесены в `Izotope.Server.Tests`.
+- После исправлений `RecipeStepMath` (`17c3ec8`) и `GenesisSynthesisPlanner.AllocateEntities` (`bd99a90`) мир test пересобран через админку: `Genesis PASS`, `isWorldGenerated: true`, `isBalanced: true`, 379 сущностей (`Civilization` 37: space 5 / planet 32, `Planet` 300, `Ship` 2, `Star` 40), стартовый груз 5400/50000 (`107/110/206/208×100`, `301/321/322×1000`, `315×2000`). `/api/version` test `7778`/`5181` — `0.0.353 · bd99a90`; prod `:7777` не тронут.
+
 ## Genesis: точная партия рецепта (`[Исправлено 2026-12-22]`)
 
 - `RecipeRegistry.GetExactBatch` после сокращения на НОД может вернуть партию меньше `OutputAmount` (`204`: `25` при выходе `10`); `GenesisSynthesisPlanner` падал `Compound 204 amount ... is not divisible by recipe output 10` на планетах со случайным составом.
