@@ -542,6 +542,80 @@ public class GenesisBlueprintTests
         }
     }
 
+    [Fact]
+    public void Player_cargo_above_tank_capacity_is_not_blueprint_fuel()
+    {
+        var graph = new BlueprintGraph
+        {
+            Name = "Корабль с баком",
+            Nodes = [new() { Id = 1, Label = "Корпус", LedgerId = 201, Mass = 1 }],
+            Properties =
+            [
+                new() { PropertyId = "prop_fuel" },
+                new() { PropertyId = "prop_tank" },
+            ],
+        };
+        var entry = new LabBlueprintEntry
+        {
+            BlueprintId = "bp_lab_fuel_ship",
+            Category = "Ship",
+            Graph = graph,
+        };
+        var catalog = new LabBlueprintCatalog
+        {
+            ById = new Dictionary<string, LabBlueprintEntry>(StringComparer.Ordinal)
+            {
+                [entry.BlueprintId] = entry,
+            },
+        };
+        var config = ShipConfig(
+            "bp_lab_fuel_ship",
+            "5000000",
+            cargo: new Dictionary<string, string>
+            {
+                ["101"] = "52000",
+            });
+        var spawned = GenesisSpawner.Spawn(config, catalog);
+        var ship = WithController(spawned.Ship, 1001);
+        var propertyCatalog = new Dictionary<string, GameProperty>(StringComparer.Ordinal)
+        {
+            ["prop_fuel"] = new()
+            {
+                Id = "prop_fuel",
+                Title = "Топливо",
+                Reader = "fuel",
+                Substances = [SubstanceLedgers.Protium],
+                Parameters = new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["burn_substance"] = "101",
+                },
+            },
+            ["prop_tank"] = new()
+            {
+                Id = "prop_tank",
+                Title = "Бак",
+                Reader = "tank",
+                Substances = [SubstanceLedgers.Protium],
+                Parameters = new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["capacity"] = "50000",
+                },
+            },
+        };
+
+        var compositions = GenesisComposition.Build(
+            config,
+            [ship],
+            labCatalog: catalog,
+            targetMasses: spawned.TargetMasses,
+            propertyCatalog: propertyCatalog);
+
+        var composition = compositions[(ulong)ship.Id];
+        Assert.Equal(new UInt128(0, 52_000), composition[SubstanceLedgers.Protium]);
+        Assert.Equal(new UInt128(0, 5_052_000),
+            composition.Values.Aggregate(UInt128.Zero, (sum, amount) => sum + amount));
+    }
+
     private static WorldEntityRecord WithController(WorldEntityRecord source, long playerId, long? id = null) => new()
     {
         Id = id ?? source.Id,

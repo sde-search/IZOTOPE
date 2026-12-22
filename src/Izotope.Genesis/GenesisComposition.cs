@@ -47,11 +47,11 @@ public static class GenesisComposition
                 var byId = labCatalog?.Find(entity.BlueprintId);
                 if (byId != null)
                 {
-                    var labComposition = WithPlayerCargo(config, entity, ComposeLab(
+                    var labComposition = ComposeLab(
                         byId.Graph, mass, entity.TemplateName,
-                        (ulong)config.Seed, (ulong)entity.Id, entity.BlueprintId ?? ""));
+                        (ulong)config.Seed, (ulong)entity.Id, entity.BlueprintId ?? "");
                     ValidateLabFuel(entity, byId.Graph, labComposition, propertyCatalog);
-                    result[(ulong)entity.Id] = labComposition;
+                    result[(ulong)entity.Id] = WithPlayerCargo(config, entity, labComposition);
                     continue;
                 }
             }
@@ -59,11 +59,11 @@ public static class GenesisComposition
             var labEntry = entity.BlueprintId == null ? null : labCatalog?.Find(entity.BlueprintId);
             if (labEntry != null)
             {
-                var labComposition = WithPlayerCargo(config, entity, ComposeLab(
+                var labComposition = ComposeLab(
                     labEntry.Graph, mass, entity.TemplateName,
-                    (ulong)config.Seed, (ulong)entity.Id, entity.BlueprintId ?? ""));
+                    (ulong)config.Seed, (ulong)entity.Id, entity.BlueprintId ?? "");
                 ValidateLabFuel(entity, labEntry.Graph, labComposition, propertyCatalog);
-                result[(ulong)entity.Id] = labComposition;
+                result[(ulong)entity.Id] = WithPlayerCargo(config, entity, labComposition);
                 continue;
             }
 
