@@ -1,7 +1,7 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CargoState } from '../api/types';
+import type { CargoState, FuelState } from '../api/types';
 import { useAppStore } from '../store';
 import { CargoPanel } from './CargoPanel';
 
@@ -187,5 +187,54 @@ describe('CargoPanel jettison into public container', () => {
       useAppStore.setState({ objects: [] });
     });
     expect(container!.textContent).toContain('Нет своих контейнеров');
+  });
+});
+
+const fuelBase: FuelState = {
+  protium: '1000',
+  tankCapacity: '50000',
+  cargoProtium: '0',
+  balanceProtium: '1000',
+  installedCell101: '0',
+  freeTankReserve: '1000',
+  slag: '0',
+  inTransit: false,
+  antennaMode: 'silence',
+  burnPerHour: '0',
+  harvestPerHour: '4200',
+  burnSubstance: 101,
+  wasteSubstance: 216,
+  harvestSubstance: 302,
+  harvestRadius: 0,
+  massMode: 'total',
+  mass: '0',
+  totalMass: '0',
+  cargoMass: '0',
+  modifiers: 0,
+};
+
+describe('CargoPanel tank refill indicator', () => {
+  it('shows tank filling, hourly rate and full state', async () => {
+    useAppStore.setState({ substancesById: {}, cargo: cargoState('10'), fuel: fuelBase });
+    await act(async () => { root!.render(<CargoPanel />); });
+    await act(async () => { await Promise.resolve(); });
+
+    const block = container!.querySelector('.cargo-tank-status')!;
+    expect(block).not.toBeNull();
+    expect(block.getAttribute('data-filling')).toBe('true');
+    expect(block.textContent).toContain('БАК');
+    expect(block.textContent).toContain('НАПОЛНЯЕТСЯ');
+    expect(block.textContent).toContain('1K / 50K');
+    expect(block.textContent).toContain('+4 200/ч');
+    expect(block.textContent).toContain('до полного');
+    expect(block.querySelector('.tank-filling')).not.toBeNull();
+
+    await act(async () => {
+      useAppStore.setState({ fuel: { ...fuelBase, protium: '50000', harvestPerHour: '0' } });
+    });
+    const full = container!.querySelector('.cargo-tank-status')!;
+    expect(full.getAttribute('data-filling')).toBe('false');
+    expect(full.textContent).toContain('ПОЛОН');
+    expect(full.textContent).not.toContain('НАПОЛНЯЕТСЯ');
   });
 });

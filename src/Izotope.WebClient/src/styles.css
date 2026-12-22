@@ -1916,3 +1916,35 @@ input[type='range'] {
 .disintegration-preview b { color: var(--amber); }
 .disintegration-reasons { font-size: var(--fs-9); }
 .disintegration-confirm { display: flex; flex-direction: column; gap: var(--gap-xs); border: 1px solid var(--amber); background: rgba(240, 180, 91, 0.08); padding: var(--gap-sm); line-height: var(--lh-body); }
+
+/* ---------- RT-17: tank refill indicator in cargo window ---------- */
+.cargo-tank-status {
+  display: flex; flex-direction: column; gap: var(--gap-xs);
+  border: 1px solid var(--border-dim); background: rgba(99, 199, 189, 0.06);
+  padding: var(--gap-xs) var(--gap-sm); margin-bottom: var(--gap-xs);
+  line-height: var(--lh-body);
+}
+.cargo-tank-status.filling { border-color: var(--sonar); }
+.cargo-tank-head {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--gap-xs);
+  font-family: var(--font-mono); font-size: var(--fs-9); letter-spacing: 0.08em;
+  color: var(--sonar); line-height: var(--lh-tight);
+}
+.cargo-tank-line {
+  display: flex; align-items: center; gap: var(--gap-sm); flex-wrap: wrap;
+  font-size: var(--fs-10); line-height: var(--lh-body);
+}
+.cargo-tank-rate {
+  font-family: var(--font-mono); color: var(--amber); font-size: var(--fs-10-5);
+  line-height: var(--lh-tight);
+}
+.cargo-tank-eta {
+  margin-left: auto; font-family: var(--font-mono); font-size: var(--fs-8-5);
+  color: var(--text-muted); line-height: var(--lh-tight);
+}
+.cargo-tank-progress { margin: 0; }
+.cargo-tank-progress .tank-filling { animation: tank-refill-pulse 1.6s ease-in-out infinite; }
+@keyframes tank-refill-pulse {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.45); }
+}

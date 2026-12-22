@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CargoLine } from '../api/types';
 import { useAppStore } from '../store';
 import { formatExact, formatSignedCompact, formatUInt128, parseBigInt } from '../realtime/bigint';
+import { formatShortDuration, timeToFullSeconds } from '../radar/shipStatusMath';
 import { substanceIconUrl } from '../api/icons';
 import { SubstanceName } from './SubstanceName';
 
@@ -86,6 +87,16 @@ export function CargoPanel() {
     [objects],
   );
   const lines = useMemo(() => cargo?.lines ?? [], [cargo]);
+  const fuel = useAppStore((s) => s.fuel);
+  const fillBig = parseBigInt(fuel?.protium ?? '0');
+  const tankCapBig = parseBigInt(fuel?.tankCapacity ?? '0');
+  const harvestBig = parseBigInt(fuel?.harvestPerHour ?? '0');
+  const tankPercent = tankCapBig > 0n ? Number((fillBig * 1000n) / tankCapBig) / 10 : 0;
+  const fillingTank = Boolean(
+    fuel && !fuel.inTransit && harvestBig > 0n && tankCapBig > 0n && fillBig < tankCapBig,
+  );
+  const fullTank = Boolean(fuel && tankCapBig > 0n && fillBig >= tankCapBig);
+  const refillSeconds = fillingTank ? timeToFullSeconds(tankCapBig, fillBig, harvestBig) : null;
   const [containerId, setContainerId] = useState('');
   const [jettisonLedgerId, setJettisonLedgerId] = useState<number | null>(null);
   const [jettisonAmount, setJettisonAmount] = useState('');
@@ -238,6 +249,37 @@ export function CargoPanel() {
       </div>
       {cargo?.overCapacity && (
         <div className="cargo-warning">ПЕРЕГРУЗ: масса трюма выше расчётной ёмкости</div>
+      )}
+      {fuel && (
+        <div
+          className={`cargo-tank-status ${fillingTank ? 'filling' : fullTank ? 'full' : ''}`}
+          data-filling={fillingTank ? 'true' : 'false'}
+        >
+          <div className="cargo-tank-head">
+            <span>БАК · <SubstanceName ledgerId={101} fallbackName="Protium" /></span>
+            <span className={`mini-tag ${fillingTank ? 'sonar' : fullTank ? 'amber' : 'dim'}`}>
+              {fillingTank ? 'НАПОЛНЯЕТСЯ' : fullTank ? 'ПОЛОН' : fuel.inTransit ? 'В ПОЛЁТЕ' : 'НЕТ СБОРА'}
+            </span>
+          </div>
+          <div className="cargo-tank-line">
+            <span className="mono" title={`${formatExact(fillBig)} / ${formatExact(tankCapBig)}`}>
+              {formatUInt128(fillBig)} / {formatUInt128(tankCapBig)}
+            </span>
+            {fillingTank && <b className="cargo-tank-rate">+{formatExact(harvestBig)}/ч</b>}
+            {fillingTank && refillSeconds != null && (
+              <span className="cargo-tank-eta">до полного ~{formatShortDuration(refillSeconds)}</span>
+            )}
+            {!fillingTank && !fuel.inTransit && (
+              <span className="cargo-tank-eta">сбор {formatExact(harvestBig)}/ч</span>
+            )}
+          </div>
+          <div className="progress cargo-tank-progress">
+            <div
+              className={`progress-fill ${fillingTank ? 'sonar tank-filling' : fullTank ? 'amber' : 'sonar'}`}
+              style={{ width: `${Math.min(100, Math.max(0, tankPercent))}%` }}
+            />
+          </div>
+        </div>
       )}
       <div className="cargo-groups">
         {TIERS.map(({ tier, label }) => {

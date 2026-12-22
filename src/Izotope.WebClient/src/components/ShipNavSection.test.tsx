@@ -191,7 +191,11 @@ describe('ShipNavSection emergency stop', () => {
     const confirm = container!.querySelector('.stop-confirm');
     expect(confirm).not.toBeNull();
     expect(confirm!.textContent).toContain('Protium');
+    expect(confirm!.textContent).toContain('50%');
+    expect(confirm!.textContent).toContain('10 700');
     expect(confirm!.textContent).toContain('21 400');
+    expect(confirm!.textContent).toContain('останется');
+    expect(confirm!.textContent).toContain('10 700');
     expect(confirm!.textContent).toContain('Запас в трюме (100) не пострадает');
     expect(confirm!.textContent).toContain('ИИ активен');
     const checkbox = confirm!.querySelector<HTMLInputElement>('input[type="checkbox"]')!;

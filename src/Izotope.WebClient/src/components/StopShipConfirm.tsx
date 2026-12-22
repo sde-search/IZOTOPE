@@ -21,6 +21,8 @@ export function StopShipConfirm({
 }: Props) {
   const [pauseAi, setPauseAi] = useState(true);
   const fill = fuel ? parseBigInt(fuel.protium) : null;
+  const burned = fill != null ? fill / 2n : 0n;
+  const remaining = fill != null ? fill - burned : 0n;
   const cargoProtium = formatExact(fuel?.cargoProtium ?? '0');
 
   return (
@@ -33,9 +35,10 @@ export function StopShipConfirm({
       ) : fill > 0n ? (
         <>
           <p className="stop-confirm-text">
-            Сгорит весь <SubstanceName ledgerId={101} fallbackName="Protium" /> в баке:{' '}
-            <b>{formatExact(fill)}</b> → превратится в{' '}
-            <SubstanceName ledgerId={216} fallbackName="Слаг" /> в трюме.
+            Сгорит 50% <SubstanceName ledgerId={101} fallbackName="Protium" /> в баке:{' '}
+            <b>{formatExact(burned)}</b> из {formatExact(fill)} → превратится в{' '}
+            <SubstanceName ledgerId={216} fallbackName="Слаг" /> в трюме. В баке останется{' '}
+            <b>{formatExact(remaining)}</b>.
           </p>
           <p className="stop-confirm-sub">
             Запас в трюме ({cargoProtium}) не пострадает. После остановки корабль перейдёт в стоянку
