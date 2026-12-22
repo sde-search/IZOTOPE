@@ -51,3 +51,6 @@ src/Izotope.WebClient/node_modules/
 src/Izotope.Server/wwwroot/app/
 !src/Izotope.WebClient/package-lock.json
 *.tsbuildinfo
+
+# Android APK artifacts (versioned local builds, not in git)
+/artifacts/

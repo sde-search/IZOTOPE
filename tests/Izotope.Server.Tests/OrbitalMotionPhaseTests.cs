@@ -10,7 +10,7 @@ using Izotope.Server.Features.Turns;
 using Izotope.Server.Realtime;
 using Npgsql;
 
-namespace Izotope.Core.Tests;
+namespace Izotope.Server.Tests;
 
 public sealed class OrbitalMotionPhaseTests
 {

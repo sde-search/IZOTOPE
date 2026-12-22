@@ -1,6 +1,6 @@
 # Память агента: текущее состояние IZOTOPE
 
-**Обновлено:** 2026-12-21. Ветка `feature/cursor-realtime-ui` (от `feature/cursor-postgres-ledger`).
+**Обновлено:** 2026-12-22. Ветка `feature/cursor-realtime-ui` (интегрированы `feature/cursor-npc`, `feature/cursor-planetary-orbits`, `feature/cursor-android-monitor`).
 **Назначение:** короткая карта, чтобы не перечитывать проект. Подробности — в `AGENTS.md`, `docs/`, открытых GitHub Issues. `Documents/plans/` — архив до 2026-12-20.
 
 ## RT-13: RandomSubstance (качество по тирам), выбор чертежей категории и 8 звёзд + 3 планеты (`[Добавлено 2026-12-22]`, issue #113)
@@ -11,6 +11,42 @@
 - **Генерация мира:** `genesis_config.json` spawn → `category:Star`/`category:Planet`; `LabBlueprintCatalog.Stars/Planets/AllByCategory`; `GenesisSpawner` детерминированно выбирает из пула категории, вес по среднему тиру: T1=1, T2=3, T3=6 (10/30/60% планет); явный `bp_lab_*` по-прежнему один чертёж. Тесты `GenesisSpawnCategoryTests` (3), `RandomSubstanceTests` (6).
 - **Данные через `5181` (не в git):** 8 звёзд `Звезда 1`…`Звезда 8` (Star; ядро `101` Protium randomMass; корона/примеси — два T1 вещества с randomMass + weighted randomSubstance; `bp_lab_n_ea6008e0` переиспользован), 3 планеты: `Газовая планета` (T3 301..322), `Горная планета` (T2 201..215, без 216; `bp_lab_n_69667b35` переиспользован), `Металлическая планета` (T1 102..112); 4 узла, randomMass + weighted randomSubstance; T0 (1..8) нигде нет. MCP: `random_mass`/`random_substance` в schema/parser/tests (47/47); docs `docs/ui_contract.md`, `docs/data_editing.md`, `mcp/README.md`, `mcp/AGENT_PLAYBOOK.md`.
 - **Проверки:** `dotnet build --no-restore` — 0 ошибок; `dotnet test --no-restore` — **918/918** (Core 299 + Server.Tests 619); `tests/ui` — **167/167**; `mcp/tests` — **47/47**. WebClient не менялся.
+
+## Шаг 1 Android-монитора: `/app/mobile.html` (`[Добавлено 2026-12-21]`)
+
+- Ветка `feature/cursor-android-monitor`; `.gitea/workflows/deploy-test.yml` запускается и на неё. Прод `:7777` не трогается.
+- Лёгкий Vite-entry в `src/Izotope.WebClient`: `mobile.html`, `src/mobile/{main.tsx,MonitorApp.tsx,MobileLogin.tsx,AssetCard.tsx,AssetDetailsPanel.tsx,MiningSummary.tsx,MiningDetails.tsx,GlyphCopyButton.tsx,useMonitor.ts,monitorModel.ts,monitorFormat.ts,monitorFetch.ts,mobile.css}`; `vite.config.ts` multi-page (`main` + `mobile`), `base: '/app/'`; сборка в `wwwroot/app/mobile.html` + `assets/mobile-*.{js,css}`. Desktop `App.tsx`/`store.ts`/Pixi не менялись.
+- Экран входа: `resolveSession()` (test-сервер автовход через `/api/auth/dev-key`), иначе ручной API-ключ (`loginWithKey`), выход через `setApiKey('')`; `401` в опросе останавливает его и показывает «ВОЙТИ ЗАНОВО».
+- Опрос 4 с только при видимом экране (`visibilitychange`), кнопка «ОБНОВИТЬ», защита от наложения запросов, ошибки не стирают последние успешные данные. Базово: `GET /api/mechanics/objects`; для `inTransit` — `GET /api/radar/polar?entityId=`; для `hasMining` — `GET /api/mechanics/mining/status?entityId=`.
+- Расширенная карточка (одна раскрытая): `radar/polar` (наблюдатель, ETA, остаток, скорость, цель/азимут, дрейф, антенна), `GET /api/antenna/status?entityId=` (для `offlineUntilUtc`), `GET /api/ship/fuel?entityId=`, `GET /api/ship/cargo?entityId=`, `GET /api/world/entity/{id}` (проектный состав), `mining/status` (каналы, вещество, цель, прогресс `permille/10`, ставка `effectiveRateMilliPerHour/1000`, причины простоя). BigInt-строки форматируются без `Number()`; копирование полного глифа `copyTextToClipboard`.
+- Тесты WebClient: 27 файлов / **103/103** (новые `monitorModel.test.ts`, `AssetCard.test.tsx`, `MonitorApp.test.tsx`, `monitorFetch.test.ts` — 30 тестов), `npm run build` OK. Запускать Vitest на Node v24.21.0 (`~/.nvm/versions/node/v24.21.0/bin`): системный Node v20.19.2 падает на `undici` из `node_modules` до запуска тестов.
+- По ревью исправлены: удаление устаревших `radar`/`mining` после прибытия/остановки/потери `hasMining` (`mergeLiveEntries` с флагами запросов), гонка `inFlightRef` при смене сессии (сброс только для своего поколения), `401` во вспомогательных запросах останавливает опрос, нейтральный экран входа после штатного выхода. Добавлены тесты на переходы статусов, сохранение данных при ошибке, кнопку «ОБНОВИТЬ» и паузу опроса при скрытой вкладке.
+- Общие проверки: `dotnet build` — 0 ошибок; `dotnet test --no-build` — **871/871** (база включает RT-9 `1f0128e`); `tests/ui` — **163/163**; `mcp/tests` — **44/44**; локальный smoke на `:17999` — `/app/mobile.html` и `/app/index.html` `200 text/html`, `mobile-*.js` `200 text/javascript`, отсутствующий JS `404`.
+- Не сделано (следующие шаги): шаг 3 — уведомления `/api/events`; шаг 4 — персональный ntfy-топик; шаг 5 — `/api/mobile/assets` и события мира.
+
+## Шаг 2 Android-монитора: WebView-обёртка APK (`[Добавлено 2026-12-21]`)
+
+- Для LineageOS без Google-сервисов: минимальный нативный WebView-wrapper без Capacitor/Gradle/Google Play Services — `android/AndroidManifest.xml`, `android/src/org/izotope/monitor/MainActivity.java`, `android/res/`, `android/README.md`.
+- `org.izotope.monitor`, minSdk 26, targetSdk 35, `INTERNET`, `usesCleartextTraffic=true`, JavaScript + DOM storage, старт `http://192.168.1.105:7778/app/mobile.html`, сохранение состояния WebView, кнопка «Назад». Уведомления — через внешнее приложение ntfy (F-Droid), без FCM.
+- Сборка: `scripts/build-android-apk.sh` (требует JDK 21 и Android SDK `platforms;android-35`, `build-tools;35.0.0` в `$HOME/.cache/izotope-android-tools`; keystore/пароль в `$HOME/.izotope-android/`, вне git). Скрипт использует `aapt2`, `javac`, `d8`, `zipalign`, `apksigner`; APK по умолчанию `/tmp/opencode/izotope-monitor.apk` (~13 КБ), копия `$HOME/izotope-monitor.apk`. Проверено `aapt2 dump badging` и `apksigner verify` (v2/v3).
+- Ветка `feature/cursor-android-monitor` слита с `feature/cursor-realtime-ui` (RT-9.3 `c440120`) перед шагом 2; пуш обновляет test без отката RT-9.3. CI-сборка APK пока не добавлена (локальная сборка).
+- Документация: `docs/android_monitor.md` (подробно про состав, эндпоинты, сборку/подпись APK, установку на LineageOS, ограничения и шаги 3–5); ссылка в `android/README.md`.
+- Ручная проверка на LineageOS без Google-сервисов: оператор подтвердил, что установленный APK работает.
+
+## Шаг 3 Android-монитора: события, живой ETA и уведомления (`[Добавлено 2026-12-21]`)
+
+- WebClient (`src/Izotope.WebClient/src/mobile/`): `EventsPanel.tsx` (вкладка «СОБЫТИЯ», `GET /api/events?limit=50`: время, kind, message, ход), `androidBridge.ts` (`notifyAndroid` → `window.IZOTOPE_ANDROID.notifyEvent`), `useNowTick.ts` (1 с, пауза при `document.hidden`); `MonitorApp.tsx` — нижние вкладки «АКТИВЫ»/«СОБЫТИЯ» с бейджем непрочитанных; `useMonitor.ts` — общий опрос событий, `unreadEvents`, `eventsError`, `markEventsRead`, baseline без спама при первом запуске, уведомления по новым `id`, `localStorage['izo_mobile_last_event_id']`; `monitorModel.ts`/`monitorFetch.ts` — `radarFetchedAt` и живой ETA-таймер; `mobile.css`.
+- Android: `MainActivity.java` — канал `izotope_events`, `POST_NOTIFICATIONS` (API 33+), `@JavascriptInterface NativeBridge.notifyEvent`, `Notification.Builder`/`BigTextStyle`/`PendingIntent`, уникальные id, безопасная обработка SecurityException/RuntimeException; `AndroidManifest.xml` — `POST_NOTIFICATIONS`.
+- Проверки после сведения с RT-9.5 (`b92064f`): WebClient `npm test` — **139/139** (29 файлов, Node v24.21.0), `npm run build` OK; `dotnet build` — 0 ошибок, `dotnet test --no-build` — **877/877**; APK `0.0.314` (~13 КБ), `aapt2` — `INTERNET` + `POST_NOTIFICATIONS`, `apksigner` OK; `docs/android_monitor.md` и `android/README.md` обновлены.
+- Ограничение: системные уведомления работают, пока WebView получает `/api/events` (открытое приложение или возврат из фона); при закрытом приложении — внешний ntfy (общий топик `izotope`, персональный — шаг 4).
+
+## APK-артефакты и Gitea Releases (`[Добавлено 2026-12-21]`)
+
+- Папка `artifacts/android/` в корне проекта добавлена в `.gitignore` (`/artifacts/`); APK не коммитятся, имена версионированные: `izotope-monitor-<version>.apk` (например `izotope-monitor-0.0.314.apk`, `0.0.315.apk`).
+- `scripts/build-android-apk.sh` пишет APK в `artifacts/android/izotope-monitor-<version>.apk`; повторная сборка той же версии блокируется, если не задан `IZOTOPE_APK_OVERWRITE=1` (или новый `VERSION_NAME`/`OUT_APK`).
+- CI/CD: workflow `.gitea/workflows/android-release.yml` запускается на **push в `feature/cursor-android-monitor`** (и `workflow_dispatch`): checkout `fetch-depth: 0`, версия `0.0.<count>`, сборка на host-runner через `scripts/build-android-apk.sh`, публикация `scripts/publish-android-apk.sh` с `secrets.GITHUB_TOKEN` и `target_commitish=GITHUB_SHA` (идемпотентно).
+- На сервере `192.168.1.105` вне git: `~/.cache/izotope-android-tools` (JDK 21 + Android SDK `platforms;android-35`, `build-tools;35.0.0`, ~783 МБ) и `~/.izotope-android` (keystore+пароль chmod 600, тот же, что локально). Старый каталог `/opt/izotope/android` с APK 0.0.314/0.0.315 оставлен как архив; для автосборки больше не нужен.
+- Релиз доступен по `http://192.168.1.105:3030/enot/IZOTOPE/releases/tag/android-v<version>`; ручная публикация — `GITEA_TOKEN=... bash scripts/publish-android-apk.sh <apk> android-v<version>`.
 
 ## Kimi issues #98–#102: Genesis replay, массы, ITurnPhase, тесты ядра/шума и лог-колбэк (`[Добавлено 2026-12-22]`)
 

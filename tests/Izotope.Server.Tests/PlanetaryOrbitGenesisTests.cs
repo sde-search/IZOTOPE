@@ -4,7 +4,7 @@ using Izotope.Core.Simulation;
 using Izotope.Core.Storage;
 using Izotope.Genesis;
 
-namespace Izotope.Core.Tests;
+namespace Izotope.Server.Tests;
 
 public sealed class PlanetaryOrbitGenesisTests
 {

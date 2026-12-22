@@ -6,7 +6,7 @@ using Izotope.Infrastructure.Mechanics;
 using Izotope.Infrastructure.Postgres;
 using Npgsql;
 
-namespace Izotope.Core.Tests;
+namespace Izotope.Server.Tests;
 
 public sealed class PlanetAnchorAndCourseTests
 {

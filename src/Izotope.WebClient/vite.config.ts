@@ -12,6 +12,12 @@ export default defineConfig({
     emptyOutDir: true,
     sourcemap: false,
     target: 'es2022',
+    rollupOptions: {
+      input: {
+        main: path.resolve(import.meta.dirname, 'index.html'),
+        mobile: path.resolve(import.meta.dirname, 'mobile.html'),
+      },
+    },
   },
   server: {
     port: 5173,
