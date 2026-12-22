@@ -23,22 +23,32 @@ internal static class AnchorResolver
             : null;
 
         if (parent != null && MiningMath.IsPlanet(parent.TemplateName))
-            return new AnchorSpec(parent.Id, entity.X - parent.X, entity.Y - parent.Y);
+            return Valid(new AnchorSpec(parent.Id, entity.X - parent.X, entity.Y - parent.Y));
 
         if (parent != null
             && AnchorStateJson.TryRead(parent.State, out var parentAnchor)
             && parentAnchor != null)
         {
-            return new AnchorSpec(
+            return Valid(new AnchorSpec(
                 parentAnchor.EntityId,
                 parentAnchor.Dx + (entity.X - parent.X),
-                parentAnchor.Dy + (entity.Y - parent.Y));
+                parentAnchor.Dy + (entity.Y - parent.Y)));
         }
 
         var at = await world.FindAtAsync(entity.X, entity.Y, ct);
         var planet = at.FirstOrDefault(candidate => MiningMath.IsPlanet(candidate.TemplateName));
+        if (planet == null)
+        {
+            // Свободная точка рядом с планетой (например, обход коллизии при постройке):
+            // ищем планету-якорь в малом радиусе, чтобы постройка не отстала от орбиты.
+            var nearby = await world.FindNearbyAsync(entity.X, entity.Y, 64, 8, ct);
+            planet = nearby.FirstOrDefault(candidate => MiningMath.IsPlanet(candidate.TemplateName));
+        }
+
         return planet == null
             ? null
-            : new AnchorSpec(planet.Id, entity.X - planet.X, entity.Y - planet.Y);
+            : Valid(new AnchorSpec(planet.Id, entity.X - planet.X, entity.Y - planet.Y));
     }
+
+    private static AnchorSpec? Valid(AnchorSpec anchor) => anchor.IsValid ? anchor : null;
 }

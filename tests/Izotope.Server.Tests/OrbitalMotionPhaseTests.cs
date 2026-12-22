@@ -43,12 +43,15 @@ public sealed class OrbitalMotionPhaseTests
                 state: OrbitStateJson.WithOrbit("{}", orbit)),
             Row(102, EntityTemplates.Base, 1105, 0, parent: 101,
                 state: AnchorStateJson.WithAnchor("{}", anchor)),
+            Row(99, EntityTemplates.Base, 1107, 0,
+                state: AnchorStateJson.WithAnchor("{}", new AnchorSpec(102, 2, 0))),
         ]);
         Assert.True(await discoveries.RecordIfStaticAsync(
             1001, 101, EntityTemplates.Planet, 1100, 0, oldGlyph));
 
         var phase = new OrbitalMotionPhase(world, turns, grid, Codec);
-        var first = await turns.AdvanceTurnAsync(3600);
+        var first = await turns.BeginTickAsync(3600);
+        Assert.False(first.Resumed);
         Assert.Equal(3600, first.SimSeconds);
         var ctx = new TurnTickContext(first.Turn) { DtSeconds = 3600, SimSeconds = first.SimSeconds };
 
@@ -66,6 +69,9 @@ public sealed class OrbitalMotionPhaseTests
         Assert.NotNull(station);
         Assert.Equal(expected.X + 5, station!.X);
         Assert.Equal(expected.Y, station.Y);
+        var nested = await world.GetEntityWithSlotsAsync(99);
+        Assert.Equal(expected.X + 7, nested!.X);
+        Assert.Equal(expected.Y, nested.Y);
         Assert.True(await world.HasChildrenAsync(101));
 
         var discovered = await discoveries.GetAsync(1001, 101);
@@ -79,14 +85,21 @@ public sealed class OrbitalMotionPhaseTests
         Assert.Contains(inGrid, item => item.Id == 101);
         Assert.Contains(inGrid, item => item.Id == 102);
 
+        // Рестарт до закрытия тика не сдвигает ни ход, ни часы симуляции.
+        var resumed = await turns.BeginTickAsync(3600);
+        Assert.True(resumed.Resumed);
+        Assert.Equal(first.Turn, resumed.Turn);
+        Assert.Equal(3600, resumed.SimSeconds);
         // Повтор того же часа (рестарт/повтор фазы) ничего не двигает.
         await phase.ExecuteAsync(ctx);
         var afterRepeat = await world.GetEntityWithSlotsAsync(101);
         Assert.Equal(expected.X, afterRepeat!.X);
         Assert.Equal(expected.Y, afterRepeat.Y);
+        await turns.CompleteTickAsync(first.Turn);
 
         // Час 2: пол-оборота от t=0 — планета на (900, 0).
-        var second = await turns.AdvanceTurnAsync(3600);
+        var second = await turns.BeginTickAsync(3600);
+        Assert.False(second.Resumed);
         var ctx2 = new TurnTickContext(second.Turn)
         {
             DtSeconds = 3600,
@@ -98,6 +111,7 @@ public sealed class OrbitalMotionPhaseTests
         Assert.Equal(expected2.X, moved!.X);
         Assert.Equal(expected2.Y, moved.Y);
         Assert.Equal(2, await turns.GetOrbitLastHourAsync());
+        await turns.CompleteTickAsync(second.Turn);
     }
 
     [Fact]
@@ -108,12 +122,20 @@ public sealed class OrbitalMotionPhaseTests
 
         var turns = new TurnStateRepository(test.ConnectionString);
         var world = new WorldRepository(test.ConnectionString);
-        var first = await turns.AdvanceTurnAsync(3600);
+        var first = await turns.BeginTickAsync(3600);
+        Assert.False(first.Resumed);
         Assert.Equal(1, first.Turn);
         Assert.Equal(3600, first.SimSeconds);
-        var second = await turns.AdvanceTurnAsync(59);
+        var resumed = await turns.BeginTickAsync(3600);
+        Assert.True(resumed.Resumed);
+        Assert.Equal(1, resumed.Turn);
+        Assert.Equal(3600, resumed.SimSeconds);
+        await turns.CompleteTickAsync(first.Turn);
+        var second = await turns.BeginTickAsync(59);
+        Assert.False(second.Resumed);
         Assert.Equal(2, second.Turn);
         Assert.Equal(3659, second.SimSeconds);
+        await turns.CompleteTickAsync(second.Turn);
         await world.ApplyOrbitMovesAsync([], [], 1);
         Assert.Equal(1, await turns.GetOrbitLastHourAsync());
 
@@ -156,12 +178,13 @@ public sealed class OrbitalMotionPhaseTests
                 state: OrbitStateJson.WithOrbit("{}", orbit)),
         ]);
         var phase = new OrbitalMotionPhase(world, turns);
-        var tick = await turns.AdvanceTurnAsync(3600);
+        var tick = await turns.BeginTickAsync(3600);
         await phase.ExecuteAsync(new TurnTickContext(tick.Turn)
         {
             DtSeconds = 3600,
             SimSeconds = tick.SimSeconds,
         });
+        await turns.CompleteTickAsync(tick.Turn);
         var after = await test.QueryLedgerSumsAsync();
         Assert.Equal(before.Count, after.Count);
         foreach (var (ledgerId, sums) in before)

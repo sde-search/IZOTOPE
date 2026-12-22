@@ -59,13 +59,15 @@ public sealed class SchemaInitializer
                 id              INT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
                 current_turn    BIGINT NOT NULL DEFAULT 0,
                 sim_seconds     BIGINT NOT NULL DEFAULT 0,
-                orbit_last_hour BIGINT NOT NULL DEFAULT 0
+                orbit_last_hour BIGINT NOT NULL DEFAULT 0,
+                tick_open       BOOLEAN NOT NULL DEFAULT FALSE
             );
 
             ALTER TABLE world_state ADD COLUMN IF NOT EXISTS next_tick_utc TIMESTAMPTZ NULL;
             ALTER TABLE world_state ADD COLUMN IF NOT EXISTS next_entity_id BIGINT NOT NULL DEFAULT 0;
             ALTER TABLE world_state ADD COLUMN IF NOT EXISTS sim_seconds BIGINT NOT NULL DEFAULT 0;
             ALTER TABLE world_state ADD COLUMN IF NOT EXISTS orbit_last_hour BIGINT NOT NULL DEFAULT 0;
+            ALTER TABLE world_state ADD COLUMN IF NOT EXISTS tick_open BOOLEAN NOT NULL DEFAULT FALSE;
 
             INSERT INTO world_state (id, current_turn)
             VALUES (1, 0)

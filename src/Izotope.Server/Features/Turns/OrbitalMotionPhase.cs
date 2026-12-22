@@ -55,7 +55,7 @@ public sealed class OrbitalMotionPhase : IServerTurnPhase
             templates[row.Id] = row.TemplateName;
         }
 
-        var moves = new List<(long Id, long X, long Y)>();
+        var planetIds = new HashSet<long>();
 
         // 1. Планеты: позиция считается от звезды по абсолютному времени.
         foreach (var row in rows)
@@ -68,26 +68,44 @@ public sealed class OrbitalMotionPhase : IServerTurnPhase
                 continue;
 
             var (newX, newY) = OrbitMath.Position(star.X, star.Y, orbit, simSeconds);
-            if (newX == row.X && newY == row.Y)
-                continue;
-            moves.Add((row.Id, newX, newY));
             positions[row.Id] = (newX, newY);
+            planetIds.Add(row.Id);
         }
 
-        // 2. Привязанные к планете постройки: смещение от планеты сохраняется.
+        // 2. Якоря: несколько проходов, чтобы вложенные цепочки
+        // (станция → база) разрешились от итоговой позиции родителя.
+        var anchors = new List<(long Id, AnchorSpec Anchor)>();
         foreach (var row in rows)
         {
-            if (!AnchorStateJson.TryRead(row.State, out var anchor) || anchor == null)
+            if (planetIds.Contains(row.Id))
                 continue;
-            if (!positions.TryGetValue(anchor.EntityId, out var target))
-                continue;
+            if (AnchorStateJson.TryRead(row.State, out var anchor) && anchor != null)
+                anchors.Add((row.Id, anchor));
+        }
+        for (var pass = 0; pass < 16 && anchors.Count > 0; pass++)
+        {
+            var changed = false;
+            foreach (var (id, anchor) in anchors)
+            {
+                if (!positions.TryGetValue(anchor.EntityId, out var target))
+                    continue;
+                var next = (target.X + anchor.Dx, target.Y + anchor.Dy);
+                if (positions[id] == next)
+                    continue;
+                positions[id] = next;
+                changed = true;
+            }
+            if (!changed)
+                break;
+        }
 
-            var newX = target.X + anchor.Dx;
-            var newY = target.Y + anchor.Dy;
-            if (newX == row.X && newY == row.Y)
-                continue;
-            moves.Add((row.Id, newX, newY));
-            positions[row.Id] = (newX, newY);
+        // Один move на сущность: планета с anchor не задваивается.
+        var moves = new List<(long Id, long X, long Y)>();
+        foreach (var row in rows)
+        {
+            var current = positions[row.Id];
+            if (current.X != row.X || current.Y != row.Y)
+                moves.Add((row.Id, current.X, current.Y));
         }
 
         var discoveries = new List<(long EntityId, long X, long Y, string Glyph)>();

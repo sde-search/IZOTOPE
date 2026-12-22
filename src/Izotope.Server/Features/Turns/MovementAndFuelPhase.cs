@@ -94,6 +94,16 @@ public sealed class MovementAndFuelPhase : IServerTurnPhase
             if (_gate != null && !await IsStillActiveAsync(c.ShipId, ct))
                 continue;
 
+            if (c.TargetEntityId is { } missingTarget
+                && _worldRepo != null
+                && await _worldRepo.GetTemplateNameAsync(missingTarget, ct) == null)
+            {
+                await _navRepo.UpdateShipStepAsync(c.ShipId, c.X, c.Y, arrived: true, nextRemainingHours: null, ct);
+                _grid?.Upsert(c.ShipId, c.X, c.Y, "Ship");
+                EmitNav(context, c.ShipId, c.X, c.Y, null, null, "idle", null, null, 0, 0);
+                continue;
+            }
+
             if (!await TryBurnAsync(c.ShipId, context.CurrentTurn, ct))
             {
                 await _navRepo.UpdateShipStepAsync(c.ShipId, c.X, c.Y, arrived: true, nextRemainingHours: null, ct);
@@ -182,6 +192,16 @@ public sealed class MovementAndFuelPhase : IServerTurnPhase
             using var lease = _gate != null ? await _gate.AcquireAsync(c.ShipId, ct) : null;
             if (_gate != null && !await IsStillActiveAsync(c.ShipId, ct))
                 continue;
+
+            if (c.TargetEntityId is { } missingTarget
+                && _worldRepo != null
+                && await _worldRepo.GetTemplateNameAsync(missingTarget, ct) == null)
+            {
+                await _navRepo.UpdateShipStepAsync(c.ShipId, c.X, c.Y, arrived: true, nextRemainingHours: null, ct);
+                _grid?.Upsert(c.ShipId, c.X, c.Y, "Ship");
+                EmitNav(context, c.ShipId, c.X, c.Y, null, null, "idle", null, null, 0, 0);
+                continue;
+            }
 
             if (!await TryBurnDtAsync(c.ShipId, context, ct))
             {

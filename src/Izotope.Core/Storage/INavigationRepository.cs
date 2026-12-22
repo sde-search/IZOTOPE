@@ -6,6 +6,15 @@ namespace Izotope.Core.Storage;
 public interface INavigationRepository
 {
     Task SetCourseAsync(long shipEntityId, long targetX, long targetY, long speed, CancellationToken ct = default);
+    /// <summary>Курс на сущность (движущуюся цель); по умолчанию делегирует точке.</summary>
+    Task SetCourseAsync(
+        long shipEntityId,
+        long targetX,
+        long targetY,
+        long speed,
+        long? targetEntityId,
+        CancellationToken ct = default) =>
+        SetCourseAsync(shipEntityId, targetX, targetY, speed, ct);
     Task SetHeadingCourseAsync(long shipEntityId, int headingDeg, long hours, long speed, CancellationToken ct = default);
     Task<(long X, long Y, long? TargetX, long? TargetY, long? Speed)> GetStatusAsync(long shipEntityId, CancellationToken ct = default);
     Task<FullNavigationStatus?> GetFullStatusAsync(long shipEntityId, CancellationToken ct = default);

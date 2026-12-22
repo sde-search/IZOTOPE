@@ -95,10 +95,17 @@ public sealed class PlanetAnchorAndCourseTests
         var moved = await nav.GetFullStatusAsync(10);
         Assert.Equal(140, moved!.TargetX);
         Assert.Equal(30, moved.TargetY);
+        var movedBasic = await nav.GetStatusAsync(10);
+        Assert.Equal(140, movedBasic!.Value.TargetX);
+        Assert.Equal(30, movedBasic.Value.TargetY);
         var active = await nav.GetActiveCourseDetailsAsync();
         var course = Assert.Single(active);
         Assert.Equal(140, course.TargetX);
         Assert.Equal(30, course.TargetY);
+        var snapshot = await nav.GetActiveCoursesAsync();
+        var snap = Assert.Single(snapshot);
+        Assert.Equal(140, snap.TargetX);
+        Assert.Equal(30, snap.TargetY);
     }
 
     private static WorldEntityRecord Row(

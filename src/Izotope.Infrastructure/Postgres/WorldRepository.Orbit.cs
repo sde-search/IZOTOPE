@@ -14,6 +14,7 @@ public sealed partial class WorldRepository
         const string sql = """
             SELECT id, template_name, x, y, parent_entity_id, COALESCE(state, '{}'::jsonb)::text
             FROM world_entities
+            WHERE state ? 'orbit' OR state ? 'anchor' OR template_name = 'Star'
             ORDER BY id
             """;
 

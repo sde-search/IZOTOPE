@@ -65,9 +65,10 @@ public sealed partial class NavigationRepository : INavigationRepository
         await conn.OpenAsync(ct);
 
         const string sql = """
-            SELECT e.x, e.y, n.target_x, n.target_y, n.speed
+            SELECT e.x, e.y, COALESCE(t.x, n.target_x), COALESCE(t.y, n.target_y), n.speed
             FROM world_entities e
             LEFT JOIN ship_navigation n ON n.ship_entity_id = e.id
+            LEFT JOIN world_entities t ON t.id = n.target_entity_id
             WHERE e.id = @id
             """;
 
@@ -97,9 +98,10 @@ public sealed partial class NavigationRepository : INavigationRepository
         await conn.OpenAsync(ct);
 
         const string sql = """
-            SELECT e.id, e.x, e.y, n.target_x, n.target_y, n.speed
+            SELECT e.id, e.x, e.y, COALESCE(t.x, n.target_x), COALESCE(t.y, n.target_y), n.speed
             FROM ship_navigation n
             JOIN world_entities e ON e.id = n.ship_entity_id
+            LEFT JOIN world_entities t ON t.id = n.target_entity_id
             """;
 
         await using var cmd = new NpgsqlCommand(sql, conn);

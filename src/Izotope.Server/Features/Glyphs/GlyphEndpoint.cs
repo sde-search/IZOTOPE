@@ -105,6 +105,7 @@ public static class GlyphEndpoint
             ShipStatsProvider shipStats,
             EntityCommandGate gate,
             WorldRepository world,
+            PlayerDiscoveryRepository discoveryRepo,
             PropertyFileStore properties,
             MechanicRegistry mechanics,
             INotificationService notifications,
@@ -142,12 +143,23 @@ public static class GlyphEndpoint
             var targetText = req.TargetEntityId?.Trim();
             if (!string.IsNullOrEmpty(targetText))
             {
-                if (!long.TryParse(targetText, out var parsedTargetId) || parsedTargetId <= 0)
+                if (!long.TryParse(
+                        targetText,
+                        System.Globalization.NumberStyles.Integer,
+                        System.Globalization.CultureInfo.InvariantCulture,
+                        out var parsedTargetId)
+                    || parsedTargetId <= 0)
                     return Remember(memory, idem, 400, new { error = "targetEntityId должен быть положительным целым" });
                 if (parsedTargetId == shipId)
                     return Remember(memory, idem, 400, new { error = "Цель совпадает с кораблём" });
                 var goalEntity = await world.GetEntityWithSlotsAsync(parsedTargetId, ct);
                 if (goalEntity == null)
+                    return Remember(memory, idem, 404, new { error = "Цель не найдена" });
+                // Туман войны: цель курса доступна только своя или открытая игроком.
+                var visible = goalEntity.Id == player.ShipEntityId
+                    || goalEntity.ControllerPlayerId == player.PlayerId
+                    || await discoveryRepo.GetAsync(player.PlayerId, goalEntity.Id, ct) != null;
+                if (!visible)
                     return Remember(memory, idem, 404, new { error = "Цель не найдена" });
                 goalX = goalEntity.X;
                 goalY = goalEntity.Y;
@@ -159,7 +171,7 @@ public static class GlyphEndpoint
                     return Remember(memory, idem, 400, new { error = "Глиф не читается" });
             }
 
-            if (goalX == statusRow.X && goalY == statusRow.Y && goalEntityId == null)
+            if (goalX == statusRow.X && goalY == statusRow.Y)
                 return Remember(memory, idem, 400, new { error = "Цель совпадает с текущей позицией" });
 
             var courseStats = await shipStats.GetShipStatsAsync(shipId, ct);

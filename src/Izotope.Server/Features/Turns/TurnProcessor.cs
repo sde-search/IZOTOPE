@@ -17,7 +17,6 @@ public sealed class TurnProcessor
     private readonly TurnStateRepository? _turnRepo;
     private readonly TurnPhaseLogRepository? _phaseLog;
     private readonly IReadOnlyList<IServerTurnPhase> _phases;
-    private readonly int[] _phaseOrders;
     private readonly TurnOptions _options;
     private readonly ILogger<TurnProcessor> _logger;
     private readonly IServiceScopeFactory? _scopeFactory;
@@ -41,7 +40,6 @@ public sealed class TurnProcessor
         _options = options;
         _logger = logger;
         _phases = phases.OrderBy(p => p.Order).ToList();
-        _phaseOrders = _phases.Select(p => p.Order).ToArray();
         _turnRepo = turnRepo;
         _phaseLog = phaseLog;
         _scopeFactory = scopeFactory;
@@ -77,27 +75,13 @@ public sealed class TurnProcessor
             {
                 var tickStarted = Stopwatch.StartNew();
                 var tickDt = Math.Max(1, dtSeconds ?? _options.DtSeconds);
-                var openTurn = await _turnRepo.GetCurrentTurnAsync(ct);
+                var tick = await _turnRepo.BeginTickAsync(tickDt, ct);
+                var currentTurn = tick.Turn;
+                var simSeconds = tick.SimSeconds;
                 var logged = _phaseLog != null
-                    ? await _phaseLog.GetCompletedOrdersAsync(openTurn, ct)
+                    ? await _phaseLog.GetCompletedOrdersAsync(currentTurn, ct)
                     : new HashSet<int>();
-
-                long currentTurn;
-                long simSeconds;
-                IReadOnlySet<int> done;
-                if (TurnPhaseGate.ShouldResumeOpenTurn(logged, _phaseOrders))
-                {
-                    currentTurn = openTurn;
-                    simSeconds = await _turnRepo.GetSimSecondsAsync(ct);
-                    done = logged;
-                }
-                else
-                {
-                    var advanced = await _turnRepo.AdvanceTurnAsync(tickDt, ct);
-                    currentTurn = advanced.Turn;
-                    simSeconds = advanced.SimSeconds;
-                    done = new HashSet<int>();
-                }
+                IReadOnlySet<int> done = logged;
 
                 using var scope = _scopeFactory?.CreateScope();
                 var realtime = scope?.ServiceProvider.GetService<IRealtimeBuffer>()
@@ -136,6 +120,8 @@ public sealed class TurnProcessor
                     realtime.Clear();
                     throw;
                 }
+
+                await _turnRepo.CompleteTickAsync(currentTurn, ct);
 
                 tickStarted.Stop();
                 var pending = realtime.Drain();
