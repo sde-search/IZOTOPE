@@ -65,10 +65,20 @@ internal static class RadarContactOwnBlocksBuilder
             IsDrifting = isDrifting,
         };
 
+        var isModule = string.Equals(target.TemplateName, EntityTemplates.ShipModule, StringComparison.Ordinal);
+        var attached = propertyStore != null
+            ? OwnedEntityRules.Attached(target, propertyStore.Catalog())
+            : [];
+        var hasFuelProperty = attached.Any(property =>
+            PropertyRules.NormalizeKey(property.Reader) is "fuel" or "tank");
+        var hasCargoProperty = attached.Any(property =>
+            string.Equals(PropertyRules.NormalizeKey(property.Reader), "cargo", StringComparison.Ordinal));
         var fuel = stats != null && fuelProfile != null && ledger != null
+            && (!isModule || hasFuelProperty)
             ? await BuildFuelAsync(target, inTransit, stats, fuelProfile, ledger, antennaRepo, ct)
             : null;
         var cargo = stats != null && ledger != null && propertyStore != null
+            && (!isModule || hasCargoProperty)
             ? await BuildCargoAsync(target, stats, ledger, propertyStore, ct)
             : null;
         return (navigation, fuel, cargo);

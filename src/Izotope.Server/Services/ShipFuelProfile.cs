@@ -52,6 +52,11 @@ public sealed class ShipFuelProfile
             .ToList();
 
         var settings = FuelSettings.Resolve(properties, Randomizer.Default, (ulong)shipId);
+        var isModule = string.Equals(record.TemplateName, EntityTemplates.ShipModule, StringComparison.Ordinal);
+        var hasFuelProperty = properties.Any(property => string.Equals(
+            PropertyRules.NormalizeKey(property.Reader), FuelSettings.Key, StringComparison.Ordinal));
+        if (isModule && !hasFuelProperty)
+            settings = settings with { BurnPerHour = 0, HarvestSilence = 0, HarvestActive = 0 };
         var modifiers = new List<IFuelConsumptionModifier>(_globalModifiers);
         foreach (var property in properties)
         {

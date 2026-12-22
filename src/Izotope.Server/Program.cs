@@ -98,6 +98,13 @@ builder.Services.AddSingleton(sp => new InterstellarScanService(
     propertyStore,
     sp.GetService<ShipStatsProvider>(),
     sp.GetService<Izotope.Server.Services.ScannerCargoFuelService>()));
+builder.Services.AddScoped(sp => new ModuleMountService(
+    sp.GetService<WorldRepository>(),
+    sp.GetService<EntityCommandGate>(),
+    sp.GetService<PlayerEventRepository>(),
+    sp.GetService<IRealtimeBuffer>(),
+    sp.GetService<SpatialGrid>(),
+    sp.GetService<TurnStateRepository>()));
 
 // Auth
 if (!string.IsNullOrWhiteSpace(pgConnectionString))

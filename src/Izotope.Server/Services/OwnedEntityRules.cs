@@ -21,11 +21,14 @@ public static class OwnedEntityRules
         return true;
     }
 
+    public static bool HasAccess(WorldEntityRecord? entity, long entityId, AuthenticatedPlayer player) =>
+        entity != null && (entityId == player.ShipEntityId || entity.ControllerPlayerId == player.PlayerId);
+
     public static IResult? CheckAccess(WorldEntityRecord? entity, long entityId, AuthenticatedPlayer player)
     {
         if (entity == null)
             return Results.NotFound(new { error = "Сущность не найдена." });
-        if (entityId != player.ShipEntityId && entity.ControllerPlayerId != player.PlayerId)
+        if (!HasAccess(entity, entityId, player))
             return Results.Json(new { error = "Нет доступа к сущности." }, statusCode: 403);
         return null;
     }

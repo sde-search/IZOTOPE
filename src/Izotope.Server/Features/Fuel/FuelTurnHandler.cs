@@ -252,6 +252,8 @@ public sealed class FuelTurnHandler : IFlightFuelBurner, IIdleFuelHarvester, IRe
                 ? (await _shipStats.GetShipStatsAsync(shipId, ct)).TankCapacity
                 : new UInt128(0, FuelPhysics.DefaultTankCapacity);
             var record = await _worldRepo.GetEntityWithSlotsAsync(shipId, ct);
+            if (record != null && string.Equals(record.TemplateName, EntityTemplates.ShipModule, StringComparison.Ordinal))
+                continue;
             var installed = InstalledProtium(record);
             var fill = FuelTankFill.Resolve(record?.State, balance.Value, installed, tankCap);
             var harvestRem = accumulators.Get(shipId).HarvestRemainder;
@@ -321,6 +323,8 @@ public sealed class FuelTurnHandler : IFlightFuelBurner, IIdleFuelHarvester, IRe
                 : new UInt128(0, FuelPhysics.DefaultTankCapacity);
 
             var record = await _worldRepo.GetEntityWithSlotsAsync(shipId, ct);
+            if (record != null && string.Equals(record.TemplateName, EntityTemplates.ShipModule, StringComparison.Ordinal))
+                continue;
             var installed = InstalledProtium(record);
             // Issue #19: сбор пишет в fill (включая установленную ячейку 101).
             var fill = FuelTankFill.Resolve(record?.State, balance.Value, installed, tankCap);

@@ -133,6 +133,7 @@ public sealed class MovementAndFuelPhase : IServerTurnPhase
             context.ShipsMoved++;
             await _navRepo.UpdateShipStepAsync(c.ShipId, step.NewX, step.NewY, step.Arrived, nextRemaining, ct);
             _grid?.Upsert(c.ShipId, step.NewX, step.NewY, "Ship");
+            await SyncMountedModulesAsync(c.ShipId, step.NewX, step.NewY, ct);
             if (step.Arrived)
             {
                 EmitNav(context, c.ShipId, step.NewX, step.NewY, null, null,
@@ -240,6 +241,7 @@ public sealed class MovementAndFuelPhase : IServerTurnPhase
                     c.ShipId, step.NewX, step.NewY, step.Arrived,
                     nextRemainingHours, nextRemainingSeconds, ct);
                 _grid?.Upsert(c.ShipId, step.NewX, step.NewY, "Ship");
+                await SyncMountedModulesAsync(c.ShipId, step.NewX, step.NewY, ct);
                 EmitNav(context, c.ShipId, step.NewX, step.NewY,
                     step.Arrived || c.Mode != "target" ? null : c.TargetX,
                     step.Arrived || c.Mode != "target" ? null : c.TargetY,
@@ -341,6 +343,17 @@ public sealed class MovementAndFuelPhase : IServerTurnPhase
         }
 
         return true;
+    }
+
+    private async Task SyncMountedModulesAsync(long shipId, long x, long y, CancellationToken ct)
+    {
+        if (_worldRepo == null)
+            return;
+        var moduleIds = await _worldRepo.SyncMountedModuleCoordsAsync(shipId, x, y, ct);
+        if (_grid == null || moduleIds.Count == 0)
+            return;
+        foreach (var moduleId in moduleIds)
+            _grid.Upsert(moduleId, x, y, EntityTemplates.ShipModule);
     }
 
     private void EmitNav(

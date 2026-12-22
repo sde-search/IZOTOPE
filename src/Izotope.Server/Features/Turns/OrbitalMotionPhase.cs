@@ -1,3 +1,4 @@
+using Izotope.Core.Constants;
 using Izotope.Core.Simulation;
 using Izotope.Infrastructure.Glyphs;
 using Izotope.Infrastructure.Postgres;
@@ -46,7 +47,9 @@ public sealed class OrbitalMotionPhase : IServerTurnPhase
         if (hour <= lastHour)
             return;
 
-        var rows = await _world.GetOrbitRowsAsync(ct);
+        var rows = (await _world.GetOrbitRowsAsync(ct))
+            .Where(row => !string.Equals(row.TemplateName, EntityTemplates.ShipModule, StringComparison.Ordinal))
+            .ToList();
         var positions = new Dictionary<long, (long X, long Y)>();
         var templates = new Dictionary<long, string>();
         foreach (var row in rows)

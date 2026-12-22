@@ -49,13 +49,24 @@ public sealed class ShipStatsProvider : IShipStatsProvider
             .Select(property => property!)
             .ToList();
 
+        var isModule = string.Equals(record.TemplateName, EntityTemplates.ShipModule, StringComparison.Ordinal);
+        var speedProperty = SpeedPropertyOf(properties, _mechanics);
+        var hasTankProperty = properties.Any(property => string.Equals(
+            PropertyRules.NormalizeKey(property.Reader), "tank", StringComparison.Ordinal));
         var node = BlueprintSerializer.Deserialize(record.SlotsJson);
-        if (node == null && SpeedPropertyOf(properties, _mechanics) == null)
-            return DefaultStats();
+        if (node == null && speedProperty == null)
+        {
+            if (!isModule)
+                return DefaultStats();
+            var fallbackTank = hasTankProperty
+                ? TankCapacity.Resolve(properties, UInt128.Zero, Randomizer.Default, (ulong)shipEntityId).Capacity
+                : UInt128.Zero;
+            return WithSpeed(WithTankCapacity(DefaultStats(), fallbackTank), 0);
+        }
         node ??= new SlotNode { BlueprintId = record.BlueprintId ?? "" };
 
         var massStats = EntityStatsCalculator.Default.Calculate(node);
-        var balances = SpeedPropertyOf(properties, _mechanics) != null && _ledger != null
+        var balances = speedProperty != null && _ledger != null
             ? await BalancesAsync(shipEntityId, ct)
             : new Dictionary<LedgerId, UInt128>();
 
@@ -63,11 +74,14 @@ public sealed class ShipStatsProvider : IShipStatsProvider
         var baseStats = BlueprintObjectStats.ForObject(massStats, profile);
         var tank = TankCapacity.Resolve(
             properties, baseStats.TankCapacity, Randomizer.Default, (ulong)shipEntityId);
-        var tankStats = tank.Source == "property"
-            ? WithTankCapacity(baseStats, tank.Capacity)
+        var tankCapacity = isModule && !hasTankProperty ? UInt128.Zero : tank.Capacity;
+        var tankStats = tank.Source == "property" || (isModule && !hasTankProperty)
+            ? WithTankCapacity(baseStats, tankCapacity)
             : baseStats;
         var law = ComputeMaxSpeed(
             properties, node, balances, tankStats.TankCapacity, (ulong)shipEntityId, _mechanics);
+        if (isModule && speedProperty == null)
+            return WithSpeed(tankStats, 0);
         return law == null ? tankStats : WithSpeed(tankStats, law.Value);
     }
 
