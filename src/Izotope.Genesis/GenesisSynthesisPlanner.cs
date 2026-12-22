@@ -136,13 +136,62 @@ public static class GenesisSynthesisPlanner
         if (produced == UInt128.Zero || !shares.TryGetValue(substance, out var list) || list.Count == 0)
             return;
 
-        var parts = IntegerShareDistributor.DistributeExactParts(
-            produced,
-            list.Select(share => share.Amount).ToList());
+        var batch = RecipeRegistry.GetExactBatch(substance).BatchSize;
+        if (batch == UInt128.Zero)
+            batch = UInt128.One;
+
+        // Сначала каждая сущность получает кратные партии, затем остаток синтеза
+        // распределяется по остаткам спроса. Это не обрезает мелкие кратные доли
+        // (например, стартовый груз) из-за дробного спроса другой сущности.
+        var amounts = new UInt128[list.Count];
+        var remainders = new UInt128[list.Count];
+        var allocated = UInt128.Zero;
         for (var i = 0; i < list.Count; i++)
         {
-            if (parts[i] > UInt128.Zero)
-                target.Add((list[i].EntityId, substance, parts[i]));
+            var raw = list[i].Amount;
+            var floor = batch == UInt128.One ? raw : raw - raw % batch;
+            amounts[i] = floor;
+            remainders[i] = raw - floor;
+            allocated += floor;
+        }
+
+        if (allocated > produced)
+        {
+            var parts = IntegerShareDistributor.DistributeExactParts(
+                produced,
+                list.Select(share => share.Amount).ToList());
+            for (var i = 0; i < list.Count; i++)
+            {
+                if (parts[i] > UInt128.Zero)
+                    target.Add((list[i].EntityId, substance, parts[i]));
+            }
+
+            return;
+        }
+
+        var extra = produced - allocated;
+        if (extra > UInt128.Zero)
+        {
+            var order = Enumerable.Range(0, list.Count)
+                .OrderByDescending(i => remainders[i])
+                .ThenBy(i => i)
+                .ToList();
+            foreach (var index in order)
+            {
+                if (extra == UInt128.Zero)
+                    break;
+                var give = remainders[index] < extra ? remainders[index] : extra;
+                if (give == UInt128.Zero)
+                    continue;
+                amounts[index] += give;
+                extra -= give;
+            }
+        }
+
+        for (var i = 0; i < list.Count; i++)
+        {
+            if (amounts[i] > UInt128.Zero)
+                target.Add((list[i].EntityId, substance, amounts[i]));
         }
     }
 

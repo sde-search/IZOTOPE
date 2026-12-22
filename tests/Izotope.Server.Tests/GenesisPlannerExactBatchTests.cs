@@ -42,4 +42,24 @@ public sealed class GenesisPlannerExactBatchTests
         var usedTier0 = vaultTier0 + plan.Entropy.Values.Aggregate(UInt128.Zero, (sum, value) => sum + value);
         Assert.Equal(emittedTier0, usedTier0);
     }
+
+    [Fact]
+    public void Batch_aligned_entity_share_survives_fractional_other_demand()
+    {
+        var bodies = new List<(EntityId, IReadOnlyDictionary<LedgerId, UInt128>)>
+        {
+            (new EntityId(1), new Dictionary<LedgerId, UInt128> { [new LedgerId(107)] = UInt128.Parse("100") }),
+            (new EntityId(2), new Dictionary<LedgerId, UInt128> { [new LedgerId(107)] = UInt128.Parse("100") }),
+            (new EntityId(3), new Dictionary<LedgerId, UInt128> { [new LedgerId(107)] = UInt128.Parse("170000000000000007") }),
+        };
+
+        var plan = GenesisSynthesisPlanner.Build(bodies, []);
+
+        var minted = plan.MintToEntity
+            .Where(item => item.Substance == new LedgerId(107))
+            .ToDictionary(item => item.EntityId.Value, item => item.Amount);
+        Assert.Equal(UInt128.Parse("100"), minted[1]);
+        Assert.Equal(UInt128.Parse("100"), minted[2]);
+        Assert.True(minted[3] > UInt128.Zero);
+    }
 }

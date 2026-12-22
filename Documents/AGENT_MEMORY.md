@@ -7,7 +7,8 @@
 
 - `RecipeRegistry.GetExactBatch` после сокращения на НОД может вернуть партию меньше `OutputAmount` (`204`: `25` при выходе `10`); `GenesisSynthesisPlanner` падал `Compound 204 amount ... is not divisible by recipe output 10` на планетах со случайным составом.
 - `Izotope.Core.Simulation.RecipeStepMath` (`AlignUp`, `ExpandOneStep`) выравнивает спрос по точной партии и раскладывает `amount = exactBatches × batchSize` на непосредственные входы `inputAmount × batchSize / OutputAmount × exactBatches`; сумма входов равна сумме выходов. `GenesisSynthesisPlanner` использует его в обоих местах.
-- Тесты: `tests/Izotope.Core.Tests/RecipeStepMathTests.cs` (3), `tests/Izotope.Server.Tests/GenesisPlannerExactBatchTests.cs` (1); ядро **322**, Server.Tests **649**, всего **971/971**.
+- Тесты: `tests/Izotope.Core.Tests/RecipeStepMathTests.cs` (3), `tests/Izotope.Server.Tests/GenesisPlannerExactBatchTests.cs` (2); ядро **322**, Server.Tests **650**, всего **972/972**.
+- Распределение `MintToEntity`: `AllocateEntities` выделяет каждой сущности `floor(raw/batch)*batch`, затем раздаёт `produced − Σfloor` по убыванию остатков в пределах `raw`; кратный стартовый груз (`107×100` у двух кораблей) не обрезается дробным спросом планеты (`107×170000000000000007`).
 
 ## RT-13: RandomSubstance (качество по тирам), выбор чертежей категории и 8 звёзд + 3 планеты (`[Добавлено 2026-12-22]`, issue #113)
 
