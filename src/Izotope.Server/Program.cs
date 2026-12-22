@@ -118,6 +118,17 @@ builder.Services.AddScoped(sp => new ModuleContainerService(
     sp.GetService<TurnStateRepository>(),
     sp.GetService<NavigationRepository>(),
     sp.GetService<GlyphCodec>()));
+builder.Services.AddScoped(sp => new DisintegrationService(
+    sp.GetService<WorldRepository>(),
+    sp.GetService<EntityCommandGate>(),
+    sp.GetService<ILedgerService>(),
+    sp.GetService<PropertyFileStore>(),
+    sp.GetService<Izotope.Core.Mechanics.IWorldView>(),
+    sp.GetService<MechanicRegistry>(),
+    sp.GetService<IRealtimeBuffer>(),
+    sp.GetService<TurnStateRepository>(),
+    sp.GetService<ActiveEntityTracker>(),
+    sp.GetService<PlayerEventRepository>()));
 
 // Auth
 if (!string.IsNullOrWhiteSpace(pgConnectionString))

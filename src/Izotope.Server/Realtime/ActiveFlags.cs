@@ -13,4 +13,5 @@ public enum ActiveFlags
     Ai = 32,
     HasWave = 64,
     Aging = 128,
+    Disintegration = 256,
 }

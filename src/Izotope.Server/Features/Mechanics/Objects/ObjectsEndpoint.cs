@@ -128,6 +128,9 @@ public static class ObjectsEndpoint
             if (mounted.Any(module => module.Mechanics.Contains("scan", StringComparer.Ordinal))
                 && !mechanics.Contains("scan", StringComparer.Ordinal))
                 mechanics.Add("scan");
+            if (mounted.Any(module => module.Mechanics.Contains("disintegration", StringComparer.Ordinal))
+                && !mechanics.Contains("disintegration", StringComparer.Ordinal))
+                mechanics.Add("disintegration");
             var parentId = entity.ParentEntityId;
             var parentName = parentId.HasValue && knownNames.TryGetValue(parentId.Value, out var foundName)
                 ? foundName

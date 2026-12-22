@@ -252,6 +252,7 @@ public sealed class MechanicTurnPhase : IServerTurnPhase
         if (key.StartsWith("craft.", StringComparison.Ordinal)) return flags.HasFlag(ActiveFlags.Craft);
         if (key == "construction") return flags.HasFlag(ActiveFlags.Construction);
         if (key == "ai") return flags.HasFlag(ActiveFlags.Ai);
+        if (key == "disintegration") return flags.HasFlag(ActiveFlags.Disintegration);
         return true;
     }
 

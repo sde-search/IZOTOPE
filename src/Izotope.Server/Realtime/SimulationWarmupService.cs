@@ -111,10 +111,32 @@ public sealed class SimulationWarmupService : IHostedService
             }
             else if (reader == "aging")
                 flags |= ActiveFlags.Aging;
+            else if (reader == "disintegration")
+            {
+                if (HasActiveDisintegration(root, reader))
+                    flags |= ActiveFlags.Disintegration;
+            }
         }
 
         if (flags != ActiveFlags.None)
             _active.Add(entity.Id, flags);
+    }
+
+    private static bool HasActiveDisintegration(JsonElement? root, string reader)
+    {
+        if (!root.HasValue || root.Value.ValueKind != JsonValueKind.Object
+            || !root.Value.TryGetProperty(reader, out var state)
+            || state.ValueKind != JsonValueKind.Object
+            || !state.TryGetProperty("order", out var order)
+            || order.ValueKind != JsonValueKind.Object
+            || !order.TryGetProperty("remaining", out var remaining))
+            return false;
+        if (remaining.ValueKind == JsonValueKind.Number && remaining.TryGetInt64(out var small))
+            return small > 0;
+        if (remaining.ValueKind == JsonValueKind.String
+            && UInt128.TryParse(remaining.GetString(), out var mass))
+            return mass > UInt128.Zero;
+        return false;
     }
 
     private static bool HasNonEmptyArray(JsonElement? root, string stateKey, string arrayKey)

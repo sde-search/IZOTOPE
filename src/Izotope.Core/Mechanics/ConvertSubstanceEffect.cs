@@ -8,4 +8,5 @@ public sealed record ConvertSubstanceEffect(
     LedgerId From,
     LedgerId To,
     UInt128 Amount,
-    string? IdempotencyKey = null) : MechanicEffect;
+    string? IdempotencyKey = null,
+    UInt128 EntropyDust = default) : MechanicEffect;

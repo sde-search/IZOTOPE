@@ -1,5 +1,6 @@
 using Izotope.Core.Constants;
 using Izotope.Core.Mechanics;
+using Izotope.Core.Simulation;
 
 namespace Izotope.Infrastructure.Mechanics;
 
@@ -12,7 +13,7 @@ public sealed class ConvertSubstanceEffectHandler : IEffectHandler
     {
         if (effect is not ConvertSubstanceEffect convert)
             throw new ArgumentException("Ожидался ConvertSubstanceEffect.", nameof(effect));
-        if (convert.Amount == UInt128.Zero)
+        if (convert.Amount == UInt128.Zero && convert.EntropyDust == UInt128.Zero)
             return;
         var ledger = context.Ledger ?? throw new InvalidOperationException("Леджер не подключён.");
         EnsureRollbackKey(convert, context);
@@ -23,22 +24,41 @@ public sealed class ConvertSubstanceEffectHandler : IEffectHandler
             convert.Entity,
             convert.To,
             new QuantumMass(convert.Amount),
-            convert.IdempotencyKey);
+            convert.IdempotencyKey,
+            new QuantumMass(convert.EntropyDust));
     }
 
     public async Task RollbackAsync(MechanicEffect effect, EffectContext context, CancellationToken ct)
     {
-        if (effect is not ConvertSubstanceEffect convert || convert.Amount == UInt128.Zero || context.Ledger == null)
+        if (effect is not ConvertSubstanceEffect convert
+            || (convert.Amount == UInt128.Zero && convert.EntropyDust == UInt128.Zero)
+            || context.Ledger == null)
             return;
         var rollbackKey = EnsureRollbackKey(convert, context);
 
-        await context.Ledger.ConvertSubstanceAsync(
-            convert.Entity,
-            convert.To,
-            convert.Entity,
-            convert.From,
-            new QuantumMass(convert.Amount),
-            rollbackKey);
+        if (convert.Amount > UInt128.Zero)
+        {
+            await context.Ledger.ConvertSubstanceAsync(
+                convert.Entity,
+                convert.To,
+                convert.Entity,
+                convert.From,
+                new QuantumMass(convert.Amount),
+                rollbackKey);
+        }
+
+        if (convert.EntropyDust > UInt128.Zero)
+        {
+            var dustKey = $"{rollbackKey}:dust";
+            await context.Ledger.TransferBatchLinkedAsync(
+            [
+                (
+                    AccountId.From(SystemEntityIds.EntropySink, convert.From),
+                    AccountId.From(convert.Entity, convert.From),
+                    new QuantumMass(convert.EntropyDust),
+                    DeterministicTransferId.FromKey(dustKey, 0)),
+            ]);
+        }
     }
 
     /// <summary>Ключ отката создаётся один раз на эффект и повторяется при повторном откате.</summary>
