@@ -1,6 +1,6 @@
 # NPC-цивилизации: звёздные и планетарные, экономика и LLM-диалог
 
-**Статус:** `[Добавлено 2026-12-21]` проектная записка; код ещё не реализован.  
+**Статус:** `[Добавлено 2026-12-21]` проектная записка; `[Изменено 2026-12-22]` NPC-1 (детерминированное размещение, профили, защита от добычи) реализован — см. раздел 10 (issue #83). Портреты, видимость в радаре/карте, UI и API отложены в NPC-2/NPC-7 (issue #84); экономика/тик и LLM — следующие этапы.
 **Заменяет как актуальную справку:** `Documents/planetary_civilizations.md` (исторический черновик; в нём остались устаревшие TigerBeetle, `ITurnPhase` и `currentTurn % 24 == 0`).  
 **Очередь и задачи:** только GitHub Issues `https://github.com/sde-search/IZOTOPE/issues`; новые файлы в `Documents/plans/` не создавать. В коде — пометка `// Issue #N: ...`.
 
@@ -221,3 +221,45 @@ hasPlanetCiv(p) = !spaceCiv(parentStar(p))
 - Живой прогон: Genesis (`Conservation check: PASS`), `/api/world/overview` (`isWorldGenerated: true`, `conservationSummary.isBalanced: true`), проверка новых API без сырых координат.
 - В том же коммите — запись в `AGENTS.md` и `Documents/AGENT_MEMORY.md`; при изменении состава веществ/БД/API — `docs/substances.md`.
 - Задачи и этапы — в GitHub Issues; `Data/*.json`, `Documents/Realtime/`, `Documents/NPC _civs/` не коммитить без указания оператора.
+
+## 10. Реализация NPC-1 (issue #83) — `[Добавлено 2026-12-22]`
+
+**Статус:** NPC-1 (детерминированное размещение и хранение) реализован. Портреты, отображение в радаре/карте, UI и API цивилизаций отложены в **NPC-2/NPC-7** (issue #84); экономика/тик и LLM — следующие этапы.
+
+**Ядро (`Izotope.Core`):**
+- `Simulation/CivilizationPlacement.cs` — `ChanceScale=10000`, `SpaceChance=1000`, `PlanetChance=1000`; детерминированный целочисленный хэш `RandomSeed.FromText("space-civ"|"planet-civ", seed, entityId)` (без `Random`, без тика): ~10% звёзд и ~10% планет.
+- `Mechanics/Civilization/CivilizationStateJson.cs` — state-ключи `world_entities.state["civilization"]` (`kind: "space"|"planet"`, `hostEntityId`, `stage: "settlement"`, `biotype`, `createdTurn`, `lastTickTurn`) и `world_entities.state["civilizationOwner"]` (`civilizationEntityId`, `kind`) на планетах звёздной системы (прежние ключи `state` сохраняются).
+- `Constants/EntityTemplates.cs` — шаблон `Civilization`, `MapKindCivilization = 5`, capability `IsVisibleOnMap` (без `IsExtractable`/`CanMove`/`HasAntenna`/`CanReceiveChat`).
+- `Icons/EntityIconRecipe.cs` — стиль `station` для `MapKindCivilization` (пока только рецепт/иконка, без UI-интеграции).
+- Защита от добычи: `MiningMath.TargetKindAllowed`/`IsAllowedTarget` (не цель), `WorldRepository.FindNearestAllowedTargetAsync` (исключён из SQL-выбора), `MiningTargetCleanup` (не удаляется).
+
+**Genesis (`Izotope.Genesis`):**
+- `GenesisCivilizations.cs` (`Bind`) — создаёт отдельные сущности `Civilization` без массы, слотов, счетов и `controller_player_id`: имя `IdNameGenerator.Generate(id, NameKind.Player)` (3 слова), координаты хоста, `parent_entity_id` = звезда/планета. Все планеты системы со звёздной цивилизацией получают `civilizationOwner` и планетарных цивилизаций не порождают. `CivilizationGenesisResult` — `All`/`Entities`/`Profiles`/`SpaceCount`/`PlanetCount`.
+- `GenesisComposition.Build` пропускает `Civilization` (нет состава/массы); `WorldGenerator.GenerateAsync` вызывает `GenesisCivilizations.Bind` до раскладки слотов и возвращает `TotalCivilizations`/`SpaceCivilizations`/`PlanetCivilizations`; `GenesisReset` очищает `civilization_profiles`.
+
+**БД (`Izotope.Infrastructure`):**
+- `SchemaInitializer` — таблица `civilization_profiles` (`entity_id PK`, `host_entity_id`, `kind CHECK ('space','planet')`, `name`, `persona_text`, `persona_json JSONB`, `prompt_version`, `created_turn`, `owner_player_id`, `created_at`) с индексами `idx_civilization_profiles_host` и `idx_civilization_profiles_kind`.
+- `CivilizationProfileRecord`, `CivilizationProfileRepository` (`SaveBatchAsync`, `GetAllAsync`, `GetByEntityIdAsync`, `ClearAllAsync`) зарегистрированы в `PostgresServiceRegistration` и `Program.cs` (Server/Genesis).
+- `WorldRepository.BulkInsertAsync` после COPY обновляет `world_state.next_entity_id = GREATEST(next_entity_id, COALESCE(MAX(id), 999) + 1)`, чтобы `AllocateEntityIdAsync` не выдавал уже занятые id после Genesis.
+
+**Отложено (issue #84, NPC-2/NPC-7):**
+- портреты цивилизаций (`GET /api/civilization/{id}/portrait` поверх `PortraitRenderer` с проверкой видимости/тумана);
+- отображение `Civilization`/`MapKindCivilization=5` в legacy `map.js`, WebClient-радаре/Атласе/подписях (UI-код NPC-1 не добавляет);
+- read-only API статуса/контакта, диалоги/LLM, экономика/население/тик (следующие этапы).
+
+## 11. Лаборатория цивилизаций (issue #114) — `[Добавлено 2026-12-22]`
+
+**Статус:** технический HTML-инструмент и файловый каталог профилей NPC-цивилизаций; каталог пока **не подключён** к Genesis, тику и LLM (следующие шаги — NPC-6/NPC-7).
+
+- **Назначение:** ведение авторского каталога NPC-цивилизаций (профили, системные промты, приветствия, отношение, теги) в одном месте в стиле существующих лабораторий (`material-lab`, `blueprint-lab`, `property-lab`). Балансы вещества и счета здесь не хранятся — только метаданные JSON.
+- **Файл:** `Data/civilizations.json` (в релизе — через общий `/opt/izotope/data`; env `IZOTOPE_CIVILIZATIONS` переопределяет путь). Хранилище `CivilizationLabFileStore` (`Izotope.Server/Services`): атомарная запись (`AtomicFile`), перечитывание по `LastWriteTimeUtc + Length`, битый/отсутствующий файл читается как пустой список. Запись в файл — только через конструктор (5180/5181): на игровом сервере мутации `/api/dev/*` отсекает `DevWriteGuard` (`403`).
+- **Модель (`Izotope.Core/Civilizations/CivilizationDefinition.cs`):** `id` (`civ_n_` + 8 hex, выдаёт сервер при создании), `name` (1..80, уникально без учёта регистра), `kind` (`space` — звёздная / `planet` — планетарная), `description` (≤2000), `systemPrompt` (≤4000), `devComment` (≤2000), `enabled` (bool), `greeting` (≤280, без переводов строк), `attitude` (`neutral`/`friendly`/`wary`/`hostile`), `tags` (≤10, каждый 1..32), `updatedAt` (ISO-8601 UTC). Правила нормализации/валидации — `CivilizationDefinitionRules`.
+- **`devComment`** — пометка только для разработчиков: не отправляется в LLM и не должно попадать в публичные ответы/игрокам. Публичного API цивилизаций пока нет; при будущем контакте/LLM отдавать только разрешённые поля.
+- **HTTP API (конструктор, `Izotope.Server/Features/Civilizations/CivilizationLabEndpoint.cs`, `[EndpointMap(EndpointHost.Both)]`):**
+  - `GET /api/dev/civilizations` → `{ civilizations: [...] }`; `GET /api/dev/civilizations/{id}` → объект или `404 {error:"Цивилизация не найдена"}`; хранилище не подключено → `503 {error:"Файл цивилизаций не подключён"}`.
+  - `POST /api/dev/civilizations` (нужен `Idempotency-Key`) — создаёт запись, генерирует `civ_n_…`, `updatedAt`, проверяет имя и поля; `400 {error, errors}` при ошибках/дубле имени.
+  - `PUT /api/dev/civilizations/{id}` (нужен `Idempotency-Key`) — частичное обновление: отсутствующее/`null` поле сохраняется, пустая строка очищает строковое поле; `404`/`400`.
+  - `DELETE /api/dev/civilizations/{id}` (нужен `Idempotency-Key`) → `{id, deleted:true}` или `404`.
+- **UI:** `/civilization-lab.html` + `civilization-lab.js|css` (список, поиск, фильтры типа/статуса, форма с счётчиками и предупреждением пустого системного промта, кнопки «Сохранить»/«Дублировать»/«Удалить»). Ссылки добавлены в `index.html`, `constructors.html`, `material-lab.html`, `blueprint-lab.html`, `property-lab.html`, `flow.html`.
+- **Тесты:** `tests/Izotope.Core.Tests/CivilizationLabTests.cs` (правила, файловый store, HTTP CRUD/валидация/503, запись файла), расширены `DevWriteGuardTests.cs`; UI — `tests/ui/civilization-lab.test.js` и моки в `tests/ui/harness.js`.
+- **Дальше:** подключение профилей к Genesis/LLM-диалогу (NPC-6/NPC-7) с проверкой тумана/контакта, выдача портретов и отображение цивилизаций; до этого `Data/civilizations.json` — только авторский каталог (не коммитить без указания оператора).

@@ -23,6 +23,7 @@ public static class GenesisReset
                 explored_sectors,
                 world_events,
                 mechanic_records,
+                civilization_profiles,
                 turn_phase_log,
                 ship_antenna,
                 ship_navigation,

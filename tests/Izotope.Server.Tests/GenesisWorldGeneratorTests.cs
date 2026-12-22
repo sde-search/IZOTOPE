@@ -45,6 +45,8 @@ public sealed class GenesisWorldGeneratorTests
         Assert.True(result.HasPlayerShip, "Expected a player ship");
         Assert.InRange(result.PlayerShipX, config.World.MinX, config.World.MaxX);
         Assert.InRange(result.PlayerShipY, config.World.MinY, config.World.MaxY);
+        Assert.True(result.TotalCivilizations > 0, "Expected at least one civilization");
+        Assert.Equal(result.TotalCivilizations, result.SpaceCivilizations + result.PlanetCivilizations);
     }
 
     [Fact]
@@ -61,6 +63,9 @@ public sealed class GenesisWorldGeneratorTests
 
         Assert.Equal(result1.TotalStars, result2.TotalStars);
         Assert.Equal(result1.TotalPlanets, result2.TotalPlanets);
+        Assert.Equal(result1.TotalCivilizations, result2.TotalCivilizations);
+        Assert.Equal(result1.SpaceCivilizations, result2.SpaceCivilizations);
+        Assert.Equal(result1.PlanetCivilizations, result2.PlanetCivilizations);
         Assert.Equal(result1.PlayerShipId, result2.PlayerShipId);
         Assert.Equal(result1.PlayerShipX, result2.PlayerShipX);
         Assert.Equal(result1.PlayerShipY, result2.PlayerShipY);

@@ -102,9 +102,12 @@ public static partial class MiningMath
         || string.Equals(templateName, EntityTemplates.RockyPlanet, StringComparison.Ordinal)
         || string.Equals(templateName, EntityTemplates.GasPlanet, StringComparison.Ordinal);
 
+    public static bool IsCivilization(string templateName) =>
+        string.Equals(templateName, EntityTemplates.Civilization, StringComparison.Ordinal);
+
     public static bool TargetKindAllowed(string target, string templateName)
     {
-        if (IsPlayerShip(templateName))
+        if (IsPlayerShip(templateName) || IsCivilization(templateName))
             return false;
 
         return (target ?? "").Trim().ToLowerInvariant() switch

@@ -32,6 +32,7 @@ public static class EntityIconRecipe
             EntityTemplates.MapKindRockyPlanet => "planet",
             EntityTemplates.MapKindPlayerShip => "ship",
             EntityTemplates.MapKindBuiltObject => "triangle",
+            EntityTemplates.MapKindCivilization => "station",
             _ => "unknown",
         };
         var hasRings = mapKind == EntityTemplates.MapKindGasPlanet && Mod(seed, 3) == 0;
@@ -65,6 +66,19 @@ public static class EntityIconRecipe
             return ObjectIcon.Render(new ObjectParams
             {
                 Base = "triangle",
+                Tier = 2,
+                Primary = primary,
+                Accent = accent,
+                BgIndex = 232,
+            });
+        }
+
+        if (mapKind == EntityTemplates.MapKindCivilization)
+        {
+            // Issue #84: иконка Civilization (MapKindCivilization=5) для радара/Атласа/карты — в NPC-2/NPC-7.
+            return ObjectIcon.Render(new ObjectParams
+            {
+                Base = "station",
                 Tier = 2,
                 Primary = primary,
                 Accent = accent,

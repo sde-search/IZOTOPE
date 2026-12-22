@@ -46,6 +46,7 @@ var playerRepo = new Izotope.Infrastructure.Postgres.PlayerRepository(pgConn);
 var turnRepo = new Izotope.Infrastructure.Postgres.TurnStateRepository(pgConn);
 var navRepo = new Izotope.Infrastructure.Postgres.NavigationRepository(pgConn);
 var metaRepo = new Izotope.Infrastructure.Postgres.WorldMetadataRepository(pgConn);
+var civRepo = new Izotope.Infrastructure.Postgres.CivilizationProfileRepository(pgConn);
 await metaRepo.SetAsync("genesis_config", File.ReadAllText(configPath));
 
 // PostgreSQL ledger
@@ -88,7 +89,8 @@ var propertyCatalog = PropertyCatalogFile.ReadAll(propertiesPath)
 var gen = new WorldGenerator(
     config, repository: repo, playerRepo: playerRepo, ledger: ledger,
     agentApiKey: agentApiKey, propertyCatalog: propertyCatalog,
-    log: Console.WriteLine);
+    log: Console.WriteLine,
+    civilizationProfileRepo: civRepo);
 WorldGenerationResult result;
 try
 {
@@ -104,6 +106,7 @@ catch (InvalidOperationException ex)
 Console.WriteLine($"\n=== Generation Complete ===");
 Console.WriteLine($"Stars:  {result.TotalStars}");
 Console.WriteLine($"Planets: {result.TotalPlanets}");
+Console.WriteLine($"Civilizations: {result.TotalCivilizations} (space: {result.SpaceCivilizations}, planet: {result.PlanetCivilizations})");
 Console.WriteLine($"Total:  {result.TotalStars + result.TotalPlanets + 1}");
 if (result.PlayerApiKey != null)
 {

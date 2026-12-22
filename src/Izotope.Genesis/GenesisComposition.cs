@@ -23,6 +23,9 @@ public static class GenesisComposition
         var result = new Dictionary<ulong, IReadOnlyDictionary<LedgerId, UInt128>>();
         foreach (var entity in entities)
         {
+            if (entity.TemplateName == EntityTemplates.Civilization)
+                continue;
+
             var mass = targetMasses != null && targetMasses.TryGetValue((ulong)entity.Id, out var targetMass)
                 ? targetMass
                 : config.GetEntityMass(entity.TemplateName);

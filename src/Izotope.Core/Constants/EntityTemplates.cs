@@ -17,12 +17,17 @@ public static class EntityTemplates
     public const string Container   = "Container";
     public const string Base        = "Base";
     public const string ShipModule  = "ShipModule";
+    // Issue #83: шаблон NPC-цивилизации (без массы/счетов/игрока-владельца).
+    // Issue #84: отображение Civilization/MapKindCivilization=5 в legacy map.js и WebClient-радаре/Атласе/подписях,
+    // а также портретный маршрут отложены в NPC-2/NPC-7 (защита от добычи уже в NPC-1).
+    public const string Civilization = "Civilization";
 
     public const byte MapKindStar        = 0;
     public const byte MapKindRockyPlanet = 1;
     public const byte MapKindGasPlanet   = 2;
     public const byte MapKindPlayerShip  = 3;
     public const byte MapKindBuiltObject = 4;
+    public const byte MapKindCivilization = 5;
     public const byte MapKindOther       = 255;
 
     private static readonly Dictionary<string, EntityCapabilities> CapabilitiesMap = new(StringComparer.Ordinal)
@@ -35,6 +40,7 @@ public static class EntityTemplates
         [Ship]        = EntityCapabilities.IsVisibleOnMap | EntityCapabilities.CanMove | EntityCapabilities.HasAntenna | EntityCapabilities.CanReceiveChat,
         [Base]        = EntityCapabilities.IsVisibleOnMap | EntityCapabilities.IsExtractable,
         [ShipModule]  = EntityCapabilities.IsVisibleOnMap,
+        [Civilization] = EntityCapabilities.IsVisibleOnMap,
     };
 
     public static EntityCapabilities GetCapabilities(string templateName) =>
@@ -51,6 +57,7 @@ public static class EntityTemplates
         Planet      => MapKindRockyPlanet,
         Ship        => MapKindPlayerShip,
         PlayerShip or Base or ShipModule => MapKindBuiltObject,
+        Civilization => MapKindCivilization,
         _           => MapKindOther,
     };
 
@@ -61,6 +68,7 @@ public static class EntityTemplates
         MapKindGasPlanet   => GasPlanet,
         MapKindPlayerShip  => PlayerShip,
         MapKindBuiltObject => PlayerShip,
+        MapKindCivilization => Civilization,
         _                  => null,
     };
 }

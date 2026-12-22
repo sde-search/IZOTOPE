@@ -217,6 +217,25 @@ public sealed class SchemaInitializer
                 updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
             );
 
+            CREATE TABLE IF NOT EXISTS civilization_profiles (
+                entity_id       BIGINT      PRIMARY KEY,
+                host_entity_id  BIGINT      NOT NULL,
+                kind            TEXT        NOT NULL CHECK (kind IN ('space', 'planet')),
+                name            TEXT        NOT NULL,
+                persona_text    TEXT        NULL,
+                persona_json    JSONB       NULL,
+                prompt_version  INT         NOT NULL DEFAULT 1,
+                created_turn    BIGINT      NOT NULL DEFAULT 0,
+                owner_player_id BIGINT      NULL,
+                created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_civilization_profiles_host
+                ON civilization_profiles (host_entity_id);
+
+            CREATE INDEX IF NOT EXISTS idx_civilization_profiles_kind
+                ON civilization_profiles (kind);
+
             CREATE TABLE IF NOT EXISTS world_metadata (
                 key         TEXT        PRIMARY KEY,
                 value_json  JSONB       NOT NULL,

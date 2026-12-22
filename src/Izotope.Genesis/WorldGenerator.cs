@@ -18,6 +18,7 @@ public sealed class WorldGenerator
     private readonly string? _agentApiKey;
     private readonly LabBlueprintCatalog? _labCatalog;
     private readonly IReadOnlyDictionary<string, Izotope.Core.Blueprints.GameProperty>? _propertyCatalog;
+    private readonly CivilizationProfileRepository? _civilizationProfileRepo;
     private readonly EntityCoordinateGenerator _coordGen;
     private readonly Action<string>? _log;
     private ulong _transferSeq = 1;
@@ -26,12 +27,14 @@ public sealed class WorldGenerator
         PlayerRepository? playerRepo = null, ILedgerService? ledger = null,
         string? agentApiKey = null, LabBlueprintCatalog? labCatalog = null,
         IReadOnlyDictionary<string, Izotope.Core.Blueprints.GameProperty>? propertyCatalog = null,
-        Action<string>? log = null)
+        Action<string>? log = null,
+        CivilizationProfileRepository? civilizationProfileRepo = null)
     {
         _config = config; _repository = repository; _playerRepo = playerRepo; _ledger = ledger;
         _agentApiKey = agentApiKey;
         _labCatalog = labCatalog;
         _propertyCatalog = propertyCatalog;
+        _civilizationProfileRepo = civilizationProfileRepo;
         _coordGen = new EntityCoordinateGenerator(config);
         _log = log;
     }
@@ -81,6 +84,9 @@ public sealed class WorldGenerator
             all.Add(agentShip);
         }
 
+        var civ = GenesisCivilizations.Bind(_config, all);
+        all = civ.All.ToList();
+
         var sg = _config.SpiralGalaxy;
         var hotspots = _coordGen.GenerateHotspots();
         var profile = new Izotope.Core.Simulation.RegionalCompositionProfile(
@@ -113,6 +119,13 @@ public sealed class WorldGenerator
             Log("  Phase 3: writing world entities to PostgreSQL...");
             await _repository.ClearAllAsync();
             await _repository.BulkInsertAsync(all);
+        }
+
+        if (_civilizationProfileRepo != null)
+        {
+            await _civilizationProfileRepo.ClearAllAsync();
+            if (civ.Profiles.Count > 0)
+                await _civilizationProfileRepo.SaveBatchAsync(civ.Profiles);
         }
 
         string? key = null;
@@ -150,6 +163,9 @@ public sealed class WorldGenerator
             PlayerShipId = ship.Id,
             PlayerShipX = ship.X,
             PlayerShipY = ship.Y,
+            TotalCivilizations = civ.TotalCount,
+            SpaceCivilizations = civ.SpaceCount,
+            PlanetCivilizations = civ.PlanetCount,
             PlayerApiKey = key,
             MintToEntity = plan.MintToEntity,
             Entities = all,
