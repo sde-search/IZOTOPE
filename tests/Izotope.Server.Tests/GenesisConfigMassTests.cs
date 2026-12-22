@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Izotope.Core.Constants;
+using Izotope.Core.Mechanics;
 using Izotope.Core.Simulation;
 using Izotope.Genesis;
 
@@ -149,6 +150,19 @@ public sealed class GenesisConfigMassTests
         {
             if (File.Exists(path)) File.Delete(path);
         }
+    }
+
+    [Fact]
+    public void Player_ship_cargo_has_extra_protium_for_ten_interstellar_scans()
+    {
+        var config = GenesisConfig.Load(FindConfigPath());
+        var cargo = config.GetPlayerShipCargo();
+        var protium = cargo[SubstanceLedgers.Protium];
+
+        // 50 000 — полный бак; +2 000 = 10 межзвёздных импульсов по 200 (100 × множитель 2).
+        Assert.Equal(new UInt128(0, 52_000), protium);
+        Assert.Equal(new UInt128(0, 2_000), protium - new UInt128(0, 50_000));
+        Assert.Equal(new UInt128(0, 200), FuelMath.PulseCost(FuelSettings.Default) * 2);
     }
 
     [Fact]
