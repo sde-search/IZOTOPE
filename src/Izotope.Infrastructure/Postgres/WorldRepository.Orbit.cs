@@ -37,6 +37,42 @@ public sealed partial class WorldRepository
         return rows;
     }
 
+    /// <summary>Лёгкая выборка позиций/состояний без slots для расчёта скоростей контактов.</summary>
+    public async Task<IReadOnlyList<Izotope.Core.Storage.WorldEntityRecord>> GetMotionRowsByIdsAsync(
+        IReadOnlyCollection<long> entityIds,
+        CancellationToken ct = default)
+    {
+        var ids = entityIds.Where(id => id > 0).Distinct().ToArray();
+        if (ids.Length == 0)
+            return [];
+
+        await using var conn = new NpgsqlConnection(_connectionString);
+        await conn.OpenAsync(ct);
+        const string sql = """
+            SELECT id, template_name, x, y, COALESCE(state, '{}'::jsonb)::text
+            FROM world_entities
+            WHERE id = ANY(@ids)
+            ORDER BY id
+            """;
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("ids", ids);
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        var rows = new List<Izotope.Core.Storage.WorldEntityRecord>();
+        while (await reader.ReadAsync(ct))
+        {
+            rows.Add(new Izotope.Core.Storage.WorldEntityRecord
+            {
+                Id = reader.GetInt64(0),
+                TemplateName = reader.GetString(1),
+                X = reader.GetInt64(2),
+                Y = reader.GetInt64(3),
+                State = reader.GetString(4),
+            });
+        }
+
+        return rows;
+    }
+
     /// <summary>Какие из двинувшихся сущностей уже открыты игроками (для обновления тумана войны).</summary>
     public async Task<IReadOnlyList<long>> GetDiscoveredEntityIdsAsync(
         IReadOnlyCollection<long> entityIds, CancellationToken ct = default)

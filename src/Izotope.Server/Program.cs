@@ -113,7 +113,8 @@ if (!string.IsNullOrWhiteSpace(pgConnectionString))
     builder.Services.AddSingleton<Izotope.Core.Mechanics.IWorldView>(
         sp => new Izotope.Server.Services.WorldView(
             sp.GetRequiredService<WorldRepository>(),
-            sp.GetService<ILedgerService>()));
+            sp.GetService<ILedgerService>(),
+            sp.GetService<PlayerDiscoveryRepository>()));
     builder.Services.AddSingleton<IShipStatsProvider>(
         sp => sp.GetRequiredService<ShipStatsProvider>());
     builder.Services.AddSingleton<Izotope.Core.Mechanics.IMechanicRecordStore>(

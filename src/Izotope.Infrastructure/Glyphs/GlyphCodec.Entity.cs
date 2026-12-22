@@ -108,10 +108,10 @@ public sealed partial class GlyphCodec
         packed = [];
         var span = glyph.AsSpan().Trim();
         var open = span.IndexOf('⟨');
-        var close = span.LastIndexOf('⟩');
-        if (open < 0 || close <= open)
+        var close = open >= 0 ? span[(open + 1)..].IndexOf('⟩') : -1;
+        if (open < 0 || close < 0)
             return false;
-        var core = span.Slice(open + 1, close - open - 1).ToString();
+        var core = span.Slice(open + 1, close).ToString();
         var markerIndex = core.IndexOf(EntityMarker);
         if (markerIndex < 0)
             return false;
@@ -121,12 +121,16 @@ public sealed partial class GlyphCodec
 
         var body = core[(markerIndex + 1)..];
         var cleaned = new StringBuilder(body.Length);
-        foreach (var c in body)
+        for (var i = 0; i < body.Length; i++)
         {
+            var c = body[i];
             if (char.IsWhiteSpace(c))
                 continue;
-            if (c == ':' && cleaned.Length > 0 && cleaned[^1] == ':')
+            if (c == ':' && i + 1 < body.Length && body[i + 1] == ':')
+            {
+                i++;
                 continue;
+            }
             cleaned.Append(c);
         }
 

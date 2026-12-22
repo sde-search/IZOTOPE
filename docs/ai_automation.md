@@ -24,7 +24,7 @@ JSON-программа (`AiProgram`): `name` (≤ 80 символов), `repeat
 ## API (Bearer)
 
 - `GET /api/mechanics/ai/status?entityId=...` — статус, программа, текущий шаг, `automatableProperties[{id,title,reader}]`, `availableActions`.
-- `PUT /api/mechanics/ai/program` (+ `Idempotency-Key`) — тело `{entityId?, program, enabled?}`; валидирует программу, читаемость глифа `fly_to` (`400 «Глиф не читается»`; координатный или объектный), наличие свойства скорости для `fly_to` (`400`) и автоматизируемость `mine`, резолвит объектные глифы `fly_to` в `resolvedGlyph` с проверкой тумана войны (`400`, если цель скрыта), сбрасывает шаг на 0.
+- `PUT /api/mechanics/ai/program` (+ `Idempotency-Key`) — тело `{entityId?, program, enabled?}`; валидирует программу, читаемость глифа `fly_to` (`400 «Глиф не читается»`; координатный или объектный), наличие свойства скорости для `fly_to` (`400`) и автоматизируемость `mine`, резолвит объектные глифы `fly_to` в `resolvedGlyph` с проверкой тумана войны (`400`, если цель скрыта); повторное сохранение программы с тем же `glyph` сохраняет уже зафиксированный `resolvedGlyph` (точка не «съезжает» при переключении «Включена»), сбрасывает шаг на 0.
 - `POST /api/mechanics/ai/control` (+ `Idempotency-Key`) — тело `{entityId?, action: "pause"|"resume"|"restart"}`.
 - `DELETE /api/mechanics/ai/program?entityId=...` (+ `Idempotency-Key`) — очищает программу.
 

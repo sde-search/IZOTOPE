@@ -37,13 +37,14 @@ internal static partial class PolarRadarContacts
     {
         var result = new List<PolarContactDto>();
         var seen = new HashSet<long> { shipId };
+        var ownVelocities = new Dictionary<long, (long VxMicroPerSec, long VyMicroPerSec)>();
 
-        await AddOwnAsync(result, seen, world, navRepo, player, codec, x, y, ct);
+        await AddOwnAsync(result, seen, ownVelocities, world, navRepo, player, codec, x, y, ct);
         await AddChartedAsync(result, seen, world, discoveryRepo, player, codec, x, y, ct);
         if (listening)
             await AddPassiveAsync(result, seen, query, navRepo, exploredRepo, options, codec, player, shipId, x, y, turn, ct);
         await AddMotionAsync(
-            result, world, x, y, simSeconds, motionValidUntilUtc, observerVelocity, ct);
+            result, ownVelocities, world, x, y, simSeconds, motionValidUntilUtc, observerVelocity, ct);
 
         return result
             .OrderBy(c => c.Distance)
@@ -56,6 +57,7 @@ internal static partial class PolarRadarContacts
     private static async Task AddOwnAsync(
         List<PolarContactDto> result,
         HashSet<long> seen,
+        Dictionary<long, (long VxMicroPerSec, long VyMicroPerSec)> ownVelocities,
         WorldRepository? world,
         NavigationRepository? navRepo,
         AuthenticatedPlayer player,
@@ -80,6 +82,15 @@ internal static partial class PolarRadarContacts
             var status = nav.GetValueOrDefault(entity.Id);
             var mode = status?.Mode ?? "idle";
             var inTransit = status != null && mode != "idle";
+            var velocity = (VxMicroPerSec: 0L, VyMicroPerSec: 0L);
+            if (inTransit && status != null && status.Speed > 0)
+            {
+                velocity = mode == "heading" && status.HeadingDeg.HasValue
+                    ? PolarMotionMath.HeadingVelocity(status.HeadingDeg.Value, status.Speed)
+                    : PolarMotionMath.VectorVelocity(
+                        status.TargetX - entity.X, status.TargetY - entity.Y, status.Speed);
+            }
+            ownVelocities[entity.Id] = velocity;
             result.Add(new PolarContactDto
             {
                 EntityId = entity.Id.ToString(CultureInfo.InvariantCulture),

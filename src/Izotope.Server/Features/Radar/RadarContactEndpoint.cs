@@ -75,41 +75,61 @@ public static class RadarContactEndpoint
         }
 
         var observedAtUtc = DateTimeOffset.UtcNow;
-        var simSeconds = turnRepo != null ? await turnRepo.GetSimSecondsAsync(ct) : 0;
-        var remainingSimSeconds = OrbitMath.SecondsPerGameHour
-            - (simSeconds % OrbitMath.SecondsPerGameHour);
-        if (remainingSimSeconds <= 0)
-            remainingSimSeconds = OrbitMath.SecondsPerGameHour;
-        var observerSpeed = status != null && status.Mode != "idle"
-            ? (shipStats != null ? (await shipStats.GetShipStatsAsync(observer.Id, ct)).MaxSpeed : status.Speed)
-            : 0;
-        var observerVelocity = PolarRadarEndpoint.ResolveObserverVelocity(status, ox, oy, observerSpeed);
-        var targetVelocity = (VxMicroPerSec: 0L, VyMicroPerSec: 0L);
-        long? orbitRadius = null;
-        long? orbitPeriodSeconds = null;
-        if (OrbitStateJson.TryRead(target.State, out var targetOrbit) && targetOrbit != null)
-        {
-            targetVelocity = PolarMotionMath.OrbitVelocity(targetOrbit, simSeconds);
-            orbitRadius = targetOrbit.Radius;
-            orbitPeriodSeconds = (long)targetOrbit.PeriodTurns * OrbitMath.SecondsPerGameHour;
-        }
-        var moving = targetVelocity.VxMicroPerSec != 0
-            || targetVelocity.VyMicroPerSec != 0
-            || observerVelocity.VxMicroPerSec != 0
-            || observerVelocity.VyMicroPerSec != 0;
         long? bearingRate = null;
         long? distanceRate = null;
         DateTimeOffset? motionValidUntilUtc = null;
-        if (moving)
+        long? orbitRadius = null;
+        long? orbitPeriodSeconds = null;
+        if (turnRepo != null)
         {
-            var (b, d) = PolarMotionMath.RelativeRates(
-                target.X - ox,
-                target.Y - oy,
-                targetVelocity.VxMicroPerSec - observerVelocity.VxMicroPerSec,
-                targetVelocity.VyMicroPerSec - observerVelocity.VyMicroPerSec);
-            bearingRate = b;
-            distanceRate = d;
-            motionValidUntilUtc = observedAtUtc.AddSeconds(remainingSimSeconds);
+            var simSeconds = await turnRepo.GetSimSecondsAsync(ct);
+            var remainingSimSeconds = OrbitMath.SecondsPerGameHour
+                - (simSeconds % OrbitMath.SecondsPerGameHour);
+            if (remainingSimSeconds <= 0)
+                remainingSimSeconds = OrbitMath.SecondsPerGameHour;
+            var observerSpeed = status != null && status.Mode != "idle"
+                ? (shipStats != null ? (await shipStats.GetShipStatsAsync(observer.Id, ct)).MaxSpeed : status.Speed)
+                : 0;
+            var observerVelocity = PolarRadarEndpoint.ResolveObserverVelocity(status, ox, oy, observerSpeed);
+
+            Dictionary<long, (long VxMicroPerSec, long VyMicroPerSec)>? overrides = null;
+            if (EntityTemplates.HasCapability(target.TemplateName, EntityCapabilities.CanMove))
+            {
+                var targetStatus = target.Id == observer.Id
+                    ? status
+                    : await navRepo.GetFullStatusAsync(target.Id, ct);
+                if (targetStatus != null && targetStatus.Mode != "idle" && targetStatus.Speed > 0)
+                {
+                    var targetShipVelocity = targetStatus.Mode == "heading" && targetStatus.HeadingDeg.HasValue
+                        ? PolarMotionMath.HeadingVelocity(targetStatus.HeadingDeg.Value, targetStatus.Speed)
+                        : PolarMotionMath.VectorVelocity(
+                            targetStatus.TargetX - target.X, targetStatus.TargetY - target.Y, targetStatus.Speed);
+                    overrides = new Dictionary<long, (long, long)> { [target.Id] = targetShipVelocity };
+                }
+            }
+
+            var targetVelocity = await RadarMotionResolver.ResolveAsync(
+                world, target, target.Id, simSeconds, overrides, ct);
+            if (OrbitStateJson.TryRead(target.State, out var targetOrbit) && targetOrbit != null)
+            {
+                orbitRadius = targetOrbit.Radius;
+                orbitPeriodSeconds = (long)targetOrbit.PeriodTurns * OrbitMath.SecondsPerGameHour;
+            }
+            var moving = targetVelocity.VxMicroPerSec != 0
+                || targetVelocity.VyMicroPerSec != 0
+                || observerVelocity.VxMicroPerSec != 0
+                || observerVelocity.VyMicroPerSec != 0;
+            if (moving)
+            {
+                var (b, d) = PolarMotionMath.RelativeRates(
+                    target.X - ox,
+                    target.Y - oy,
+                    targetVelocity.VxMicroPerSec - observerVelocity.VxMicroPerSec,
+                    targetVelocity.VyMicroPerSec - observerVelocity.VyMicroPerSec);
+                bearingRate = b;
+                distanceRate = d;
+                motionValidUntilUtc = observedAtUtc.AddSeconds(remainingSimSeconds);
+            }
         }
 
         var (totalMass, composition, tiers) = RadarContactCompositionMath.Build(target);

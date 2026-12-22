@@ -10,11 +10,16 @@ public sealed class WorldView : IWorldView, IMiningTargetLookup
 {
     private readonly WorldRepository _world;
     private readonly ILedgerService? _ledger;
+    private readonly PlayerDiscoveryRepository? _discovery;
 
-    public WorldView(WorldRepository world, ILedgerService? ledger = null)
+    public WorldView(
+        WorldRepository world,
+        ILedgerService? ledger = null,
+        PlayerDiscoveryRepository? discovery = null)
     {
         _world = world;
         _ledger = ledger;
+        _discovery = discovery;
     }
 
     public Task<WorldEntityRecord?> GetEntityAsync(long entityId, CancellationToken ct = default) =>
@@ -47,6 +52,22 @@ public sealed class WorldView : IWorldView, IMiningTargetLookup
 
     public Task<bool> HasChildrenAsync(long entityId, CancellationToken ct = default) =>
         _world.HasChildrenAsync(entityId, ct);
+
+    public async Task<bool> IsEntityVisibleAsync(
+        long entityId,
+        long controllerPlayerId,
+        CancellationToken ct = default)
+    {
+        if (controllerPlayerId <= 0)
+            return false;
+        var entity = await _world.GetEntityWithSlotsAsync(entityId, ct);
+        if (entity == null)
+            return false;
+        if (entity.ControllerPlayerId == controllerPlayerId)
+            return true;
+        return _discovery != null
+            && await _discovery.GetAsync(controllerPlayerId, entityId, ct) != null;
+    }
 
     public async Task<IReadOnlyDictionary<LedgerId, UInt128>> GetBalancesAsync(
         long entityId,

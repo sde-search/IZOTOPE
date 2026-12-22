@@ -163,6 +163,113 @@ public sealed class PolarRadarMotionTests
         AssertNoRawCoordinates(JsonSerializer.SerializeToElement(snapshot, Json));
     }
 
+    [Fact]
+    public async Task Own_ship_in_transit_gets_relative_motion_rates()
+    {
+        await using var test = await PostgresLedgerTestContext.TryCreateAsync();
+        if (test is null) return;
+
+        var world = new WorldRepository(test.ConnectionString);
+        var turns = new TurnStateRepository(test.ConnectionString);
+        var discovery = new PlayerDiscoveryRepository(test.ConnectionString);
+        var nav = new NavigationRepository(test.ConnectionString);
+        var antenna = new AntennaRepository(test.ConnectionString);
+        var waves = new SignalWaveRepository(test.ConnectionString);
+        var echoes = new RadarEchoRepository(test.ConnectionString);
+        var query = new RadarContactQuery(test.ConnectionString);
+        await world.BulkInsertAsync(
+        [
+            Row(10, EntityTemplates.PlayerShip, -100, 0, controller: 1001),
+            Row(11, EntityTemplates.Ship, 0, 100, controller: 1001),
+        ]);
+        await nav.SetHeadingCourseAsync(11, 90, 10, 3600);
+        await antenna.SetWithUtcAsync(10, "receive", 0, null);
+
+        var http = new DefaultHttpContext();
+        http.Items["Player"] = Player;
+        var result = await PolarRadarEndpoint.HandleAsync(
+            http, null, world, query, nav, antenna, waves, echoes, null, turns,
+            new RadarOptions(), new RadarTimingOptions { TickIntervalSeconds = 1 },
+            Codec, null, discovery);
+        var snapshot = Assert.IsType<PolarRadarSnapshotDto>(
+            Assert.IsAssignableFrom<IValueHttpResult>(result).Value);
+        var ship = Assert.Single(snapshot.Contacts, c => c.EntityId == "11");
+        Assert.Equal("own", ship.Source);
+        Assert.True(ship.InTransit);
+        Assert.Equal(Codec.EncodeEntity(11), ship.Glyph);
+        Assert.NotNull(ship.BearingRateMicroDegPerSec);
+        Assert.True(ship.BearingRateMicroDegPerSec > 0, $"bearingRate={ship.BearingRateMicroDegPerSec}");
+        Assert.NotNull(ship.DistanceRateMicroUnitsPerSec);
+        Assert.True(ship.DistanceRateMicroUnitsPerSec > 0, $"distanceRate={ship.DistanceRateMicroUnitsPerSec}");
+        Assert.NotNull(ship.MotionValidUntilUtc);
+        AssertNoRawCoordinates(JsonSerializer.SerializeToElement(snapshot, Json));
+    }
+
+    [Fact]
+    public async Task Anchored_base_inherits_velocity_of_orbiting_planet()
+    {
+        await using var test = await PostgresLedgerTestContext.TryCreateAsync();
+        if (test is null) return;
+
+        var world = new WorldRepository(test.ConnectionString);
+        var turns = new TurnStateRepository(test.ConnectionString);
+        var discovery = new PlayerDiscoveryRepository(test.ConnectionString);
+        var nav = new NavigationRepository(test.ConnectionString);
+        var antenna = new AntennaRepository(test.ConnectionString);
+        var waves = new SignalWaveRepository(test.ConnectionString);
+        var echoes = new RadarEchoRepository(test.ConnectionString);
+        var query = new RadarContactQuery(test.ConnectionString);
+        var orbit = new OrbitSpec
+        {
+            StarId = 100,
+            Radius = 100,
+            PeriodTurns = 4,
+            PhasePermille = 0,
+            EpochTurn = 0,
+        };
+        await world.BulkInsertAsync(
+        [
+            Row(10, EntityTemplates.PlayerShip, -100, 0, controller: 1001),
+            Row(100, EntityTemplates.Star, 0, 0),
+            Row(101, EntityTemplates.Planet, 100, 0, parent: 100,
+                state: OrbitStateJson.WithOrbit("{}", orbit)),
+            Row(102, EntityTemplates.Base, 105, 0, parent: 101,
+                state: AnchorStateJson.WithAnchor("{}", new AnchorSpec(101, 5, 0))),
+        ]);
+        await discovery.UpsertAsync(1001, 101, EntityTemplates.Planet,
+            Codec.EncodeStable(100, 0), 100, 0, DateTimeOffset.UtcNow, CancellationToken.None);
+        await discovery.UpsertAsync(1001, 102, EntityTemplates.Base,
+            Codec.EncodeStable(105, 0), 105, 0, DateTimeOffset.UtcNow, CancellationToken.None);
+        await antenna.SetWithUtcAsync(10, "receive", 0, null);
+
+        var tick = await turns.BeginTickAsync(3600);
+        var phase = new OrbitalMotionPhase(world, turns, null, Codec);
+        await phase.ExecuteAsync(new TurnTickContext(tick.Turn)
+        {
+            DtSeconds = 3600,
+            SimSeconds = tick.SimSeconds,
+        });
+        await turns.CompleteTickAsync(tick.Turn);
+
+        var http = new DefaultHttpContext();
+        http.Items["Player"] = Player;
+        var result = await PolarRadarEndpoint.HandleAsync(
+            http, null, world, query, nav, antenna, waves, echoes, null, turns,
+            new RadarOptions(), new RadarTimingOptions { TickIntervalSeconds = 1 },
+            Codec, null, discovery);
+        var snapshot = Assert.IsType<PolarRadarSnapshotDto>(
+            Assert.IsAssignableFrom<IValueHttpResult>(result).Value);
+        var baseContact = Assert.Single(snapshot.Contacts, c => c.EntityId == "102");
+        Assert.Equal(Codec.EncodeEntity(102), baseContact.Glyph);
+        Assert.NotNull(baseContact.MotionValidUntilUtc);
+        Assert.NotNull(baseContact.BearingRateMicroDegPerSec);
+        Assert.True(baseContact.BearingRateMicroDegPerSec > 0, $"bearingRate={baseContact.BearingRateMicroDegPerSec}");
+        Assert.NotNull(baseContact.DistanceRateMicroUnitsPerSec);
+        Assert.True(baseContact.DistanceRateMicroUnitsPerSec < 0, $"distanceRate={baseContact.DistanceRateMicroUnitsPerSec}");
+        Assert.Null(baseContact.OrbitRadius);
+        AssertNoRawCoordinates(JsonSerializer.SerializeToElement(snapshot, Json));
+    }
+
     private static int StatusOf(IResult result) =>
         result is IStatusCodeHttpResult status ? status.StatusCode ?? 0 : 0;
 

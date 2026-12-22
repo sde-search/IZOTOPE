@@ -34,4 +34,8 @@ public interface IWorldView
     /// <summary>Есть ли сущности, ссылающиеся на эту как на родителя (parent_entity_id).</summary>
     Task<bool> HasChildrenAsync(long entityId, CancellationToken ct = default) =>
         Task.FromResult(false);
+
+    /// <summary>Видна ли сущность контроллеру (своя или открытая в тумане войны).</summary>
+    Task<bool> IsEntityVisibleAsync(long entityId, long controllerPlayerId, CancellationToken ct = default) =>
+        Task.FromResult(false);
 }

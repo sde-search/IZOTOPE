@@ -109,15 +109,22 @@ public sealed class EntityGlyphTests
             Steps = [new AiStep { Type = "fly_to", Glyph = objectGlyph }],
         };
         var (resolved, error) = await AiEndpointRules.ResolveFlyToStepsAsync(
-            program, Player, world, discovery, Codec, CancellationToken.None);
+            program, null, Player, world, discovery, Codec, CancellationToken.None);
         Assert.Null(error);
         Assert.Equal(objectGlyph, resolved.Steps[0].Glyph);
         Assert.Equal(Codec.EncodeStable(5000, 0), resolved.Steps[0].ResolvedGlyph);
 
-        // Повторное сохранение не пересчитывает уже зафиксированную точку.
+        // Повторное сохранение той же программы сохраняет уже зафиксированную точку.
         await ExecAsync(test.ConnectionString, "UPDATE world_entities SET x = 5100, y = 0 WHERE id = 40");
-        var frozen = resolved.Steps[0].ResolvedGlyph;
-        Assert.Equal(Codec.EncodeStable(5000, 0), frozen);
+        var (resaved, resaveError) = await AiEndpointRules.ResolveFlyToStepsAsync(
+            resolved, resolved, Player, world, discovery, Codec, CancellationToken.None);
+        Assert.Null(resaveError);
+        Assert.Equal(Codec.EncodeStable(5000, 0), resaved.Steps[0].ResolvedGlyph);
+        // Новая команда (без существующей программы) фиксирует новую текущую точку.
+        var (fresh, freshError) = await AiEndpointRules.ResolveFlyToStepsAsync(
+            program, null, Player, world, discovery, Codec, CancellationToken.None);
+        Assert.Null(freshError);
+        Assert.Equal(Codec.EncodeStable(5100, 0), fresh.Steps[0].ResolvedGlyph);
 
         // Скрытая цель не принимается в программу.
         var hiddenProgram = new AiProgram
@@ -125,7 +132,7 @@ public sealed class EntityGlyphTests
             Steps = [new AiStep { Type = "fly_to", Glyph = Codec.EncodeEntity(41) }],
         };
         var (_, hiddenError) = await AiEndpointRules.ResolveFlyToStepsAsync(
-            hiddenProgram, Player, world, discovery, Codec, CancellationToken.None);
+            hiddenProgram, null, Player, world, discovery, Codec, CancellationToken.None);
         Assert.NotNull(hiddenError);
         Assert.Contains("не найдена", hiddenError, StringComparison.Ordinal);
 
@@ -135,7 +142,7 @@ public sealed class EntityGlyphTests
             Steps = [new AiStep { Type = "fly_to", Glyph = Codec.EncodeStable(10, 20) }],
         };
         var (coordinate, coordinateError) = await AiEndpointRules.ResolveFlyToStepsAsync(
-            coordinateProgram, Player, world, discovery, Codec, CancellationToken.None);
+            coordinateProgram, null, Player, world, discovery, Codec, CancellationToken.None);
         Assert.Null(coordinateError);
         Assert.Null(coordinate.Steps[0].ResolvedGlyph);
     }

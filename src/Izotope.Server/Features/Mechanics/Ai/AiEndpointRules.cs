@@ -11,7 +11,7 @@ using Microsoft.AspNetCore.Http;
 namespace Izotope.Server.Features.Mechanics.Ai;
 
 /// <summary>Проверки и правила API механики ai, вынесенные для юнит-тестов.</summary>
-public static class AiEndpointRules
+public static partial class AiEndpointRules
 {
     public const string MechanicKey = "ai";
 
@@ -134,69 +134,6 @@ public static class AiEndpointRules
         }
     }
 
-
-    public static IEnumerable<string> ValidateFlyToSteps(
-        IReadOnlyList<AiStep> steps,
-        GlyphCodec codec)
-    {
-        ArgumentNullException.ThrowIfNull(codec);
-        for (var i = 0; i < steps.Count; i++)
-        {
-            var step = steps[i];
-            if (!string.Equals(step.Type, "fly_to", StringComparison.Ordinal))
-                continue;
-
-            if (string.IsNullOrWhiteSpace(step.Glyph)
-                || (!codec.TryDecode(step.Glyph, out _, out _)
-                    && !codec.TryDecodeEntity(step.Glyph, out _)))
-            {
-                yield return $"Шаг {i + 1} (fly_to): Глиф не читается.";
-            }
-        }
-    }
-
-    /// <summary>
-    /// Объектный глиф в fly_to фиксируется в координатную точку на момент команды
-    /// с проверкой тумана войны; сама программа по-прежнему хранит исходный глиф.
-    /// </summary>
-    public static async Task<(AiProgram Program, string? Error)> ResolveFlyToStepsAsync(
-        AiProgram program,
-        AuthenticatedPlayer player,
-        WorldRepository world,
-        PlayerDiscoveryRepository discoveryRepo,
-        GlyphCodec codec,
-        CancellationToken ct)
-    {
-        var steps = new List<AiStep>(program.Steps.Count);
-        for (var i = 0; i < program.Steps.Count; i++)
-        {
-            var step = program.Steps[i];
-            string? resolved = null;
-            if (string.Equals(step.Type, "fly_to", StringComparison.Ordinal)
-                && !codec.TryDecode(step.Glyph, out _, out _))
-            {
-                if (!codec.TryDecodeEntity(step.Glyph, out var entityId))
-                    return (program, $"Шаг {i + 1} (fly_to): Глиф не читается.");
-                var target = await world.GetEntityWithSlotsAsync(entityId, ct);
-                var visible = target != null && (
-                    target.Id == player.ShipEntityId
-                    || target.ControllerPlayerId == player.PlayerId
-                    || await discoveryRepo.GetAsync(player.PlayerId, target.Id, ct) != null);
-                if (!visible)
-                    return (program, $"Шаг {i + 1} (fly_to): цель не найдена или не открыта.");
-                resolved = codec.EncodeStable(target!.X, target.Y);
-            }
-
-            steps.Add(step with { ResolvedGlyph = resolved });
-        }
-
-        return (new AiProgram
-        {
-            Name = program.Name,
-            Repeat = program.Repeat,
-            Steps = steps,
-        }, null);
-    }
 
     public static string EntityIdString(long entityId) =>
         entityId.ToString(CultureInfo.InvariantCulture);

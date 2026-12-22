@@ -91,8 +91,8 @@ public class AiMechanicTests
     public async Task Fly_to_by_object_glyph_freezes_point_and_does_not_follow_target()
     {
         var world = new FakeWorld(
-            Entity(10, EntityTemplates.PlayerShip, 0, 0),
-            Entity(40, EntityTemplates.Planet, 500, 0));
+            Entity(10, EntityTemplates.PlayerShip, 0, 0, controller: 1001),
+            Entity(40, EntityTemplates.Planet, 500, 0, controller: 1001));
         var objectGlyph = Codec.EncodeEntity(40);
         var program = Program(new AiStep { Type = "fly_to", Glyph = objectGlyph });
         var state = AiStateJson.Serialize(new AiState
@@ -114,13 +114,37 @@ public class AiMechanicTests
 
         // Планета сместилась: курс следующего тика остаётся к зафиксированной точке (500, 0).
         var movedWorld = new FakeWorld(
-            Entity(10, EntityTemplates.PlayerShip, 0, 0),
-            Entity(40, EntityTemplates.Planet, 700, 100));
+            Entity(10, EntityTemplates.PlayerShip, 0, 0, controller: 1001),
+            Entity(40, EntityTemplates.Planet, 700, 100, controller: 1001));
         var second = await new AiMechanic(Codec).OnTickAsync(
             Runtime(nextJson, movedWorld, turn: 2));
         var secondCourse = Assert.Single(second.OfType<SetCourseEffect>());
         Assert.Equal(500, secondCourse.TargetX);
         Assert.Equal(0, secondCourse.TargetY);
+    }
+
+    [Fact]
+    public async Task Fly_to_by_hidden_object_glyph_is_blocked_without_fog_leak()
+    {
+        var world = new FakeWorld(
+            Entity(10, EntityTemplates.PlayerShip, 0, 0, controller: 1001),
+            Entity(41, EntityTemplates.Planet, 500, 0, controller: 1002));
+        var program = Program(new AiStep { Type = "fly_to", Glyph = Codec.EncodeEntity(41) });
+        var state = AiStateJson.Serialize(new AiState
+        {
+            Program = program,
+            Enabled = true,
+            Status = "idle",
+        });
+
+        var effects = await new AiMechanic(Codec).OnTickAsync(
+            Runtime(state, world, turn: 1));
+
+        Assert.Empty(effects.OfType<SetCourseEffect>());
+        var parsed = AiStateJson.Parse(Assert.Single(effects.OfType<SetStateEffect>()).Json)!;
+        Assert.Equal("blocked", parsed.Status);
+        Assert.Contains("не открыта", parsed.Message, StringComparison.Ordinal);
+        Assert.Null(parsed.Program!.Steps[0].ResolvedGlyph);
     }
 
     [Fact]
@@ -560,13 +584,19 @@ public class AiMechanicTests
         },
     };
 
-    private static WorldEntityRecord Entity(long id, string template, long x, long y) => new()
+    private static WorldEntityRecord Entity(
+        long id,
+        string template,
+        long x,
+        long y,
+        long? controller = null) => new()
     {
         Id = id,
         TemplateName = template,
         DisplayName = template + id,
         X = x,
         Y = y,
+        ControllerPlayerId = controller,
     };
 
     private sealed class FakeWorld : IWorldView
@@ -587,6 +617,17 @@ public class AiMechanicTests
 
         public Task<WorldEntityRecord?> GetEntityAsync(long entityId, CancellationToken ct = default) =>
             Task.FromResult(_entities.GetValueOrDefault(entityId));
+
+        public Task<bool> IsEntityVisibleAsync(
+            long entityId,
+            long controllerPlayerId,
+            CancellationToken ct = default)
+        {
+            var visible = controllerPlayerId > 0
+                && _entities.TryGetValue(entityId, out var entity)
+                && entity.ControllerPlayerId == controllerPlayerId;
+            return Task.FromResult(visible);
+        }
 
         public Task<IReadOnlyList<WorldEntityRecord>> FindNearbyAsync(
             long x, long y, long radius, int limit, CancellationToken ct = default) =>

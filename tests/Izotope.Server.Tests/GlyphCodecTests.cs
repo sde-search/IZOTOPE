@@ -87,6 +87,14 @@ public sealed class GlyphCodecTests
         Assert.False(codec.TryDecodeEntity(coordinate, out _));
         Assert.False(codec.TryDecodeEntity("не глиф", out _));
         Assert.Throws<ArgumentOutOfRangeException>(() => codec.EncodeEntity(0));
+
+        // Устойчивость к вставке с подписью/переносами и старому разделителю "::".
+        var pasted = $"  {glyph.Replace(" ", "\n\t")}\nцель  ";
+        Assert.True(codec.TryDecodeEntity(pasted, out var pastedId));
+        Assert.Equal(33_720, pastedId);
+        var colons = glyph.Replace(" ", "::");
+        Assert.True(codec.TryDecodeEntity(colons, out var colonsId));
+        Assert.Equal(33_720, colonsId);
     }
 
     [Fact]

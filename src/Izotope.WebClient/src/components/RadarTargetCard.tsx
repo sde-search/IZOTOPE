@@ -76,25 +76,35 @@ export function RadarTargetCard({ target, observer, fuel, busy = false, onCourse
     return () => clearInterval(timer);
   }, []);
 
-  const motionFields = {
-    bearingRateMicroDegPerSec: details?.bearingRateMicroDegPerSec ?? target.bearingRateMicroDegPerSec ?? null,
-    distanceRateMicroUnitsPerSec: details?.distanceRateMicroUnitsPerSec ?? target.distanceRateMicroUnitsPerSec ?? null,
-    motionValidUntilUtc: details?.motionValidUntilUtc ?? target.motionValidUntilUtc ?? null,
-  };
-  const motionBaseUtc = details?.observedAtUtc ?? target.motionBaseUtc ?? radarServerUtc;
+  const hasTargetMotion = target.bearingRateMicroDegPerSec != null
+    || target.distanceRateMicroUnitsPerSec != null
+    || target.motionValidUntilUtc != null;
+  const motionFields = hasTargetMotion
+    ? {
+        bearingRateMicroDegPerSec: target.bearingRateMicroDegPerSec ?? null,
+        distanceRateMicroUnitsPerSec: target.distanceRateMicroUnitsPerSec ?? null,
+        motionValidUntilUtc: target.motionValidUntilUtc ?? null,
+      }
+    : {
+        bearingRateMicroDegPerSec: details?.bearingRateMicroDegPerSec ?? null,
+        distanceRateMicroUnitsPerSec: details?.distanceRateMicroUnitsPerSec ?? null,
+        motionValidUntilUtc: details?.motionValidUntilUtc ?? null,
+      };
+  const motionBaseUtc = hasTargetMotion
+    ? (target.motionBaseUtc ?? radarServerUtc)
+    : (details?.observedAtUtc ?? target.motionBaseUtc ?? radarServerUtc);
   const displayed = contactPositionAt(
-    {
-      bearingDeg: details?.bearingDeg ?? target.bearingDeg,
-      distance: details?.distance ?? target.distance,
-    },
+    hasTargetMotion || !details
+      ? { bearingDeg: target.bearingDeg, distance: target.distance }
+      : { bearingDeg: details.bearingDeg, distance: details.distance },
     motionFields,
     motionBaseUtc,
     now + timeOffsetMs,
   );
   const distance = displayed.distance;
   const bearingDeg = displayed.bearingDeg;
-  const orbitRadius = details?.orbitRadius ?? target.orbitRadius ?? null;
-  const orbitPeriodSeconds = details?.orbitPeriodSeconds ?? target.orbitPeriodSeconds ?? null;
+  const orbitRadius = target.orbitRadius ?? details?.orbitRadius ?? null;
+  const orbitPeriodSeconds = target.orbitPeriodSeconds ?? details?.orbitPeriodSeconds ?? null;
   const motionLabel = useMemo(() => {
     const bearingRate = motionFields.bearingRateMicroDegPerSec;
     const distanceRate = motionFields.distanceRateMicroUnitsPerSec;

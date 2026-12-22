@@ -94,6 +94,7 @@ function CourseProbe({
   onHeading,
   onAim,
   snapshotValue = snapshot,
+  nowMs = 0,
   children,
 }: {
   scannerOpen?: boolean;
@@ -101,6 +102,7 @@ function CourseProbe({
   onHeading: (deg: number, hours: number) => void;
   onAim?: (deg: number) => void;
   snapshotValue?: PolarSnapshot;
+  nowMs?: number;
   children?: ReactNode;
 }) {
   const wrapperRef = useRef<HTMLDivElement | null>(null);
@@ -132,7 +134,7 @@ function CourseProbe({
     wrapperRef, snapshotRef, viewportRef, pointerRef, aimRef, dragRef, panRef,
     onPan: (pan) => { panRef.current = pan; probePan = pan; },
     scannerOpen, busy, setTarget, setDrag, setHover, hoverRef,
-    onHeading, onAim, serverNow: () => 0,
+    onHeading, onAim, serverNow: () => nowMs,
   });
   return <div ref={wrapperRef} style={{ width: 200, height: 200 }}>{children}</div>;
 }
@@ -478,6 +480,48 @@ describe('radar pointer interaction', () => {
     expect(pulseCalls).toHaveLength(1);
     expect(pulseCalls[0]).toEqual([108, 138]);
     await act(async () => { useAppStore.setState(before); });
+  });
+
+  it('hit-tests moving contact at interpolated position rather than snapshot base', async () => {
+    const baseMs = Date.parse('2026-01-01T00:00:00Z');
+    const moving: PolarContact = {
+      ...contactAtZero,
+      bearingDeg: 0,
+      distance: 50,
+      // 9°/с за 10 секунд -> пеленг 90°, экран (100, 150) вместо базового (150, 100).
+      bearingRateMicroDegPerSec: 9_000_000,
+      distanceRateMicroUnitsPerSec: 0,
+      motionValidUntilUtc: '2026-01-01T01:00:00Z',
+    };
+    const movingSnapshot: PolarSnapshot = { ...snapshot, contacts: [moving] };
+    probeTarget = null;
+    await act(async () => {
+      root!.render(
+        <CourseProbe
+          scannerOpen={false}
+          snapshotValue={movingSnapshot}
+          nowMs={baseMs + 10_000}
+          onHeading={() => undefined}
+        />,
+      );
+    });
+
+    // Старая (базовая) точка больше не кликабельна.
+    await act(async () => {
+      probeApi.onPointerDown(pointerEvent(150, 100, 0));
+      probeApi.onPointerUp(pointerEvent(150, 100, 0));
+    });
+    expect(probeTarget).toBeNull();
+
+    // Отображаемая точка открывает карточку с интерполированными координатами.
+    await act(async () => {
+      probeApi.onPointerDown(pointerEvent(100, 150, 0));
+      probeApi.onPointerUp(pointerEvent(100, 150, 0));
+    });
+    const hit = probeTarget as RadarTarget | null;
+    expect(hit).toMatchObject({ kind: 'contact', entityId: '33721' });
+    expect(hit?.bearingDeg).toBeCloseTo(90, 3);
+    expect(hit?.distance).toBeCloseTo(50, 3);
   });
 });
 

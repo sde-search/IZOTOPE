@@ -86,16 +86,16 @@ public static class AiEndpoints
             if (errors.Count > 0)
                 return Results.BadRequest(new { error = errors[0], errors });
 
+            var state = AiEndpointRules.LoadState(entity!, codec);
             if (normalized != null)
             {
                 var (resolvedProgram, resolveError) = await AiEndpointRules.ResolveFlyToStepsAsync(
-                    normalized, player, world, discoveryRepo, codec, ct);
+                    normalized, state.Program, player, world, discoveryRepo, codec, ct);
                 if (resolveError != null)
                     return Results.BadRequest(new { error = resolveError, errors = new[] { resolveError } });
                 normalized = resolvedProgram;
             }
 
-            var state = AiEndpointRules.LoadState(entity!, codec);
             state.Program = normalized;
             state.Enabled = req.Enabled ?? state.Enabled;
             state.StepIndex = 0;

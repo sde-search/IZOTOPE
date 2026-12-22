@@ -1,5 +1,6 @@
 using System.Globalization;
 using Izotope.Core.Simulation;
+using Izotope.Core.Storage;
 using Izotope.Infrastructure.Postgres;
 using Izotope.Server.Realtime;
 
@@ -9,6 +10,7 @@ internal static partial class PolarRadarContacts
 {
     private static async Task AddMotionAsync(
         List<PolarContactDto> result,
+        IReadOnlyDictionary<long, (long VxMicroPerSec, long VyMicroPerSec)> ownVelocities,
         WorldRepository? world,
         long observerX,
         long observerY,
@@ -28,9 +30,11 @@ internal static partial class PolarRadarContacts
         if (ids.Count == 0)
             return;
 
-        var entities = new Dictionary<long, Izotope.Core.Storage.WorldEntityRecord>();
-        foreach (var entity in await world.GetEntitiesWithSlotsByIdsAsync(ids, ct))
+        var entities = new Dictionary<long, WorldEntityRecord>();
+        foreach (var entity in await world.GetMotionRowsByIdsAsync(ids, ct))
             entities[entity.Id] = entity;
+        var velocities = await RadarMotionResolver.ResolveManyAsync(
+            world, entities, ownVelocities, simSeconds, ct);
 
         var observerMoving = observerVelocity.VxMicroPerSec != 0 || observerVelocity.VyMicroPerSec != 0;
         for (var i = 0; i < result.Count; i++)
@@ -44,12 +48,11 @@ internal static partial class PolarRadarContacts
                 || !entities.TryGetValue(id, out var entity))
                 continue;
 
-            var targetVelocity = (VxMicroPerSec: 0L, VyMicroPerSec: 0L);
+            var targetVelocity = velocities.GetValueOrDefault(id);
             long? orbitRadius = null;
             long? orbitPeriodSeconds = null;
             if (OrbitStateJson.TryRead(entity.State, out var orbit) && orbit != null)
             {
-                targetVelocity = PolarMotionMath.OrbitVelocity(orbit, simSeconds);
                 orbitRadius = orbit.Radius;
                 orbitPeriodSeconds = (long)orbit.PeriodTurns * OrbitMath.SecondsPerGameHour;
             }
@@ -72,5 +75,4 @@ internal static partial class PolarRadarContacts
             };
         }
     }
-
 }
