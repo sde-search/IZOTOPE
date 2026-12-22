@@ -53,13 +53,20 @@ export function ScanResultsWindow() {
   const pendingEchoes = Number(wave?.pendingEchoes ?? scopedSession?.pendingEchoes ?? 0);
   const sectorStart = scopedSession?.angleStart ?? wave?.angleStart ?? null;
   const sectorEnd = scopedSession?.angleEnd ?? wave?.angleEnd ?? null;
+  const waveKind = scopedSession?.kind ?? wave?.kind ?? radar?.activeScan?.kind ?? null;
+  const interstellarMode = waveKind === 'interstellar_scan';
+  const modeBadge = (
+    <span className={`scan-result-mode ${interstellarMode ? 'interstellar' : ''}`}>
+      {interstellarMode ? 'МЕЖЗВЁЗДНЫЙ' : 'СИСТЕМНЫЙ'}
+    </span>
+  );
 
   return (
     <div className="scan-results">
       <div className={`scan-results-status ${active ? 'active' : scopedSession ? 'done' : 'idle'}`}>
         {active ? (
           <>
-            <div className="scan-results-title">Идёт сканирование</div>
+            <div className="scan-results-title">Идёт сканирование {modeBadge}</div>
             {showProgress && (
               <>
                 <div className="scan-results-bar" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
@@ -79,7 +86,7 @@ export function ScanResultsWindow() {
           </>
         ) : scopedSession ? (
           <>
-            <div className="scan-results-title">Сканирование завершено · найдено {results.length} объектов</div>
+            <div className="scan-results-title">Сканирование завершено · найдено {results.length} объектов {modeBadge}</div>
             <div className="scan-results-meta">
               <span>волна #{scopedSession.waveId ?? '—'}</span>
               {scopedSession.fuelSpent != null && (
@@ -153,6 +160,11 @@ export function ScanResultsWindow() {
                     <span>дистанция {Math.round(result.distance)} ед.</span>
                     <span>{detectedTime(result.detectedAtUtc)}</span>
                   </div>
+                  {interstellarMode && result.signatureClass === 'Star' && (
+                    <div className="scan-result-unscanned">
+                      Звезда · состав не разведан (unscanned) · нужен системный скан
+                    </div>
+                  )}
                 </div>
               </div>
             );

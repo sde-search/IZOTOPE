@@ -581,4 +581,67 @@ describe('ScannerPanel cargo Protium 101 and active scan', () => {
     expect(openBtn).not.toBeNull();
     await act(async () => { useAppStore.setState(before); });
   });
+
+  it('interstellar band shows scan range and x2 price, and blocks unavailable or in-transit pulses', async () => {
+    const before = useAppStore.getState();
+    const pulseCalls: unknown[][] = [];
+    const interstellar = {
+      available: true, reason: null, requiresIdle: true, baseRange360: 400000, maxBeamRange: 2500000,
+      waveSpeedUnitsPerSec: 30000, pulseSubstanceId: 101, pulseCost: '200', pulseCostMultiplier: 2,
+      availableProtium: '500', resourceSource: 'cargo',
+    };
+    useAppStore.setState({
+      selectedEntityId: '33720',
+      radar: withScannerSnapshot({ scanner: { ...snapshot.scanner!, interstellar } }),
+      pending: [],
+      scanSession: null,
+      timeOffsetMs: 0,
+      scannerBand: 'system',
+      scannerSectorWidthDeg: 360,
+      scannerAimDeg: 0,
+      substancesById: substances,
+      sendPulse: async (...args: unknown[]) => { pulseCalls.push(args); return null; },
+    });
+    await act(async () => root!.render(<ScannerPanel />));
+    const interButton = Array.from(container!.querySelectorAll<HTMLButtonElement>('.scanner-band-toggle button'))
+      .find((item) => item.textContent?.includes('МЕЖЗВЁЗДНЫЙ'))!;
+    await act(async () => { interButton.click(); });
+    expect(useAppStore.getState().scannerBand).toBe('interstellar');
+    const text = container!.textContent ?? '';
+    expect(text).toContain('МЕЖЗВЁЗДНЫЙ · Круг 360° → дальность 400 000 ед.');
+    expect(text).toContain('скорость 30 000 ед./с · ×2');
+    expect(text).toContain('Цена межзвёздного импульса (×2): 200');
+    expect(text).toContain('Protium');
+    let button = container!.querySelector<HTMLButtonElement>('button.scanner-fire-btn')!;
+    expect(button.textContent).toContain('МЕЖЗВЁЗДНЫЙ 360°');
+    expect(button.disabled).toBe(false);
+    await act(async () => { button.click(); });
+    expect(pulseCalls).toHaveLength(1);
+    expect(pulseCalls[0]).toEqual([0, 360]);
+
+    await act(async () => {
+      useAppStore.setState({
+        radar: withScannerSnapshot({ scanner: { ...snapshot.scanner!, interstellar: { ...interstellar, available: false, reason: 'no_useful_mass', baseRange360: 0, maxBeamRange: 0 } } }),
+      });
+    });
+    button = container!.querySelector<HTMLButtonElement>('button.scanner-fire-btn')!;
+    expect(button.disabled).toBe(true);
+    expect(container!.querySelector('.scanner-warning')?.textContent).toContain('нулевая полезная масса свойства scan');
+
+    await act(async () => {
+      const base = useAppStore.getState().radar!;
+      useAppStore.setState({
+        radar: {
+          ...base,
+          scanner: { ...base.scanner!, interstellar },
+          observer: { ...base.observer, inTransit: true },
+        },
+      });
+    });
+    button = container!.querySelector<HTMLButtonElement>('button.scanner-fire-btn')!;
+    expect(button.disabled).toBe(true);
+    expect(container!.querySelector('.scanner-warning')?.textContent).toContain('только на стоянке');
+
+    await act(async () => { useAppStore.setState(before); });
+  });
 });

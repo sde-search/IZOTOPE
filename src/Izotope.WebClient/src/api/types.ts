@@ -190,7 +190,7 @@ export interface RadarDiscoveryItem {
   hasRings?: boolean;
   discoveredAtUtc?: string | null;
   lastScannedAtUtc?: string | null;
-  totalMass: string;
+  totalMass: string | null;
   tiers: number[];
   composition: RadarContactSubstance[];
   compositionSource: string;
@@ -213,7 +213,8 @@ export interface RadarContactDetails {
   discoveredAtUtc?: string | null;
   bearingDeg: number;
   distance: number;
-  totalMass: string;
+  totalMass: string | null;
+  compositionSource?: string;
   blueprintCode?: string | null;
   extractable: boolean;
   tiers: number[];

@@ -93,6 +93,26 @@ describe('ScanResultsWindow', () => {
     expect(container!.textContent).toContain('Сейчас нет активного сканирования');
   });
 
+  it('shows interstellar mode badge and unscanned star note in results', async () => {
+    useAppStore.setState({
+      selectedEntityId: '33720',
+      radar: baseSnapshot(),
+      scanSession: session(
+        [{
+          echoId: 7, waveId: 12, entityId: '40050', glyph: 'g-star', signatureClass: 'Star',
+          discoveryStatus: 'new', charted: true, bearingDeg: 10, distance: 400000,
+          detectedAtUtc: '2026-01-01T00:00:05Z', expiresAtUtc: '2026-01-01T00:10:00Z',
+        }],
+        { kind: 'interstellar_scan', waveId: 12 },
+      ),
+    });
+    await act(async () => root!.render(<ScanResultsWindow />));
+    const text = container!.textContent ?? '';
+    expect(container!.querySelector('.scan-result-mode.interstellar')?.textContent).toBe('МЕЖЗВЁЗДНЫЙ');
+    expect(text).toContain('Звезда · состав не разведан (unscanned)');
+    expect(text).toContain('нужен системный скан');
+  });
+
   it('shows completion summary and classified result rows with target opening', async () => {
     useAppStore.setState({
       selectedEntityId: '33720',

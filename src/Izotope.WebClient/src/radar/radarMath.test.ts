@@ -6,6 +6,7 @@ import {
   computeWaveRadius,
   echoAlpha,
   hoursFromDrag,
+  interstellarBeamRange,
   normalizeDeg,
   sectorFromAim,
   sectorWidth,
@@ -77,6 +78,18 @@ describe('radarMath', () => {
     expect(beamRange(1000, 360, 0, 36000)).toBe(0);
     // Краевой случай зеркалит серверный Math.Max(1, raw).
     expect(beamRange(1, 360, 1, 0)).toBe(1);
+  });
+
+  it('computes interstellar sqrt-focus beam range and caps it', () => {
+    expect(interstellarBeamRange(400000, 360, 2500000)).toBe(400000);
+    expect(interstellarBeamRange(400000, 120, 2500000)).toBe(692000);
+    expect(interstellarBeamRange(400000, 45, 2500000)).toBe(1128000);
+    expect(interstellarBeamRange(400000, 15, 2500000)).toBe(1956000);
+    expect(interstellarBeamRange(400000, 10, 2500000)).toBe(2400000);
+    expect(interstellarBeamRange(400000, 1, 2500000)).toBe(2500000);
+    expect(interstellarBeamRange(0, 360, 2500000)).toBe(0);
+    expect(interstellarBeamRange(400000, 360, 0)).toBe(0);
+    expect(interstellarBeamRange(800000, 360, 4000000)).toBe(800000);
   });
 
   it('builds aimed sector from width', () => {

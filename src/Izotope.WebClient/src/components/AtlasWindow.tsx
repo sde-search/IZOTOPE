@@ -223,6 +223,7 @@ export function AtlasWindow() {
                 const etaSeconds = computeEtaSeconds(BigInt(Math.max(0, Math.round(distance))), observer?.maxSpeed ?? 0);
                 const fuelPlan = planFlightFuel(fuel, etaSeconds);
                 const composition = Array.isArray(item.composition) ? item.composition : [];
+                const unscanned = item.compositionSource === 'unscanned';
                 const expandedRow = Boolean(expanded[key]);
                 const visibleComposition = expandedRow ? composition : composition.slice(0, 3);
                 const hiddenCount = Math.max(0, composition.length - 3);
@@ -277,36 +278,47 @@ export function AtlasWindow() {
                     </td>
                     <td>
                       <div className="atlas-comp">
-                        <div className="atlas-comp-chips">
-                          {composition.length === 0 ? (
-                            <span className="atlas-comp-empty">—</span>
-                          ) : visibleComposition.map((row, rowIndex) => {
-                            const sid = row?.substanceId ?? '';
-                            return (
+                        {unscanned ? (
+                          <div className="atlas-composition-unscanned">
+                            <span className="atlas-unscanned-title">
+                              {typeLabel(item.kind)} · состав не разведан (unscanned)
+                            </span>
+                            <span className="atlas-unscanned-note">нужен системный скан</span>
+                          </div>
+                        ) : (
+                          <>
+                            <div className="atlas-comp-chips">
+                              {composition.length === 0 ? (
+                                <span className="atlas-comp-empty">—</span>
+                              ) : visibleComposition.map((row, rowIndex) => {
+                                const sid = row?.substanceId ?? '';
+                                return (
+                                  <span
+                                    className="atlas-comp-chip"
+                                    key={`${sid}-${rowIndex}`}
+                                    title={row?.amount ? formatExact(row.amount) : undefined}
+                                  >
+                                    <img className="inline-icon pixelated" src={substanceIconUrl(sid)} width={16} height={16} alt="" />
+                                    <SubstanceName ledgerId={sid} fallbackName={row?.name ?? ''} />
+                                    <b className="mono">{formatSharePercent(row?.sharePermille ?? 0)}</b>
+                                  </span>
+                                );
+                              })}
+                              {hiddenCount > 0 && (
+                                <button
+                                  type="button"
+                                  className="atlas-comp-more"
+                                  onClick={() => toggleExpanded(key)}
+                                >{expandedRow ? 'Свернуть' : `+${hiddenCount}`}</button>
+                              )}
+                            </div>
+                            {item.compositionSource === 'currentFallback' && (
                               <span
-                                className="atlas-comp-chip"
-                                key={`${sid}-${rowIndex}`}
-                                title={row?.amount ? formatExact(row.amount) : undefined}
-                              >
-                                <img className="inline-icon pixelated" src={substanceIconUrl(sid)} width={16} height={16} alt="" />
-                                <SubstanceName ledgerId={sid} fallbackName={row?.name ?? ''} />
-                                <b className="mono">{formatSharePercent(row?.sharePermille ?? 0)}</b>
-                              </span>
-                            );
-                          })}
-                          {hiddenCount > 0 && (
-                            <button
-                              type="button"
-                              className="atlas-comp-more"
-                              onClick={() => toggleExpanded(key)}
-                            >{expandedRow ? 'Свернуть' : `+${hiddenCount}`}</button>
-                          )}
-                        </div>
-                        {item.compositionSource === 'currentFallback' && (
-                          <span
-                            className="atlas-composition-fallback"
-                            title="состав из текущих слотов, снимок скана отсутствует"
-                          >текущий</span>
+                                className="atlas-composition-fallback"
+                                title="состав из текущих слотов, снимок скана отсутствует"
+                              >текущий</span>
+                            )}
+                          </>
                         )}
                       </div>
                     </td>

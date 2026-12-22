@@ -181,6 +181,26 @@ describe('RadarTargetCard', () => {
     expect(onCourse).not.toHaveBeenCalled();
   });
 
+  it('shows unscanned star composition until a system scan reveals it', async () => {
+    await renderCard({
+      entityId: '41', glyph: FULL, kind: 'Star', name: 'Звезда-41', source: 'charted',
+      bearingDeg: 0, distance: 50000, totalMass: null, compositionSource: 'unscanned',
+      extractable: false, tiers: [], composition: [], properties: [],
+      navigation: null, fuel: null, cargo: null,
+    });
+    const meta = container!.querySelector('.target-meta')?.textContent ?? '';
+    expect(meta).toContain('Масса');
+    expect(meta).toContain('не разведан');
+    const heads = Array.from(container!.querySelectorAll<HTMLButtonElement>('.target-spoiler-head'));
+    const compositionHead = heads[heads.length - 1];
+    expect(compositionHead.textContent).toContain('СОСТАВ');
+    expect(compositionHead.textContent).toContain('Звезда · не разведан');
+    await act(async () => { compositionHead.click(); });
+    const body = container!.querySelector('.target-spoiler-body.target-composition')?.textContent ?? '';
+    expect(body).toContain('Звезда · состав не разведан (unscanned)');
+    expect(body).toContain('нужен системный скан');
+  });
+
   it('does not show flight block for a charted planet', async () => {
     await renderCard({
       entityId: '40', glyph: FULL, kind: 'RockyPlanet', name: 'Планета-40', source: 'charted',

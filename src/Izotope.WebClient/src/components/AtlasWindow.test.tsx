@@ -223,6 +223,22 @@ describe('AtlasWindow', () => {
     expect(starRow.querySelector('.glyph-tag')?.textContent).toBe(shortGlyph(GLYPH_A));
   });
 
+  it('shows unscanned composition for an interstellar-discovered star until system scan', async () => {
+    const star = makeItem(
+      { entityId: '40003', name: 'Unscanned-3', kind: 'Star', glyph: GLYPH_B },
+      { totalMass: null, tiers: [], composition: [], compositionSource: 'unscanned' },
+    );
+    useAppStore.setState({ discoveries: [star] });
+    await act(async () => { root!.render(<AtlasWindow />); });
+    await act(async () => { await Promise.resolve(); });
+    const row = rowByName('Unscanned-3');
+    expect(row.querySelector('.atlas-unscanned-title')?.textContent)
+      .toBe('Звезда · состав не разведан (unscanned)');
+    expect(row.querySelector('.atlas-unscanned-note')?.textContent).toBe('нужен системный скан');
+    expect(row.querySelector('.atlas-composition-fallback')).toBeNull();
+    expect(row.querySelectorAll('.atlas-comp-chip')).toHaveLength(0);
+  });
+
   it('filters by search and type, counts results and sorts by distance, name and date', async () => {
     const items = [
       makeItem(

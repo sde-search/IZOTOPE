@@ -85,6 +85,8 @@ export function RadarTargetCard({ target, observer, fuel, busy = false, onCourse
   const navigation = details?.navigation ?? null;
   const fuelBlock = details?.fuel ?? null;
   const cargoBlock = details?.cargo ?? null;
+  const unscannedComposition = Boolean(details)
+    && (details?.compositionSource === 'unscanned' || details?.totalMass == null);
 
   const targetEtaSeconds = useMemo(() => {
     if (!navigation?.inTransit || !navigation.estimatedArrivalUtc) return null;
@@ -227,7 +229,11 @@ export function RadarTargetCard({ target, observer, fuel, busy = false, onCourse
           <>
             <div className="kv-row">
               <span>Масса</span>
-              <b title={formatExact(details.totalMass)}>{formatUInt128(details.totalMass)}</b>
+              {details.totalMass == null ? (
+                <b title="состав не разведан — нужен системный скан">не разведан</b>
+              ) : (
+                <b title={formatExact(details.totalMass)}>{formatUInt128(details.totalMass)}</b>
+              )}
             </div>
             {details.blueprintCode && (
               <div className="kv-row"><span>Чертёж</span><b className="mono">{details.blueprintCode}</b></div>
@@ -319,7 +325,7 @@ export function RadarTargetCard({ target, observer, fuel, busy = false, onCourse
         </section>
       )}
 
-      {details && composition.length > 0 && (
+      {details && (composition.length > 0 || unscannedComposition) && (
         <section className="target-spoiler">
           <button
             type="button"
@@ -328,10 +334,20 @@ export function RadarTargetCard({ target, observer, fuel, busy = false, onCourse
             onClick={() => toggle('composition')}
           >
             <span>{open.composition ? '▾' : '▸'} СОСТАВ</span>
+            {unscannedComposition && (
+              <span className="target-spoiler-summary">
+                {kindLabel === 'Star' ? 'Звезда' : kindLabel} · не разведан
+              </span>
+            )}
           </button>
           {open.composition && (
             <div className="target-spoiler-body target-composition">
-              {composition.map((row) => (
+              {unscannedComposition && composition.length === 0 ? (
+                <div className="target-unscanned">
+                  <b>{kindLabel === 'Star' ? 'Звезда' : kindLabel} · состав не разведан (unscanned)</b>
+                  <span className="hint">Нужен системный скан (обычный импульс сканера)</span>
+                </div>
+              ) : composition.map((row) => (
                 <div className="target-comp-row" key={row.substanceId}>
                   <div className="target-comp-line">
                     <img className="inline-icon pixelated" src={substanceIconUrl(row.substanceId)} width={18} height={18} alt="" />
