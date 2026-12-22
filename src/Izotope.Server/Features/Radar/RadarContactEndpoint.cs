@@ -119,6 +119,9 @@ public static class RadarContactEndpoint
                 target, navRepo, codec, shipStats, fuelProfile, ledger, propertyStore, antennaRepo, ct, world);
             cargo = containerBlocks.Cargo;
         }
+        var orbit = source == "charted" && MiningMath.IsPlanet(target.TemplateName)
+            ? OrbitInfoDto.TryCreate(target.State)
+            : null;
         var containerDto = isPublicContainer
             ? new RadarContactContainerDto
             {
@@ -152,6 +155,7 @@ public static class RadarContactEndpoint
             MountedOnName = mountedOnName,
             MountedModules = mountedModules,
             Container = containerDto,
+            Orbit = orbit,
         });
     }
 

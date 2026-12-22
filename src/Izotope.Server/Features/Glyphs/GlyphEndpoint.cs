@@ -110,6 +110,7 @@ public static class GlyphEndpoint
             INotificationService notifications,
             IRealtimeBuffer realtime,
             ActiveEntityTracker? tracker,
+            PlayerDiscoveryRepository discoveryRepo,
             CancellationToken ct) =>
         {
             if (http.Items["Player"] is not AuthenticatedPlayer player)
@@ -136,15 +137,50 @@ public static class GlyphEndpoint
             if (statusRow.Mode != "idle")
                 return Remember(memory, idem, 409, new { error = "Корабль уже в пути, смена курса невозможна" });
 
-            if (!codec.TryDecode(req.Glyph, out var goalX, out var goalY))
-                return Remember(memory, idem, 400, new { error = "Глиф не читается" });
+            long goalX;
+            long goalY;
+            long? targetEntityId = null;
+            if (!string.IsNullOrWhiteSpace(req.TargetEntityId))
+            {
+                if (!OwnedEntityRules.TryParseEntityId(req.TargetEntityId, out var parsedTarget))
+                    return Remember(memory, idem, 400, new { error = "targetEntityId: нужен EntityId строкой." });
+                var targetEntity = await world.GetEntityWithSlotsAsync(parsedTarget, ct);
+                if (targetEntity == null)
+                    return Remember(memory, idem, 404, new { error = "Цель не найдена" });
+                var ownTarget = parsedTarget == player.ShipEntityId
+                    || targetEntity.ControllerPlayerId == player.PlayerId;
+                if (!ownTarget && await discoveryRepo.GetAsync(player.PlayerId, parsedTarget, ct) == null)
+                    return Remember(memory, idem, 403, new { error = "Цель не открыта игроком" });
+                goalX = targetEntity.X;
+                goalY = targetEntity.Y;
+                targetEntityId = parsedTarget;
+            }
+            else
+            {
+                if (!codec.TryDecode(req.Glyph, out goalX, out goalY))
+                    return Remember(memory, idem, 400, new { error = "Глиф не читается" });
+                // Совместимость: если глиф соответствует единственной открытой орбитальной планете — включаем сопровождение.
+                var discovered = await discoveryRepo.GetForPlayerAsync(player.PlayerId, ct);
+                var matching = discovered.Where(record =>
+                    string.Equals(record.TargetGlyph?.Trim(), req.Glyph?.Trim(), StringComparison.Ordinal)).ToList();
+                if (matching.Count == 1)
+                {
+                    var cand = await world.GetEntityWithSlotsAsync(matching[0].EntityId, ct);
+                    if (cand != null && OrbitStateJson.TryRead(cand.State, out var candOrbit) && candOrbit != null)
+                    {
+                        targetEntityId = cand.Id;
+                        goalX = cand.X;
+                        goalY = cand.Y;
+                    }
+                }
+            }
 
             if (goalX == statusRow.X && goalY == statusRow.Y)
                 return Remember(memory, idem, 400, new { error = "Цель совпадает с текущей позицией" });
 
             var courseStats = await shipStats.GetShipStatsAsync(shipId, ct);
             var speed = Math.Max(1L, courseStats.MaxSpeed);
-            await navRepo.SetCourseAsync(shipId, goalX, goalY, speed);
+            await navRepo.SetCourseAsync(shipId, goalX, goalY, speed, targetEntityId);
             tracker?.Add(shipId, ActiveFlags.InTransit);
 
             var turn = await turnRepo.GetCurrentTurnAsync();
@@ -174,7 +210,13 @@ public static class GlyphEndpoint
                         shipId, "receive", turn + 1, turn));
             }
 
-            return Remember(memory, idem, 200, new { message = "Курс проложен", glyph = toGlyph, speed });
+            return Remember(memory, idem, 200, new
+            {
+                message = "Курс проложен",
+                glyph = toGlyph,
+                speed,
+                targetEntityId = targetEntityId?.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            });
         });
 
         app.MapPost("/api/glyphs/heading", async (

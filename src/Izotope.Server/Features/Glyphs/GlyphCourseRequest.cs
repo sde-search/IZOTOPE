@@ -5,4 +5,5 @@ public sealed class GlyphCourseRequest
 {
     public string Glyph { get; init; } = "";
     public string? EntityId { get; init; }
+    public string? TargetEntityId { get; init; }
 }

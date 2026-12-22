@@ -1,5 +1,6 @@
 using System.Globalization;
 using Izotope.Core.Constants;
+using Izotope.Core.Mechanics;
 using Izotope.Core.Icons;
 using Izotope.Core.Simulation;
 using Izotope.Infrastructure.Glyphs;
@@ -143,15 +144,27 @@ internal static partial class PolarRadarContacts
         var names = world == null
             ? new Dictionary<long, string>()
             : await world.GetDisplayNamesByIdsAsync(discovered.Select(r => r.EntityId).ToList(), ct);
+        var liveEntities = world == null || discovered.Count == 0
+            ? []
+            : await world.GetEntitiesWithSlotsByIdsAsync(discovered.Select(r => r.EntityId).ToList(), ct);
+        var liveById = liveEntities.ToDictionary(entity => entity.Id);
         foreach (var record in discovered)
         {
             if (!seen.Add(record.EntityId))
                 continue;
-            var (bearing, distance) = PolarProjection.Compute(x, y, record.TargetX, record.TargetY);
-            var glyph = string.IsNullOrWhiteSpace(record.TargetGlyph)
-                ? codec.EncodeStable(record.TargetX, record.TargetY)
-                : record.TargetGlyph;
+            liveById.TryGetValue(record.EntityId, out var live);
+            var tx = live?.X ?? record.TargetX;
+            var ty = live?.Y ?? record.TargetY;
+            var (bearing, distance) = PolarProjection.Compute(x, y, tx, ty);
+            var glyph = live != null
+                ? codec.EncodeStable(tx, ty)
+                : (string.IsNullOrWhiteSpace(record.TargetGlyph)
+                    ? codec.EncodeStable(tx, ty)
+                    : record.TargetGlyph);
             var visual = VisualFor(record.EntityKind, record.EntityId);
+            var orbit = live != null && MiningMath.IsPlanet(live.TemplateName)
+                ? OrbitInfoDto.TryCreate(live.State)
+                : null;
             result.Add(new PolarContactDto
             {
                 EntityId = record.EntityId.ToString(CultureInfo.InvariantCulture),
@@ -165,6 +178,7 @@ internal static partial class PolarRadarContacts
                 PrimaryColor = visual.PrimaryHex,
                 AccentColor = visual.AccentHex,
                 HasRings = visual.HasRings,
+                Orbit = orbit,
             });
         }
     }

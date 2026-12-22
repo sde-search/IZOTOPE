@@ -150,6 +150,15 @@ public sealed class OrbitalMotionPhase : IServerTurnPhase
                 _grid.Upsert(id, x, y, templates.GetValueOrDefault(id, "Entity"));
         }
 
+        if (_nav != null)
+        {
+            var planetPositions = moves
+                .Where(move => planetIds.Contains(move.Id))
+                .ToDictionary(move => move.Id, move => (move.X, move.Y));
+            if (planetPositions.Count > 0)
+                await _nav.RetargetCoursesAsync(planetPositions, ct);
+        }
+
         // Смонтированные модули летят синхронно со своими кораблями-носителями.
         foreach (var (id, x, y) in moves)
         {

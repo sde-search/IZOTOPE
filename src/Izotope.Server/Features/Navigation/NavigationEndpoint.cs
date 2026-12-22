@@ -83,9 +83,18 @@ public static class NavigationEndpoint
                 estimatedTicks = sp > 0 ? (remainingDist + sp - 1) / sp : 0;
             }
 
+            var targetEntityId = status.TargetEntityId;
+            string? targetName = null;
+            if (targetEntityId.HasValue)
+            {
+                var names = await world.GetDisplayNamesByIdsAsync([targetEntityId.Value], ct);
+                names.TryGetValue(targetEntityId.Value, out targetName);
+            }
             var isAdmin = AdminKeyGuard.IsAuthorized(http.Request);
             return Results.Ok(new NavigationStatusResponse
             {
+                TargetEntityId = targetEntityId?.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                TargetName = string.IsNullOrWhiteSpace(targetName) ? null : targetName,
                 ShipEntityId = new EntityId((ulong)shipId),
                 CurrentGlyph = codec.EncodeStable(x, y),
                 CurrentX = isAdmin ? x : null,

@@ -11,6 +11,9 @@ public sealed record PolarRadarSnapshotDto
     [JsonPropertyName("currentTurn")]
     public long CurrentTurn { get; init; }
 
+    [JsonPropertyName("simSeconds")]
+    public long SimSeconds { get; init; }
+
     [JsonPropertyName("nextTickUtc")]
     public DateTimeOffset? NextTickUtc { get; init; }
 
@@ -64,6 +67,14 @@ public sealed record PolarObserverDto
     [JsonPropertyName("targetGlyph")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? TargetGlyph { get; init; }
+
+    [JsonPropertyName("targetEntityId")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? TargetEntityId { get; init; }
+
+    [JsonPropertyName("targetName")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? TargetName { get; init; }
 
     [JsonPropertyName("headingDeg")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -171,6 +182,11 @@ public sealed record PolarContactDto
     [JsonPropertyName("speed")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public long? Speed { get; init; }
+
+    /// <summary>Параметры орбиты только для открытой charted-планеты; иначе null/не сериализуется.</summary>
+    [JsonPropertyName("orbit")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public OrbitInfoDto? Orbit { get; init; }
 }
 
 public sealed record PolarWaveDto

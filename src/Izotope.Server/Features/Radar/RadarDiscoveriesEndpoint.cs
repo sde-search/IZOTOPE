@@ -1,6 +1,7 @@
 using System.Globalization;
 using Izotope.Core.Constants;
 using Izotope.Core.Icons;
+using Izotope.Core.Mechanics;
 using Izotope.Core.Storage;
 using Izotope.Infrastructure.Glyphs;
 using Izotope.Infrastructure.Postgres;
@@ -84,9 +85,14 @@ public static class RadarDiscoveriesEndpoint
             var ty = entity?.Y ?? record.TargetY;
             var (bearing, distance) = PolarProjection.Compute(ox, oy, tx, ty);
 
-            var glyph = string.IsNullOrWhiteSpace(record.TargetGlyph)
+            var glyph = entity != null
                 ? codec.EncodeStable(tx, ty)
-                : record.TargetGlyph;
+                : (string.IsNullOrWhiteSpace(record.TargetGlyph)
+                    ? codec.EncodeStable(tx, ty)
+                    : record.TargetGlyph);
+            var orbit = entity != null && MiningMath.IsPlanet(entity.TemplateName)
+                ? OrbitInfoDto.TryCreate(entity.State)
+                : null;
             var kind = string.IsNullOrWhiteSpace(record.EntityKind)
                 ? entity?.TemplateName ?? "unknown"
                 : record.EntityKind;
@@ -116,6 +122,7 @@ public static class RadarDiscoveriesEndpoint
                 CompositionSource = compositionSource,
                 SystemEntityId = systemEntityId,
                 SystemName = systemName,
+                Orbit = orbit,
             });
         }
 

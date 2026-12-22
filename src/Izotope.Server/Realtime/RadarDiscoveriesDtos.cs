@@ -69,6 +69,10 @@ public sealed record RadarDiscoveryDto
 
     [JsonPropertyName("systemName")]
     public string? SystemName { get; init; }
+
+    [JsonPropertyName("orbit")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public OrbitInfoDto? Orbit { get; init; }
 }
 
 /// <summary>Снимок состава, сохраняемый в player_discovered_entities.composition_snapshot_json.</summary>

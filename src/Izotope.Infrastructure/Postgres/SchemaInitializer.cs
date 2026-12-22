@@ -103,6 +103,7 @@ public sealed class SchemaInitializer
             ALTER TABLE ship_navigation ADD COLUMN IF NOT EXISTS heading_deg INT NULL;
             ALTER TABLE ship_navigation ADD COLUMN IF NOT EXISTS remaining_hours BIGINT NULL;
             ALTER TABLE ship_navigation ADD COLUMN IF NOT EXISTS remaining_seconds BIGINT NULL;
+            ALTER TABLE ship_navigation ADD COLUMN IF NOT EXISTS target_entity_id BIGINT NULL;
 
             CREATE TABLE IF NOT EXISTS explored_sectors (
                 x                   BIGINT      NOT NULL,

@@ -16,7 +16,7 @@ public sealed partial class WorldRepository
             SELECT id, template_name, x, y, parent_entity_id, COALESCE(state, '{}'::jsonb)::text
             FROM world_entities
             WHERE (state ? 'orbit' OR state ? 'anchor' OR template_name = 'Star')
-              AND template_name <> 'ShipModule'
+              AND NOT (template_name = 'ShipModule' AND parent_entity_id IS NOT NULL)
             ORDER BY id
             """;
 
@@ -145,8 +145,12 @@ public sealed partial class WorldRepository
         long entityId, long x, long y, CancellationToken ct = default)
     {
         var nearby = await FindNearbyAsync(x, y, 64, 16, ct);
+        const long radius = 64;
+        var maxDistSq = (UInt128)radius * radius;
         var planet = nearby.FirstOrDefault(candidate =>
-            candidate.Id != entityId && Izotope.Core.Mechanics.MiningMath.IsPlanet(candidate.TemplateName));
+            candidate.Id != entityId
+            && Izotope.Core.Mechanics.MiningMath.IsPlanet(candidate.TemplateName)
+            && WaveGeometry.DistSq(candidate.X, candidate.Y, x, y) <= maxDistSq);
         if (planet == null)
             return null;
         var anchor = new AnchorSpec(planet.Id, x - planet.X, y - planet.Y);

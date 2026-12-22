@@ -84,6 +84,11 @@ public sealed record RadarContactDetailsDto
     [JsonPropertyName("container")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public RadarContactContainerDto? Container { get; init; }
+
+    /// <summary>Орбита открытой charted-планеты; иначе null/не сериализуется.</summary>
+    [JsonPropertyName("orbit")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public OrbitInfoDto? Orbit { get; init; }
 }
 
 /// <summary>Строка состава в карточке открытой цели.</summary>

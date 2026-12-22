@@ -28,6 +28,14 @@ public sealed class NavigationStatusResponse
     [JsonPropertyName("isInTransit")]
     public bool IsInTransit { get; init; }
 
+    [JsonPropertyName("targetEntityId")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? TargetEntityId { get; init; }
+
+    [JsonPropertyName("targetName")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? TargetName { get; init; }
+
     [JsonPropertyName("targetGlyph")]
     public string? TargetGlyph { get; init; }
 

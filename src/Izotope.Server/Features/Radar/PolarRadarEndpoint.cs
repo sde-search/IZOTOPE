@@ -62,6 +62,7 @@ public static partial class PolarRadarEndpoint
         var shipId = entity!.Id;
         var serverUtc = DateTimeOffset.UtcNow;
         var turn = await turnRepo.GetCurrentTurnAsync(ct);
+        var simSeconds = await turnRepo.GetSimSecondsAsync(ct);
         var nextTickUtc = await turnRepo.GetNextTickUtcAsync(ct);
         var status = await navRepo.GetFullStatusAsync(shipId, ct);
         var x = status?.X ?? entity.X;
@@ -89,6 +90,12 @@ public static partial class PolarRadarEndpoint
                 0L,
                 999L)
             : 0;
+        string? targetName = null;
+        if (status?.TargetEntityId is long targetEntityId)
+        {
+            var names = await world.GetDisplayNamesByIdsAsync([targetEntityId], ct);
+            names.TryGetValue(targetEntityId, out targetName);
+        }
         var observer = new PolarObserverDto
         {
             EntityId = shipId.ToString(CultureInfo.InvariantCulture),
@@ -99,6 +106,8 @@ public static partial class PolarRadarEndpoint
             IsDrifting = isDrifting,
             CourseMode = mode,
             TargetGlyph = targetGlyph,
+            TargetEntityId = status?.TargetEntityId?.ToString(CultureInfo.InvariantCulture),
+            TargetName = string.IsNullOrWhiteSpace(targetName) ? null : targetName,
             HeadingDeg = ResolveHeadingDeg(status, x, y),
             Speed = inTransit ? maxSpeed : 0,
             MaxSpeed = maxSpeed,
@@ -142,6 +151,7 @@ public static partial class PolarRadarEndpoint
         {
             ServerUtc = serverUtc,
             CurrentTurn = turn,
+            SimSeconds = simSeconds,
             NextTickUtc = nextTickUtc,
             TickIntervalSeconds = timing.TickIntervalSeconds,
             Observer = observer,
