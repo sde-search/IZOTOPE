@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api/endpoints';
 import type {
-  BlueprintCatalogItem, ConstructionPlan, ConstructionStatus,
+  BlueprintCatalogItem, ConstructionPlan, ConstructionStatus, ConstructionStatusOrder,
 } from '../api/types';
 import { useAppStore } from '../store';
 import { useAnimatedBigInt } from '../hooks/useAnimatedBigInt';
-import { formatDuration, formatExact, formatUInt128, parseBigInt } from '../realtime/bigint';
+import { formatExact, formatUInt128, parseBigInt } from '../realtime/bigint';
+import { constructionRemainingSeconds, formatCompactDuration } from '../utils/craftTimeMath';
 import { entityIconUrl, substanceIconUrl } from '../api/icons';
 import { SubstanceName } from './SubstanceName';
 
@@ -15,15 +16,16 @@ function tickSeconds(unit: string): number {
   return unit === 'day' ? 86_400 : 3600;
 }
 
-function countdown(remainingTicks: string, unit: string, fetchedAt: number): string {
-  if (!remainingTicks) return '—';
-  const ticks = parseBigInt(remainingTicks);
-  if (ticks <= 0n) return '0 с';
-  const total = ticks * BigInt(tickSeconds(unit));
+function countdown(order: ConstructionStatusOrder, unit: string, fetchedAt: number): string {
+  const rawSeconds = order.remainingSeconds;
+  const total = rawSeconds != null && rawSeconds !== ''
+    ? parseBigInt(rawSeconds)
+    : (order.remainingTicks ? parseBigInt(order.remainingTicks) * BigInt(tickSeconds(unit)) : null);
+  if (total == null) return '—';
+  if (total <= 0n) return '0 с';
   const elapsed = BigInt(Math.max(0, Math.floor((Date.now() - fetchedAt) / 1000)));
   const left = total > elapsed ? total - elapsed : 0n;
-  const capped = left > 999_999_999n ? 999_999_999n : left;
-  return formatDuration(Number(capped));
+  return formatCompactDuration(left);
 }
 
 function ProgressBar({ progress, total }: { progress: string; total: string }) {
@@ -179,7 +181,9 @@ export function ConstructionTab({ entityId }: { entityId: string }) {
             <span>Тик: {plan.tickUnit}</span>
             <span>Скорость: {plan.rate}/тик</span>
             <span>Очередь: {plan.queue.used}/{plan.queue.max}</span>
-            <span>Оценка: {plan.estimatedTicks} тик.</span>
+            <span>
+              Время: ~{formatCompactDuration(constructionRemainingSeconds(plan.totalMinMass, plan.rate, plan.tickUnit))}
+            </span>
           </div>
         )}
       </div>
@@ -276,8 +280,8 @@ export function ConstructionTab({ entityId }: { entityId: string }) {
                     <span>осталось {formatUInt128(order.remainingMass)}</span>
                   </div>
                   <div className="order-timer">
-                    до окончания: <b>{countdown(order.remainingTicks, status.tickUnit, statusAt)}</b>
-                    <span className="hint">({order.remainingTicks || '—'} тик. × {status.tickUnit === 'day' ? '24ч' : '1ч'})</span>
+                    до окончания: <b>{countdown(order, status.tickUnit, statusAt)}</b>
+                    <span className="hint">(осталось {formatUInt128(order.remainingMass)} массы)</span>
                   </div>
                 </div>
               ))}

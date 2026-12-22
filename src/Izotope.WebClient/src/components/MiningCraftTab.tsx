@@ -5,7 +5,8 @@ import type {
 } from '../api/types';
 import { useAppStore } from '../store';
 import { useAnimatedBigInt } from '../hooks/useAnimatedBigInt';
-import { formatDuration, formatExact, formatUInt128, parseBigInt } from '../realtime/bigint';
+import { formatExact, formatUInt128, parseBigInt } from '../realtime/bigint';
+import { craftRemainingSeconds, estimatedFuelTotal, formatCompactDuration } from '../utils/craftTimeMath';
 import { entityIconUrl, substanceIconUrl } from '../api/icons';
 import { SubstanceName } from './SubstanceName';
 import { GlyphTag } from './GlyphTag';
@@ -157,9 +158,12 @@ function CraftOrderCard({
     return () => clearInterval(timer);
   }, []);
 
-  const totalSeconds = BigInt(Math.max(0, order.remainingHours)) * 3600n;
+  const totalSeconds = craftRemainingSeconds(order.remainingMass, order.effectiveRate);
   const elapsed = BigInt(Math.max(0, Math.floor((Date.now() - fetchedAt) / 1000)));
-  const left = totalSeconds > elapsed ? totalSeconds - elapsed : 0n;
+  const left = totalSeconds == null
+    ? null
+    : (totalSeconds > elapsed ? totalSeconds - elapsed : 0n);
+  const fuelEstimate = estimatedFuelTotal(left, order.fuelPerHour);
   void tickUnit;
 
   return (
@@ -177,8 +181,9 @@ function CraftOrderCard({
         <span>осталось {formatUInt128(order.remainingMass)}</span>
       </div>
       <div className="order-timer">
-        до окончания: <b>{left > 999_999_999n ? formatDuration(999_999_999) : formatDuration(Number(left))}</b>
-        <span className="hint">({order.remainingHours} ч по текущей скорости {formatUInt128(order.effectiveRate)}/ч)</span>
+        до окончания: <b>{formatCompactDuration(left)}</b>
+        <span className="hint">({order.effectiveRate} /ч · осталось {formatUInt128(order.remainingMass)}</span>
+        <span className="hint"> · ~{formatUInt128(fuelEstimate)} ед. топлива)</span>
       </div>
       <div className="craft-fuel-row">
         <span>
@@ -358,10 +363,12 @@ export function MiningCraftTab({ entityId, objects, mode = 'both' }: { entityId:
                       </span>
                       <span>Масса: {formatUInt128(craftPlan.totalMass)}</span>
                       <span>Скорость: {formatUInt128(craftPlan.effectiveRate)}/ч</span>
-                      <span>Оценка: {craftPlan.estimatedTicks} ч</span>
+                      <span>
+                        Время: ~{formatCompactDuration(craftRemainingSeconds(craftPlan.totalMass, craftPlan.effectiveRate))}
+                      </span>
                       <span>
                         <img className="inline-icon pixelated" src={substanceIconUrl(craftPlan.fuel.substance)} width={18} height={18} alt="" />
-                        Топливо: <SubstanceName ledgerId={craftPlan.fuel.substance} fallbackName={craftPlan.fuel.name} /> {formatUInt128(craftPlan.fuel.available)} (нужно {craftPlan.fuel.perHour}/ч)
+                        Топливо: <SubstanceName ledgerId={craftPlan.fuel.substance} fallbackName={craftPlan.fuel.name} /> {formatUInt128(craftPlan.fuel.available)} · ~{formatUInt128(estimatedFuelTotal(craftRemainingSeconds(craftPlan.totalMass, craftPlan.effectiveRate), craftPlan.fuel.perHour))} ед. (ставка {craftPlan.fuel.perHour}/ч)
                       </span>
                     </div>
                     {craftPlan.reasons.length > 0 && (

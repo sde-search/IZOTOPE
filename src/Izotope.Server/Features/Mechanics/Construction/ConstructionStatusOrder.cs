@@ -10,5 +10,6 @@ public sealed class ConstructionStatusOrder
     public required string TotalMass { get; init; }
     public required string RemainingMass { get; init; }
     public required string RemainingTicks { get; init; }
+    public required string RemainingSeconds { get; init; }
     public string? TargetEntityId { get; init; }
 }

@@ -487,6 +487,7 @@ export interface ConstructionStatusOrder {
   totalMass: string;
   remainingMass: string;
   remainingTicks: string;
+  remainingSeconds?: string;
   targetEntityId?: string | null;
 }
 

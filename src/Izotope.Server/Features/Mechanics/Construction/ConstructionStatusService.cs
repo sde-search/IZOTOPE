@@ -20,14 +20,30 @@ public static class ConstructionStatusService
             var progress = ConstructionStateJson.MassOf(order.Progress);
             var remaining = progress >= total ? UInt128.Zero : total - progress;
             string remainingTicks;
+            string remainingSeconds;
+            var secondsPerTick = string.Equals(tickUnit, "day", StringComparison.Ordinal) ? 86_400UL : 3_600UL;
             if (remaining == UInt128.Zero)
+            {
                 remainingTicks = "0";
+                remainingSeconds = "0";
+            }
             else if (step == UInt128.Zero)
+            {
                 remainingTicks = "";
+                remainingSeconds = "";
+            }
             else
+            {
                 remainingTicks = (remaining / step
                     + (remaining % step == UInt128.Zero ? UInt128.Zero : UInt128.One))
                     .ToString(CultureInfo.InvariantCulture);
+                var scaled = remaining > UInt128.MaxValue / (UInt128)secondsPerTick
+                    ? UInt128.MaxValue
+                    : remaining * (UInt128)secondsPerTick;
+                remainingSeconds = ((scaled / step)
+                    + (scaled % step == UInt128.Zero ? UInt128.Zero : UInt128.One))
+                    .ToString(CultureInfo.InvariantCulture);
+            }
             return new ConstructionStatusOrder
             {
                 Id = order.Id,
@@ -37,6 +53,7 @@ public static class ConstructionStatusService
                 TotalMass = total.ToString(CultureInfo.InvariantCulture),
                 RemainingMass = remaining.ToString(CultureInfo.InvariantCulture),
                 RemainingTicks = remainingTicks,
+                RemainingSeconds = remainingSeconds,
                 TargetEntityId = order.TargetEntityId,
             };
         }).ToList();
