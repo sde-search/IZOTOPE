@@ -19,7 +19,10 @@ internal static class RadarContactOwnBlocksBuilder
     public static async Task<(
         RadarContactNavigationDto Navigation,
         RadarContactFuelDto? Fuel,
-        RadarContactCargoDto? Cargo)> BuildAsync(
+        RadarContactCargoDto? Cargo,
+        string? MountedOnEntityId,
+        string? MountedOnName,
+        IReadOnlyList<RadarContactMountedModuleDto>? MountedModules)> BuildAsync(
         WorldEntityRecord target,
         NavigationRepository navRepo,
         GlyphCodec codec,
@@ -28,7 +31,8 @@ internal static class RadarContactOwnBlocksBuilder
         ILedgerService? ledger,
         PropertyFileStore? propertyStore,
         AntennaRepository? antennaRepo,
-        CancellationToken ct)
+        CancellationToken ct,
+        WorldRepository? world = null)
     {
         var status = await navRepo.GetFullStatusAsync(target.Id, ct);
         var x = status?.X ?? target.X;
@@ -81,8 +85,68 @@ internal static class RadarContactOwnBlocksBuilder
             && (!isModule || hasCargoProperty)
             ? await BuildCargoAsync(target, stats, ledger, propertyStore, ct)
             : null;
-        return (navigation, fuel, cargo);
+        var mounted = await BuildMountedAsync(target, world, propertyStore, ct);
+        return (navigation, fuel, cargo, mounted.OnEntityId, mounted.OnName, mounted.Modules);
     }
+
+    private static async Task<(
+        string? OnEntityId,
+        string? OnName,
+        IReadOnlyList<RadarContactMountedModuleDto>? Modules)> BuildMountedAsync(
+        WorldEntityRecord target,
+        WorldRepository? world,
+        PropertyFileStore? propertyStore,
+        CancellationToken ct)
+    {
+        if (world == null)
+            return (null, null, null);
+        if (string.Equals(target.TemplateName, EntityTemplates.ShipModule, StringComparison.Ordinal))
+        {
+            if (target.ParentEntityId is not { } parentId || parentId <= 0)
+                return (null, null, null);
+            var parent = await world.GetEntityWithSlotsAsync(parentId, ct);
+            return (
+                parentId.ToString(CultureInfo.InvariantCulture),
+                parent == null ? null : NameOf(parent),
+                null);
+        }
+
+        if (!EntityTemplates.HasCapability(target.TemplateName, EntityCapabilities.CanMove))
+            return (null, null, null);
+        var mounted = await world.GetMountedModulesAsync(target.Id, ct);
+        var catalog = propertyStore?.Catalog() ?? new Dictionary<string, GameProperty>(StringComparer.Ordinal);
+        var modules = mounted.Select(module => new RadarContactMountedModuleDto
+        {
+            Id = module.Id.ToString(CultureInfo.InvariantCulture),
+            Name = NameOf(module),
+            BlueprintId = module.BlueprintId,
+            Mass = ModuleMass.Of(module).ToString(CultureInfo.InvariantCulture),
+            Mechanics = MechanicsOf(module, catalog),
+        }).ToList();
+        return (null, null, modules);
+    }
+
+    private static IReadOnlyList<string> MechanicsOf(
+        WorldEntityRecord entity,
+        IReadOnlyDictionary<string, GameProperty> catalog)
+    {
+        var result = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var id in entity.Properties)
+        {
+            if (!catalog.TryGetValue(id, out var property))
+                continue;
+            var key = PropertyRules.NormalizeKey(property.Reader);
+            if (key.Length > 0 && seen.Add(key))
+                result.Add(key);
+        }
+        return result;
+    }
+
+    private static string NameOf(WorldEntityRecord entity) =>
+        string.IsNullOrWhiteSpace(entity.DisplayName)
+            ? entity.Id.ToString(CultureInfo.InvariantCulture)
+            : entity.DisplayName.Trim();
 
     private static async Task<RadarContactFuelDto> BuildFuelAsync(
         WorldEntityRecord target,

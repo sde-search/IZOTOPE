@@ -65,7 +65,9 @@ public sealed class ShipStatsProvider : IShipStatsProvider
         }
         node ??= new SlotNode { BlueprintId = record.BlueprintId ?? "" };
 
-        var massStats = EntityStatsCalculator.Default.Calculate(node);
+        var mountedMass = isModule ? UInt128.Zero : await ModuleMass.ForShipAsync(_worldRepo, shipEntityId, ct);
+        var rawMassStats = EntityStatsCalculator.Default.Calculate(node);
+        var massStats = WithTotalMass(rawMassStats, rawMassStats.TotalMass + mountedMass);
         var balances = speedProperty != null && _ledger != null
             ? await BalancesAsync(shipEntityId, ct)
             : new Dictionary<LedgerId, UInt128>();
@@ -79,7 +81,7 @@ public sealed class ShipStatsProvider : IShipStatsProvider
             ? WithTankCapacity(baseStats, tankCapacity)
             : baseStats;
         var law = ComputeMaxSpeed(
-            properties, node, balances, tankStats.TankCapacity, (ulong)shipEntityId, _mechanics);
+            properties, node, balances, tankStats.TankCapacity, (ulong)shipEntityId, _mechanics, mountedMass);
         if (isModule && speedProperty == null)
             return WithSpeed(tankStats, 0);
         return law == null ? tankStats : WithSpeed(tankStats, law.Value);
@@ -92,7 +94,8 @@ public sealed class ShipStatsProvider : IShipStatsProvider
         IReadOnlyDictionary<LedgerId, UInt128> balances,
         UInt128 tankCapacity,
         ulong seed = 0,
-        MechanicRegistry? mechanics = null)
+        MechanicRegistry? mechanics = null,
+        UInt128 extraMass = default)
     {
         var property = SpeedPropertyOf(properties, mechanics);
         if (property == null)
@@ -100,14 +103,14 @@ public sealed class ShipStatsProvider : IShipStatsProvider
 
         var materials = BlueprintValidator.FlattenTotalMaterials(node);
         var useful = UsefulMass(materials, property);
-        UInt128 slotsMass = UInt128.Zero;
+        UInt128 slotsMass = extraMass;
         foreach (var fillMass in materials.Values)
             slotsMass += fillMass;
 
         UInt128 totalMass = slotsMass;
         if (balances.Count > 0)
         {
-            totalMass = UInt128.Zero;
+            totalMass = extraMass;
             foreach (var balance in balances.Values)
                 totalMass += balance;
         }
@@ -200,6 +203,17 @@ public sealed class ShipStatsProvider : IShipStatsProvider
     {
         TotalMass = stats.TotalMass,
         MaxSpeed = speed,
+        TankCapacity = stats.TankCapacity,
+        ScannerSpec = stats.ScannerSpec,
+        FuelDeltaPermille = stats.FuelDeltaPermille,
+        ShieldRating = stats.ShieldRating,
+        BioSupportRating = stats.BioSupportRating,
+    };
+
+    private static EntityComputedStats WithTotalMass(EntityComputedStats stats, UInt128 totalMass) => new()
+    {
+        TotalMass = totalMass,
+        MaxSpeed = stats.MaxSpeed,
         TankCapacity = stats.TankCapacity,
         ScannerSpec = stats.ScannerSpec,
         FuelDeltaPermille = stats.FuelDeltaPermille,

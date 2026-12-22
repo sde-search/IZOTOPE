@@ -9,6 +9,9 @@ public sealed class OwnedObjectDto
     public string TemplateName { get; init; } = "";
     public string? BlueprintId { get; init; }
     public string Glyph { get; init; } = "";
+    public string? ParentEntityId { get; init; }
+    public string? ParentName { get; init; }
+    public IReadOnlyList<MountedModuleDto> MountedModules { get; init; } = [];
     public bool IsShip { get; init; }
     public bool HasAi { get; init; }
     public bool HasMining { get; init; }

@@ -93,6 +93,9 @@ internal static partial class PolarRadarContacts
         {
             if (!seen.Add(entity.Id))
                 continue;
+            if (string.Equals(entity.TemplateName, EntityTemplates.ShipModule, StringComparison.Ordinal)
+                && entity.ParentEntityId != null)
+                continue;
             var (bearing, distance) = PolarProjection.Compute(x, y, entity.X, entity.Y);
             var visual = VisualFor(entity.TemplateName, entity.Id);
             var status = nav.GetValueOrDefault(entity.Id);

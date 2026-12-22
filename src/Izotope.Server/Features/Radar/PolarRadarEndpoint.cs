@@ -162,6 +162,7 @@ public static partial class PolarRadarEndpoint
                     PulseCostMultiplier = interstellarInfo.PulseCostMultiplier,
                     AvailableProtium = interstellarInfo.AvailableProtium.ToString(CultureInfo.InvariantCulture),
                     ResourceSource = interstellarInfo.ResourceSource,
+                    MountedModuleNames = interstellarInfo.MountedModuleNames,
                 },
             },
             Contacts = contacts,

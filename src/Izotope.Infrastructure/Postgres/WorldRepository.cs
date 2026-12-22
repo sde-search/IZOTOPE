@@ -180,7 +180,7 @@ public sealed partial class WorldRepository : IWorldRepository, IMechanicEntityS
         await conn.OpenAsync(ct);
 
         const string sql = """
-            SELECT id, template_name, display_name, x, y, slots::text, blueprint_id, properties::text, state::text, controller_player_id
+            SELECT id, template_name, display_name, x, y, slots::text, blueprint_id, properties::text, state::text, parent_entity_id, controller_player_id
             FROM world_entities
             WHERE id = @shipId OR controller_player_id = @playerId
             ORDER BY CASE WHEN id = @shipId THEN 0 ELSE 1 END, id
@@ -206,7 +206,8 @@ public sealed partial class WorldRepository : IWorldRepository, IMechanicEntityS
                 BlueprintId = reader.IsDBNull(6) ? null : reader.GetString(6),
                 Properties = ReadProperties(reader.GetString(7)),
                 State = reader.GetString(8),
-                ControllerPlayerId = reader.IsDBNull(9) ? null : reader.GetInt64(9),
+                ParentEntityId = reader.IsDBNull(9) ? null : reader.GetInt64(9),
+                ControllerPlayerId = reader.IsDBNull(10) ? null : reader.GetInt64(10),
             });
         }
 

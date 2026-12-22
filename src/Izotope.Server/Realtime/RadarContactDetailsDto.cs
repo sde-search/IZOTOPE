@@ -65,6 +65,20 @@ public sealed record RadarContactDetailsDto
     /// <summary>Трюм своей цели; null для charted/passive/чужих или без сервисов.</summary>
     [JsonPropertyName("cargo")]
     public RadarContactCargoDto? Cargo { get; init; }
+
+    /// <summary>Корабль-носитель, если цель — смонтированный ShipModule.</summary>
+    [JsonPropertyName("mountedOnEntityId")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? MountedOnEntityId { get; init; }
+
+    [JsonPropertyName("mountedOnName")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? MountedOnName { get; init; }
+
+    /// <summary>Модули, смонтированные на корабле-цели.</summary>
+    [JsonPropertyName("mountedModules")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<RadarContactMountedModuleDto>? MountedModules { get; init; }
 }
 
 /// <summary>Строка состава в карточке открытой цели.</summary>

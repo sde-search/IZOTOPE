@@ -2,6 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Izotope.Core.Blueprints;
 using Izotope.Core.Storage;
+using Izotope.Infrastructure.Blueprints;
 using Izotope.Infrastructure.Glyphs;
 using Izotope.Infrastructure.Postgres;
 using Izotope.Server.Models;
@@ -36,8 +37,20 @@ public static class ObjectsEndpoint
             var modes = navigation != null
                 ? await navigation.GetCourseModesAsync(entities.Select(entity => entity.Id).ToArray(), ct)
                 : new Dictionary<long, string>();
+            var entitiesList = entities.ToList();
+            var mountedByParent = await world.GetMountedModulesByParentsAsync(
+                entitiesList.Select(entity => entity.Id).ToArray(), ct);
+            var parentIds = entitiesList
+                .Where(entity => entity.ParentEntityId.HasValue)
+                .Select(entity => entity.ParentEntityId!.Value)
+                .Distinct()
+                .ToArray();
+            var parentNames = parentIds.Length > 0
+                ? await world.GetDisplayNamesByIdsAsync(parentIds, ct)
+                : new Dictionary<long, string>();
             var objects = Describe(
-                entities, player.PlayerId, player.ShipEntityId, properties!.Catalog(), codec, mechanics, modes);
+                entitiesList, player.PlayerId, player.ShipEntityId, properties!.Catalog(), codec,
+                mechanics, modes, mountedByParent, parentNames);
             return Results.Ok(new { objects });
         });
 
@@ -73,20 +86,52 @@ public static class ObjectsEndpoint
         IReadOnlyDictionary<string, GameProperty> catalog,
         GlyphCodec codec,
         MechanicRegistry? registry = null,
-        IReadOnlyDictionary<long, string>? courseModes = null)
+        IReadOnlyDictionary<long, string>? courseModes = null,
+        IReadOnlyDictionary<long, IReadOnlyList<WorldEntityRecord>>? mountedByParent = null,
+        IReadOnlyDictionary<long, string>? parentNames = null)
     {
         ArgumentNullException.ThrowIfNull(codec);
+        var entitiesList = entities.ToList();
+        var knownNames = new Dictionary<long, string>();
+        foreach (var entity in entitiesList)
+            knownNames[entity.Id] = DisplayNameOf(entity);
+        if (parentNames != null)
+        {
+            foreach (var (id, name) in parentNames)
+                if (!string.IsNullOrWhiteSpace(name))
+                    knownNames[id] = name;
+        }
+
         var result = new List<OwnedObjectDto>();
-        foreach (var entity in entities)
+        foreach (var entity in entitiesList)
         {
             if (entity.Id != shipId && entity.ControllerPlayerId != playerId)
                 continue;
-            var mechanics = MechanicsOf(entity, catalog);
-            var attached = entity.Properties
-                .Select(id => catalog.GetValueOrDefault(id))
-                .Where(property => property != null)
-                .Select(property => property!)
-                .ToList();
+            var mechanics = MechanicsOf(entity, catalog).ToList();
+            var attached = OwnedEntityRules.Attached(entity, catalog);
+            var mountedRecords = mountedByParent != null
+                && mountedByParent.TryGetValue(entity.Id, out var mountedList)
+                ? mountedList
+                : [];
+            var mounted = mountedRecords.Select(module =>
+            {
+                var moduleMechanics = MechanicsOf(module, catalog);
+                return new MountedModuleDto
+                {
+                    Id = module.Id.ToString(CultureInfo.InvariantCulture),
+                    Name = DisplayNameOf(module),
+                    BlueprintId = module.BlueprintId,
+                    Mass = SumMass(module).ToString(CultureInfo.InvariantCulture),
+                    Mechanics = moduleMechanics,
+                };
+            }).ToList();
+            if (mounted.Any(module => module.Mechanics.Contains("scan", StringComparer.Ordinal))
+                && !mechanics.Contains("scan", StringComparer.Ordinal))
+                mechanics.Add("scan");
+            var parentId = entity.ParentEntityId;
+            var parentName = parentId.HasValue && knownNames.TryGetValue(parentId.Value, out var foundName)
+                ? foundName
+                : null;
             var mode = courseModes != null && courseModes.TryGetValue(entity.Id, out var found)
                 ? found
                 : "idle";
@@ -102,6 +147,9 @@ public static class ObjectsEndpoint
                 TemplateName = entity.TemplateName,
                 BlueprintId = entity.BlueprintId,
                 Glyph = codec.EncodeStable(entity.X, entity.Y),
+                ParentEntityId = parentId?.ToString(CultureInfo.InvariantCulture),
+                ParentName = parentName,
+                MountedModules = mounted,
                 IsShip = entity.Id == shipId,
                 HasAi = mechanics.Contains("ai", StringComparer.Ordinal),
                 HasMining = mechanics.Any(key =>
@@ -115,6 +163,23 @@ public static class ObjectsEndpoint
         }
 
         return result;
+    }
+
+    private static string DisplayNameOf(WorldEntityRecord entity) =>
+        string.IsNullOrWhiteSpace(entity.DisplayName)
+            ? entity.Id.ToString(CultureInfo.InvariantCulture)
+            : entity.DisplayName.Trim();
+
+    private static UInt128 SumMass(WorldEntityRecord entity)
+    {
+        var node = BlueprintSerializer.Deserialize(entity.SlotsJson);
+        if (node == null)
+            return UInt128.Zero;
+        var materials = BlueprintValidator.FlattenTotalMaterials(node);
+        var total = UInt128.Zero;
+        foreach (var mass in materials.Values)
+            total += mass;
+        return total;
     }
 
     public static IReadOnlyList<string> MechanicsOf(

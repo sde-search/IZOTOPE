@@ -38,4 +38,7 @@ public sealed record PolarInterstellarScannerDto
 
     [JsonPropertyName("resourceSource")]
     public string ResourceSource { get; init; } = "none";
+
+    [JsonPropertyName("mountedModuleNames")]
+    public IReadOnlyList<string> MountedModuleNames { get; init; } = [];
 }

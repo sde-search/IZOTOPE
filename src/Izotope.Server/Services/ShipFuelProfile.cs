@@ -77,7 +77,8 @@ public sealed class ShipFuelProfile
         var node = BlueprintSerializer.Deserialize(record.SlotsJson)
             ?? new SlotNode { BlueprintId = record.BlueprintId ?? "" };
         var materials = BlueprintValidator.FlattenTotalMaterials(node);
-        UInt128 slotsMass = UInt128.Zero;
+        var mountedMass = isModule ? UInt128.Zero : await ModuleMass.ForShipAsync(_worldRepo, shipId, ct);
+        UInt128 slotsMass = mountedMass;
         foreach (var fill in materials.Values)
             slotsMass += fill;
 
@@ -88,7 +89,7 @@ public sealed class ShipFuelProfile
         UInt128 totalMass = slotsMass;
         if (balances.Count > 0)
         {
-            totalMass = UInt128.Zero;
+            totalMass = mountedMass;
             foreach (var balance in balances.Values)
                 totalMass += balance;
         }

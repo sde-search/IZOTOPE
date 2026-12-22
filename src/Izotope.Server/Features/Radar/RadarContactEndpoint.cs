@@ -91,13 +91,19 @@ public static class RadarContactEndpoint
         RadarContactNavigationDto? navigation = null;
         RadarContactFuelDto? fuel = null;
         RadarContactCargoDto? cargo = null;
+        string? mountedOnEntityId = null;
+        string? mountedOnName = null;
+        IReadOnlyList<RadarContactMountedModuleDto>? mountedModules = null;
         if (source == "own")
         {
             var own = await RadarContactOwnBlocksBuilder.BuildAsync(
-                target, navRepo, codec, shipStats, fuelProfile, ledger, propertyStore, antennaRepo, ct);
+                target, navRepo, codec, shipStats, fuelProfile, ledger, propertyStore, antennaRepo, ct, world);
             navigation = own.Navigation;
             fuel = own.Fuel;
             cargo = own.Cargo;
+            mountedOnEntityId = own.MountedOnEntityId;
+            mountedOnName = own.MountedOnName;
+            mountedModules = own.MountedModules;
         }
 
         return Results.Ok(new RadarContactDetailsDto
@@ -120,6 +126,9 @@ public static class RadarContactEndpoint
             Navigation = navigation,
             Fuel = fuel,
             Cargo = cargo,
+            MountedOnEntityId = mountedOnEntityId,
+            MountedOnName = mountedOnName,
+            MountedModules = mountedModules,
         });
     }
 

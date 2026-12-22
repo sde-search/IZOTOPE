@@ -37,9 +37,11 @@ public sealed class InterstellarScanService
         InterstellarScanSettings Settings,
         UInt128 RegularPulseCost,
         UInt128 InterstellarPulseCost,
-        string? UnavailableReason)
+        string? UnavailableReason,
+        IReadOnlyList<string>? MountedModules = null)
     {
         public bool Available => UnavailableReason == null;
+        public IReadOnlyList<string> MountedModuleNames => MountedModules ?? [];
     }
 
     public sealed record FuelRoute(long PayerEntityId, string ResourceSource);
@@ -54,7 +56,10 @@ public sealed class InterstellarScanService
         int PulseCostMultiplier,
         UInt128 PulseCost,
         UInt128 AvailableProtium,
-        string ResourceSource);
+        string ResourceSource)
+    {
+        public IReadOnlyList<string> MountedModuleNames { get; init; } = [];
+    }
 
     public async Task<Profile> GetProfileAsync(long entityId, CancellationToken ct = default)
     {
@@ -66,19 +71,41 @@ public sealed class InterstellarScanService
             ? (await _scannerFuel.GetQuoteAsync(entityId, ct)).PulseCost
             : FuelMath.PulseCost(FuelSettings.Default);
 
-        if (scan == null)
+        var mounted = entity != null && _world != null
+            ? await _world.GetMountedModulesAsync(entityId, ct)
+            : [];
+        var sources = new List<(WorldEntityRecord Entity, GameProperty Property)>();
+        if (entity != null && scan != null)
+            sources.Add((entity, scan));
+        var mountedNames = new List<string>();
+        foreach (var module in mounted)
+        {
+            var moduleScan = FindProperty(OwnedEntityRules.Attached(module, catalog), "scan");
+            if (moduleScan == null)
+                continue;
+            sources.Add((module, moduleScan));
+            mountedNames.Add(ModuleName(module));
+        }
+
+        if (sources.Count == 0)
         {
             var defaults = InterstellarScanSettings.From(null, UInt128.One);
             return new Profile(
                 false, UInt128.Zero, defaults, regular,
                 InterstellarScanMath.ComputePulseCost(defaults, regular),
-                "no_interstellar_scanner");
+                "no_interstellar_scanner",
+                mountedNames);
         }
 
-        var usefulMass = entity == null
-            ? UInt128.Zero
-            : MechanicContextBuilder.Build(entity, scan, catalog).Channel.UsefulMass;
-        var settings = InterstellarScanSettings.From(scan.Parameters, usefulMass);
+        var usefulMass = UInt128.Zero;
+        foreach (var (sourceEntity, sourceProperty) in sources)
+        {
+            var mass = MechanicContextBuilder.Build(sourceEntity, sourceProperty, catalog).Channel.UsefulMass;
+            usefulMass = usefulMass > UInt128.MaxValue - mass ? UInt128.MaxValue : usefulMass + mass;
+        }
+
+        var primary = scan ?? sources[0].Property;
+        var settings = InterstellarScanSettings.From(primary.Parameters, usefulMass);
         var cost = InterstellarScanMath.ComputePulseCost(settings, regular);
         return new Profile(
             true,
@@ -86,7 +113,8 @@ public sealed class InterstellarScanService
             settings,
             regular,
             cost,
-            usefulMass == UInt128.Zero ? "no_useful_mass" : null);
+            usefulMass == UInt128.Zero ? "no_useful_mass" : null,
+            mountedNames);
     }
 
     public async Task<FuelRoute> ResolveFuelRouteAsync(
@@ -97,6 +125,12 @@ public sealed class InterstellarScanService
         var targetProps = await LoadAttachedAsync(targetEntityId, ct);
         if (FindProperty(targetProps, "cargo") != null)
             return new FuelRoute(targetEntityId, "cargo");
+        if (_world != null)
+        {
+            var target = await _world.GetEntityWithSlotsAsync(targetEntityId, ct);
+            if (target?.ParentEntityId is { } parentId && parentId > 0)
+                return new FuelRoute(parentId, "flagship_cargo");
+        }
         if (targetEntityId != playerShipId)
             return new FuelRoute(playerShipId, "flagship_cargo");
         return new FuelRoute(targetEntityId, "none");
@@ -122,7 +156,10 @@ public sealed class InterstellarScanService
             profile.Settings.PulseCostMultiplier,
             profile.InterstellarPulseCost,
             quote?.CargoProtium ?? UInt128.Zero,
-            route.ResourceSource);
+            route.ResourceSource)
+        {
+            MountedModuleNames = profile.MountedModuleNames,
+        };
     }
 
     private async Task<IReadOnlyList<GameProperty>> LoadAttachedAsync(long entityId, CancellationToken ct)
@@ -136,4 +173,9 @@ public sealed class InterstellarScanService
     private static GameProperty? FindProperty(IReadOnlyList<GameProperty> properties, string reader) =>
         properties.FirstOrDefault(property => string.Equals(
             PropertyRules.NormalizeKey(property.Reader), reader, StringComparison.Ordinal));
+
+    private static string ModuleName(WorldEntityRecord module) =>
+        string.IsNullOrWhiteSpace(module.DisplayName)
+            ? (module.BlueprintId ?? $"#{module.Id}")
+            : module.DisplayName.Trim();
 }
