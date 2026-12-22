@@ -2,12 +2,14 @@
 
 # Топливная система IZOTOPE (концепция на проработку)
 
-> **Статус:** `[Добавлено]` базовая реализация работает в TigerBeetle (`FuelPhysics`, `FuelTurnHandler`, `GET /api/ship/fuel`). Расстояние до звезды для скорости сбора и модификаторы двигателя/массы подключаются через `IFuelConsumptionModifier` на следующих этапах.
+> **Статус:** `[Устарело 2026-12-22]` **Статус:** `[Добавлено]` базовая реализация работает в TigerBeetle (`FuelPhysics`, `FuelTurnHandler`, `GET /api/ship/fuel`). Расстояние до звезды для скорости сбора и модификаторы двигателя/массы подключаются через `IFuelConsumptionModifier` на следующих этапах.
+> `[Добавлено 2026-12-22]` Сбор Protium на стоянке теперь ×5 к базовой (4200/ч `silence`, 500/ч активная антенна) и зависит от расстояния до ближайшей звезды: 1000‰ до 20 000 ед., далее обратный квадрат с минимумом 50‰; остановка сжигает 50% бака (`fill / 2`), остаток остаётся в баке; `playerShip.cargo["101"] = "52000"` (50 000 бак + 2 000 трюм на 10 межзвёздных импульсов × 200). Подробности — раздел в конце файла.
 
 ## Реализовано сейчас (`[Добавлено]`)
 - **Начальный бак:** `10 000` `Protium (101)` (~24 ч полёта при `410/ч` → `410 Slag (216)` в трюм корабля).
 - **В полёте:** разрешены `silence`, `receive` (`+3%` расхода, остаток → энтропия) или `transmit` (`100` `Protium → Slag` за импульс/чат); одновременный режим `radar-active` доступен только на стоянке. При пустом баке корабль автоматически встаёт в дрейф.
-- **На стоянке:** сбор `CoronaPlasma (302)` с ближайшей звезды → `Protium (101)` в бак: `840/ч` в `silence` (12 ч до полного начального бака) и `100/ч` при `receive`/`transmit`/`radar-*` (можно слать SOS).
+- `[Устарело 2026-12-22]` **На стоянке:** сбор `CoronaPlasma (302)` с ближайшей звезды → `Protium (101)` в бак: `840/ч` в `silence` (12 ч до полного начального бака) и `100/ч` при `receive`/`transmit`/`radar-*` (можно слать SOS).
+- `[Изменено 2026-12-22]` **На стоянке:** сбор `CoronaPlasma (302)` с ближайшей звезды → `Protium (101)` в бак: `4200/ч` в `silence` и `500/ч` при `receive`/`transmit`/`radar-*` у звезды (до 20 000 ед.); множитель расстояния 1000‰ до 20 000 ед., далее обратный квадрат, минимум 50‰.
 
 ---
 
@@ -43,8 +45,8 @@
 
 ## 3. Что предстоит проработать перед реализацией
 
-- `[Добавлено 2026-12-07]` Базовый сбор короны уже есть: `IdleFuelHarvestPhase` переводит `CoronaPlasma (302)` ближайшей звезды в `Protium (101)` (`840/ч` в `silence`, `100/ч` при активной антенне). Расстояние до звезды в эту формулу не входит.
-- Точная целочисленная формула потока сбора вещества от ближайшей звезды `Flow(distToNearestStar)` (обратный квадрат или кусочно-линейная кривая на `UInt128`, дающая ~1 неделю в войде и ~часы рядом со звездой).
+- `[Устарело 2026-12-22]` `[Добавлено 2026-12-07]` Базовый сбор короны уже есть: `IdleFuelHarvestPhase` переводит `CoronaPlasma (302)` ближайшей звезды в `Protium (101)` (`840/ч` в `silence`, `100/ч` при активной антенне). Расстояние до звезды в эту формулу не входит.
+- `[Устарело 2026-12-22]` Точная целочисленная формула потока сбора вещества от ближайшей звезды `Flow(distToNearestStar)` (обратный квадрат или кусочно-линейная кривая на `UInt128`, дающая ~1 неделю в войде и ~часы рядом со звездой).
 - Выбор конкретного вещества-донора на звезде (`CoronaPlasma (302)` / `Protium (101)` через синтез на борту) и защита от избыточных RPC (начисление ленивым батчем раз в N часов или при действии игрока).
 - Механика «1-часового события» при перерасходе или поломке топливного контура.
 
@@ -97,3 +99,29 @@
   `GET /api/ship/fuel` (`protium` = `fill`, `harvestPerHour` = ставка сбора на стоянке) и в
   `fuel.tank`; `GET /api/mechanics/mining/status` и прочие контуры не затрагиваются.
   Интеграционный тест: `tests/Izotope.Core.Tests/IdleHarvestAfterStopTests.cs`.
+
+
+## RT-17: остановка 50% бака, сбор ×5 с расстоянием до звезды, +2000 Protium в трюм и индикатор бака (`[Добавлено 2026-12-22]`)
+
+- **Экстренная остановка (`POST /api/navigation/stop`):** `NavigationStopService.StopAsync` считает `burned = fill / 2`,
+  `fillAfter = fill - burned`; в шлак 216 переводится только `burned` (`ConvertSubstanceAsync` с ключом
+  `nav:stop:{player}:{ship}:{idem}`), `state["fuel.tank"] = {v:"2", fill:fillAfter}`; остаток остаётся в баке.
+  `StopResult.FillAfter` и ответ `fillAfter` отдают остаток; установленная ячейка 101 и трюмный протий не
+  трогаются, событие `stop` пишет 50% и остаток, SignalR `entity.fuel.updated`/`entity.cargo.delta` — по остатку/сожжённому.
+- **Стартовый груз:** `genesis_config.json` `playerShip.cargo["101"] = "52000"`: при пустом `fuel.tank` 50 000
+  уходит в бак (tank.capacity 50 000), 2 000 остаются свободным `cargoProtium` (10 межзвёздных импульсов по 200:
+  базовая цена 100 × множитель 2).
+- **Сбор на стоянке:** `FuelPhysics.IdleHarvestSilencePerHour = 4200`, `IdleHarvestActiveAntennaPerHour = 500`
+  (×5 к базовым 840/100). `FuelMath.HarvestDistanceFactorPermille`: 1000‰ при `distance² ≤ 20 000²`, далее
+  `20 000² × 1000 / distance²`, минимум 50‰; `IdleHarvestRatePerHour = base × factor / 1000`.
+  `FuelTurnHandler` (dt=1с и часовой путь), `FuelEndpoint`, `RealtimePayloadBuilder`, `RadarContactOwnBlocksBuilder`
+  используют `WorldRepository.FindNearestStarAsync` и передают `distance²`; `harvest_radius > 0` остаётся отсечкой.
+  Звезда списывает `CoronaPlasma (302)`, корабль получает `Protium (101)` в `fuel.tank.fill` (до `tankCapacity`);
+  баланс 101/302 сохраняется, `harvestPerHour` в `/api/ship/fuel` — фактическая ставка с учётом расстояния.
+  Тесты: `IdleHarvestAfterStopTests` (тик 1 Гц, 20 000 ед → 4200/ч, 40 000 ед → 1050/ч), `FuelMechanicTests`
+  (`HarvestDistanceFactorPermille`, минимум 50‰), `FuelPhysicsTests`.
+- **UI ТРЮМ:** `CargoPanel` показывает блок `.cargo-tank-status` (`data-filling`, `НАПОЛНЯЕТСЯ`/`ПОЛОН`/`В ПОЛЁТЕ`/`НЕТ СБОРА`,
+  `fill / tankCapacity`, `+{formatExact(harvestPerHour)}/ч`, `до полного ~…`, анимированный прогресс-бар).
+  `StopShipConfirm` предупреждает о 50% баке и остатке.
+- Документ UI: `docs/ui_contract.md` — раздел «Топливо»; тесты: `CargoPanel.test.tsx`, `ShipNavSection.test.tsx`,
+  `FuelPhysicsTests`, `FuelMechanicTests`, `IdleHarvestAfterStopTests`, `GenesisConfigMassTests`.

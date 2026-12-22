@@ -1,5 +1,13 @@
 # Память агента: текущее состояние IZOTOPE
 
+## RT-17: остановка 50% бака, сбор Protium ×5 с расстоянием до звезды, +2000 в трюм и индикатор бака (`[Добавлено 2026-12-22]`)
+
+- **17.1 (issue #140, `19b1783`):** `NavigationStopService` сжигает `burned = fill / 2`, остаток пишет в `state["fuel.tank"]` v2; `StopResult.FillAfter`/endpoint `fillAfter`; установленная ячейка 101 и трюмный 101 не трогаются; `NavigationStopTests`/`IdleHarvestAfterStopTests` обновлены.
+- **17.2 (issue #141, `6ab26cc`):** `genesis_config.json` `playerShip.cargo["101"] = "52000"` (50 000 в бак + 2 000 в трюм = 10 межзвёздных импульсов × 200); тест `GenesisConfigMassTests`.
+- **17.3 (issue #142, `773825d`):** `FuelPhysics` defaults 4200/500 (×5), `HarvestFullRateDistance=20_000`, `HarvestMinFactorPermille=50`; `FuelMath.HarvestDistanceFactorPermille`/`IdleHarvestRatePerHour`, `ComputeIdleHarvest(Dt)` с `distanceSquared`; `FuelTurnHandler`/`FuelEndpoint`/`RealtimePayloadBuilder`/`RadarContactOwnBlocksBuilder` используют ближайшую звезду и расстояние; тесты `FuelPhysicsTests`, `FuelMechanicTests`, `IdleHarvestAfterStopTests` (+distance integration), `RealtimeRateMathTests`, `RealtimeSimulationBenchmarkTests` — 1018/1018 (Core 342 + Server 676).
+- **17.4 (issue #143, `d7e8a10`):** `CargoPanel` блок `.cargo-tank-status` (`НАПОЛНЯЕТСЯ`/`ПОЛОН`/`В ПОЛЁТЕ`/`НЕТ СБОРА`, `+4 200/ч`, `до полного`, анимация); `StopShipConfirm` текст 50% (сожжено/останется); тесты `CargoPanel.test.tsx` (+1), `ShipNavSection.test.tsx`; `npx tsc --noEmit` 0 ошибок, targeted Vitest 31/31.
+- **17.5 (issue #144):** финальный регресс/публикация/живой test (см. issue #144): `Data/*.json` и чужие untracked-файлы не в индексе; прод `:7777` не трогается.
+
 ## RT-16: публичные контейнеры, механика «Расщепление» и 16-е окно (`[Добавлено 2026-12-22]`)
 
 - **16.1 (issue #134, `65dc9bf`):** `Tank` в `ConstructionMath.AllowedCategories("space")` → `["Ship","Base","Utility","Tank"]`; `ContainerAccessRules` (`cargo.container.public=true`, радиус 5000); `ModuleContainerService` (`POST /api/containers/jettison|transfer`, `too_far`, `already_public`, атомарные батчи, discovery/charted); `RadarContactEndpoint`/`RadarContactContainerDto` (`container {isPublic,canInteract,interactRadius}`, `cargo` только в радиусе 5000); `PublicContainerTests` (4).
