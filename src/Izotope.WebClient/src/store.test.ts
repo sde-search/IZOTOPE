@@ -437,3 +437,94 @@ describe('scan sessions and results in store', () => {
     expect(useAppStore.getState().scanSession).toBeNull();
   });
 });
+
+
+describe('ЭФИР: служебные тики механик не попадают в liveLines', () => {
+  const mechanicEnvelope = (seq: number, key: string, status: string) => ({
+    schemaVersion: 1 as const,
+    stream: 'entity:33720',
+    seq,
+    turn: 1,
+    serverUtc: '2026-01-01T00:00:00Z',
+    type: 'entity.mechanic.updated',
+    payload: {
+      entityId: '33720',
+      mechanicKey: key,
+      turn: 1,
+      appliedEffects: 1,
+      status,
+    },
+  });
+
+  beforeEach(() => {
+    useAppStore.setState({
+      selectedEntityId: '33720',
+      radar: snapshot(),
+      liveLines: [],
+      mechanicVersion: 0,
+      events: [],
+    });
+  });
+
+  it('updates mechanicVersion for tick series of craft/mining/construction/disintegration/ai but adds 0 live lines', () => {
+    const keys = ['craft.t3', 'mining.t1', 'construction', 'disintegration', 'ai'];
+    const before = useAppStore.getState().mechanicVersion;
+    let seq = 1;
+    for (const key of keys) {
+      useAppStore.getState().handleEnvelope(mechanicEnvelope(seq++, key, 'tick'));
+      useAppStore.getState().handleEnvelope(mechanicEnvelope(seq++, key, 'tick'));
+    }
+    const state = useAppStore.getState();
+    expect(state.mechanicVersion).toBe(before + keys.length * 2);
+    expect(state.liveLines).toHaveLength(0);
+  });
+
+  it('keeps useful non-tick mechanic, chat and scanner events in liveLines', () => {
+    useAppStore.getState().handleEnvelope(mechanicEnvelope(1, 'craft.t3', 'complete'));
+    useAppStore.getState().handleEnvelope(mechanicEnvelope(2, 'construction', 'error'));
+    useAppStore.getState().handleEnvelope({
+      schemaVersion: 1, stream: 'entity:33720', seq: 3, turn: 1,
+      serverUtc: '2026-01-01T00:00:00Z', type: 'comms.message.received',
+      payload: { entityId: '33720', bearingDeg: 90, senderGlyph: 'g-s', message: 'Привет', receivedAtUtc: '2026-01-01T00:00:00Z', turn: 1 },
+    });
+    useAppStore.getState().handleEnvelope({
+      schemaVersion: 1, stream: 'entity:33720', seq: 4, turn: 1,
+      serverUtc: '2026-01-01T00:00:00Z', type: 'radar.alert.received',
+      payload: { originGlyph: 'g-scan', bearingDeg: 45 },
+    });
+    const lines = useAppStore.getState().liveLines;
+    expect(lines.some((line) => line.message.includes('Механика craft.t3: complete'))).toBe(true);
+    expect(lines.some((line) => line.message.includes('Механика construction: error'))).toBe(true);
+    expect(lines.some((line) => line.kind === 'comms' && line.message.includes('Привет'))).toBe(true);
+    expect(lines.some((line) => line.kind === 'alert' && line.message.includes('45'))).toBe(true);
+    expect(lines.some((line) => /tick/i.test(line.message))).toBe(false);
+  });
+
+  it('does not spam liveLines on 1 Hz nav.updated ticks while in transit', () => {
+    useAppStore.setState({
+      selectedEntityId: '33720',
+      radar: {
+        ...snapshot(),
+        observer: { ...snapshot().observer, inTransit: true, courseMode: 'target', speed: 7 },
+      },
+      liveLines: [],
+    });
+    const spy = vi.spyOn(api, 'radar').mockRejectedValue(new Error('skip'));
+    for (let i = 0; i < 5; i++) {
+      useAppStore.getState().handleEnvelope({
+        schemaVersion: 1, stream: 'entity:33720', seq: i + 1, turn: i + 1,
+        serverUtc: '2026-01-01T00:00:00Z', type: 'entity.nav.updated',
+        payload: { entityId: '33720', inTransit: true, courseMode: 'target' },
+      });
+    }
+    expect(useAppStore.getState().liveLines).toHaveLength(0);
+    // Прибытие (inTransit true → false) даёт одну полезную строку.
+    useAppStore.getState().handleEnvelope({
+      schemaVersion: 1, stream: 'entity:33720', seq: 9, turn: 9,
+      serverUtc: '2026-01-01T00:00:00Z', type: 'entity.nav.updated',
+      payload: { entityId: '33720', inTransit: false, courseMode: 'idle' },
+    });
+    expect(useAppStore.getState().liveLines).toHaveLength(1);
+    spy.mockRestore();
+  });
+});

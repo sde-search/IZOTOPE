@@ -2,6 +2,7 @@ import type { Graphics } from 'pixi.js';
 import { describe, expect, it } from 'vitest';
 import type { PolarContact } from '../../api/types';
 import {
+  MAX_CONTACT_MARKER_SCALE,
   contactMarkerHitRadius,
   contactMarkerScale,
   drawContactMarker,
@@ -50,18 +51,19 @@ function drawToMock(polarContact: PolarContact, zoom: number) {
 }
 
 describe('contactMarkerScale', () => {
-  it('is 1 at zoom 1 and grows noticeably at mid zooms', () => {
+  it('is 1 at zoom 1 and grows modestly at mid zooms', () => {
     expect(contactMarkerScale(1)).toBe(1);
     expect(contactMarkerScale(1.5)).toBeGreaterThan(1);
-    expect(contactMarkerScale(4)).toBeCloseTo(2, 5);
-    expect(contactMarkerScale(16)).toBeCloseTo(4, 5);
-    expect(contactMarkerScale(4)).toBeGreaterThan(contactMarkerScale(1));
-    expect(contactMarkerScale(16)).toBeGreaterThan(contactMarkerScale(4));
+    expect(contactMarkerScale(2.56)).toBeCloseTo(MAX_CONTACT_MARKER_SCALE, 5);
+    expect(contactMarkerScale(2.56)).toBeGreaterThan(contactMarkerScale(1));
+    expect(MAX_CONTACT_MARKER_SCALE).toBeLessThanOrEqual(1.6);
   });
 
-  it('is capped and safe for invalid zoom values', () => {
-    expect(contactMarkerScale(64)).toBeLessThanOrEqual(4.2);
-    expect(contactMarkerScale(1000)).toBeLessThanOrEqual(4.2);
+  it('is strictly capped at 1.6 and safe for invalid zoom values', () => {
+    for (const zoom of [4, 16, 64, 1000, 1e9]) {
+      expect(contactMarkerScale(zoom)).toBe(MAX_CONTACT_MARKER_SCALE);
+      expect(contactMarkerScale(zoom)).toBeLessThanOrEqual(1.6);
+    }
     expect(contactMarkerScale(1000)).toBe(contactMarkerScale(64));
     expect(contactMarkerScale(Number.NaN)).toBe(1);
     expect(contactMarkerScale(Number.POSITIVE_INFINITY)).toBe(1);
@@ -78,7 +80,10 @@ describe('contactMarkerHitRadius', () => {
       const at4 = contactMarkerHitRadius(c, 4);
       const at16 = contactMarkerHitRadius(c, 16);
       expect(at4).toBeGreaterThan(at1);
-      expect(at16).toBeGreaterThan(at4);
+      expect(at16).toBe(at4);
+      expect(at16).toBeLessThanOrEqual(
+        contactMarkerHitRadius(c, 1) * (MAX_CONTACT_MARKER_SCALE / 1) + 1e-9,
+      );
       expect(contactMarkerHitRadius(c)).toBeCloseTo(at1, 5);
     }
   });
@@ -105,7 +110,7 @@ describe('drawContactMarker zoom scaling', () => {
     expect(Math.max(...low.circles)).toBeCloseTo(22, 4);
     // Потолок ×64: ореол растёт, но не бесконечно.
     const max = drawToMock(star, 64);
-    expect(Math.max(...max.circles)).toBeLessThanOrEqual(22 * 4.2 + 0.01);
+    expect(Math.max(...max.circles)).toBeLessThanOrEqual(22 * MAX_CONTACT_MARKER_SCALE + 0.01);
   });
 
   it('draws larger planet and gas markers at higher zoom', () => {

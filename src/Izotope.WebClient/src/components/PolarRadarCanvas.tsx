@@ -96,6 +96,12 @@ export function PolarRadarCanvas({
     },
   });
 
+  useEffect(() => {
+    const state = useAppStore.getState();
+    zoomRef.current = state.mapZoom;
+    panRef.current = state.mapPan;
+  }, [mapScope, scannerBand]);
+
   const scanner = snapshot?.scanner ?? DEFAULT_SCANNER;
   const minSectorDeg = Math.max(1, Math.min(360, scanner.minSectorDeg || 10));
   const effectiveWidth = Math.max(minSectorDeg, Math.min(360, sectorWidthDeg));

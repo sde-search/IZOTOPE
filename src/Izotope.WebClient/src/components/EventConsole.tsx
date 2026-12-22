@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { useAppStore, type LogLine } from '../store';
 import { Oscilloscope } from './Oscilloscope';
 import { GlyphTag } from './GlyphTag';
+import { isServiceTickLine } from '../utils/etherFilter';
 
 function renderWithGlyphs(message: string, onGlyph: (glyph: string) => void) {
   const parts: React.ReactNode[] = [];
@@ -46,7 +47,7 @@ export function EventConsole() {
   const entityId = useAppStore((s) => s.selectedEntityId);
 
   const lines = useMemo<LogLine[]>(() => {
-    const merged = [...liveLines, ...events];
+    const merged = [...liveLines, ...events].filter((line) => !isServiceTickLine(line));
     return merged.slice(0, 120);
   }, [events, liveLines]);
 

@@ -94,10 +94,15 @@ function drawHexCore(
     .fill({ color: accent, alpha: 0.9 });
 }
 
-/** Плавный масштаб маркеров от зума: ×1 → 1, ×4 → 2, ×16 → 4, потолок 4.2. */
+/** Жёсткие границы экранного масштаба маркеров: не даём планетам/звёздам раздуваться в пол-экрана. */
+export const MIN_CONTACT_MARKER_SCALE = 0.75;
+export const MAX_CONTACT_MARKER_SCALE = 1.6;
+
+/** Плавный масштаб маркеров от зума: ×1 → 1, ×2.56 → 1.6, дальше строгий потолок 1.6. */
 export function contactMarkerScale(zoom: number): number {
   const z = Number.isFinite(zoom) ? Math.max(0.05, zoom) : 1;
-  return Math.min(4.2, Math.max(0.75, Math.sqrt(z)));
+  const scaled = Math.sqrt(z);
+  return Math.min(MAX_CONTACT_MARKER_SCALE, Math.max(MIN_CONTACT_MARKER_SCALE, Number.isFinite(scaled) ? scaled : 1));
 }
 
 /** Радиус зоны попадания маркера контакта в экранных px (растёт вместе с маркером). */

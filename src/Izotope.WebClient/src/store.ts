@@ -326,6 +326,21 @@ function isDuplicateComms(payload: Record<string, unknown>): boolean {
   return false;
 }
 
+/** Служебный 1 Гц тик механики: повод обновить UI, но не строка для ЭФИРА. */
+export function isServiceTickPayload(
+  payload: Record<string, unknown> | null | undefined,
+  status = '',
+): boolean {
+  const source = payload ?? {};
+  const fields = [
+    status,
+    payloadString(source, 'status') ?? '',
+    payloadString(source, 'action') ?? '',
+    payloadString(source, 'reason') ?? '',
+  ];
+  return fields.some((value) => value.trim().toLowerCase() === 'tick');
+}
+
 export const useAppStore = create<AppState>()((set, get) => {
   const pushLive = (kind: string, message: string, live = true) => {
     const line: LogLine = {
@@ -808,14 +823,16 @@ export const useAppStore = create<AppState>()((set, get) => {
     setScannerMode: (mode) => set({ scannerMode: mode }),
     setScannerBand: (band) => {
       const next = band === 'interstellar' ? 'interstellar' : 'system';
-      if (get().scannerBand === next) return;
+      const changed = get().scannerBand !== next;
       set({ scannerBand: next, mapPan: ZERO_PAN, mapZoom: 1 });
+      if (changed && get().selectedEntityId) void get().refreshRadar();
     },
     setMapScope: (scope) => {
       const next = scope === 'galaxy' ? 'galaxy' : 'system';
-      if (get().mapScope === next) return;
+      const changed = get().mapScope !== next;
+      // Всегда сбрасываем камеру: после ГАЛАКТИКА/МЕЖЗВЁЗДНЫЙ зум и pan не должны залипать.
       set({ mapScope: next, mapPan: ZERO_PAN, mapZoom: 1 });
-      if (get().selectedEntityId) void get().refreshRadar();
+      if (changed && get().selectedEntityId) void get().refreshRadar();
     },
     setScannerSectorWidth: (deg) => set({
       scannerSectorWidthDeg: Math.max(1, Math.min(360, Math.round(Number.isFinite(deg) ? deg : 45))),
@@ -1294,12 +1311,19 @@ export const useAppStore = create<AppState>()((set, get) => {
             pushLive('cargo', 'Трюм обновлён');
           }
           break;
-        case 'entity.nav.updated':
+        case 'entity.nav.updated': {
           if (forSelected) {
+            const wasInTransit = get().radar?.observer.inTransit ?? false;
+            const nowInTransit = Boolean(payload.inTransit);
             void get().refreshRadar();
-            pushLive('nav', 'Навигация обновлена');
+            // 1 Гц обновления координат идут молча; в ЭФИР пишем только прибытие/остановку.
+            if (wasInTransit && !nowInTransit) {
+              pushLive('nav', 'Корабль прибыл или остановился');
+              triggerOsc('ui');
+            }
           }
           break;
+        }
         case 'entity.antenna.updated':
           if (forSelected) {
             const mode = payloadString(payload, 'mode');
@@ -1329,7 +1353,8 @@ export const useAppStore = create<AppState>()((set, get) => {
           const key = payloadString(payload, 'mechanicKey') ?? 'mechanic';
           const status = payloadString(payload, 'status') ?? '';
           if (forSelected) {
-            pushLive(key, `Механика ${key}: ${status || 'обновлено'}`);
+            const technicalTick = isServiceTickPayload(payload, status);
+            if (!technicalTick) pushLive(key, `Механика ${key}: ${status || 'обновлено'}`);
             set((s) => ({ mechanicVersion: s.mechanicVersion + 1 }));
           }
           break;
