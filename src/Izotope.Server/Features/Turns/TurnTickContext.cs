@@ -9,6 +9,8 @@ public sealed class TurnTickContext
 {
     public long CurrentTurn { get; }
     public long DtSeconds { get; init; } = 3600;
+    /// <summary>Абсолютные секунды симуляции после этого тика (для орбит и dt-независимых законов).</summary>
+    public long SimSeconds { get; init; }
     public DateTimeOffset ServerUtc { get; init; } = DateTimeOffset.UtcNow;
     public IRealtimeBuffer? Realtime { get; init; }
     public HashSet<long> MovedShipIds { get; } = [];

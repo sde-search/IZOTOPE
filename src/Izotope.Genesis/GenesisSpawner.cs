@@ -1,5 +1,6 @@
 using Izotope.Core.Blueprints;
 using Izotope.Core.Constants;
+using Izotope.Core.Simulation;
 using Izotope.Core.Storage;
 using Izotope.Naming;
 
@@ -64,14 +65,23 @@ public static class GenesisSpawner
                     .ToList() ?? [];
                 var blueprintId = selected?.BlueprintId ?? spawn.BlueprintId;
                 var id = nextId++;
-                var (x, y) = ResolvePosition(
-                    spawn.Placement, i, starPositions, stars, config, rng);
                 long? parent = null;
+                OrbitSpec? orbit = null;
+                long x;
+                long y;
                 if (spawn.Placement == "planet")
                 {
                     if (stars.Count == 0)
                         throw new InvalidOperationException("spawn: планета без звезды (placement planet).");
-                    parent = stars[i % stars.Count].Id;
+                    var starIndex = i % stars.Count;
+                    var star = stars[starIndex];
+                    parent = star.Id;
+                    orbit = CreateOrbit(config, spawn.Count, i, star, starIndex, stars.Count);
+                    (x, y) = OrbitMath.Position(star.X, star.Y, orbit, 0);
+                }
+                else
+                {
+                    (x, y) = ResolvePosition(spawn.Placement, i, starPositions, config, rng);
                 }
 
                 var record = new WorldEntityRecord
@@ -85,6 +95,7 @@ public static class GenesisSpawner
                     ParentEntityId = parent,
                     BlueprintId = blueprintId,
                     Properties = propertyIds,
+                    State = orbit == null ? "{}" : OrbitStateJson.WithOrbit("{}", orbit),
                 };
                 bodies.Add(record);
                 targetMasses[(ulong)id] = mass;
@@ -320,7 +331,6 @@ public static class GenesisSpawner
         string placement,
         int index,
         IReadOnlyList<(long X, long Y)> starPositions,
-        IReadOnlyList<WorldEntityRecord> stars,
         GenesisConfig config,
         Random rng)
     {
@@ -331,17 +341,6 @@ public static class GenesisSpawner
                     throw new InvalidOperationException("spawn: пустой список координат звёзд.");
                 return starPositions[index % starPositions.Count];
 
-            case "planet":
-                if (stars.Count == 0)
-                    throw new InvalidOperationException("spawn: планета без звезды (placement planet).");
-                var star = stars[index % stars.Count];
-                var pc = config.PlanetGeneration;
-                var radius = pc.MinOrbitRadius + rng.NextInt64(pc.MaxOrbitRadius - pc.MinOrbitRadius + 1);
-                var angle = rng.NextDouble() * Math.PI * 2.0;
-                return (
-                    Math.Clamp(star.X + (long)(Math.Cos(angle) * radius), config.World.MinX, config.World.MaxX),
-                    Math.Clamp(star.Y + (long)(Math.Sin(angle) * radius), config.World.MinY, config.World.MaxY));
-
             default:
                 var randomRadius = rng.NextInt64(config.PlayerShip.SpawnRadius + 1);
                 var randomAngle = rng.NextDouble() * Math.PI * 2.0;
@@ -349,6 +348,59 @@ public static class GenesisSpawner
                     Math.Clamp((long)(Math.Cos(randomAngle) * randomRadius), config.World.MinX, config.World.MaxX),
                     Math.Clamp((long)(Math.Sin(randomAngle) * randomRadius), config.World.MinY, config.World.MaxY));
         }
+    }
+
+    /// <summary>
+    /// Круговая орбита планеты: радиусы одной системы упорядочены и не пересекаются,
+    /// фаза и период детерминированы seed мира, звездой и слотом планеты.
+    /// </summary>
+    private static OrbitSpec CreateOrbit(
+        GenesisConfig config,
+        int totalPlanets,
+        int index,
+        WorldEntityRecord star,
+        int starIndex,
+        int starCount)
+    {
+        var pc = config.PlanetGeneration;
+        var starSlot = index / starCount;
+        var planetsInStar = (totalPlanets - 1 - starIndex) / starCount + 1;
+        var minR = Math.Max(1, pc.MinOrbitRadius);
+        var maxR = Math.Max(minR, pc.MaxOrbitRadius);
+        long radius;
+        if (planetsInStar <= 1)
+        {
+            radius = minR + (maxR - minR) / 2;
+        }
+        else
+        {
+            var step = (maxR - minR) / (planetsInStar - 1);
+            if (step < Math.Max(0, pc.MinDistanceBetweenPlanets))
+            {
+                throw new InvalidOperationException(
+                    $"planetGeneration: {planetsInStar} планет не помещаются в радиусы "
+                    + $"{minR}..{maxR} с зазором {pc.MinDistanceBetweenPlanets}.");
+            }
+            radius = minR + step * starSlot;
+        }
+
+        var minPeriod = Math.Max(1, pc.OrbitPeriodTurnsMin);
+        var maxPeriod = Math.Max(minPeriod, pc.OrbitPeriodTurnsMax);
+        var seed = unchecked((int)(
+            config.Seed * 1_000_003L + starIndex * 97L + starSlot * 7_919L + (long)index * 31L));
+        var rng = new Random(seed);
+        var period = maxPeriod == long.MaxValue
+            ? rng.NextInt64(minPeriod, maxPeriod)
+            : rng.NextInt64(minPeriod, maxPeriod + 1);
+        var phase = rng.Next(1000);
+        return new OrbitSpec
+        {
+            StarId = star.Id,
+            Radius = radius,
+            PeriodTurns = period,
+            PhasePermille = phase,
+            EpochTurn = 0,
+        };
     }
 
     private static List<(long X, long Y)> SampleStars(

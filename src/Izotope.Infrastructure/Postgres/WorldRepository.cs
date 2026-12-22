@@ -753,11 +753,15 @@ public sealed partial class WorldRepository : IWorldRepository, IMechanicEntityS
 
         const string sql = """
             SELECT EXISTS (
-                SELECT 1 FROM world_entities WHERE parent_entity_id = @id)
+                SELECT 1 FROM world_entities
+                WHERE parent_entity_id = @id
+                   OR state -> 'anchor' ->> 'entityId' = @idText
+            )
             """;
 
         await using var cmd = new NpgsqlCommand(sql, conn);
         cmd.Parameters.AddWithValue("id", entityId);
+        cmd.Parameters.AddWithValue("idText", entityId.ToString(System.Globalization.CultureInfo.InvariantCulture));
         return await cmd.ExecuteScalarAsync(ct) is true;
     }
 

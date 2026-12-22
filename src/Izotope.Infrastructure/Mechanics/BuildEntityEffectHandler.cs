@@ -1,5 +1,6 @@
 using Izotope.Core.Constants;
 using Izotope.Core.Mechanics;
+using Izotope.Core.Simulation;
 using Izotope.Core.Storage;
 
 namespace Izotope.Infrastructure.Mechanics;
@@ -18,6 +19,9 @@ public sealed class BuildEntityEffectHandler : IEffectHandler
 
         var entityId = await world.AllocateEntityIdAsync(ct);
         var plan = BuildEntityPlanner.Create(build, entityId);
+        var anchor = await AnchorResolver.ResolveAsync(world, build, plan.Entity, ct);
+        if (anchor != null)
+            plan = plan with { Entity = WithState(plan.Entity, AnchorStateJson.WithAnchor(plan.Entity.State, anchor)) };
         var built = new EntityId((ulong)entityId);
         var source = build.ComponentsFrom ?? build.Builder;
 
@@ -58,6 +62,21 @@ public sealed class BuildEntityEffectHandler : IEffectHandler
         entity.Value < SystemEntityIds.FirstEntityId
             ? ledger.CreateSystemAccountAsync(entity, ledgerId)
             : ledger.CreateAccountAsync(entity, ledgerId);
+
+    private static WorldEntityRecord WithState(WorldEntityRecord source, string state) => new()
+    {
+        Id = source.Id,
+        TemplateName = source.TemplateName,
+        DisplayName = source.DisplayName,
+        X = source.X,
+        Y = source.Y,
+        SlotsJson = source.SlotsJson,
+        ParentEntityId = source.ParentEntityId,
+        BlueprintId = source.BlueprintId,
+        Properties = source.Properties,
+        State = state,
+        ControllerPlayerId = source.ControllerPlayerId,
+    };
 
     public async Task RollbackAsync(MechanicEffect effect, EffectContext context, CancellationToken ct)
     {

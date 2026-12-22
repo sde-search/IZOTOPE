@@ -75,7 +75,7 @@ public sealed class GenesisSpawnCategoryTests
             PlanetGeneration = new GenesisConfig.PlanetGenerationConfig
             {
                 MinOrbitRadius = 100,
-                MaxOrbitRadius = 200,
+                MaxOrbitRadius = 10_000,
                 MinDistanceBetweenPlanets = 10,
                 MaxPlanetsPerStar = 11,
             },
