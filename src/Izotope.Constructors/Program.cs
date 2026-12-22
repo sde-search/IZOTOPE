@@ -31,6 +31,11 @@ var traitStore = new MaterialTraitFileStore(traitFile);
 traitStore.LoadAndApply(MaterialTraitRegistry.Default);
 builder.Services.AddSingleton(traitStore);
 builder.Services.AddSingleton(new PropertyFileStore(Path.Combine(root, "Data", "game_properties.json")));
+// Issue #114: каталог NPC-цивилизаций (Data/civilizations.json), env IZOTOPE_CIVILIZATIONS приоритетнее.
+var civilizationsFile = Environment.GetEnvironmentVariable("IZOTOPE_CIVILIZATIONS");
+if (string.IsNullOrWhiteSpace(civilizationsFile))
+    civilizationsFile = Path.Combine(root, "Data", "civilizations.json");
+builder.Services.AddSingleton(new CivilizationLabFileStore(civilizationsFile));
 builder.Services.AddGlyphCodec(builder.Configuration);
 builder.Services.AddPropertyMechanics();
 builder.Services.AddSingleton(new LabBlueprintFileStore(Path.Combine(root, "Data", "lab_blueprints.json")));

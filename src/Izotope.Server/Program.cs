@@ -77,6 +77,11 @@ builder.Services.AddSingleton(labBlueprints);
 var propertyFile = Path.Combine(builder.Environment.ContentRootPath, "Data", "game_properties.json");
 var propertyStore = new PropertyFileStore(propertyFile);
 builder.Services.AddSingleton(propertyStore);
+// Issue #114: каталог NPC-цивилизаций для лаборатории цивилизаций (Data/civilizations.json).
+var civilizationsFile = Environment.GetEnvironmentVariable("IZOTOPE_CIVILIZATIONS");
+if (string.IsNullOrWhiteSpace(civilizationsFile))
+    civilizationsFile = Path.Combine(builder.Environment.ContentRootPath, "Data", "civilizations.json");
+builder.Services.AddSingleton(new CivilizationLabFileStore(civilizationsFile));
 builder.Services.AddSingleton(sp => new Izotope.Server.Services.ShipFuelProfile(
     sp.GetService<WorldRepository>(),
     propertyStore,

@@ -246,3 +246,20 @@ hasPlanetCiv(p) = !spaceCiv(parentStar(p))
 - портреты цивилизаций (`GET /api/civilization/{id}/portrait` поверх `PortraitRenderer` с проверкой видимости/тумана);
 - отображение `Civilization`/`MapKindCivilization=5` в legacy `map.js`, WebClient-радаре/Атласе/подписях (UI-код NPC-1 не добавляет);
 - read-only API статуса/контакта, диалоги/LLM, экономика/население/тик (следующие этапы).
+
+## 11. Лаборатория цивилизаций (issue #114) — `[Добавлено 2026-12-22]`
+
+**Статус:** технический HTML-инструмент и файловый каталог профилей NPC-цивилизаций; каталог пока **не подключён** к Genesis, тику и LLM (следующие шаги — NPC-6/NPC-7).
+
+- **Назначение:** ведение авторского каталога NPC-цивилизаций (профили, системные промты, приветствия, отношение, теги) в одном месте в стиле существующих лабораторий (`material-lab`, `blueprint-lab`, `property-lab`). Балансы вещества и счета здесь не хранятся — только метаданные JSON.
+- **Файл:** `Data/civilizations.json` (в релизе — через общий `/opt/izotope/data`; env `IZOTOPE_CIVILIZATIONS` переопределяет путь). Хранилище `CivilizationLabFileStore` (`Izotope.Server/Services`): атомарная запись (`AtomicFile`), перечитывание по `LastWriteTimeUtc + Length`, битый/отсутствующий файл читается как пустой список. Запись в файл — только через конструктор (5180/5181): на игровом сервере мутации `/api/dev/*` отсекает `DevWriteGuard` (`403`).
+- **Модель (`Izotope.Core/Civilizations/CivilizationDefinition.cs`):** `id` (`civ_n_` + 8 hex, выдаёт сервер при создании), `name` (1..80, уникально без учёта регистра), `kind` (`space` — звёздная / `planet` — планетарная), `description` (≤2000), `systemPrompt` (≤4000), `devComment` (≤2000), `enabled` (bool), `greeting` (≤280, без переводов строк), `attitude` (`neutral`/`friendly`/`wary`/`hostile`), `tags` (≤10, каждый 1..32), `updatedAt` (ISO-8601 UTC). Правила нормализации/валидации — `CivilizationDefinitionRules`.
+- **`devComment`** — пометка только для разработчиков: не отправляется в LLM и не должно попадать в публичные ответы/игрокам. Публичного API цивилизаций пока нет; при будущем контакте/LLM отдавать только разрешённые поля.
+- **HTTP API (конструктор, `Izotope.Server/Features/Civilizations/CivilizationLabEndpoint.cs`, `[EndpointMap(EndpointHost.Both)]`):**
+  - `GET /api/dev/civilizations` → `{ civilizations: [...] }`; `GET /api/dev/civilizations/{id}` → объект или `404 {error:"Цивилизация не найдена"}`; хранилище не подключено → `503 {error:"Файл цивилизаций не подключён"}`.
+  - `POST /api/dev/civilizations` (нужен `Idempotency-Key`) — создаёт запись, генерирует `civ_n_…`, `updatedAt`, проверяет имя и поля; `400 {error, errors}` при ошибках/дубле имени.
+  - `PUT /api/dev/civilizations/{id}` (нужен `Idempotency-Key`) — частичное обновление: отсутствующее/`null` поле сохраняется, пустая строка очищает строковое поле; `404`/`400`.
+  - `DELETE /api/dev/civilizations/{id}` (нужен `Idempotency-Key`) → `{id, deleted:true}` или `404`.
+- **UI:** `/civilization-lab.html` + `civilization-lab.js|css` (список, поиск, фильтры типа/статуса, форма с счётчиками и предупреждением пустого системного промта, кнопки «Сохранить»/«Дублировать»/«Удалить»). Ссылки добавлены в `index.html`, `constructors.html`, `material-lab.html`, `blueprint-lab.html`, `property-lab.html`, `flow.html`.
+- **Тесты:** `tests/Izotope.Core.Tests/CivilizationLabTests.cs` (правила, файловый store, HTTP CRUD/валидация/503, запись файла), расширены `DevWriteGuardTests.cs`; UI — `tests/ui/civilization-lab.test.js` и моки в `tests/ui/harness.js`.
+- **Дальше:** подключение профилей к Genesis/LLM-диалогу (NPC-6/NPC-7) с проверкой тумана/контакта, выдача портретов и отображение цивилизаций; до этого `Data/civilizations.json` — только авторский каталог (не коммитить без указания оператора).

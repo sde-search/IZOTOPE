@@ -16,6 +16,8 @@ public class DevWriteGuardTests
     [InlineData("POST", "/api/dev/blueprints/preview")]
     [InlineData("POST", "/api/dev/mechanics/speed/calc")]
     [InlineData("post", "/api/dev/blueprints/preview/")]
+    [InlineData("GET", "/api/dev/civilizations")]
+    [InlineData("GET", "/api/dev/civilizations/civ_n_1")]
     public void Allows_reads_and_readonly_posts(string method, string path)
     {
         Assert.False(DevWriteGuard.IsBlocked(method, path));
@@ -39,6 +41,9 @@ public class DevWriteGuardTests
     [InlineData("DELETE", "/api/dev/blueprints/bp_lab_1")]
     [InlineData("PATCH", "/api/dev/blueprints")]
     [InlineData("POST", "/api/dev/materials/101")]
+    [InlineData("POST", "/api/dev/civilizations")]
+    [InlineData("PUT", "/api/dev/civilizations/civ_n_1")]
+    [InlineData("DELETE", "/api/dev/civilizations/civ_n_1")]
     public void Blocks_mutations_on_dev_api(string method, string path)
     {
         Assert.True(DevWriteGuard.IsBlocked(method, path));

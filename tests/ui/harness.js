@@ -141,7 +141,8 @@ function installFetch(window, {
   ownedObjects, miningStatus, miningSettings,
   shipCargo, shipFuel, serverClock,
   blueprintSamples, worldMap, worldEntity, traitAxes, versionInfo,
-  adminKey, adminKeyError, navigationStatus, scanWaves
+  adminKey, adminKeyError, navigationStatus, scanWaves,
+  civilizations, onCivilizationRequest
 }) {
   window.fetch = async (url, opts) => {
     const target = String(url);
@@ -390,6 +391,50 @@ function installFetch(window, {
       return jsonResponse(true, axes || defaultTraitAxes());
     }
 
+    // GET /api/dev/civilizations, GET /api/dev/civilizations/{id} → цивилизации
+    // POST/PUT/DELETE /api/dev/civilizations → onCivilizationRequest (с опцией {status, body}).
+    if (target.includes('/api/dev/civilizations')) {
+      const single = /\/api\/dev\/civilizations\/([^/?]+)/.exec(target);
+      if (method === 'GET') {
+        const listAnswer = typeof civilizations === 'function'
+          ? await civilizations(target, opts)
+          : civilizations;
+        const listError = statusError(listAnswer);
+        if (listError) return listError;
+        const items = Array.isArray(listAnswer)
+          ? listAnswer
+          : (listAnswer && Array.isArray(listAnswer.civilizations) ? listAnswer.civilizations : []);
+        if (single) {
+          const found = items.find((civ) => civ && civ.id === decodeURIComponent(single[1]));
+          return found
+            ? jsonResponse(true, found)
+            : jsonResponse(false, { error: 'Цивилизация не найдена' });
+        }
+        if (Array.isArray(listAnswer)) return jsonResponse(true, { civilizations: listAnswer });
+        if (listAnswer && typeof listAnswer === 'object') return jsonResponse(true, listAnswer);
+        return jsonResponse(true, { civilizations: [] });
+      }
+      const answer = onCivilizationRequest
+        ? await onCivilizationRequest(target, opts, method, body)
+        : null;
+      if (answer) {
+        if (typeof answer.status === 'number' && answer.status >= 400) {
+          const errBody = answer.body && typeof answer.body === 'object' ? answer.body : answer;
+          return { ok: false, status: answer.status, json: async () => errBody };
+        }
+        if (answer.body && typeof answer.body === 'object' && !Array.isArray(answer.body)) {
+          return jsonResponse(true, answer.body);
+        }
+        return jsonResponse(true, answer);
+      }
+      if (method === 'DELETE') return jsonResponse(true, { id: 'civ_n_deleted', deleted: true });
+      const fallback = Object.assign({}, body || {}, {
+        id: (body && body.id) || 'civ_n_saved',
+        updatedAt: '2026-12-22T00:00:00.0000000+00:00'
+      });
+      return jsonResponse(true, fallback);
+    }
+
     if (method === 'POST' || method === 'PUT' || method === 'DELETE') {
       const answer = onRequest ? await onRequest(target, opts, method) : null;
       if (answer) return jsonResponse(true, answer);
@@ -506,6 +551,8 @@ async function createLab(options = {}) {
     adminKeyError = false,
     navigationStatus = null,
     scanWaves = null,
+    civilizations = [],
+    onCivilizationRequest = null,
     // jsdom не реализует canvas: страница с getContext('2d') падает без заглушки.
     beforeScripts = null,
     // jsdom не реализует confirm(): по умолчанию соглашаемся, а тест может отказать.
@@ -537,7 +584,8 @@ async function createLab(options = {}) {
     ownedObjects, miningStatus, miningSettings,
     shipCargo, shipFuel, serverClock,
     blueprintSamples, worldMap, worldEntity, traitAxes, versionInfo,
-    adminKey, adminKeyError, navigationStatus, scanWaves
+    adminKey, adminKeyError, navigationStatus, scanWaves,
+    civilizations, onCivilizationRequest
   });
   window.confirm = () => confirmResult;
   if (beforeScripts) beforeScripts(window);

@@ -2,7 +2,7 @@
 
 **Статус 2026-12-18.** `Data/*.json` (`game_properties.json`, `lab_blueprints.json`,
 `material_traits.json`, `recipe_overrides.json`, `substance_names.json`,
-`trait_axis_names.json`) — единый контент для test и prod.
+`trait_axis_names.json`; `civilizations.json` — `[Добавлено 2026-12-22]`, issue #114) — единый контент для test и prod.
 
 ## Где лежит эталон
 
@@ -24,7 +24,8 @@
   `POST /api/dev/mechanics/speed/calc`.
 - Все файловые хранилища (`PropertyFileStore`, `LabBlueprintFileStore`,
   `MaterialTraitFileStore`, `RecipeFileStore`, `SubstanceNameFileStore`,
-  `TraitAxisNameFileStore`) перечитывают файл по `LastWriteTimeUtc + Length`
+  `TraitAxisNameFileStore`, `CivilizationLabFileStore` — `[Добавлено 2026-12-22]`,
+  issue #114) перечитывают файл по `LastWriteTimeUtc + Length`
   и пишут атомарно (временный файл + `File.Move`), поэтому сохранение из
   конструктора подхватывается другими процессами без рестарта и без затирания
   чужих свежих записей.
@@ -74,6 +75,7 @@ sshfs -i ~/.ssh/HOR-DOM pppo@192.168.1.105:/opt/izotope/data ~/mnt/izotope-data
 | Что | Когда видно |
 |---|---|
 | Свойства, чертежи | Сразу после сохранения (перечитывание по mtime) |
+| Цивилизации (`Data/civilizations.json`, `/civilization-lab.html`) | Сразу после сохранения (перечитывание по mtime); в Genesis/LLM каталог пока не подключён (issue #114) |
 | Traits, рецепты, имена веществ, имена осей | Сразу после сохранения в конструкторе и перечитывания в других процессах (mtime); если процесс не перечитывает — после его рестарта |
 | Существующие сущности мира | Не пересчитываются: нужна пересборка мира (`REGENERATE`) или новая постройка |
 | Genesis/новый мир | При следующем запуске Genesis/пересборке мира |

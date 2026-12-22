@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>IZOTOPE — Лаборатория цивилизаций</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Jura:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/material-lab.css">
+  <link rel="stylesheet" href="/civilization-lab.css?v=20261222-civlab">
+</head>
+<body class="mat-page">
+  <header class="mat-header">
+    <div class="mat-brand">
+      <h1>Лаборатория цивилизаций</h1>
+      <a href="/">Мостик</a>
+      <a href="/constructors.html">Конструкторы</a>
+      <a href="/blueprint-lab.html">Чертежи</a>
+      <a href="/material-lab.html">Вещества</a>
+      <a href="/logs.html">Логи</a>
+    </div>
+    <div class="note" style="margin:0">Каталог NPC-цивилизаций. Сохранение через конструктор 5180/5181, файл <code>Data/civilizations.json</code>.</div>
+  </header>
+
+  <div class="workspace civ-workspace">
+    <aside class="list-pane civ-list-pane">
+      <div class="civ-toolbar">
+        <button class="accent" type="button" id="newCivBtn" onclick="newCivilization()">+ Новая цивилизация</button>
+        <input id="civSearch" type="text" placeholder="Поиск по имени, ID или тегу" oninput="renderCivilizationList()">
+        <div class="civ-filters">
+          <select id="civKindFilter" onchange="renderCivilizationList()">
+            <option value="all">Все</option>
+            <option value="space">Звёздная</option>
+            <option value="planet">Планетарная</option>
+          </select>
+          <select id="civEnabledFilter" onchange="renderCivilizationList()">
+            <option value="all">Все</option>
+            <option value="true">Включённые</option>
+            <option value="false">Выключенные</option>
+          </select>
+        </div>
+        <div class="civ-count" id="civCount">0 цивилизаций</div>
+      </div>
+      <div id="civList" class="civ-list"></div>
+    </aside>
+
+    <section class="edit-pane civ-edit-pane">
+      <div class="panel-title">Карточка цивилизации</div>
+      <p class="note">Профиль будущего NPC-диалога: описание, системный промт, приветствие и отношение к игроку. Балансы вещества здесь не хранятся.</p>
+      <form id="civForm" autocomplete="off" onsubmit="return false;">
+        <div class="civ-field">
+          <label for="civIdReadonly">ID</label>
+          <div class="civ-id-row">
+            <input id="civIdReadonly" type="text" readonly placeholder="будет выдан при сохранении">
+            <label class="civ-updated-label" for="updatedAt">Обновлено:</label>
+            <input id="updatedAt" class="civ-updated" type="text" readonly placeholder="—">
+          </div>
+        </div>
+
+        <div class="civ-field">
+          <label for="civName">Название <span class="civ-required">*</span></label>
+          <input id="civName" type="text" maxlength="80" required placeholder="Например, Торговый союз Ориона" oninput="updateCivilizationCounters()">
+          <div class="civ-counter" id="civNameCount">0 / 80</div>
+        </div>
+
+        <div class="civ-row">
+          <div class="civ-field">
+            <label for="civKind">Тип</label>
+            <select id="civKind" onchange="updateCivilizationCounters()">
+              <option value="space">Звёздная (космическая)</option>
+              <option value="planet">Планетарная</option>
+            </select>
+          </div>
+          <div class="civ-field">
+            <label for="civAttitude">Отношение к игроку</label>
+            <select id="civAttitude" onchange="updateCivilizationCounters()">
+              <option value="neutral">Нейтрально</option>
+              <option value="friendly">Дружелюбно</option>
+              <option value="wary">Настороженно</option>
+              <option value="hostile">Враждебно</option>
+            </select>
+          </div>
+          <div class="civ-field civ-field-check">
+            <label for="civEnabled"><input id="civEnabled" type="checkbox" checked onchange="updateCivilizationCounters()"> Включена</label>
+          </div>
+        </div>
+
+        <div class="civ-field">
+          <label for="civGreeting">Приветствие при контакте</label>
+          <input id="civGreeting" type="text" maxlength="280" placeholder="Первая фраза цивилизации при контакте" oninput="updateCivilizationCounters()">
+          <div class="civ-counter" id="civGreetingCount">0 / 280</div>
+        </div>
+
+        <div class="civ-field">
+          <label for="civDescription">Описание</label>
+          <textarea id="civDescription" rows="3" maxlength="2000" placeholder="Краткое описание цивилизации для человека" oninput="updateCivilizationCounters()"></textarea>
+          <div class="civ-counter" id="civDescriptionCount">0 / 2000</div>
+        </div>
+
+        <div class="civ-field">
+          <label for="civSystemPrompt">Системный промт</label>
+          <textarea id="civSystemPrompt" rows="5" maxlength="4000" placeholder="Характер, цели, стиль речи, отношение к незнакомцам…" oninput="updateCivilizationCounters()"></textarea>
+          <div class="civ-warning" id="civPromptWarning" style="display:none;"></div>
+          <div class="civ-counter" id="civSystemPromptCount">0 / 4000</div>
+        </div>
+
+        <div class="civ-field">
+          <label for="civDevComment">Комментарий разработчика</label>
+          <p class="civ-hint">Только для разработчиков — не отправляется в LLM и игрокам.</p>
+          <textarea id="civDevComment" rows="3" maxlength="2000" placeholder="Заметки по балансу, идеи и заготовки" oninput="updateCivilizationCounters()"></textarea>
+          <div class="civ-counter" id="civDevCommentCount">0 / 2000</div>
+        </div>
+
+        <div class="civ-field">
+          <label for="civTags">Теги</label>
+          <input id="civTags" type="text" placeholder="через запятую: торговля, наука, война" oninput="updateCivilizationCounters()">
+          <p class="civ-hint">До 10 тегов, каждый до 32 символов; ввод через запятую.</p>
+          <div class="civ-counter" id="civTagsCount">0 / 10</div>
+        </div>
+      </form>
+
+      <div class="civ-actions">
+        <button class="accent" type="button" id="saveCivBtn" onclick="saveCivilization()">Сохранить</button>
+        <button type="button" id="duplicateCivBtn" onclick="duplicateCivilization()">Дублировать</button>
+        <button class="danger" type="button" id="deleteCivBtn" onclick="deleteCivilization()">Удалить</button>
+      </div>
+      <div class="status" id="status"></div>
+    </section>
+  </div>
+
+  <script src="/idempotency.js?v=20261222-civlab"></script>
+  <script src="/civilization-lab.js?v=20261222-civlab"></script>
+  <script src="/version.js?v=20261220-sync"></script>
+</body>
+</html>
