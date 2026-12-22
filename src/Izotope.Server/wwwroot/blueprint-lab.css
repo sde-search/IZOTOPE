@@ -178,3 +178,38 @@ aside { overflow: auto; border-left: 1px solid var(--border-dim); background: va
 
 .cell-mass-wrap { display: flex; flex-direction: column; gap: 2px; font-size: 10px; color: var(--text-muted); }
 .cell-mass-wrap input { width: 100%; }
+
+/* Переключатели случайной массы и случайного вещества */
+.cell-random-toggle,
+.cell-quality-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  margin-right: 12px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.cell-random-toggle input,
+.cell-quality-toggle input { padding: 0; }
+
+/* Редактор случайного выбора вещества (качества) */
+.quality-editor {
+  max-width: 420px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 0;
+  padding: 10px;
+  border: 1px solid var(--border-dim);
+  background: var(--bg-panel);
+}
+.quality-rule { width: 100%; }
+.quality-options-list { display: flex; flex-direction: column; gap: 6px; }
+.quality-option-row { display: flex; align-items: center; gap: 6px; }
+.quality-ledger { flex: 1; min-width: 0; }
+.quality-weight { width: 80px; }
+.quality-remove { width: 28px; padding: 4px; }
+.quality-add { align-self: flex-start; font-size: 11px; }
+.quality-note { color: var(--text-muted); font-size: 11px; line-height: 1.35; }

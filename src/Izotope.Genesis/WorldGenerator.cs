@@ -99,7 +99,8 @@ public sealed class WorldGenerator
         var plan = GenesisSynthesisPlanner.Build(bodies, environments, budgets);
 
         Log($"  Phase 1.5: populating blueprints for {all.Count} entities...");
-        all = GenesisSlotPopulator.Populate(all, plan, labCatalog, _config.GetPlayerShipCargo());
+        all = GenesisSlotPopulator.Populate(
+            all, plan, labCatalog, _config.GetPlayerShipCargo(), (ulong)_config.Seed);
 
         if (_ledger != null)
         {

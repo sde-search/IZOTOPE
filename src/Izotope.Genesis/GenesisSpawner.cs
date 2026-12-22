@@ -41,28 +41,28 @@ public static class GenesisSpawner
             if (string.IsNullOrWhiteSpace(spawn.BlueprintId))
                 throw new InvalidOperationException("spawn: пустой blueprintId.");
 
-            var entry = catalog.Find(spawn.BlueprintId);
+            var wildcardCandidates = CategoryCandidates(catalog, spawn.BlueprintId);
             var isShip = spawn.BlueprintId == BlueprintRegistry.ShipStarterId;
-            if (entry == null && !isShip)
+            var entry = wildcardCandidates.Count == 0 ? catalog.Find(spawn.BlueprintId) : null;
+            if (wildcardCandidates.Count == 0 && entry == null && !isShip)
                 throw new InvalidOperationException($"spawn: чертёж '{spawn.BlueprintId}' не найден.");
 
-            var category = entry?.Category ?? "Ship";
-            var template = category switch
-            {
-                "Star" => EntityTemplates.Star,
-                "Planet" => EntityTemplates.Planet,
-                "Ship" => EntityTemplates.Ship,
-                _ => EntityTemplates.Custom,
-            };
-            var propertyIds = entry?.Graph.Properties.Select(use => use.PropertyId).ToList() ?? [];
             var mass = UInt128.Parse(spawn.Mass);
-
             var starPositions = spawn.Placement == "star"
                 ? SampleStars(legacy.Stars, spawn.Count)
                 : [];
 
             for (var i = 0; i < spawn.Count; i++)
             {
+                var selected = wildcardCandidates.Count > 0
+                    ? PickWeighted(wildcardCandidates, rng)
+                    : entry;
+                var category = selected?.Category ?? "Ship";
+                var template = TemplateForCategory(category);
+                var propertyIds = selected?.Graph.Properties
+                    .Select(use => use.PropertyId)
+                    .ToList() ?? [];
+                var blueprintId = selected?.BlueprintId ?? spawn.BlueprintId;
                 var id = nextId++;
                 var (x, y) = ResolvePosition(
                     spawn.Placement, i, starPositions, stars, config, rng);
@@ -83,7 +83,7 @@ public static class GenesisSpawner
                     Y = y,
                     SlotsJson = "{}",
                     ParentEntityId = parent,
-                    BlueprintId = spawn.BlueprintId,
+                    BlueprintId = blueprintId,
                     Properties = propertyIds,
                 };
                 bodies.Add(record);
@@ -106,6 +106,77 @@ public static class GenesisSpawner
             TargetMasses = targetMasses,
         };
     }
+
+    private const string CategoryPrefix = "category:";
+
+    /// <summary>`category:Star`/`category:Planet` — пул чертежей категории с весами редкости T1:T2:T3 = 1:3:6.</summary>
+    private static IReadOnlyList<(LabBlueprintEntry Entry, int Weight)> CategoryCandidates(
+        LabBlueprintCatalog catalog,
+        string blueprintId)
+    {
+        if (!blueprintId.StartsWith(CategoryPrefix, StringComparison.Ordinal))
+            return [];
+        var category = blueprintId[CategoryPrefix.Length..].Trim();
+        var pool = catalog.AllByCategory(category);
+        if (pool.Count == 0)
+            throw new InvalidOperationException($"spawn: нет lab-чертежей категории '{category}'.");
+        return pool
+            .Select(entry => (entry, Weight: TierWeight(entry)))
+            .ToList();
+    }
+
+    private static int TierWeight(LabBlueprintEntry entry)
+    {
+        long sum = 0;
+        var count = 0;
+        foreach (var node in entry.Graph.Nodes)
+        {
+            if (node.RandomSubstance is { Options.Count: > 0 })
+            {
+                foreach (var option in node.RandomSubstance.Options)
+                {
+                    sum += SubstanceLedgers.GetTier(new LedgerId(option.LedgerId));
+                    count++;
+                }
+
+                continue;
+            }
+
+            sum += SubstanceLedgers.GetTier(new LedgerId(node.LedgerId));
+            count++;
+        }
+
+        if (count == 0)
+            return 1;
+        var averageTenths = sum * 10 / count;
+        return averageTenths >= 25 ? 6 : averageTenths >= 15 ? 3 : 1;
+    }
+
+    private static LabBlueprintEntry PickWeighted(
+        IReadOnlyList<(LabBlueprintEntry Entry, int Weight)> candidates,
+        Random rng)
+    {
+        if (candidates.Count == 1)
+            return candidates[0].Entry;
+        var total = candidates.Sum(candidate => candidate.Weight);
+        var pick = rng.Next(total);
+        foreach (var candidate in candidates)
+        {
+            if (pick < candidate.Weight)
+                return candidate.Entry;
+            pick -= candidate.Weight;
+        }
+
+        return candidates[^1].Entry;
+    }
+
+    private static string TemplateForCategory(string category) => category switch
+    {
+        "Star" => EntityTemplates.Star,
+        "Planet" => EntityTemplates.Planet,
+        "Ship" => EntityTemplates.Ship,
+        _ => EntityTemplates.Custom,
+    };
 
     private static (WorldEntityRecord Ship, UInt128 Mass) CreatePlayerShip(
         GenesisConfig config,

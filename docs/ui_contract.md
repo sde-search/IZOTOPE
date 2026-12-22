@@ -100,6 +100,24 @@
 - Примеры: `GET /api/dev/blueprints/{id}/samples?count=3&seed=...` →
   `{ blueprintId, count, seed, samples: [{ index, totalMass, cells, byLedger }] }`.
 
+`BlueprintGraphNode.randomSubstance` (JSON `randomSubstance`) — независимый от массы случайный выбор вещества ячейки по тирам:
+
+```json
+{
+  "rule": "weighted",
+  "options": [
+    { "ledgerId": 201, "weight": "3" },
+    { "ledgerId": 301, "weight": "7" }
+  ]
+}
+```
+
+- `rule`: `choice` (равновероятно) или `weighted` (по весу); `options` — непустой список веществ из 58 без дублей, `weight > 0`; тиры могут смешиваться («или T2 — A, или T3 — B»).
+- Может использоваться вместе с `randomMass`: масса и вещество бросаются независимо; seed вещества — поле `substance` (`worldSeed`, `entityId`, `blueprintId`, `cellId`).
+- `ledgerId` узла остаётся обязательным базовым/fallback веществом.
+- Превью: `cells[].randomSubstance`, `sampleLedgerId`, `sampleSubstanceName`, `sampleTier`; `samples[].cells[]` отдаёт фактически выбранный `ledgerId`, `name`, `tier`; `byLedger` группирует по выбранному веществу.
+- Конструктор `/blueprint-lab.html`: тумблер «случайное вещество», правило `Выбор вещества`/`Вещества с весами`, список вариантов с выбором вещества по тирам; MCP `izotope_lab_preview_blueprint`/`save_blueprint` принимает `nodes[].random_substance` (`{rule, options:[{ledger_id, weight}]}`) и `nodes[].random_mass`.
+
 ## Единицы и подписи параметров
 
 `MechanicParameter` и `CommandField` могут содержать:

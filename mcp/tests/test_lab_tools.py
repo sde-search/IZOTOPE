@@ -234,6 +234,111 @@ class PreviewBlueprintTests(LabToolsTestBase):
                 self.assertTrue("цифр" in text or "больше 0" in text, text)
                 self.assertEqual(self.lab.calls, [])
 
+    def test_preview_transforms_random_mass_and_random_substance(self) -> None:
+        self.lab.preview_response = {"blueprintId": "bp_lab_n_2", "propertyScores": []}
+        result = self.call(
+            "izotope_lab_preview_blueprint",
+            {
+                "name": "Случайная звезда",
+                "category": "Star",
+                "nodes": [
+                    {
+                        "id": 1,
+                        "label": "Корона",
+                        "ledger_id": 101,
+                        "mass": "0",
+                        "random_mass": {"rule": "range", "min": 10, "max": "20", "step": 2},
+                        "random_substance": {
+                            "rule": "weighted",
+                            "options": [
+                                {"ledger_id": 104, "weight": 3},
+                                {"ledger_id": 301, "weight": "7"},
+                            ],
+                        },
+                    },
+                    {
+                        "id": 2,
+                        "label": "Примеси",
+                        "ledger_id": 110,
+                        "mass": "5",
+                        "random_substance": {
+                            "rule": "choice",
+                            "options": [{"ledger_id": 106}, {"ledger_id": 107, "weight": 1}],
+                        },
+                    },
+                ],
+                "property_ids": [],
+            },
+        )
+        self.assertFalse(result["isError"], self.text(result))
+        body = self.lab.called("preview_blueprint")[0][1]
+        first, second = body["nodes"]
+        self.assertEqual(
+            first["randomMass"],
+            {"rule": "range", "min": "10", "max": "20", "step": "2", "values": []},
+        )
+        self.assertEqual(
+            first["randomSubstance"],
+            {
+                "rule": "weighted",
+                "options": [
+                    {"ledgerId": 104, "weight": "3"},
+                    {"ledgerId": 301, "weight": "7"},
+                ],
+            },
+        )
+        self.assertEqual(
+            second["randomSubstance"],
+            {
+                "rule": "choice",
+                "options": [
+                    {"ledgerId": 106, "weight": "1"},
+                    {"ledgerId": 107, "weight": "1"},
+                ],
+            },
+        )
+
+    def test_preview_rejects_zero_mass_without_random_mass(self) -> None:
+        result = self.call(
+            "izotope_lab_preview_blueprint",
+            {
+                "nodes": [{"id": 1, "label": "x", "ledger_id": 101, "mass": "0"}],
+                "property_ids": [],
+            },
+        )
+        self.assertTrue(result["isError"])
+        self.assertIn("random_mass", self.text(result))
+        self.assertEqual(self.lab.calls, [])
+
+    def test_preview_rejects_random_substance_duplicates_or_zero_weight(self) -> None:
+        bad_cases = [
+            [
+                {"ledger_id": 201, "weight": 1},
+                {"ledger_id": 201, "weight": 1},
+            ],
+            [{"ledger_id": 201, "weight": 0}],
+            [],
+        ]
+        for options in bad_cases:
+            with self.subTest(options=options):
+                result = self.call(
+                    "izotope_lab_preview_blueprint",
+                    {
+                        "nodes": [
+                            {
+                                "id": 1,
+                                "label": "Корона",
+                                "ledger_id": 101,
+                                "mass": "1",
+                                "random_substance": {"rule": "weighted", "options": options},
+                            }
+                        ],
+                        "property_ids": [],
+                    },
+                )
+                self.assertTrue(result["isError"], self.text(result))
+                self.assertEqual(self.lab.calls, [])
+
     def test_preview_rejects_mass_above_max_cell_mass(self) -> None:
         too_big = str(10**30 + 1)
         result = self.call(

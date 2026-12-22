@@ -57,17 +57,32 @@ internal static class CustomBlueprintPayload
         IReadOnlyDictionary<string, GameProperty> catalog) =>
         graph.Nodes.Select(node =>
         {
+            var sampleLedgerId = BlueprintGraphRules.ResolveLedgerId(
+                node,
+                RandomSeed.FromText(graph.Name, (ulong)node.Id, 1UL));
+            var sampleNode = sampleLedgerId == node.LedgerId
+                ? node
+                : new BlueprintGraphNode
+                {
+                    Id = node.Id,
+                    Label = node.Label,
+                    LedgerId = sampleLedgerId,
+                    Mass = node.Mass,
+                    RandomMass = node.RandomMass,
+                    RandomSubstance = node.RandomSubstance,
+                };
+
             var shares = new List<object>();
             foreach (var use in graph.Properties)
             {
                 if (!catalog.TryGetValue(use.PropertyId, out var property))
                     continue;
 
-                var share = PropertyValue.CellShare(node, property);
+                var share = PropertyValue.CellShare(sampleNode, property);
                 if (!SubstanceComposition.PassesThreshold(share))
                     continue;
 
-                var usefulMass = PropertyValue.UsefulMassOf(node, property);
+                var usefulMass = PropertyValue.UsefulMassOf(sampleNode, property);
                 shares.Add(new
                 {
                     propertyId = property.Id,
@@ -91,6 +106,10 @@ internal static class CustomBlueprintPayload
                 ledgerId = node.LedgerId,
                 mass = node.Mass.ToString(),
                 randomMass = node.RandomMass,
+                randomSubstance = node.RandomSubstance,
+                sampleLedgerId,
+                sampleSubstanceName = SubstanceNames.GetName(new LedgerId(sampleLedgerId)),
+                sampleTier = SubstanceLedgers.GetTier(new LedgerId(sampleLedgerId)),
                 sampleMass = sample.ToString(),
                 shares,
             };

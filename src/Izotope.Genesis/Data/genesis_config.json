@@ -80,13 +80,13 @@
   },
   "spawn": [
     {
-      "blueprintId": "bp_lab_n_ea6008e0",
+      "blueprintId": "category:Star",
       "count": 40,
       "mass": "2000000000000000000",
       "placement": "star"
     },
     {
-      "blueprintId": "bp_lab_n_69667b35",
+      "blueprintId": "category:Planet",
       "count": 300,
       "mass": "170000000000000000",
       "placement": "planet"

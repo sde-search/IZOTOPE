@@ -22,8 +22,23 @@ public sealed class LabBlueprintCatalog
 
     public LabBlueprintEntry? Star { get; init; }
     public LabBlueprintEntry? Planet { get; init; }
+    public IReadOnlyList<LabBlueprintEntry> Stars { get; init; } = [];
+    public IReadOnlyList<LabBlueprintEntry> Planets { get; init; } = [];
     public IReadOnlyDictionary<string, LabBlueprintEntry> ById { get; init; } =
         new Dictionary<string, LabBlueprintEntry>(StringComparer.Ordinal);
+
+    /// <summary>Все lab-чертежи категории (Star/Planet — с fallback на старые одиночные поля).</summary>
+    public IReadOnlyList<LabBlueprintEntry> AllByCategory(string category)
+    {
+        if (string.Equals(category, "Star", StringComparison.Ordinal))
+            return Stars.Count > 0 ? Stars : Star != null ? [Star] : [];
+        if (string.Equals(category, "Planet", StringComparison.Ordinal))
+            return Planets.Count > 0 ? Planets : Planet != null ? [Planet] : [];
+        return ById.Values
+            .Where(entry => string.Equals(entry.Category, category, StringComparison.Ordinal))
+            .OrderBy(entry => entry.BlueprintId, StringComparer.Ordinal)
+            .ToList();
+    }
 
     public LabBlueprintEntry? Find(string? blueprintId)
     {
@@ -70,6 +85,8 @@ public sealed class LabBlueprintCatalog
             var rows = JsonSerializer.Deserialize<List<StoredCustomBlueprint>>(File.ReadAllText(path), Json) ?? [];
             LabBlueprintEntry? star = null;
             LabBlueprintEntry? planet = null;
+            var stars = new List<LabBlueprintEntry>();
+            var planets = new List<LabBlueprintEntry>();
             var byId = new Dictionary<string, LabBlueprintEntry>(StringComparer.Ordinal);
             foreach (var row in rows)
             {
@@ -94,12 +111,25 @@ public sealed class LabBlueprintCatalog
                 };
                 byId[row.BlueprintId] = entry;
                 if (row.Category == "Star")
+                {
+                    stars.Add(entry);
                     star ??= entry;
+                }
                 else if (row.Category == "Planet")
+                {
+                    planets.Add(entry);
                     planet ??= entry;
+                }
             }
 
-            return new LabBlueprintCatalog { Star = star, Planet = planet, ById = byId };
+            return new LabBlueprintCatalog
+            {
+                Star = star,
+                Planet = planet,
+                Stars = stars,
+                Planets = planets,
+                ById = byId,
+            };
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
         {
@@ -116,9 +146,32 @@ public sealed class LabBlueprintCatalog
         string blueprintId = "")
     {
         var weights = graph.Nodes
-            .Select(node => (new LedgerId(node.LedgerId), MassFor(node, worldSeed, entityId, blueprintId)))
+            .Select(node => (
+                new LedgerId(ResolveLedgerId(node, worldSeed, entityId, blueprintId)),
+                MassFor(node, worldSeed, entityId, blueprintId)))
             .ToList();
         return IntegerShareDistributor.DistributeExact(totalMass, weights);
+    }
+
+    /// <summary>
+    /// Итоговое вещество ячейки для конкретного экземпляра: базовый LedgerId или
+    /// выбор RandomSubstance по seed `(мир, сущность, чертёж, ячейка, "substance")`.
+    /// </summary>
+    public static uint ResolveLedgerId(
+        BlueprintGraphNode node,
+        ulong worldSeed,
+        ulong entityId,
+        string blueprintId)
+    {
+        if (node.RandomSubstance == null)
+            return node.LedgerId;
+        var context = new RandomContext
+        {
+            WorldSeed = worldSeed,
+            EntityId = entityId,
+            BlueprintId = blueprintId,
+        };
+        return BlueprintGraphRules.ResolveLedgerId(node, context.SeedFor("substance", node.Id));
     }
 
     private static UInt128 MassFor(

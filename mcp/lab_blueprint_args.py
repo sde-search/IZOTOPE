@@ -35,6 +35,123 @@ def needs_blueprint_inheritance(args: dict[str, Any]) -> bool:
     return category_missing or args.get("roles") is None
 
 
+def _parse_random_mass(node: dict[str, Any], index: int) -> dict[str, Any] | None:
+    raw = node.get("random_mass")
+    if raw is None:
+        return None
+    if not isinstance(raw, dict):
+        raise LabToolError(f"nodes[{index}].random_mass: нужен объект RandomSpec")
+    rule = raw.get("rule")
+    if not isinstance(rule, str) or rule not in ("range", "weighted", "choice"):
+        raise LabToolError(
+            f"nodes[{index}].random_mass.rule: допустимо range, weighted или choice"
+        )
+
+    def mass_text(value: Any, field: str) -> str:
+        if isinstance(value, bool) or not isinstance(value, (str, int)):
+            raise LabToolError(f"nodes[{index}].random_mass.{field}: нужно целое число или строка цифр")
+        text = str(value).strip()
+        if not _ASCII_DIGITS.fullmatch(text):
+            raise LabToolError(f"nodes[{index}].random_mass.{field}: только ASCII-цифры")
+        number = int(text)
+        if number > MAX_CELL_MASS:
+            raise LabToolError(f"nodes[{index}].random_mass.{field}: больше MaxCellMass = 10^30")
+        return str(number)
+
+    if rule == "range":
+        min_value = mass_text(raw.get("min", 0), "min")
+        max_value = mass_text(raw.get("max", 0), "max")
+        step = mass_text(raw.get("step", 1), "step")
+        if int(min_value) <= 0 or int(min_value) > int(max_value):
+            raise LabToolError(
+                f"nodes[{index}].random_mass: min больше нуля и не больше max"
+            )
+        if int(step) <= 0:
+            raise LabToolError(f"nodes[{index}].random_mass.step: шаг больше нуля")
+        return {"rule": "range", "min": min_value, "max": max_value, "step": step, "values": []}
+
+    values_raw = raw.get("values")
+    if not isinstance(values_raw, list) or not values_raw:
+        raise LabToolError(
+            f"nodes[{index}].random_mass: для {rule} нужен непустой массив values"
+        )
+    values: list[dict[str, str]] = []
+    for value_index, item in enumerate(values_raw):
+        if isinstance(item, dict):
+            if "value" not in item:
+                raise LabToolError(
+                    f"nodes[{index}].random_mass.values[{value_index}]: нет value"
+                )
+            value = mass_text(item.get("value"), f"values[{value_index}].value")
+            weight = mass_text(item.get("weight", 1), f"values[{value_index}].weight")
+        else:
+            value = mass_text(item, f"values[{value_index}]")
+            weight = "1"
+        if int(value) <= 0:
+            raise LabToolError(
+                f"nodes[{index}].random_mass.values[{value_index}]: значение больше нуля"
+            )
+        if int(weight) <= 0:
+            raise LabToolError(
+                f"nodes[{index}].random_mass.values[{value_index}].weight: вес больше нуля"
+            )
+        values.append({"value": value, "weight": weight})
+    return {"rule": rule, "min": "0", "max": "0", "step": "1", "values": values}
+
+
+def _parse_random_substance(node: dict[str, Any], index: int) -> dict[str, Any] | None:
+    raw = node.get("random_substance")
+    if raw is None:
+        return None
+    if not isinstance(raw, dict):
+        raise LabToolError(
+            f"nodes[{index}].random_substance: нужен объект {{rule, options:[{{ledger_id, weight}}]}}"
+        )
+    rule = raw.get("rule", "choice")
+    if not isinstance(rule, str) or rule not in ("choice", "weighted"):
+        raise LabToolError(
+            f"nodes[{index}].random_substance.rule: допустимо choice или weighted"
+        )
+    options_raw = raw.get("options")
+    if not isinstance(options_raw, list) or not options_raw:
+        raise LabToolError(
+            f"nodes[{index}].random_substance.options: нужен непустой массив вариантов"
+        )
+    options: list[dict[str, Any]] = []
+    seen_ledgers: set[int] = set()
+    for option_index, item in enumerate(options_raw):
+        if not isinstance(item, dict):
+            raise LabToolError(
+                f"nodes[{index}].random_substance.options[{option_index}]: нужен объект"
+            )
+        ledger = item.get("ledger_id")
+        if isinstance(ledger, bool) or not isinstance(ledger, int) or ledger <= 0:
+            raise LabToolError(
+                f"nodes[{index}].random_substance.options[{option_index}].ledger_id: "
+                "нужен целый положительный LedgerId"
+            )
+        if ledger in seen_ledgers:
+            raise LabToolError(
+                f"nodes[{index}].random_substance.options[{option_index}]: "
+                f"вещество {ledger} повторяется"
+            )
+        seen_ledgers.add(ledger)
+        weight_raw = item.get("weight", 1)
+        if isinstance(weight_raw, bool) or not isinstance(weight_raw, (str, int)):
+            raise LabToolError(
+                f"nodes[{index}].random_substance.options[{option_index}].weight: "
+                "нужно целое число или строка цифр"
+            )
+        weight_text = str(weight_raw).strip()
+        if not _ASCII_DIGITS.fullmatch(weight_text) or int(weight_text) <= 0:
+            raise LabToolError(
+                f"nodes[{index}].random_substance.options[{option_index}].weight: "
+                "вес больше нуля (строка цифр)"
+            )
+        options.append({"ledgerId": ledger, "weight": str(int(weight_text))})
+    return {"rule": rule, "options": options}
+
+
 def _parse_nodes(value: Any) -> list[dict[str, Any]]:
     if not isinstance(value, list) or not value:
         raise LabToolError("nodes: нужен непустой массив ячеек {id, label, ledger_id, mass}")
@@ -58,6 +175,9 @@ def _parse_nodes(value: Any) -> list[dict[str, Any]]:
         if isinstance(ledger_id, bool) or not isinstance(ledger_id, int):
             raise LabToolError(f"nodes[{index}].ledger_id: нужен целый LedgerId вещества")
 
+        random_mass = _parse_random_mass(node, index)
+        random_substance = _parse_random_substance(node, index)
+
         mass = node.get("mass")
         if isinstance(mass, bool):
             raise LabToolError(f"nodes[{index}].mass: масса — строка цифр (UInt128)")
@@ -71,21 +191,30 @@ def _parse_nodes(value: Any) -> list[dict[str, Any]]:
                 f"nodes[{index}].mass: масса должна состоять только из ASCII-цифр 0-9"
             )
         mass_value = int(mass)
-        if mass_value < 1:
+        if mass_value < 0:
+            raise LabToolError(f"nodes[{index}].mass: отрицательная масса недопустима")
+        if mass_value == 0 and random_mass is None:
+            raise LabToolError(
+                f"nodes[{index}].mass: масса ячейки должна быть больше 0 (или укажите random_mass)"
+            )
+        if mass_value < 1 and random_substance is None and random_mass is None:
             raise LabToolError(f"nodes[{index}].mass: масса ячейки должна быть больше 0")
         if mass_value > MAX_CELL_MASS:
             raise LabToolError(
                 f"nodes[{index}].mass: масса {mass_value} больше потолка MaxCellMass = 10^30"
             )
 
-        nodes.append(
-            {
-                "id": node_id,
-                "label": label.strip(),
-                "ledgerId": ledger_id,
-                "mass": str(mass_value),
-            }
-        )
+        parsed_node: dict[str, Any] = {
+            "id": node_id,
+            "label": label.strip(),
+            "ledgerId": ledger_id,
+            "mass": str(mass_value),
+        }
+        if random_mass is not None:
+            parsed_node["randomMass"] = random_mass
+        if random_substance is not None:
+            parsed_node["randomSubstance"] = random_substance
+        nodes.append(parsed_node)
     return nodes
 
 

@@ -381,7 +381,58 @@ TOOLS: list[dict[str, Any]] = [
                             "id": {"type": "integer", "description": "Уникальный id ячейки."},
                             "label": {"type": "string", "description": "Метка ячейки."},
                             "ledger_id": {"type": "integer", "description": "LedgerId вещества из izotope_lab_materials."},
-                            "mass": {"type": "string", "description": "Масса ячейки строкой цифр, например \"42\"."},
+                            "mass": {"type": "string", "description": "Масса ячейки строкой цифр, например \"42\"; \"0\" допустим вместе с random_mass."},
+                            "random_mass": {
+                                "type": "object",
+                                "description": "Случайная масса ячейки: правило range (min/max/step) или weighted/choice (values). Числа допускаются строкой или целым.",
+                                "properties": {
+                                    "rule": {"type": "string", "enum": ["range", "weighted", "choice"]},
+                                    "min": {"type": ["string", "integer"]},
+                                    "max": {"type": ["string", "integer"]},
+                                    "step": {"type": ["string", "integer"]},
+                                    "values": {
+                                        "type": "array",
+                                        "items": {
+                                            "oneOf": [
+                                                {"type": ["string", "integer"]},
+                                                {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "value": {"type": ["string", "integer"]},
+                                                        "weight": {"type": ["string", "integer"]},
+                                                    },
+                                                    "required": ["value"],
+                                                    "additionalProperties": False,
+                                                },
+                                            ]
+                                        },
+                                    },
+                                },
+                                "required": ["rule"],
+                                "additionalProperties": False,
+                            },
+                            "random_substance": {
+                                "type": "object",
+                                "description": "Случайный выбор вещества ячейки по тирам (качество), независимо от random_mass: ИЛИ T2 A, ИЛИ T3 B.",
+                                "properties": {
+                                    "rule": {"type": "string", "enum": ["choice", "weighted"]},
+                                    "options": {
+                                        "type": "array",
+                                        "minItems": 1,
+                                        "items": {
+                                            "type": "object",
+                                            "properties": {
+                                                "ledger_id": {"type": "integer", "description": "LedgerId вещества из izotope_lab_materials."},
+                                                "weight": {"type": ["string", "integer"], "description": "Вес варианта (больше нуля), по умолчанию 1."},
+                                            },
+                                            "required": ["ledger_id"],
+                                            "additionalProperties": False,
+                                        },
+                                    },
+                                },
+                                "required": ["rule", "options"],
+                                "additionalProperties": False,
+                            },
                         },
                         "required": ["id", "label", "ledger_id", "mass"],
                         "additionalProperties": False,
@@ -452,7 +503,58 @@ TOOLS: list[dict[str, Any]] = [
                             "id": {"type": "integer", "description": "Уникальный id ячейки."},
                             "label": {"type": "string", "description": "Метка ячейки."},
                             "ledger_id": {"type": "integer", "description": "LedgerId вещества из izotope_lab_materials."},
-                            "mass": {"type": "string", "description": "Масса ячейки строкой цифр, например \"42\"."},
+                            "mass": {"type": "string", "description": "Масса ячейки строкой цифр, например \"42\"; \"0\" допустим вместе с random_mass."},
+                            "random_mass": {
+                                "type": "object",
+                                "description": "Случайная масса ячейки: правило range (min/max/step) или weighted/choice (values). Числа допускаются строкой или целым.",
+                                "properties": {
+                                    "rule": {"type": "string", "enum": ["range", "weighted", "choice"]},
+                                    "min": {"type": ["string", "integer"]},
+                                    "max": {"type": ["string", "integer"]},
+                                    "step": {"type": ["string", "integer"]},
+                                    "values": {
+                                        "type": "array",
+                                        "items": {
+                                            "oneOf": [
+                                                {"type": ["string", "integer"]},
+                                                {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "value": {"type": ["string", "integer"]},
+                                                        "weight": {"type": ["string", "integer"]},
+                                                    },
+                                                    "required": ["value"],
+                                                    "additionalProperties": False,
+                                                },
+                                            ]
+                                        },
+                                    },
+                                },
+                                "required": ["rule"],
+                                "additionalProperties": False,
+                            },
+                            "random_substance": {
+                                "type": "object",
+                                "description": "Случайный выбор вещества ячейки по тирам (качество), независимо от random_mass: ИЛИ T2 A, ИЛИ T3 B.",
+                                "properties": {
+                                    "rule": {"type": "string", "enum": ["choice", "weighted"]},
+                                    "options": {
+                                        "type": "array",
+                                        "minItems": 1,
+                                        "items": {
+                                            "type": "object",
+                                            "properties": {
+                                                "ledger_id": {"type": "integer", "description": "LedgerId вещества из izotope_lab_materials."},
+                                                "weight": {"type": ["string", "integer"], "description": "Вес варианта (больше нуля), по умолчанию 1."},
+                                            },
+                                            "required": ["ledger_id"],
+                                            "additionalProperties": False,
+                                        },
+                                    },
+                                },
+                                "required": ["rule", "options"],
+                                "additionalProperties": False,
+                            },
                         },
                         "required": ["id", "label", "ledger_id", "mass"],
                         "additionalProperties": False,

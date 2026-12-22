@@ -83,6 +83,11 @@ public static class BlueprintGraphRules
                 errors.Add($"Метка ячейки #{node.Id}: от 1 до 40 символов.");
             if (!KnownLedgers.Contains(node.LedgerId))
                 errors.Add($"Ячейка #{node.Id}: вещество {node.LedgerId} не из реестра 58.");
+            if (node.RandomSubstance != null)
+            {
+                errors.AddRange(RandomSubstanceRules.Validate(node.RandomSubstance)
+                    .Select(error => $"Ячейка #{node.Id}: {error}"));
+            }
             if (node.Mass == UInt128.Zero)
             {
                 if (node.RandomMass == null)
@@ -105,6 +110,14 @@ public static class BlueprintGraphRules
         }
 
         return errors;
+    }
+
+    /// <summary>Итоговое вещество ячейки: базовый LedgerId или выбранный по RandomSubstance.</summary>
+    public static uint ResolveLedgerId(BlueprintGraphNode node, UInt128 seed)
+    {
+        if (node.RandomSubstance == null)
+            return node.LedgerId;
+        return RandomSubstanceRules.Choose(node.RandomSubstance, seed);
     }
 
     public static BlueprintDefinition ToDefinition(string blueprintId, string category, BlueprintGraph graph)

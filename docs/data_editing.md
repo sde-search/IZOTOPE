@@ -82,6 +82,30 @@ sshfs -i ~/.ssh/HOR-DOM pppo@192.168.1.105:/opt/izotope/data ~/mnt/izotope-data
 убедись, что данные согласованы с кодом (например, масса топлива в чертеже
 не больше `tank.capacity`).
 
+## RandomSubstance и выбор чертежей категории (`[Добавлено 2026-12-22]`, issue #113)
+
+- У ячейки чертежа, кроме `randomMass`, есть необязательный `randomSubstance`:
+  `{ "rule": "choice" | "weighted", "options": [{ "ledgerId": 104, "weight": "3" }] }`.
+  Это случайный выбор вещества по тирам (например, «или T2 A, или T3 B») независимо
+  от случайной массы; `ledgerId` узла остаётся базовым/fallback. Вес > 0, дубли
+  `ledgerId` запрещены, только вещества из 58. Seed выбора — поле `substance`
+  (`worldSeed, entityId, blueprintId, cellId`).
+- `GET /api/dev/blueprints/{id}/samples` возвращает в `cells[]` фактически выбранные
+  `ledgerId`, `name`, `tier`; превью — `randomSubstance`, `sampleLedgerId`,
+  `sampleSubstanceName`, `sampleTier`, `shares` по sample-веществу.
+  Конструктор `http://192.168.1.105:5181/blueprint-lab.html` (и `5180`) показывает
+  тумблер «случайное вещество», правило `Выбор вещества`/`Вещества с весами` и список
+  вариантов по тирам; MCP `izotope_lab_preview_blueprint`/`save_blueprint` принимает
+  `nodes[].random_mass` и `nodes[].random_substance`.
+- `spawn[].blueprintId` может быть `"category:Star"` или `"category:Planet"`:
+  `GenesisSpawner` выбирает экземпляр из всех lab-чертежей категории детерминированно
+  (`seed`), с весами редкости по среднему тиру: T1=1, T2=3, T3=6 (10% / 30% / 60%
+  для планет). Явный `bp_lab_*` в `spawn` продолжает выбирать один чертёж.
+- Созданы через `5181`: 8 звёзд (`Звезда 1`…`Звезда 8`, ядро — `101` Protium,
+  корона/примеси — два T1-вещества с `randomMass` и `randomSubstance`) и 3 планеты:
+  `Газовая планета` (T3), `Горная планета` (T2), `Металлическая планета` (T1) —
+  все ячейки с `randomMass` + `randomSubstance`, без чистых T0.
+
 ## Бэкапы
 
 - `/opt/izotope/data.backups/` — бэкапы при миграции и `sync-data.sh`;

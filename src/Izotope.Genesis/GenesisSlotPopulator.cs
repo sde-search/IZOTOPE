@@ -17,7 +17,8 @@ public static class GenesisSlotPopulator
         IReadOnlyList<WorldEntityRecord> entities,
         GenesisSynthesisPlan plan,
         LabBlueprintCatalog? labCatalog = null,
-        IReadOnlyDictionary<LedgerId, UInt128>? playerCargo = null)
+        IReadOnlyDictionary<LedgerId, UInt128>? playerCargo = null,
+        ulong worldSeed = 0)
     {
         var massesByEntity = new Dictionary<ulong, Dictionary<LedgerId, UInt128>>(entities.Count);
 
@@ -44,7 +45,8 @@ public static class GenesisSlotPopulator
             var labEntry = entity.BlueprintId == null ? null : labCatalog?.Find(entity.BlueprintId);
             if (labEntry != null)
             {
-                var labNode = BuildLabNode(labEntry, slotsActual);
+                var labNode = BuildLabNode(
+                    labEntry, slotsActual, (ulong)entity.Id, worldSeed, entity.BlueprintId ?? "");
                 VerifyExactMassMatch(entity, labNode, slotsActual);
                 result.Add(WithSlots(entity, labNode));
                 continue;
@@ -103,12 +105,16 @@ public static class GenesisSlotPopulator
 
     private static SlotNode BuildLabNode(
         LabBlueprintEntry entry,
-        IReadOnlyDictionary<LedgerId, UInt128> actual)
+        IReadOnlyDictionary<LedgerId, UInt128> actual,
+        ulong entityId,
+        ulong worldSeed,
+        string blueprintId)
     {
         var cells = entry.Graph.Nodes
             .Select(node => new BlueprintCellRef(
                 node.Id,
-                new LedgerId(node.LedgerId),
+                new LedgerId(LabBlueprintCatalog.ResolveLedgerId(
+                    node, worldSeed, entityId, blueprintId)),
                 node.Mass > UInt128.Zero ? node.Mass : node.RandomMass?.Min ?? UInt128.One))
             .ToList();
         return EntityCellPlacement.Place(entry.BlueprintId, cells, actual);

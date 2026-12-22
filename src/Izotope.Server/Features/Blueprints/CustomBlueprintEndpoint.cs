@@ -126,27 +126,32 @@ public static class CustomBlueprintEndpoint
                         : Randomizer.Roll(
                             node.RandomMass,
                             RandomSeed.FromText(id, baseSeed, (ulong)index, (ulong)node.Id));
-                    return (node, mass);
+                    var ledgerId = BlueprintGraphRules.ResolveLedgerId(
+                        node,
+                        RandomSeed.FromText(id, baseSeed, (ulong)index, (ulong)node.Id, 1UL));
+                    return (node, ledgerId, mass);
                 }).ToList();
                 var byLedger = cells
-                    .GroupBy(pair => pair.node.LedgerId)
+                    .GroupBy(cell => cell.ledgerId)
                     .OrderBy(group => group.Key)
                     .Select(group => new
                     {
                         ledgerId = group.Key,
                         name = SubstanceNames.GetName(new LedgerId(group.Key)),
-                        mass = group.Aggregate(UInt128.Zero, (sum, pair) => sum + pair.mass).ToString(),
+                        mass = group.Aggregate(UInt128.Zero, (sum, cell) => sum + cell.mass).ToString(),
                     });
                 samples.Add(new
                 {
                     index,
-                    totalMass = cells.Aggregate(UInt128.Zero, (sum, pair) => sum + pair.mass).ToString(),
-                    cells = cells.Select(pair => new
+                    totalMass = cells.Aggregate(UInt128.Zero, (sum, cell) => sum + cell.mass).ToString(),
+                    cells = cells.Select(cell => new
                     {
-                        id = pair.node.Id,
-                        label = pair.node.Label,
-                        ledgerId = pair.node.LedgerId,
-                        mass = pair.mass.ToString(),
+                        id = cell.node.Id,
+                        label = cell.node.Label,
+                        ledgerId = cell.ledgerId,
+                        name = SubstanceNames.GetName(new LedgerId(cell.ledgerId)),
+                        tier = SubstanceLedgers.GetTier(new LedgerId(cell.ledgerId)),
+                        mass = cell.mass.ToString(),
                     }),
                     byLedger,
                 });

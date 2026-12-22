@@ -158,14 +158,18 @@ function ensureCellsForProperty(property) {
     });
     if (covered) return;
 
+    var ledgerId = Number(substance);
     state.cells.push({
       id: state.nextId++,
       label: substanceLabel(substance),
-      ledgerId: Number(substance),
+      ledgerId: ledgerId,
       mass: '1',
       mode: 'fixed',
       random: defaultRandom(),
-      sampleMass: null
+      qualityMode: false,
+      quality: defaultQuality(ledgerId),
+      sampleMass: null,
+      sampleLedgerId: null
     });
     added++;
   });
@@ -230,20 +234,81 @@ function randomSummary(cell) {
   }).join(', ');
 }
 
+function defaultQuality(ledgerId) {
+  return {
+    rule: 'choice',
+    options: [{ ledgerId: Number(ledgerId), weight: '1' }]
+  };
+}
+
+function qualityFromNode(node) {
+  var quality = node.randomSubstance;
+  if (!quality) return null;
+  return {
+    rule: quality.rule || 'choice',
+    options: (quality.options || []).map(function (item) {
+      return {
+        ledgerId: Number(item.ledgerId),
+        weight: String(item.weight == null ? '1' : item.weight)
+      };
+    })
+  };
+}
+
+function qualityPayload(cell) {
+  var quality = cell.quality || defaultQuality(cell.ledgerId);
+  return {
+    rule: quality.rule,
+    options: (quality.options || []).map(function (option) {
+      return {
+        ledgerId: Number(option.ledgerId),
+        weight: String(option.weight || '1')
+      };
+    })
+  };
+}
+
+function qualitySummary(cell) {
+  var quality = cell.quality || { rule: 'choice', options: [] };
+  if (quality.rule === 'weighted') {
+    return (quality.options || []).map(function (option) {
+      return substanceLabel(option.ledgerId) + '×' + String(option.weight || '1');
+    }).join(', ');
+  }
+  return 'ИЛИ ' + (quality.options || []).map(function (option) {
+    return substanceLabel(option.ledgerId);
+  }).join(' / ');
+}
+
+function nextQualityLedger(cell) {
+  var used = {};
+  ((cell.quality && cell.quality.options) || []).forEach(function (option) {
+    used[Number(option.ledgerId)] = true;
+  });
+  var free = materials.find(function (material) {
+    return !used[Number(material.ledgerId)];
+  });
+  return free ? Number(free.ledgerId) : Number(cell.ledgerId);
+}
+
 function addCell() {
   if (state.cells.length >= MAX_CELLS) {
     setStatus('В чертеже не больше ' + MAX_CELLS + ' ячеек.');
     return;
   }
   var id = state.nextId++;
+  var ledgerId = Number(materialOf(null).ledgerId);
   state.cells.push({
     id: id,
     label: 'Ячейка ' + id,
-    ledgerId: Number(materialOf(null).ledgerId),
+    ledgerId: ledgerId,
     mass: '1',
     mode: 'fixed',
     random: defaultRandom(),
-    sampleMass: null
+    qualityMode: false,
+    quality: defaultQuality(ledgerId),
+    sampleMass: null,
+    sampleLedgerId: null
   });
   renderCells();
   renderProperties();
@@ -276,9 +341,18 @@ async function rollCellSample(id) {
   var match = (sample.cells || []).find(function (item) { return Number(item.id) === id; });
   if (match) {
     cell.sampleMass = String(match.mass);
+    if (match.ledgerId !== undefined && match.ledgerId !== null)
+      cell.sampleLedgerId = Number(match.ledgerId);
     var el = document.getElementById('cellSample-' + id);
-    if (el) el.textContent = match.mass;
+    if (el) el.textContent = sampleText(cell);
   }
+}
+
+function sampleText(cell) {
+  if (cell.sampleMass == null) return '';
+  return cell.sampleLedgerId == null
+    ? String(cell.sampleMass)
+    : substanceLabel(cell.sampleLedgerId) + ' · ' + String(cell.sampleMass);
 }
 
 function randomEditor(cell) {
@@ -315,8 +389,34 @@ function randomEditor(cell) {
       }).join('') + '</select></label>' +
     fields +
     '<div class="random-preview">Пример: <b id="cellSample-' + cell.id + '">' +
-      (cell.sampleMass == null ? '—' : escapeHtml(cell.sampleMass)) + '</b>' +
+      (cell.sampleMass == null ? '—' : escapeHtml(sampleText(cell))) + '</b>' +
       '<button class="random-roll" type="button" data-cell-id="' + cell.id + '">Ещё бросок</button></div>' +
+    '</div>';
+}
+
+function qualityEditor(cell) {
+  var quality = cell.quality || defaultQuality(cell.ledgerId);
+  var weighted = quality.rule === 'weighted';
+  var rows = (quality.options || []).map(function (option, index) {
+    return '<div class="quality-option-row" data-index="' + index + '">' +
+      '<select class="quality-ledger" data-cell-id="' + cell.id + '" data-index="' + index + '">' +
+        substanceOptions(option.ledgerId) +
+      '</select>' +
+      (weighted
+        ? '<input class="quality-weight" type="text" data-cell-id="' + cell.id + '" data-index="' + index + '" value="' +
+          escapeHtml(option.weight == null ? '1' : option.weight) + '" placeholder="вес">'
+        : '') +
+      '<button class="quality-remove" type="button" data-cell-id="' + cell.id + '" data-index="' + index + '">×</button>' +
+      '</div>';
+  }).join('');
+  return '<div class="quality-editor" data-quality="' + cell.id + '">' +
+    '<label class="random-field">Правило<select class="quality-rule" data-cell-id="' + cell.id + '">' +
+      '<option value="choice"' + (quality.rule === 'choice' ? ' selected' : '') + '>Выбор вещества</option>' +
+      '<option value="weighted"' + (weighted ? ' selected' : '') + '>Вещества с весами</option>' +
+    '</select></label>' +
+    '<div class="quality-options-list">' + rows + '</div>' +
+    '<button class="quality-add" type="button" data-cell-id="' + cell.id + '">+ вещество</button>' +
+    '<div class="quality-note">ИЛИ T2 — … / T3 — …: случайный выбор вещества при создании мира.</div>' +
     '</div>';
 }
 
@@ -344,7 +444,10 @@ function renderCells() {
         '</div>' +
         '<label class="cell-random-toggle"><input type="checkbox" data-cell-id="' + cell.id + '"' +
           (cell.mode === 'random' ? ' checked' : '') + '> случайная масса</label>' +
+        '<label class="cell-quality-toggle"><input type="checkbox" data-cell-id="' + cell.id + '"' +
+          (cell.qualityMode ? ' checked' : '') + '> случайное вещество</label>' +
         (cell.mode === 'random' ? randomEditor(cell) : '') +
+        (cell.qualityMode ? qualityEditor(cell) : '') +
         '<div class="cell-badges" data-badges="' + cell.id + '"></div>' +
       '</div>';
   }).join('');
@@ -359,7 +462,12 @@ function renderCells() {
     select.addEventListener('change', function () {
       var cell = cellById(Number(select.dataset.cellId));
       if (!cell) return;
+      var previousLedgerId = Number(cell.ledgerId);
       cell.ledgerId = Number(select.value);
+      if (cell.quality && Array.isArray(cell.quality.options) && cell.quality.options.length === 1
+        && Number(cell.quality.options[0].ledgerId) === previousLedgerId) {
+        cell.quality.options[0].ledgerId = cell.ledgerId;
+      }
       delete state.serverShares[cell.id];
       var head = select.closest('.cell-row').querySelector('.cell-head');
       head.textContent = '#' + cell.id + ' · ' + substanceLabel(cell.ledgerId);
@@ -452,6 +560,84 @@ function renderCells() {
       rollCellSample(Number(button.dataset.cellId));
     });
   });
+  list.querySelectorAll('.cell-quality-toggle input').forEach(function (input) {
+    input.addEventListener('change', function () {
+      var cell = cellById(Number(input.dataset.cellId));
+      if (!cell) return;
+      cell.qualityMode = input.checked;
+      if (cell.qualityMode) {
+        if (!cell.quality || !Array.isArray(cell.quality.options) || !cell.quality.options.length)
+          cell.quality = defaultQuality(cell.ledgerId);
+        cell.sampleMass = null;
+        cell.sampleLedgerId = null;
+      }
+      renderCells();
+      renderBadges();
+      schedulePreview();
+    });
+  });
+  list.querySelectorAll('.quality-rule').forEach(function (select) {
+    select.addEventListener('change', function () {
+      var cell = cellById(Number(select.dataset.cellId));
+      if (!cell) return;
+      if (!cell.quality) cell.quality = defaultQuality(cell.ledgerId);
+      cell.quality.rule = select.value;
+      cell.sampleMass = null;
+      cell.sampleLedgerId = null;
+      renderCells();
+      schedulePreview();
+    });
+  });
+  list.querySelectorAll('.quality-ledger').forEach(function (select) {
+    select.addEventListener('change', function () {
+      var cell = cellById(Number(select.dataset.cellId));
+      if (!cell || !cell.quality) return;
+      var index = Number(select.dataset.index);
+      if (!cell.quality.options[index]) return;
+      cell.quality.options[index].ledgerId = Number(select.value);
+      cell.sampleMass = null;
+      cell.sampleLedgerId = null;
+      renderBadges();
+      schedulePreview();
+    });
+  });
+  list.querySelectorAll('.quality-weight').forEach(function (input) {
+    input.addEventListener('input', function () {
+      var cell = cellById(Number(input.dataset.cellId));
+      if (!cell || !cell.quality) return;
+      var index = Number(input.dataset.index);
+      if (!cell.quality.options[index]) return;
+      cell.quality.options[index].weight = input.value;
+      cell.sampleMass = null;
+      cell.sampleLedgerId = null;
+      renderBadges();
+      schedulePreview();
+    });
+  });
+  list.querySelectorAll('.quality-add').forEach(function (button) {
+    button.addEventListener('click', function () {
+      var cell = cellById(Number(button.dataset.cellId));
+      if (!cell) return;
+      if (!cell.quality) cell.quality = defaultQuality(cell.ledgerId);
+      if (!Array.isArray(cell.quality.options)) cell.quality.options = [];
+      cell.quality.options.push({ ledgerId: nextQualityLedger(cell), weight: '1' });
+      cell.sampleMass = null;
+      cell.sampleLedgerId = null;
+      renderCells();
+      schedulePreview();
+    });
+  });
+  list.querySelectorAll('.quality-remove').forEach(function (button) {
+    button.addEventListener('click', function () {
+      var cell = cellById(Number(button.dataset.cellId));
+      if (!cell || !cell.quality || !Array.isArray(cell.quality.options)) return;
+      cell.quality.options.splice(Number(button.dataset.index), 1);
+      cell.sampleMass = null;
+      cell.sampleLedgerId = null;
+      renderCells();
+      schedulePreview();
+    });
+  });
   list.querySelectorAll('.cell-remove').forEach(function (button) {
     button.addEventListener('click', function () {
       removeCell(Number(button.dataset.cellId));
@@ -471,14 +657,23 @@ function applyServerCells(data) {
   data.cells.forEach(function (cell) {
     map[Number(cell.id)] = Array.isArray(cell.shares) ? cell.shares : [];
     var local = cellById(Number(cell.id));
-    if (local && cell.sampleMass !== undefined) {
-      local.sampleMass = cell.sampleMass;
+    if (local && (cell.sampleMass !== undefined || cell.sampleLedgerId !== undefined)) {
+      if (cell.sampleMass !== undefined) local.sampleMass = cell.sampleMass;
+      if (cell.sampleLedgerId !== undefined) {
+        local.sampleLedgerId = cell.sampleLedgerId == null ? null : Number(cell.sampleLedgerId);
+      }
       var el = document.getElementById('cellSample-' + local.id);
-      if (el) el.textContent = cell.sampleMass;
+      if (el) el.textContent = local.sampleMass == null ? '—' : sampleText(local);
     }
   });
   state.serverShares = map;
   renderBadges();
+}
+
+function qualityBadge(cell) {
+  if (!cell || !cell.qualityMode) return '';
+  return '<span class="badge scatter quality">качество · ' +
+    escapeHtml(qualitySummary(cell)) + '</span>';
 }
 
 // Бейджи под количеством: доля каждого свойства и полезная масса, иначе «балласт».
@@ -491,7 +686,7 @@ function renderBadges() {
     var id = Number(box.dataset.badges);
     var cell = cellById(id);
     if (!cell || cellMass(cell) === null) {
-      box.innerHTML = '';
+      box.innerHTML = qualityBadge(cell);
       return;
     }
 
@@ -511,9 +706,9 @@ function renderBadges() {
       });
     }
 
-    var scatter = cell.mode === 'random'
+    var scatter = (cell.mode === 'random'
       ? '<span class="badge scatter">разброс · ' + escapeHtml(randomSummary(cell)) + '</span>'
-      : '';
+      : '') + qualityBadge(cell);
     if (Number(cell.ledgerId) === 216) {
       box.innerHTML = scatter + '<span class="badge ballast">шлак не материал, пока не расщеплён</span>';
       return;
@@ -645,6 +840,7 @@ function nodePayload(cell) {
     mass: cell.mode === 'random' ? '0' : (cellMass(cell) || '0')
   };
   if (cell.mode === 'random') payload.randomMass = randomPayload(cell);
+  if (cell.qualityMode) payload.randomSubstance = qualityPayload(cell);
   return payload;
 }
 
@@ -785,6 +981,26 @@ function validateLocal() {
       else if (cellMass(cell) === null)
         errors.push('Количество в ячейке #' + cell.id + ' должно быть больше нуля.');
     }
+    if (cell.qualityMode) {
+      var quality = cell.quality || {};
+      var options = Array.isArray(quality.options) ? quality.options : [];
+      if (!['choice', 'weighted'].includes(quality.rule))
+        errors.push('Ячейка #' + cell.id + ': неизвестное правило случайного вещества.');
+      if (!options.length)
+        errors.push('Ячейка #' + cell.id + ': добавьте хотя бы одно вещество для случайного выбора.');
+      var usedLedgers = {};
+      options.forEach(function (option) {
+        var ledgerId = Number(option.ledgerId);
+        if (!materialById[ledgerId])
+          errors.push('Ячейка #' + cell.id + ': неизвестное вещество в случайном выборе.');
+        var weight = String(option.weight == null ? '' : option.weight).trim();
+        if (!/^[0-9]+$/.test(weight) || Number(weight) <= 0)
+          errors.push('Ячейка #' + cell.id + ': веса веществ — целые числа больше нуля.');
+        if (usedLedgers[ledgerId])
+          errors.push('Ячейка #' + cell.id + ': вещество «' + substanceLabel(ledgerId) + '» повторяется в случайном выборе.');
+        usedLedgers[ledgerId] = true;
+      });
+    }
   });
 
   state.properties.forEach(function (use) {
@@ -871,19 +1087,28 @@ async function openSaved(id) {
   document.getElementById('bpCategory').value = data.category || 'Custom';
   document.getElementById('bpRoles').value = (data.roles || []).join(', ');
   var sampleById = {};
+  var sampleLedgerById = {};
   (data.cells || []).forEach(function (cell) {
     sampleById[Number(cell.id)] = cell.sampleMass;
+    if (cell.sampleLedgerId !== undefined && cell.sampleLedgerId !== null)
+      sampleLedgerById[Number(cell.id)] = Number(cell.sampleLedgerId);
   });
   state.cells = (data.nodes || []).map(function (node) {
     var random = randomFromNode(node);
+    var quality = qualityFromNode(node);
+    var nodeId = Number(node.id);
+    var nodeLedgerId = Number(node.ledgerId);
     return {
-      id: Number(node.id),
+      id: nodeId,
       label: node.label || ('Ячейка ' + node.id),
-      ledgerId: Number(node.ledgerId),
+      ledgerId: nodeLedgerId,
       mass: massText(node.mass),
       mode: random ? 'random' : 'fixed',
       random: random || defaultRandom(),
-      sampleMass: sampleById[Number(node.id)] || null
+      qualityMode: !!quality,
+      quality: quality || defaultQuality(nodeLedgerId),
+      sampleMass: sampleById[nodeId] || null,
+      sampleLedgerId: sampleLedgerById[nodeId] || null
     };
   });
   state.properties = (data.properties || []).map(function (use) {

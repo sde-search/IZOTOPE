@@ -20,4 +20,7 @@ public sealed class BlueprintGraphNode
 
     /// <summary>Случайная масса ячейки; используется, когда Mass = 0.</summary>
     public RandomSpec? RandomMass { get; init; }
+
+    /// <summary>Случайный выбор вещества ячейки по тирам; базовый LedgerId остаётся fallback.</summary>
+    public RandomSubstanceSpec? RandomSubstance { get; init; }
 }

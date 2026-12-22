@@ -147,7 +147,7 @@ describe('лаборатория чертежей: ячейки с массой'
         sent = { method, body: JSON.parse(opts.body) };
         return { blueprintId: 'bp_lab_random_00000001', name: 'Случайный', category: 'Planet', cells: [] };
       },
-      blueprintSamples: { samples: [{ cells: [{ id: 1, mass: '140' }] }] }
+      blueprintSamples: { samples: [{ cells: [{ id: 1, ledgerId: 201, name: 'T2_material00', tier: 2, mass: '140' }] }] }
     }));
 
     const id = addCell(window, document);
@@ -178,6 +178,16 @@ describe('лаборатория чертежей: ячейки с массой'
     document.querySelector('.random-roll[data-cell-id="' + id + '"]').click();
     await new Promise((resolve) => setTimeout(resolve, 50));
     assert.ok(document.getElementById('cellSample-' + id).textContent.includes('140'));
+    assert.ok(document.getElementById('cellSample-' + id).textContent.includes('T2_material00'),
+      'пример показывает выбранное вещество');
+
+    window.applyServerCells({
+      cells: [{ id: id, shares: [], sampleMass: '250', sampleLedgerId: 301 }]
+    });
+    assert.ok(document.getElementById('cellSample-' + id).textContent.includes('T3_conglomerate00'),
+      'applyServerCells обновляет вещество примера');
+    assert.ok(document.getElementById('cellSample-' + id).textContent.includes('250'),
+      'applyServerCells обновляет массу примера');
   });
 
   test('случайная масса: русские правила, добавление и удаление значений', async () => {
@@ -674,5 +684,225 @@ describe('лаборатория чертежей: ячейки с массой'
     assert.equal(mass.value, '2500', 'количество пришло строкой и показано как есть');
     assert.ok(document.getElementById('statusPill').textContent.includes('2500'),
       'статус показывает общую массу');
+  });
+
+  test('случайное вещество: взвешенный выбор, бейдж качества и сохранение', async () => {
+    let sent = null;
+    const { window, document } = await createLab(labOptions({
+      onRequest: (url, opts, method) => {
+        if (method === 'PUT') sent = { method, body: JSON.parse(opts.body) };
+        return { blueprintId: 'bp_lab_quality_00000001', cells: [] };
+      }
+    }));
+
+    const id = addCell(window, document);
+    setSubstance(window, document, id, 101);
+    setMass(window, document, id, '100');
+
+    const toggle = document.querySelector('.cell-quality-toggle input[data-cell-id="' + id + '"]');
+    assert.ok(toggle, 'у ячейки есть тумблер случайного вещества');
+    toggle.checked = true;
+    toggle.dispatchEvent(new window.Event('change', { bubbles: true }));
+
+    const editor = document.querySelector('.quality-editor[data-quality="' + id + '"]');
+    assert.ok(editor, 'редактор качества появился');
+    const rule = document.querySelector('.quality-rule[data-cell-id="' + id + '"]');
+    assert.ok(rule.textContent.includes('Выбор вещества'));
+    assert.ok(rule.textContent.includes('Вещества с весами'));
+    assert.ok(editor.querySelector('.quality-note').textContent.includes('случайный выбор вещества'));
+    assert.equal(document.querySelector('.quality-ledger[data-cell-id="' + id + '"][data-index="0"]').value, '101',
+      'первый вариант — текущее вещество ячейки');
+
+    rule.value = 'weighted';
+    rule.dispatchEvent(new window.Event('change', { bubbles: true }));
+
+    document.querySelector('.quality-add[data-cell-id="' + id + '"]').click();
+    assert.equal(document.querySelectorAll('.quality-option-row').length, 2,
+      'добавлен второй вариант вещества');
+
+    const first = document.querySelector('.quality-ledger[data-cell-id="' + id + '"][data-index="0"]');
+    const second = document.querySelector('.quality-ledger[data-cell-id="' + id + '"][data-index="1"]');
+    first.value = '201';
+    first.dispatchEvent(new window.Event('change', { bubbles: true }));
+    second.value = '301';
+    second.dispatchEvent(new window.Event('change', { bubbles: true }));
+
+    const firstWeight = document.querySelector('.quality-weight[data-cell-id="' + id + '"][data-index="0"]');
+    const secondWeight = document.querySelector('.quality-weight[data-cell-id="' + id + '"][data-index="1"]');
+    assert.ok(firstWeight && secondWeight, 'поля весов показаны для weighted');
+    assert.equal(firstWeight.placeholder, 'вес');
+    firstWeight.value = '3';
+    firstWeight.dispatchEvent(new window.Event('input', { bubbles: true }));
+    secondWeight.value = '7';
+    secondWeight.dispatchEvent(new window.Event('input', { bubbles: true }));
+
+    const badges = badgesOf(document, id);
+    assert.ok(badges.includes('качество'), 'бейдж качества');
+    assert.ok(badges.includes('T2_material00') && badges.includes('T3_conglomerate00'),
+      'бейдж качества показывает имена веществ');
+    assert.ok(badges.includes('×3') && badges.includes('×7'), 'бейдж показывает веса');
+
+    await window.saveBlueprint();
+
+    assert.ok(sent, 'сохранение ушло');
+    assert.deepEqual(sent.body.nodes[0].randomSubstance, {
+      rule: 'weighted',
+      options: [
+        { ledgerId: 201, weight: '3' },
+        { ledgerId: 301, weight: '7' }
+      ]
+    });
+  });
+
+  test('случайное вещество: выбор по тирам, выключение и отсутствие поля в payload', async () => {
+    let sent = null;
+    const { window, document } = await createLab(labOptions({
+      onRequest: (url, opts, method) => {
+        if (method === 'PUT') sent = { method, body: JSON.parse(opts.body) };
+        return { blueprintId: 'bp_lab_choice_00000001', cells: [] };
+      }
+    }));
+
+    const id = addCell(window, document);
+    setSubstance(window, document, id, 101);
+    setMass(window, document, id, '100');
+
+    assert.equal(document.querySelector('.quality-editor'), null,
+      'по умолчанию редактор качества скрыт');
+
+    const toggle = document.querySelector('.cell-quality-toggle input[data-cell-id="' + id + '"]');
+    toggle.checked = true;
+    toggle.dispatchEvent(new window.Event('change', { bubbles: true }));
+
+    const first = document.querySelector('.quality-ledger[data-cell-id="' + id + '"][data-index="0"]');
+    first.value = '201';
+    first.dispatchEvent(new window.Event('change', { bubbles: true }));
+    document.querySelector('.quality-add[data-cell-id="' + id + '"]').click();
+    const second = document.querySelector('.quality-ledger[data-cell-id="' + id + '"][data-index="1"]');
+    second.value = '301';
+    second.dispatchEvent(new window.Event('change', { bubbles: true }));
+
+    assert.ok(badgesOf(document, id).includes('ИЛИ T2_material00 / T3_conglomerate00'),
+      'бейдж выбора перечисляет вещества через слэш');
+
+    await window.saveBlueprint();
+    assert.deepEqual(sent.body.nodes[0].randomSubstance, {
+      rule: 'choice',
+      options: [
+        { ledgerId: 201, weight: '1' },
+        { ledgerId: 301, weight: '1' }
+      ]
+    });
+
+    const toggleOff = document.querySelector('.cell-quality-toggle input[data-cell-id="' + id + '"]');
+    toggleOff.checked = false;
+    toggleOff.dispatchEvent(new window.Event('change', { bubbles: true }));
+    assert.equal(document.querySelector('.quality-editor'), null, 'редактор скрыт при выключении');
+
+    await window.saveBlueprint();
+    assert.equal(sent.body.nodes[0].randomSubstance, undefined,
+      'при выключенном тумблере randomSubstance отсутствует');
+    assert.ok(!('randomSubstance' in sent.body.nodes[0]));
+  });
+
+  test('случайное вещество: сохранённый чертёж открывается с редактором качества', async () => {
+    let sent = null;
+    const detail = {
+      blueprintId: 'bp_lab_quality_open_00000001',
+      name: 'Качество',
+      category: 'Custom',
+      nodes: [{
+        id: 1,
+        label: 'Материал',
+        ledgerId: 101,
+        mass: '100',
+        randomSubstance: {
+          rule: 'weighted',
+          options: [{ ledgerId: 201, weight: '3' }, { ledgerId: 301, weight: '7' }]
+        }
+      }],
+      properties: [],
+      totalMass: '100',
+      stats: { maxSpeed: 42, tankCapacity: '10000' }
+    };
+
+    const { window, document } = await createLab(labOptions({
+      blueprintDetails: { 'bp_lab_quality_open_00000001': detail },
+      onRequest: (url, opts, method) => {
+        if (method === 'PUT') sent = { method, body: JSON.parse(opts.body) };
+        return { ...detail, cells: [] };
+      }
+    }));
+
+    await window.openSaved('bp_lab_quality_open_00000001');
+
+    const toggle = document.querySelector('.cell-quality-toggle input[data-cell-id="1"]');
+    assert.ok(toggle && toggle.checked, 'тумблер качества включён');
+    const rule = document.querySelector('.quality-rule[data-cell-id="1"]');
+    assert.equal(rule.value, 'weighted');
+    assert.equal(document.querySelector('.quality-ledger[data-cell-id="1"][data-index="0"]').value, '201');
+    assert.equal(document.querySelector('.quality-ledger[data-cell-id="1"][data-index="1"]').value, '301');
+    assert.equal(document.querySelector('.quality-weight[data-cell-id="1"][data-index="0"]').value, '3');
+    assert.equal(document.querySelector('.quality-weight[data-cell-id="1"][data-index="1"]').value, '7');
+
+    await window.saveBlueprint();
+    assert.deepEqual(sent.body.nodes[0].randomSubstance, {
+      rule: 'weighted',
+      options: [
+        { ledgerId: 201, weight: '3' },
+        { ledgerId: 301, weight: '7' }
+      ]
+    });
+  });
+
+  test('случайное вещество: пустой список, неверный вес и дубль блокируют сохранение', async () => {
+    let sent = null;
+    const { window, document } = await createLab(labOptions({
+      onRequest: (url, opts, method) => {
+        if (method === 'PUT') sent = JSON.parse(opts.body);
+        return { blueprintId: 'bp_lab_quality_bad_00000001', cells: [] };
+      }
+    }));
+
+    const id = addCell(window, document);
+    setSubstance(window, document, id, 101);
+    setMass(window, document, id, '100');
+
+    const toggle = document.querySelector('.cell-quality-toggle input[data-cell-id="' + id + '"]');
+    toggle.checked = true;
+    toggle.dispatchEvent(new window.Event('change', { bubbles: true }));
+
+    document.querySelector('.quality-remove[data-cell-id="' + id + '"][data-index="0"]').click();
+    assert.equal(document.querySelectorAll('.quality-option-row').length, 0);
+
+    await window.saveBlueprint();
+    assert.equal(sent, null, 'с пустым списком запрос не отправляется');
+    assert.ok(document.getElementById('statusPill').textContent.includes('добавьте хотя бы одно вещество'),
+      'статус просит добавить вещество');
+
+    document.querySelector('.quality-add[data-cell-id="' + id + '"]').click();
+    const rule = document.querySelector('.quality-rule[data-cell-id="' + id + '"]');
+    rule.value = 'weighted';
+    rule.dispatchEvent(new window.Event('change', { bubbles: true }));
+    const weight = document.querySelector('.quality-weight[data-cell-id="' + id + '"][data-index="0"]');
+    weight.value = '0';
+    weight.dispatchEvent(new window.Event('input', { bubbles: true }));
+
+    await window.saveBlueprint();
+    assert.equal(sent, null, 'с нулевым весом запрос не отправляется');
+    assert.ok(document.getElementById('statusPill').textContent.includes('веса веществ'),
+      'статус говорит про веса');
+
+    weight.value = '1';
+    weight.dispatchEvent(new window.Event('input', { bubbles: true }));
+    document.querySelector('.quality-add[data-cell-id="' + id + '"]').click();
+    const duplicate = document.querySelector('.quality-ledger[data-cell-id="' + id + '"][data-index="1"]');
+    duplicate.value = '1';
+    duplicate.dispatchEvent(new window.Event('change', { bubbles: true }));
+
+    await window.saveBlueprint();
+    assert.equal(sent, null, 'с дублем вещества запрос не отправляется');
+    assert.ok(document.getElementById('statusPill').textContent.includes('повторяется'),
+      'статус говорит, что вещество повторяется');
   });
 });
