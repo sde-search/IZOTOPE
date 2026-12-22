@@ -132,9 +132,9 @@ public sealed partial class SignalWaveRepository
         const string sql = """
             INSERT INTO pending_echoes
                 (sender_player_id, sender_ship_id, target_entity_id, target_x, target_y,
-                 target_template, hit_turn, arrival_turn, wave_id, arrival_utc)
+                 target_template, hit_turn, arrival_turn, wave_id, arrival_utc, composition_revealed)
             VALUES
-                (@pid, @sid, @tid, @tx, @ty, @tpl, @hit, @arr, @wid, @arrUtc)
+                (@pid, @sid, @tid, @tx, @ty, @tpl, @hit, @arr, @wid, @arrUtc, @revealed)
             """;
 
         await using var cmd = new NpgsqlCommand(sql, conn);
@@ -149,6 +149,7 @@ public sealed partial class SignalWaveRepository
         cmd.Parameters.AddWithValue("wid", echo.WaveId);
         cmd.Parameters.AddWithValue("arrUtc",
             echo.ArrivalUtc.HasValue ? echo.ArrivalUtc.Value.UtcDateTime : DBNull.Value);
+        cmd.Parameters.AddWithValue("revealed", echo.CompositionRevealed);
         await cmd.ExecuteNonQueryAsync(ct);
     }
 
@@ -167,7 +168,8 @@ public sealed partial class SignalWaveRepository
             WHERE (arrival_utc IS NOT NULL AND arrival_utc <= @now)
                OR (arrival_utc IS NULL AND arrival_turn <= @turn)
             RETURNING id, sender_player_id, sender_ship_id, target_entity_id,
-                      target_x, target_y, target_template, hit_turn, arrival_turn, wave_id, arrival_utc
+                      target_x, target_y, target_template, hit_turn, arrival_turn, wave_id, arrival_utc,
+                      composition_revealed
             """;
 
         await using var cmd = new NpgsqlCommand(sql, conn);
@@ -191,6 +193,7 @@ public sealed partial class SignalWaveRepository
                 ArrivalTurn = reader.GetInt64(8),
                 WaveId = reader.GetInt64(9),
                 ArrivalUtc = reader.IsDBNull(10) ? null : reader.GetFieldValue<DateTimeOffset>(10),
+                CompositionRevealed = reader.GetBoolean(11),
             });
         }
         return list;

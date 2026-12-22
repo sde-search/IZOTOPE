@@ -31,7 +31,11 @@ public sealed record RadarContactDetailsDto
     public double Distance { get; init; }
 
     [JsonPropertyName("totalMass")]
-    public required string TotalMass { get; init; }
+    public string? TotalMass { get; init; }
+
+    [JsonPropertyName("compositionSource")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? CompositionSource { get; init; }
 
     [JsonPropertyName("blueprintCode")]
     public string? BlueprintCode { get; init; }

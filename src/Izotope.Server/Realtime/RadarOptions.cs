@@ -27,6 +27,9 @@ public sealed class RadarOptions
     /// <summary>Сколько контактов отдать клиенту после точного фильтра.</summary>
     public int MaxContacts { get; init; } = 24;
 
+    /// <summary>Лимит контактов для галактического масштаба карты (scope=galaxy).</summary>
+    public int GalaxyMaxContacts { get; init; } = 200;
+
     /// <summary>Потолок строк из квадрата индекса, чтобы плотный сектор не читал всю галактику.</summary>
     public int CandidateCap { get; init; } = 2_000;
 

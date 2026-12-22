@@ -10,4 +10,7 @@ public sealed class PulseRequest
     public int AngleEnd { get; init; } = 360;
     public string Message { get; init; } = string.Empty;
     public string? EntityId { get; init; }
+
+    /// <summary>"system" (по умолчанию) или "interstellar" — межзвёздный режим свойства scan.</summary>
+    public string? Mode { get; init; } = "system";
 }

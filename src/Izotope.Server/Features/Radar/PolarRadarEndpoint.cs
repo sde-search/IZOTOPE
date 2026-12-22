@@ -44,7 +44,9 @@ public static partial class PolarRadarEndpoint
         ILedgerService? ledger = null,
         PropertyFileStore? propertyStore = null,
         ScannerCargoFuelService? scannerFuel = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        string? scope = null,
+        InterstellarScanService? interstellarScan = null)
     {
         if (http.Items["Player"] is not AuthenticatedPlayer player)
             return Results.Unauthorized();
@@ -107,9 +109,12 @@ public static partial class PolarRadarEndpoint
             },
         };
 
+        var normalizedScope = string.Equals(scope, "galaxy", StringComparison.OrdinalIgnoreCase)
+            ? "galaxy"
+            : "system";
         var contacts = await PolarRadarContacts.BuildAsync(
             world, contactQuery, exploredRepo, discoveryRepo, navRepo, options, codec, player,
-            shipId, x, y, listening, turn, ct);
+            shipId, x, y, listening, turn, ct, normalizedScope);
         var waves = PolarRadarPayloads.Waves(
             await waveRepo.GetActiveWavesAsync(ct), shipId, x, y, listening,
             codec, options, timing, serverUtc);
@@ -119,6 +124,10 @@ public static partial class PolarRadarEndpoint
         var activeScan = await waveRepo.GetActiveScanAsync(
             shipId, serverUtc, turn, timing.TickIntervalSeconds, ct);
         var pulseFuelCost = await ResolvePulseCostAsync(fuelProfile, shipId, ct);
+        var interstellarService = interstellarScan
+            ?? new InterstellarScanService(world, propertyStore, shipStats, fuelService);
+        var interstellarInfo = await interstellarService.GetScannerInfoAsync(
+            shipId, player.ShipEntityId, ct);
 
         return Results.Ok(new PolarRadarSnapshotDto
         {
@@ -140,6 +149,20 @@ public static partial class PolarRadarEndpoint
                 HasCargo = fuelQuote.HasCargo,
                 HasTank = fuelQuote.HasTank,
                 EffectivePulseFuelCost = fuelQuote.PulseCost.ToString(CultureInfo.InvariantCulture),
+                Interstellar = new PolarInterstellarScannerDto
+                {
+                    Available = interstellarInfo.Available,
+                    Reason = interstellarInfo.Reason,
+                    RequiresIdle = interstellarInfo.RequiresIdle,
+                    BaseRange360 = interstellarInfo.BaseRange360,
+                    MaxBeamRange = interstellarInfo.MaxBeamRange,
+                    WaveSpeedUnitsPerSec = interstellarInfo.WaveSpeedUnitsPerSec,
+                    PulseSubstanceId = checked((int)SubstanceLedgers.Protium.Value),
+                    PulseCost = interstellarInfo.PulseCost.ToString(CultureInfo.InvariantCulture),
+                    PulseCostMultiplier = interstellarInfo.PulseCostMultiplier,
+                    AvailableProtium = interstellarInfo.AvailableProtium.ToString(CultureInfo.InvariantCulture),
+                    ResourceSource = interstellarInfo.ResourceSource,
+                },
             },
             Contacts = contacts,
             Waves = waves,

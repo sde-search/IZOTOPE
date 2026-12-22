@@ -30,7 +30,7 @@ public sealed partial class SignalWaveRepository
         const string waveSql = """
             SELECT id, kind, angle_start, angle_end, current_radius, max_radius, speed
             FROM signal_waves
-            WHERE sender_ship_id = @ship AND kind = 'scan_pulse'
+            WHERE sender_ship_id = @ship AND kind IN ('scan_pulse', 'interstellar_scan')
             ORDER BY id
             LIMIT 1
             """;

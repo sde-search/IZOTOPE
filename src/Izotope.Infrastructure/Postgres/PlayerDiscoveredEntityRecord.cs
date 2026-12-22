@@ -13,4 +13,5 @@ public sealed class PlayerDiscoveredEntityRecord
     public string? DisplayName { get; init; }
     public string? CompositionSnapshotJson { get; init; }
     public DateTimeOffset? LastScannedAtUtc { get; init; }
+    public bool CompositionRevealed { get; init; } = true;
 }

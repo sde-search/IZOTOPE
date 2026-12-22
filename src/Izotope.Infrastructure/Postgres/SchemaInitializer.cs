@@ -167,6 +167,8 @@ public sealed class SchemaInitializer
                 ADD COLUMN IF NOT EXISTS wave_id BIGINT NOT NULL DEFAULT 0;
             ALTER TABLE pending_echoes
                 ADD COLUMN IF NOT EXISTS arrival_utc TIMESTAMPTZ NULL;
+            ALTER TABLE pending_echoes
+                ADD COLUMN IF NOT EXISTS composition_revealed BOOLEAN NOT NULL DEFAULT TRUE;
 
             CREATE INDEX IF NOT EXISTS idx_pending_echoes_arrival
                 ON pending_echoes (arrival_turn);
@@ -217,6 +219,8 @@ public sealed class SchemaInitializer
                 ADD COLUMN IF NOT EXISTS composition_snapshot_json JSONB NULL;
             ALTER TABLE player_discovered_entities
                 ADD COLUMN IF NOT EXISTS last_scanned_at_utc TIMESTAMPTZ NULL;
+            ALTER TABLE player_discovered_entities
+                ADD COLUMN IF NOT EXISTS composition_revealed BOOLEAN NOT NULL DEFAULT TRUE;
 
             CREATE TABLE IF NOT EXISTS sim_accumulators (
                 entity_id   BIGINT      PRIMARY KEY,

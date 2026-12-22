@@ -36,4 +36,8 @@ public sealed record PolarScannerDto
     /// <summary>Фактическая цена импульса с учётом ScannerSpec наблюдателя.</summary>
     [JsonPropertyName("effectivePulseFuelCost")]
     public string EffectivePulseFuelCost { get; init; } = "0";
+
+    /// <summary>Межзвёздный режим свойства scan (дальность, цена ×2, источник Protium 101).</summary>
+    [JsonPropertyName("interstellar")]
+    public PolarInterstellarScannerDto Interstellar { get; init; } = new();
 }

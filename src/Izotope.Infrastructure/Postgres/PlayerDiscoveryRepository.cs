@@ -29,9 +29,11 @@ public sealed class PlayerDiscoveryRepository
         long targetX,
         long targetY,
         string targetGlyph,
-        CancellationToken ct = default) =>
+        CancellationToken ct = default,
+        bool compositionRevealed = true) =>
         RecordIfStaticAsync(playerId, entityId, templateName, targetX, targetY, targetGlyph,
-            displayName: null, compositionSnapshotJson: null, scannedAtUtc: null, ct: ct);
+            displayName: null, compositionSnapshotJson: null, scannedAtUtc: null, ct: ct,
+            compositionRevealed: compositionRevealed);
 
     public async Task<bool> RecordIfStaticAsync(
         long playerId,
@@ -43,13 +45,15 @@ public sealed class PlayerDiscoveryRepository
         string? displayName,
         string? compositionSnapshotJson,
         DateTimeOffset? scannedAtUtc,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        bool compositionRevealed = true)
     {
         if (EntityTemplates.HasCapability(templateName, EntityCapabilities.CanMove))
             return false;
 
         await UpsertAsync(playerId, entityId, templateName, targetGlyph, targetX, targetY,
-            DateTimeOffset.UtcNow, displayName, compositionSnapshotJson, scannedAtUtc, ct);
+            DateTimeOffset.UtcNow, displayName, compositionSnapshotJson, scannedAtUtc, ct,
+            compositionRevealed);
         return true;
     }
 
@@ -61,9 +65,11 @@ public sealed class PlayerDiscoveryRepository
         long targetX,
         long targetY,
         DateTimeOffset discoveredAtUtc,
-        CancellationToken ct = default) =>
+        CancellationToken ct = default,
+        bool compositionRevealed = true) =>
         UpsertAsync(playerId, entityId, entityKind, targetGlyph, targetX, targetY, discoveredAtUtc,
-            displayName: null, compositionSnapshotJson: null, scannedAtUtc: null, ct: ct);
+            displayName: null, compositionSnapshotJson: null, scannedAtUtc: null, ct: ct,
+            compositionRevealed: compositionRevealed);
 
     public async Task UpsertAsync(
         long playerId,
@@ -76,7 +82,8 @@ public sealed class PlayerDiscoveryRepository
         string? displayName,
         string? compositionSnapshotJson,
         DateTimeOffset? scannedAtUtc,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        bool compositionRevealed = true)
     {
         await using var conn = new NpgsqlConnection(_connectionString);
         await conn.OpenAsync(ct);
@@ -84,9 +91,10 @@ public sealed class PlayerDiscoveryRepository
         const string sql = """
             INSERT INTO player_discovered_entities
                 (player_id, entity_id, entity_kind, target_glyph, target_x, target_y,
-                 discovered_at_utc, display_name, composition_snapshot_json, last_scanned_at_utc)
+                 discovered_at_utc, display_name, composition_snapshot_json, last_scanned_at_utc,
+                 composition_revealed)
             VALUES (@playerId, @entityId, @kind, @glyph, @x, @y, @discoveredAt,
-                    @displayName, @snapshot::jsonb, @lastScanned)
+                    @displayName, @snapshot::jsonb, @lastScanned, @revealed)
             ON CONFLICT (player_id, entity_id) DO UPDATE
             SET entity_kind = EXCLUDED.entity_kind,
                 target_glyph = EXCLUDED.target_glyph,
@@ -94,7 +102,8 @@ public sealed class PlayerDiscoveryRepository
                 target_y = EXCLUDED.target_y,
                 display_name = COALESCE(EXCLUDED.display_name, player_discovered_entities.display_name),
                 composition_snapshot_json = COALESCE(EXCLUDED.composition_snapshot_json, player_discovered_entities.composition_snapshot_json),
-                last_scanned_at_utc = COALESCE(EXCLUDED.last_scanned_at_utc, player_discovered_entities.last_scanned_at_utc)
+                last_scanned_at_utc = COALESCE(EXCLUDED.last_scanned_at_utc, player_discovered_entities.last_scanned_at_utc),
+                composition_revealed = player_discovered_entities.composition_revealed OR EXCLUDED.composition_revealed
             """;
 
         await using var cmd = new NpgsqlCommand(sql, conn);
@@ -117,6 +126,7 @@ public sealed class PlayerDiscoveryRepository
         {
             Value = scannedAtUtc.HasValue ? scannedAtUtc.Value.UtcDateTime : DBNull.Value,
         });
+        cmd.Parameters.AddWithValue("revealed", compositionRevealed);
         await cmd.ExecuteNonQueryAsync(ct);
     }
 
@@ -130,7 +140,8 @@ public sealed class PlayerDiscoveryRepository
 
         const string sql = """
             SELECT player_id, entity_id, entity_kind, target_glyph, target_x, target_y,
-                   discovered_at_utc, display_name, composition_snapshot_json::text, last_scanned_at_utc
+                   discovered_at_utc, display_name, composition_snapshot_json::text, last_scanned_at_utc,
+                   composition_revealed
             FROM player_discovered_entities
             WHERE player_id = @playerId AND entity_id = @entityId
             """;
@@ -152,7 +163,8 @@ public sealed class PlayerDiscoveryRepository
 
         const string sql = """
             SELECT player_id, entity_id, entity_kind, target_glyph, target_x, target_y,
-                   discovered_at_utc, display_name, composition_snapshot_json::text, last_scanned_at_utc
+                   discovered_at_utc, display_name, composition_snapshot_json::text, last_scanned_at_utc,
+                   composition_revealed
             FROM player_discovered_entities
             WHERE player_id = @playerId
             ORDER BY discovered_at_utc, entity_id
@@ -180,5 +192,6 @@ public sealed class PlayerDiscoveryRepository
         DisplayName = reader.IsDBNull(7) ? null : reader.GetString(7),
         CompositionSnapshotJson = reader.IsDBNull(8) ? null : reader.GetString(8),
         LastScannedAtUtc = reader.IsDBNull(9) ? null : reader.GetFieldValue<DateTimeOffset>(9),
+        CompositionRevealed = reader.GetBoolean(10),
     };
 }

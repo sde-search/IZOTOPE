@@ -30,7 +30,8 @@ internal static partial class PolarRadarContacts
         long y,
         bool listening,
         long turn,
-        CancellationToken ct)
+        CancellationToken ct,
+        string scope = "system")
     {
         var result = new List<PolarContactDto>();
         var seen = new HashSet<long> { shipId };
@@ -40,11 +41,33 @@ internal static partial class PolarRadarContacts
         if (listening)
             await AddPassiveAsync(result, seen, query, navRepo, exploredRepo, options, codec, player, shipId, x, y, turn, ct);
 
-        return result
+        var ordered = result
             .OrderBy(c => c.Distance)
             .ThenBy(c => c.BearingDeg)
             .ThenBy(c => c.EntityId, StringComparer.Ordinal)
-            .Take(options.MaxContacts)
+            .ToList();
+        if (!string.Equals(scope, "galaxy", StringComparison.OrdinalIgnoreCase))
+            return ordered.Take(options.MaxContacts).ToList();
+
+        var limit = Math.Max(1, options.GalaxyMaxContacts);
+        var priority = ordered
+            .Where(c => string.Equals(c.Source, "own", StringComparison.Ordinal)
+                || (string.Equals(c.Source, "charted", StringComparison.Ordinal)
+                    && string.Equals(c.Kind, EntityTemplates.Star, StringComparison.Ordinal)))
+            .ToList();
+        var rest = ordered
+            .Where(c => !string.Equals(c.Source, "own", StringComparison.Ordinal)
+                && !(string.Equals(c.Source, "charted", StringComparison.Ordinal)
+                    && string.Equals(c.Kind, EntityTemplates.Star, StringComparison.Ordinal)))
+            .ToList();
+        var selected = new List<PolarContactDto>(Math.Min(limit, ordered.Count));
+        selected.AddRange(priority.Take(limit));
+        if (selected.Count < limit)
+            selected.AddRange(rest.Take(limit - selected.Count));
+        return selected
+            .OrderBy(c => c.Distance)
+            .ThenBy(c => c.BearingDeg)
+            .ThenBy(c => c.EntityId, StringComparer.Ordinal)
             .ToList();
     }
 

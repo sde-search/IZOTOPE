@@ -16,4 +16,5 @@ public sealed class PendingEchoRecord
     public long ArrivalTurn { get; init; }
     public long WaveId { get; init; }
     public DateTimeOffset? ArrivalUtc { get; init; }
+    public bool CompositionRevealed { get; init; } = true;
 }

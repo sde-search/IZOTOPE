@@ -1,3 +1,4 @@
+using Izotope.Core.Mechanics;
 using Izotope.Core.Simulation;
 using Izotope.Core.Storage;
 using Izotope.Infrastructure.Glyphs;
@@ -32,7 +33,8 @@ public static partial class SignalEndpoint
         IRealtimeBuffer realtime,
         ActiveEntityTracker? tracker,
         CancellationToken ct,
-        ScannerCargoFuelService? scannerFuel = null)
+        ScannerCargoFuelService? scannerFuel = null,
+        InterstellarScanService? interstellarScan = null)
     {
         if (http.Items["Player"] is not AuthenticatedPlayer player)
             return Results.Unauthorized();
@@ -40,6 +42,12 @@ public static partial class SignalEndpoint
         var idem = http.Request.Headers["Idempotency-Key"].FirstOrDefault();
         if (string.IsNullOrWhiteSpace(idem))
             return Results.BadRequest(new { error = "Нужен заголовок Idempotency-Key" });
+
+        var requestedMode = string.IsNullOrWhiteSpace(req.Mode)
+            ? "system"
+            : req.Mode.Trim().ToLowerInvariant();
+        if (requestedMode is not ("system" or "interstellar"))
+            return Results.BadRequest(new { error = "mode: ожидается system или interstellar." });
 
         var targetId = player.ShipEntityId;
         if (!string.IsNullOrWhiteSpace(req.EntityId))
@@ -52,10 +60,40 @@ public static partial class SignalEndpoint
             targetId = entity!.Id;
         }
 
+        var interstellar = kind == "scan_pulse" && requestedMode == "interstellar";
+        var waveKind = interstellar ? "interstellar_scan" : kind;
         using var lease = await gate.AcquireAsync(targetId, ct);
+        InterstellarScanService.Profile? scanProfile = null;
+        if (interstellar)
+        {
+            interstellarScan ??= http.RequestServices.GetService<InterstellarScanService>()
+                ?? new InterstellarScanService(world, properties, shipStats, scannerFuel);
+            scanProfile = await interstellarScan.GetProfileAsync(targetId, ct);
+            if (!scanProfile.Available)
+            {
+                return Results.Json(new
+                {
+                    code = "no_interstellar_scanner",
+                    error = "У объекта нет модуля межзвёздного сканирования",
+                }, statusCode: StatusCodes.Status403Forbidden);
+            }
+        }
+
         var status = await navRepo.GetStatusAsync(targetId);
         if (status == null)
             return Results.NotFound(new { error = "Корабль не найден" });
+        if (interstellar)
+        {
+            var fullStatus = await navRepo.GetFullStatusAsync(targetId, ct);
+            if (fullStatus != null && !string.Equals(fullStatus.Mode, "idle", StringComparison.OrdinalIgnoreCase))
+            {
+                return Results.Conflict(new
+                {
+                    code = "interstellar_requires_idle",
+                    error = "Межзвёздное сканирование возможно только на стоянке",
+                });
+            }
+        }
 
         var (x, y, _, _, _) = status.Value;
         var (mode, untilTurn, untilUtc) = await antennaRepo.GetWithUtcAsync(targetId, ct);
@@ -94,17 +132,42 @@ public static partial class SignalEndpoint
 
         var stats = await shipStats.GetShipStatsAsync(targetId, ct);
         var spec = stats.ScannerSpec;
-        var baseShipSpeed = stats.MaxSpeed;
-        var baseSignalSpeed = ScannerPhysics.ComputeSignalSpeed(baseShipSpeed, spec);
-        var speed = ResolveWaveSpeedPerHour(baseSignalSpeed, options, out var speedPerSec);
-        var maxRange = ScannerPowerMath.ComputeBeamRange(
-            options.BaseRange360, width, options.ScannerPowerPercent, options.MaxBeamRange);
-        var profile = await fuelProfile.GetAsync(targetId, ct);
-        var settings = profile.Settings;
+        long speed;
+        long speedPerSec;
+        long maxRange;
+        if (interstellar)
+        {
+            var settings = scanProfile!.Settings;
+            speedPerSec = settings.WaveSpeedUnitsPerSec;
+            speed = InterstellarScanMath.WaveSpeedPerHour(settings);
+            maxRange = InterstellarScanMath.ComputeBeamRange(settings, width);
+        }
+        else
+        {
+            var baseSignalSpeed = ScannerPhysics.ComputeSignalSpeed(stats.MaxSpeed, spec);
+            speed = ResolveWaveSpeedPerHour(baseSignalSpeed, options, out speedPerSec);
+            maxRange = ScannerPowerMath.ComputeBeamRange(
+                options.BaseRange360, width, options.ScannerPowerPercent, options.MaxBeamRange);
+        }
+
+        var fuelProfileData = await fuelProfile.GetAsync(targetId, ct);
+        var settingsForFuel = fuelProfileData.Settings;
         var ledger = http.RequestServices.GetService<ILedgerService>();
-        var charged = await ChargeScanAsync(
-            http, kind, player, idem, targetId, spec, settings,
-            world, properties, shipStats, fuelProfile, scannerFuel, ledger, ct);
+        ChargeOutcome charged;
+        if (interstellar)
+        {
+            interstellarScan ??= http.RequestServices.GetService<InterstellarScanService>()
+                ?? new InterstellarScanService(world, properties, shipStats, scannerFuel);
+            charged = await ChargeInterstellarAsync(
+                http, player, idem, targetId, scanProfile!, interstellarScan,
+                world, properties, shipStats, fuelProfile, scannerFuel, ledger, ct);
+        }
+        else
+        {
+            charged = await ChargeScanAsync(
+                http, kind, player, idem, targetId, spec, settingsForFuel,
+                world, properties, shipStats, fuelProfile, scannerFuel, ledger, ct);
+        }
         if (charged.Error != null)
             return charged.Error;
 
@@ -114,7 +177,7 @@ public static partial class SignalEndpoint
         {
             SenderShipId = targetId,
             SenderPlayerId = player.PlayerId,
-            Kind = kind,
+            Kind = waveKind,
             OriginX = x,
             OriginY = y,
             AngleStart = req.AngleStart,
@@ -130,13 +193,17 @@ public static partial class SignalEndpoint
         tracker?.Add(targetId, ActiveFlags.HasWave);
 
         var sectorLabel = width >= 360 ? "360° (круг)" : $"{req.AngleStart}°–{req.AngleEnd}° (ширина {width}°)";
-        var speedLabel = string.Equals(options.SimulationMode, "hourly", StringComparison.OrdinalIgnoreCase)
-            ? $"{baseSignalSpeed} ед./ч"
-            : $"{speedPerSec} ед./с";
+        var speedLabel = interstellar
+            ? $"{speedPerSec} ед./с"
+            : string.Equals(options.SimulationMode, "hourly", StringComparison.OrdinalIgnoreCase)
+                ? $"{speed} ед./ч"
+                : $"{speedPerSec} ед./с";
         var logText = kind == "chat_message"
             ? $"Отправлено сообщение в сектор {sectorLabel} (дальность {maxRange}, скорость {speedLabel}): «{req.Message.Trim()}»"
-            : $"Запущен импульс сканера в сектор {sectorLabel} (дальность {maxRange}, скорость {speedLabel}, эхо вернётся по мере отражения)";
-        await eventsRepo.AppendAsync(player.PlayerId, turn, kind, logText);
+            : interstellar
+                ? $"Запущен межзвёздный импульс сканера в сектор {sectorLabel} (дальность {maxRange}, скорость {speedLabel})"
+                : $"Запущен импульс сканера в сектор {sectorLabel} (дальность {maxRange}, скорость {speedLabel}, эхо вернётся по мере отражения)";
+        await eventsRepo.AppendAsync(player.PlayerId, turn, waveKind, logText);
         var stream = RealtimeStreams.Entity(targetId);
         var emittedWave = new SignalWaveRecord
         {
@@ -161,16 +228,18 @@ public static partial class SignalEndpoint
                 timing.TickIntervalSeconds, emittedAt));
         if (ledger != null && energyCost > UInt128.Zero)
         {
+            var fuelEntityId = charged.FuelPayerEntityId ?? targetId;
             var fuel = await RealtimePayloadBuilder.BuildFuelUpdatedAsync(
-                targetId, world, ledger, properties, shipStats, fuelProfile,
+                fuelEntityId, world, ledger, properties, shipStats, fuelProfile,
                 navRepo, antennaRepo, ct);
             if (fuel != null)
-                realtime.Enqueue(stream, turn, RealtimeEventTypes.FuelUpdated, fuel);
+                realtime.Enqueue(RealtimeStreams.Entity(fuelEntityId), turn, RealtimeEventTypes.FuelUpdated, fuel);
         }
 
         return BuildWaveResult(
-            kind, waveId, req.AngleStart, req.AngleEnd, width,
+            waveKind, waveId, req.AngleStart, req.AngleEnd, width,
             options.ScannerPowerPercent, speed, speedPerSec, maxRange,
-            energyCost, charged.CargoProtiumAfter);
+            energyCost, charged.CargoProtiumAfter,
+            charged.FuelPayerEntityId, charged.ResourceSource);
     }
 }

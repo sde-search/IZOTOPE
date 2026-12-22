@@ -63,20 +63,35 @@ public static class RadarContactEndpoint
         var oy = status?.Y ?? observer.Y;
         var (bearing, distance) = PolarProjection.Compute(ox, oy, target.X, target.Y);
 
-        var source = await ResolveSourceAsync(
+        var (source, discoveredAt, discovery) = await ResolveSourceAsync(
             target, observer, player, discoveryRepo, options, distance, ct);
-        if (source.Source == null)
+        if (source == null)
         {
             return Results.Json(
                 new { error = "Цель не обнаружена: нужен скан, эхо или непосредственный контакт." },
                 statusCode: StatusCodes.Status403Forbidden);
         }
 
-        var (totalMass, composition, tiers) = RadarContactCompositionMath.Build(target);
+        string? totalMass;
+        IReadOnlyList<int> tiers;
+        IReadOnlyList<RadarContactSubstanceDto> composition;
+        string? compositionSource = null;
+        if (source == "charted" && discovery is { CompositionRevealed: false })
+        {
+            totalMass = null;
+            tiers = [];
+            composition = [];
+            compositionSource = "unscanned";
+        }
+        else
+        {
+            (totalMass, composition, tiers) = RadarContactCompositionMath.Build(target);
+        }
+
         RadarContactNavigationDto? navigation = null;
         RadarContactFuelDto? fuel = null;
         RadarContactCargoDto? cargo = null;
-        if (source.Source == "own")
+        if (source == "own")
         {
             var own = await RadarContactOwnBlocksBuilder.BuildAsync(
                 target, navRepo, codec, shipStats, fuelProfile, ledger, propertyStore, antennaRepo, ct);
@@ -91,11 +106,12 @@ public static class RadarContactEndpoint
             Glyph = codec.EncodeStable(target.X, target.Y),
             Kind = target.TemplateName,
             Name = target.DisplayName,
-            Source = source.Source,
-            DiscoveredAtUtc = source.DiscoveredAtUtc,
+            Source = source,
+            DiscoveredAtUtc = discoveredAt,
             BearingDeg = bearing,
             Distance = distance,
             TotalMass = totalMass,
+            CompositionSource = compositionSource,
             BlueprintCode = target.BlueprintId,
             Extractable = EntityTemplates.HasCapability(target.TemplateName, EntityCapabilities.IsExtractable),
             Tiers = tiers,
@@ -107,7 +123,7 @@ public static class RadarContactEndpoint
         });
     }
 
-    private static async Task<(string? Source, DateTimeOffset? DiscoveredAtUtc)> ResolveSourceAsync(
+    private static async Task<(string? Source, DateTimeOffset? DiscoveredAtUtc, PlayerDiscoveredEntityRecord? Discovery)> ResolveSourceAsync(
         WorldEntityRecord target,
         WorldEntityRecord observer,
         AuthenticatedPlayer player,
@@ -119,15 +135,15 @@ public static class RadarContactEndpoint
         if (target.Id == observer.Id
             || target.Id == player.ShipEntityId
             || target.ControllerPlayerId == player.PlayerId)
-            return ("own", null);
+            return ("own", null, null);
 
         var discovered = await discoveryRepo.GetAsync(player.PlayerId, target.Id, ct);
         if (discovered != null)
-            return ("charted", discovered.DiscoveredAtUtc);
+            return ("charted", discovered.DiscoveredAtUtc, discovered);
 
         if (distance <= Math.Max(0L, options.NearPassiveRadius))
-            return ("passive", null);
+            return ("passive", null, null);
 
-        return (null, null);
+        return (null, null, null);
     }
 }

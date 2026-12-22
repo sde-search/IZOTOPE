@@ -52,7 +52,7 @@ public sealed record RadarDiscoveryDto
     public DateTimeOffset? LastScannedAtUtc { get; init; }
 
     [JsonPropertyName("totalMass")]
-    public required string TotalMass { get; init; }
+    public string? TotalMass { get; init; }
 
     [JsonPropertyName("tiers")]
     public IReadOnlyList<int> Tiers { get; init; } = [];

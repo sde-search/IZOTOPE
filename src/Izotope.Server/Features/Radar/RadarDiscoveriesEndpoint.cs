@@ -150,10 +150,13 @@ public static class RadarDiscoveriesEndpoint
         return string.IsNullOrWhiteSpace(record.EntityKind) ? "unknown" : record.EntityKind;
     }
 
-    private static (string TotalMass, IReadOnlyList<int> Tiers,
+    private static (string? TotalMass, IReadOnlyList<int> Tiers,
         IReadOnlyList<RadarContactSubstanceDto> Composition, string Source)
         ResolveComposition(PlayerDiscoveredEntityRecord record, WorldEntityRecord? entity)
     {
+        if (!record.CompositionRevealed)
+            return (null, [], [], "unscanned");
+
         var snapshot = RadarCompositionSnapshotBuilder.ParseSnapshot(record.CompositionSnapshotJson);
         if (snapshot != null)
         {

@@ -13,7 +13,7 @@ namespace Izotope.Server.Services;
 /// Бак (state["fuel.tank"]) не изменяется; при отсутствии трюма или нехватке
 /// свободного протия списание не выполняется.
 /// </summary>
-public sealed class ScannerCargoFuelService
+public sealed partial class ScannerCargoFuelService
 {
     private readonly WorldRepository? _world;
     private readonly PropertyFileStore? _properties;
@@ -117,61 +117,6 @@ public sealed class ScannerCargoFuelService
             PulseCost: cost,
             BurnLedger: SubstanceLedgers.Protium,
             WasteLedger: SubstanceLedgers.Slag);
-    }
-
-    public async Task<SpendResult> SpendPulseAsync(
-        long entityId,
-        string idempotencyKey,
-        CancellationToken ct = default)
-    {
-        if (_ledger == null || _world == null || _properties == null)
-        {
-            return new SpendResult(
-                SpendStatus.Unavailable, UInt128.Zero, UInt128.Zero, UInt128.Zero, false, false);
-        }
-
-        var quote = await GetQuoteAsync(entityId, ct);
-        if (!quote.EntityFound)
-        {
-            return new SpendResult(
-                SpendStatus.Unavailable, quote.PulseCost, quote.CargoProtium,
-                quote.CargoProtium, quote.HasCargo, quote.HasTank);
-        }
-
-        if (!quote.HasCargo)
-        {
-            return new SpendResult(
-                SpendStatus.NoCargo, quote.PulseCost, quote.CargoProtium,
-                quote.CargoProtium, false, quote.HasTank);
-        }
-
-        var freeCargo = CargoLedger.Free(quote.BalanceProtium, quote.InstalledProtium);
-        if (quote.PulseCost > quote.CargoProtium || quote.PulseCost > freeCargo)
-        {
-            return new SpendResult(
-                SpendStatus.Insufficient, quote.PulseCost, quote.CargoProtium,
-                quote.CargoProtium, true, quote.HasTank);
-        }
-
-        if (quote.PulseCost > UInt128.Zero)
-        {
-            var eid = new EntityId((ulong)entityId);
-            await _ledger.ConvertSubstanceAsync(
-                debitEntity: eid,
-                debitLedger: SubstanceLedgers.Protium,
-                creditEntity: eid,
-                creditLedger: SubstanceLedgers.Slag,
-                amount: new QuantumMass(quote.PulseCost),
-                idempotencyKey: idempotencyKey);
-        }
-
-        return new SpendResult(
-            SpendStatus.Ok,
-            quote.PulseCost,
-            quote.CargoProtium - quote.PulseCost,
-            quote.CargoProtium,
-            true,
-            quote.HasTank);
     }
 
     private IReadOnlyList<GameProperty> Attached(WorldEntityRecord? entity)

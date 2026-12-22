@@ -26,6 +26,7 @@ public sealed class SignalWaveTickHandler : IServerTurnPhase
     private readonly WorldRepository? _worldRepo;
     private readonly SpatialGrid? _grid;
     private readonly PlayerDiscoveryRepository? _discoveryRepo;
+    private IReadOnlyList<RadarCandidate>? _starsCache;
 
     public SignalWaveTickHandler(
         SignalWaveRepository? waveRepo = null,
@@ -122,6 +123,36 @@ public sealed class SignalWaveTickHandler : IServerTurnPhase
             if (nextR <= prevR && dtSeconds < 3600 && wave.Speed > 0)
                 continue;
 
+            if (wave.Kind == "interstellar_scan")
+            {
+                var stars = await GetStarsAsync(ct);
+                foreach (var star in stars)
+                {
+                    if (star.Id == wave.SenderShipId)
+                        continue;
+                    if (!WaveGeometry.IsInWaveRing(wave.OriginX, wave.OriginY, star.X, star.Y, prevR, nextR))
+                        continue;
+                    if (!WaveGeometry.IsInSector(wave.OriginX, wave.OriginY, star.X, star.Y, wave.AngleStart, wave.AngleEnd))
+                        continue;
+                    await HandleScanHitAsync(
+                        wave, star, currentTurn, realtime, serverUtc, ct, compositionRevealed: false);
+                }
+
+                var ships = _worldRepo != null ? await _worldRepo.GetAntennaShipsAsync(ct) : [];
+                foreach (var ship in ships)
+                {
+                    if (ship.Id == wave.SenderShipId)
+                        continue;
+                    if (!WaveGeometry.IsInWaveRing(wave.OriginX, wave.OriginY, ship.X, ship.Y, prevR, nextR))
+                        continue;
+                    if (!WaveGeometry.IsInSector(wave.OriginX, wave.OriginY, ship.X, ship.Y, wave.AngleStart, wave.AngleEnd))
+                        continue;
+                    await SendScanAlertAsync(wave, ship, currentTurn, realtime, serverUtc, ct);
+                }
+
+                continue;
+            }
+
             IReadOnlyList<RadarCandidate> candidates;
             if (_grid != null && _grid.Count > 0)
             {
@@ -169,7 +200,8 @@ public sealed class SignalWaveTickHandler : IServerTurnPhase
         long currentTurn,
         IRealtimeBuffer? realtime,
         DateTimeOffset nowUtc,
-        CancellationToken ct)
+        CancellationToken ct,
+        bool compositionRevealed = true)
     {
         var dist = (long)IntegerMath.Sqrt(WaveGeometry.DistSq(wave.OriginX, wave.OriginY, target.X, target.Y));
         var arrivalTurn = ScannerPhysics.ComputeEchoArrivalTurn(currentTurn, dist, wave.Speed);
@@ -189,39 +221,51 @@ public sealed class SignalWaveTickHandler : IServerTurnPhase
             ArrivalTurn = arrivalTurn,
             WaveId = wave.Id,
             ArrivalUtc = nowUtc.AddSeconds(arrivalSeconds),
+            CompositionRevealed = compositionRevealed,
         }, ct);
 
-        if (EntityTemplates.HasCapability(target.TemplateName, EntityCapabilities.HasAntenna)
-            && await IsShipReceivingAsync(target.Id, currentTurn, nowUtc, ct))
-        {
-            var fromBearing = WaveGeometry.ApproximateBearingDeg(target.X, target.Y, wave.OriginX, wave.OriginY);
-            if (realtime != null)
-            {
-                var (bearing, _) = PolarProjection.Compute(
-                    target.X, target.Y, wave.OriginX, wave.OriginY);
-                realtime.Enqueue(
-                    RealtimeStreams.Entity(target.Id),
-                    currentTurn,
-                    RealtimeEventTypes.RadarAlertReceived,
-                    new PolarAlertPayload
-                    {
-                        EntityId = target.Id.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                        BearingDeg = bearing,
-                        Kind = "scan_alert",
-                        OriginGlyph = _codec?.EncodeStable(wave.OriginX, wave.OriginY),
-                        DetectedAtUtc = nowUtc,
-                    });
-            }
+        await SendScanAlertAsync(wave, target, currentTurn, realtime, nowUtc, ct);
+    }
 
-            if (_eventsRepo != null)
-            {
-                await _eventsRepo.AppendByShipAsync(
-                    target.Id,
-                    currentTurn,
-                    "scan_alert",
-                    $"Зафиксирован чужой сканирующий импульс с направления {fromBearing}°!",
-                    ct);
-            }
+    private async Task SendScanAlertAsync(
+        SignalWaveRecord wave,
+        RadarCandidate target,
+        long currentTurn,
+        IRealtimeBuffer? realtime,
+        DateTimeOffset nowUtc,
+        CancellationToken ct)
+    {
+        if (!EntityTemplates.HasCapability(target.TemplateName, EntityCapabilities.HasAntenna)
+            || !await IsShipReceivingAsync(target.Id, currentTurn, nowUtc, ct))
+            return;
+
+        var fromBearing = WaveGeometry.ApproximateBearingDeg(target.X, target.Y, wave.OriginX, wave.OriginY);
+        if (realtime != null)
+        {
+            var (bearing, _) = PolarProjection.Compute(
+                target.X, target.Y, wave.OriginX, wave.OriginY);
+            realtime.Enqueue(
+                RealtimeStreams.Entity(target.Id),
+                currentTurn,
+                RealtimeEventTypes.RadarAlertReceived,
+                new PolarAlertPayload
+                {
+                    EntityId = target.Id.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    BearingDeg = bearing,
+                    Kind = "scan_alert",
+                    OriginGlyph = _codec?.EncodeStable(wave.OriginX, wave.OriginY),
+                    DetectedAtUtc = nowUtc,
+                });
+        }
+
+        if (_eventsRepo != null)
+        {
+            await _eventsRepo.AppendByShipAsync(
+                target.Id,
+                currentTurn,
+                "scan_alert",
+                $"Зафиксирован чужой сканирующий импульс с направления {fromBearing}°!",
+                ct);
         }
     }
 
@@ -316,7 +360,8 @@ public sealed class SignalWaveTickHandler : IServerTurnPhase
                     && !EntityTemplates.HasCapability(echo.TargetTemplate, EntityCapabilities.CanMove))
                 {
                     discoveredEntities.TryGetValue(echo.TargetEntityId, out var entity);
-                    var snapshotJson = entity != null
+                    var reveal = echo.CompositionRevealed;
+                    var snapshotJson = reveal && entity != null
                         ? RadarCompositionSnapshotBuilder.BuildSnapshotJson(entity)
                         : null;
                     var displayName = string.IsNullOrWhiteSpace(entity?.DisplayName)
@@ -327,7 +372,8 @@ public sealed class SignalWaveTickHandler : IServerTurnPhase
                     charted = await _discoveryRepo.RecordIfStaticAsync(
                         echo.SenderPlayerId, echo.TargetEntityId, echo.TargetTemplate,
                         echo.TargetX, echo.TargetY, glyph,
-                        displayName, snapshotJson, nowUtc, ct);
+                        displayName, snapshotJson, nowUtc, ct: ct,
+                        compositionRevealed: reveal);
                     if (charted)
                         discoveryStatus = alreadyKnown ? "repeat" : "new";
                 }
@@ -437,6 +483,16 @@ public sealed class SignalWaveTickHandler : IServerTurnPhase
                     Waves = waves,
                 });
         }
+    }
+
+    private async Task<IReadOnlyList<RadarCandidate>> GetStarsAsync(CancellationToken ct)
+    {
+        if (_starsCache != null)
+            return _starsCache;
+        if (_worldRepo == null)
+            return [];
+        _starsCache = await _worldRepo.GetStarsAsync(ct);
+        return _starsCache;
     }
 
     private async Task<bool> IsShipReceivingAsync(

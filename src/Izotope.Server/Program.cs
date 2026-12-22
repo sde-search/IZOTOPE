@@ -93,6 +93,11 @@ builder.Services.AddSingleton(sp => new Izotope.Server.Services.ScannerCargoFuel
     sp.GetService<ILedgerService>(),
     sp.GetService<ShipStatsProvider>(),
     sp.GetService<Izotope.Server.Services.ShipFuelProfile>()));
+builder.Services.AddSingleton(sp => new InterstellarScanService(
+    sp.GetService<WorldRepository>(),
+    propertyStore,
+    sp.GetService<ShipStatsProvider>(),
+    sp.GetService<Izotope.Server.Services.ScannerCargoFuelService>()));
 
 // Auth
 if (!string.IsNullOrWhiteSpace(pgConnectionString))
