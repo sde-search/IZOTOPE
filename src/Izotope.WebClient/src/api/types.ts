@@ -114,6 +114,88 @@ export interface ContainerTransferResponse {
   shipOverCapacity: boolean;
 }
 
+export interface DisintegrationDevice {
+  entityId: string;
+  name: string;
+  templateName: string;
+  blueprintId?: string | null;
+  propertyId?: string | null;
+  hasMechanic: boolean;
+  usefulMass: string;
+  efficiencyPermille: number;
+  ratePerHour: string;
+}
+
+export interface DisintegrationSource {
+  entityId: string;
+  name: string;
+  templateName: string;
+  distance: string;
+  maxDistance: string;
+  inRange: boolean;
+}
+
+export interface DisintegrationSettingsView {
+  rate: number;
+  yieldPermille: number;
+  inputSubstance: number;
+  outputSubstance: number;
+  inputName: string;
+  outputName: string;
+}
+
+export interface DisintegrationInput {
+  ledgerId: number;
+  name: string;
+  available: string;
+  balance: string;
+  installed: string;
+}
+
+export interface DisintegrationOutput {
+  ledgerId: number;
+  name: string;
+  balance: string;
+  cargoAvailable: string;
+}
+
+export interface DisintegrationOrder {
+  sourceEntityId: string;
+  initial: string;
+  remaining: string;
+  processed: string;
+  startedTurn: number;
+  lastTickTurn: number;
+  paused: boolean;
+  pauseReason?: string | null;
+  remainingSeconds: string;
+}
+
+export interface DisintegrationPreview {
+  amount: string;
+  output: string;
+  loss: string;
+  seconds: string;
+}
+
+export interface DisintegrationStatus {
+  entityId: string;
+  hasDevice: boolean;
+  mode: string;
+  device?: DisintegrationDevice | null;
+  source?: DisintegrationSource | null;
+  settings: DisintegrationSettingsView;
+  input: DisintegrationInput;
+  output: DisintegrationOutput;
+  ratePerHour: string;
+  order?: DisintegrationOrder | null;
+  paused: boolean;
+  pauseReason?: string | null;
+  canStart: boolean;
+  blockedReasons: string[];
+  preview: DisintegrationPreview;
+}
+
 export interface RadarContactMountedModule {
   id: string;
   name: string;

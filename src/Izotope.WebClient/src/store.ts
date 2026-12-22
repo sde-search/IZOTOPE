@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { api } from './api/endpoints';
 import { AuthError, loginWithKey, resolveSession, setApiKey } from './api/client';
-import { ApiError, type AiProgram, type AntennaStatus, type CargoState, type EntityDetails, type FuelState, type OwnedObject, type PlayerMe, type PolarContact, type PolarEcho, type PolarSnapshot, type PolarWave, type PulseResponse, type RadarDiscoveryItem, type StopNavigationResponse, type SubstanceRow, type TurnClock, type WorldOverview } from './api/types';
+import { ApiError, type AiProgram, type AntennaStatus, type CargoState, type EntityDetails, type FuelState, type OwnedObject, type PlayerMe, type PolarContact, type PolarEcho, type PolarSnapshot, type PolarWave, type PulseResponse, type RadarDiscoveryItem, type StopNavigationResponse, type DisintegrationStatus, type SubstanceRow, type TurnClock, type WorldOverview } from './api/types';
 import { PendingTable, type PendingCommand } from './api/pending';
 import { generateIdempotencyKey } from './realtime/idempotency';
 import type { ConnectionStatus, RealtimeEnvelope, TickBundleEnvelope } from './realtime/signalr';
@@ -170,6 +170,7 @@ export interface AppState {
   radar: PolarSnapshot | null;
   fuel: FuelState | null;
   cargo: CargoState | null;
+  disintegration: DisintegrationStatus | null;
   antenna: AntennaStatus | null;
   entityDetails: EntityDetails | null;
   substancesById: Record<string, SubstanceRow>;
@@ -212,6 +213,7 @@ export interface AppState {
   refreshRadar: () => Promise<void>;
   refreshFuel: () => Promise<void>;
   refreshCargo: () => Promise<void>;
+  refreshDisintegration: (entityId?: string) => Promise<void>;
   refreshAntenna: () => Promise<void>;
   refreshEntityDetails: () => Promise<void>;
   refreshDiscoveries: () => Promise<void>;
@@ -273,6 +275,8 @@ export interface AppState {
     amount: string,
     observerEntityId?: string,
   ) => Promise<boolean>;
+  startDisintegration: (entityId: string, amount?: string, sourceEntityId?: string) => Promise<boolean>;
+  stopDisintegration: (entityId: string) => Promise<boolean>;
   sendPulse: (angleStart: number, angleEnd: number, entityId?: string) => Promise<PulseResponse | null>;
   sendChat: (message: string, angleStart: number, angleEnd: number, entityId?: string) => Promise<void>;
   saveMiningSettings: (
@@ -375,6 +379,7 @@ export const useAppStore = create<AppState>()((set, get) => {
     radar: null,
     fuel: null,
     cargo: null,
+    disintegration: null,
     antenna: null,
     entityDetails: null,
     substancesById: {},
@@ -450,7 +455,7 @@ export const useAppStore = create<AppState>()((set, get) => {
         requiresKey: true,
         sessionError: 'Введите API-ключ игрока.',
         connectionStatus: 'offline',
-        radar: null, fuel: null, cargo: null, antenna: null, objects: [], events: [], liveLines: [],
+        radar: null, fuel: null, cargo: null, disintegration: null, antenna: null, objects: [], events: [], liveLines: [],
         scanSession: null, discoveries: [], discoveriesLoading: false, discoveriesError: null,
       });
     },
@@ -472,6 +477,7 @@ export const useAppStore = create<AppState>()((set, get) => {
           get().refreshRadar(),
           get().refreshFuel(),
           get().refreshCargo(),
+          get().refreshDisintegration(),
           get().refreshAntenna(),
           get().refreshEntityDetails(),
           get().refreshDiscoveries(),
@@ -612,6 +618,20 @@ export const useAppStore = create<AppState>()((set, get) => {
       }
     },
 
+    refreshDisintegration: async (entityId) => {
+      const id = entityId ?? get().selectedEntityId;
+      if (!id) {
+        set({ disintegration: null });
+        return;
+      }
+      try {
+        const status = await api.disintegrationStatus(id);
+        if ((get().selectedEntityId ?? id) === id) set({ disintegration: status });
+      } catch {
+        if ((get().selectedEntityId ?? id) === id) set({ disintegration: null });
+      }
+    },
+
     refreshAntenna: async () => {
       const id = get().selectedEntityId;
       if (!id) return;
@@ -697,7 +717,7 @@ export const useAppStore = create<AppState>()((set, get) => {
       discoveriesRequestSeq += 1;
       set({
         selectedEntityId: id,
-        radar: null, fuel: null, cargo: null, antenna: null, entityDetails: null,
+        radar: null, fuel: null, cargo: null, disintegration: null, antenna: null, entityDetails: null,
         highlightGlyph: null,
         activeTarget: null,
         scanSession: null,
@@ -707,6 +727,7 @@ export const useAppStore = create<AppState>()((set, get) => {
         get().refreshRadar(),
         get().refreshFuel(),
         get().refreshCargo(),
+        get().refreshDisintegration(),
         get().refreshAntenna(),
         get().refreshEntityDetails(),
         get().refreshDiscoveries(),
@@ -1038,6 +1059,46 @@ export const useAppStore = create<AppState>()((set, get) => {
         triggerOsc('ui');
         set((s) => ({ mechanicVersion: s.mechanicVersion + 1 }));
         void get().refreshCargo();
+        void get().refreshObjects();
+        void get().refreshRadar();
+        return true;
+      }
+      return false;
+    },
+
+    startDisintegration: async (entityId, amount, sourceEntityId) => {
+      const result = await runCommand('Запуск расщепления', (key) =>
+        api.disintegrationStart(entityId, amount, sourceEntityId, key),
+      );
+      if (result) {
+        pushLive('disintegration', `Расщепление запущено (${entityId})`);
+        triggerOsc('ui');
+        set((s) => ({
+          mechanicVersion: s.mechanicVersion + 1,
+          disintegration: (s.selectedEntityId ?? entityId) === entityId ? result : s.disintegration,
+        }));
+        void get().refreshCargo();
+        void get().refreshFuel();
+        void get().refreshObjects();
+        void get().refreshRadar();
+        return true;
+      }
+      return false;
+    },
+
+    stopDisintegration: async (entityId) => {
+      const result = await runCommand('Остановка расщепления', (key) =>
+        api.disintegrationStop(entityId, key),
+      );
+      if (result) {
+        pushLive('disintegration', `Расщепление остановлено (${entityId})`);
+        triggerOsc('ui');
+        set((s) => ({
+          mechanicVersion: s.mechanicVersion + 1,
+          disintegration: (s.selectedEntityId ?? entityId) === entityId ? result : s.disintegration,
+        }));
+        void get().refreshCargo();
+        void get().refreshFuel();
         void get().refreshObjects();
         void get().refreshRadar();
         return true;

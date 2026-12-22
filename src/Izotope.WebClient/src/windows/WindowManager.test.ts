@@ -37,7 +37,7 @@ function overlap(a: { x: number; y: number; width: number; height: number }, b: 
 describe('WindowManager', () => {
   it('opens map, compact navigation and antenna by default without overlap', () => {
     const layout = defaultWindows(viewport);
-    expect(MODULE_DEFS).toHaveLength(15);
+    expect(MODULE_DEFS).toHaveLength(16);
     expect(layout.map.open).toBe(true);
     expect(layout.atlas.open).toBe(false);
     expect(layout.atlas.width).toBe(960);
@@ -55,6 +55,11 @@ describe('WindowManager', () => {
     expect(layout.map.width).toBeGreaterThan(layout.navigation.width);
     expect(layout.scanResults.width).toBe(640);
     expect(layout.scanResults.height).toBe(460);
+    expect(layout.disintegration.open).toBe(false);
+    expect(layout.disintegration.width).toBe(920);
+    expect(layout.disintegration.height).toBe(620);
+    expect(layout.disintegration.zIndex).toBe(16);
+    expect(minWindowSize('disintegration')).toEqual({ width: 460, height: 420 });
     expect(TOPBAR_HEIGHT).toBe(46);
     expect(WINDOW_STORAGE_KEY).toBe('izo_windows_v3');
     const open = MODULE_DEFS.map((def) => def.id).filter((id) => layout[id].open);
@@ -228,6 +233,7 @@ describe('WindowManager', () => {
     expect(partial.cargo.x).toBeGreaterThanOrEqual(0);
     expect(partial.fleet.open).toBe(false);
     expect(partial.atlas).toMatchObject({ open: false, width: 960, height: 620 });
+    expect(partial.disintegration).toMatchObject({ open: false, width: 920, height: 620 });
     localStorage.setItem(WINDOW_STORAGE_KEY, JSON.stringify({ scanner: { open: false, x: 10, y: 500, width: 400, height: 300, zIndex: 3 } }));
     const restored = loadWindows(viewport);
     expect(restored.scanner).toMatchObject({ open: false, x: 10, y: 500, width: 400, height: 300, zIndex: 3 });

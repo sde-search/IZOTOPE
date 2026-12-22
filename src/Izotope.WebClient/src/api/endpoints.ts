@@ -7,7 +7,7 @@ import type {
   PropertyCatalogItem, PulseResponse, RadarContactDetails, RadarDiscoveriesResponse,
   ShipBlueprintNode, SubstanceRow, TurnClock, WorldOverview,
   StopNavigationResponse, MountModuleResponse, UnmountModuleResponse,
-  ContainerJettisonResponse, ContainerTransferResponse,
+  ContainerJettisonResponse, ContainerTransferResponse, DisintegrationStatus,
 } from './types';
 
 export const api = {
@@ -160,6 +160,27 @@ export const api = {
       method: 'POST',
       idempotencyKey,
       body: { observerEntityId, containerEntityId, action, ledgerId, amount },
+    }),
+  disintegrationStatus: (entityId: string) =>
+    request<DisintegrationStatus>(
+      `/api/mechanics/disintegration/status?entityId=${encodeURIComponent(entityId)}`,
+    ),
+  disintegrationStart: (
+    entityId: string,
+    amount: string | undefined,
+    sourceEntityId: string | undefined,
+    idempotencyKey: string,
+  ) =>
+    request<DisintegrationStatus>('/api/mechanics/disintegration/start', {
+      method: 'POST',
+      idempotencyKey,
+      body: { entityId, amount, sourceEntityId },
+    }),
+  disintegrationStop: (entityId: string, idempotencyKey: string) =>
+    request<DisintegrationStatus>('/api/mechanics/disintegration/stop', {
+      method: 'POST',
+      idempotencyKey,
+      body: { entityId },
     }),
   pulse: (
     entityId: string,

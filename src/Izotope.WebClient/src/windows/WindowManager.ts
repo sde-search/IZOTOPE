@@ -14,6 +14,7 @@ export const MODULE_DEFS = [
   { id: 'broadcast', title: 'СООБЩЕНИЯ В ЭФИР', buttonTitle: 'СООБЩ.' },
   { id: 'ether', title: 'ЭФИР', buttonTitle: 'ЭФИР' },
   { id: 'scanResults', title: 'РЕЗ. СКАНА', buttonTitle: 'РЕЗ.' },
+  { id: 'disintegration', title: 'РАСЩЕПЛЕНИЕ', buttonTitle: 'РАСЩ.' },
 ] as const;
 
 export type ModuleId = (typeof MODULE_DEFS)[number]['id'];
@@ -69,6 +70,7 @@ const MIN_SIZES: Record<ModuleId, { width: number; height: number }> = {
   broadcast: { width: 360, height: 300 },
   ether: { width: 380, height: 260 },
   scanResults: { width: 420, height: 320 },
+  disintegration: { width: 460, height: 420 },
 };
 
 export function minWindowSize(id: ModuleId): { width: number; height: number } {
@@ -131,6 +133,7 @@ export function defaultWindows(viewport: Viewport): WindowLayout {
     broadcast: { open: false, x: Math.max(left, vw - 380), y: Math.max(top, vh - 340), width: 360, height: 320, zIndex: 12, scale: 1 },
     ether: { open: false, x: Math.max(left, vw - 732), y: Math.max(top, vh - 532), width: 720, height: 520, zIndex: 13, scale: 1 },
     scanResults: { open: false, x: Math.max(left, vw - 652), y: top, width: 640, height: 460, zIndex: 14, scale: 1 },
+    disintegration: { open: false, x: Math.max(left, Math.round((vw - 920) / 2)), y: Math.max(top, 70), width: 920, height: 620, zIndex: 16, scale: 1 },
   };
   const result = {} as WindowLayout;
   for (const def of MODULE_DEFS) result[def.id] = clampWindowBox(raw[def.id], viewport, def.id);

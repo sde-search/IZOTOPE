@@ -18,6 +18,7 @@ import { ConstructionTab } from './ConstructionTab';
 import { MiningCraftTab } from './MiningCraftTab';
 import { AiOverlay } from './AiOverlay';
 import { ScanResultsWindow } from './ScanResultsWindow';
+import { DisintegrationWindow } from './DisintegrationWindow';
 
 function ModuleBody({ id }: { id: ModuleId }) {
   const selectedEntityId = useAppStore((s) => s.selectedEntityId);
@@ -68,6 +69,10 @@ function ModuleBody({ id }: { id: ModuleId }) {
       return <div className="module-stack ether-window-grid"><EventConsole /></div>;
     case 'scanResults':
       return <div className="module-stack scan-results-window-grid"><ScanResultsWindow /></div>;
+    case 'disintegration':
+      return selectedEntityId
+        ? <div className="module-stack disintegration-window-grid"><DisintegrationWindow entityId={selectedEntityId} objects={objects} /></div>
+        : <div className="hint">Объект не выбран.</div>;
     default:
       return null;
   }
@@ -111,7 +116,7 @@ export function WindowLayer() {
   }, [selectedEntityId, objects, sessionMe?.shipEntityId, observerDisplayName]);
   const BOUND_HEADER_MODULES = new Set<ModuleId>([
     'map', 'navigation', 'antenna', 'scanner', 'broadcast', 'scanResults',
-    'cargo', 'mining', 'craft', 'construction', 'ai', 'atlas',
+    'cargo', 'mining', 'craft', 'construction', 'ai', 'atlas', 'disintegration',
   ]);
 
   const antennaMode = antenna?.mode ?? radarAntenna?.mode ?? 'silence';
