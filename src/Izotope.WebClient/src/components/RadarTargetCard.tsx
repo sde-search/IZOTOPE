@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type SyntheticEvent } from 'react';
 import { api } from '../api/endpoints';
 import type { FuelState, PolarObserver, RadarContactDetails } from '../api/types';
+import { MAX_MOUNTED_MODULES } from '../api/types';
 import type { RadarTarget } from '../radar/radarTypes';
 import { formatExact, formatUInt128 } from '../realtime/bigint';
 import { entityIconUrl, substanceIconUrl } from '../api/icons';
@@ -49,6 +50,10 @@ export function RadarTargetCard({ target, observer, fuel, busy = false, onCourse
   const [stopSubmitting, setStopSubmitting] = useState(false);
   const timeOffsetMs = useAppStore((s) => s.timeOffsetMs);
   const stopCourse = useAppStore((s) => s.stopCourse);
+  const objects = useAppStore((s) => s.objects);
+  const mountModule = useAppStore((s) => s.mountModule);
+  const unmountModule = useAppStore((s) => s.unmountModule);
+  const pending = useAppStore((s) => s.pending);
 
   useEffect(() => {
     setDetails(null);
@@ -87,6 +92,27 @@ export function RadarTargetCard({ target, observer, fuel, busy = false, onCourse
   const cargoBlock = details?.cargo ?? null;
   const unscannedComposition = Boolean(details)
     && (details?.compositionSource === 'unscanned' || details?.totalMass == null);
+
+  const targetObject = objects.find((item) => item.id === target.entityId) ?? null;
+  const isModule = targetObject?.templateName === 'ShipModule' || details?.kind === 'ShipModule';
+  const flagship = objects.find((item) => item.isShip) ?? null;
+  const moduleBusy = pending.some(
+    (item) => item.label === 'Монтаж модуля' || item.label === 'Демонтаж модуля',
+  );
+  const mountedOn = details?.mountedOnEntityId
+    ? {
+        id: details.mountedOnEntityId,
+        name: details.mountedOnName
+          || objects.find((item) => item.id === details.mountedOnEntityId)?.name
+          || details.mountedOnEntityId,
+      }
+    : targetObject?.parentEntityId
+      ? {
+          id: targetObject.parentEntityId,
+          name: targetObject.parentName || targetObject.parentEntityId,
+        }
+      : null;
+  const mountedModules = details?.mountedModules ?? [];
 
   const targetEtaSeconds = useMemo(() => {
     if (!navigation?.inTransit || !navigation.estimatedArrivalUtc) return null;
@@ -150,6 +176,30 @@ export function RadarTargetCard({ target, observer, fuel, busy = false, onCourse
           </div>
         </div>
       </div>
+
+      {details && isModule && (
+        <div className="target-module-block">
+          <div className="ship-kv">
+            <span>Статус модуля</span>
+            <b>{mountedOn ? `НА БОРТУ · ${mountedOn.name}` : 'НЕ СМОНТИРОВАН'}</b>
+          </div>
+          {mountedOn ? (
+            <button
+              type="button"
+              className="btn small full"
+              disabled={moduleBusy}
+              onClick={() => void unmountModule(details.entityId)}
+            >СНЯТЬ С КОРАБЛЯ</button>
+          ) : flagship && flagship.id !== details.entityId ? (
+            <button
+              type="button"
+              className="btn small full"
+              disabled={moduleBusy}
+              onClick={() => void mountModule(flagship.id, details.entityId)}
+            >УСТАНОВИТЬ НА {flagship.name}</button>
+          ) : null}
+        </div>
+      )}
 
       {navigation && (
         <div className="target-flight-block">
@@ -251,6 +301,29 @@ export function RadarTargetCard({ target, observer, fuel, busy = false, onCourse
           <div className="kv-row"><span>Сигнал</span><b>{Math.round(target.signalStrength * 100)}%</b></div>
         )}
       </div>
+
+      {mountedModules.length > 0 && (
+        <div className="target-mounted-block">
+          <div className="target-mount-head">
+            МОДУЛИ НА БОРТУ ({mountedModules.length} / {MAX_MOUNTED_MODULES})
+          </div>
+          {mountedModules.map((mod) => (
+            <div className="target-mounted-row" key={mod.id}>
+              <img className="inline-icon pixelated" src={entityIconUrl(mod.id)} width={18} height={18} alt="" />
+              <span className="target-mounted-name">{mod.name}</span>
+              <span className="mini-tag dim">{formatUInt128(mod.mass)}</span>
+              {source === 'own' && (
+                <button
+                  type="button"
+                  className="btn small"
+                  disabled={moduleBusy}
+                  onClick={() => void unmountModule(mod.id)}
+                >СНЯТЬ</button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
 
       {fuelBlock && (
         <section className="target-spoiler">
@@ -371,7 +444,7 @@ export function RadarTargetCard({ target, observer, fuel, busy = false, onCourse
         <div className="hint">Загрузка состава…</div>
       )}
 
-      {!isSelf && (
+      {!isSelf && !isModule && (
         <button
           className="btn primary full"
           disabled={busy}

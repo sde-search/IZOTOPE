@@ -31,6 +31,16 @@ export interface DevKeyResponse {
   apiKey: string;
 }
 
+export interface MountedModule {
+  id: string;
+  name: string;
+  blueprintId?: string | null;
+  mass: string;
+  mechanics: string[];
+}
+
+export const MAX_MOUNTED_MODULES = 6;
+
 export interface OwnedObject {
   id: string;
   name: string;
@@ -38,6 +48,9 @@ export interface OwnedObject {
   templateName: string;
   blueprintId: string | null;
   glyph: string;
+  parentEntityId?: string | null;
+  parentName?: string | null;
+  mountedModules?: MountedModule[];
   isShip: boolean;
   hasAi: boolean;
   hasMining: boolean;
@@ -45,6 +58,30 @@ export interface OwnedObject {
   hasSpeed: boolean;
   inTransit?: boolean;
   courseMode?: string;
+  mechanics: string[];
+}
+
+export interface MountModuleResponse {
+  shipEntityId: string;
+  shipName: string;
+  moduleEntityId: string;
+  moduleName: string;
+  mountedCount: number;
+  maxSlots: number;
+}
+
+export interface UnmountModuleResponse {
+  shipEntityId: string;
+  moduleEntityId: string;
+  moduleName: string;
+  mounted: boolean;
+}
+
+export interface RadarContactMountedModule {
+  id: string;
+  name: string;
+  blueprintId?: string | null;
+  mass: string;
   mechanics: string[];
 }
 
@@ -105,6 +142,7 @@ export interface PolarInterstellarScanner {
   pulseCostMultiplier: number;
   availableProtium: string;
   resourceSource: string;
+  mountedModuleNames?: string[];
 }
 
 export interface PolarScanner {
@@ -223,6 +261,9 @@ export interface RadarContactDetails {
   navigation?: RadarContactNavigation | null;
   fuel?: RadarContactFuel | null;
   cargo?: RadarContactCargo | null;
+  mountedOnEntityId?: string | null;
+  mountedOnName?: string | null;
+  mountedModules?: RadarContactMountedModule[] | null;
 }
 
 export interface PolarWave {

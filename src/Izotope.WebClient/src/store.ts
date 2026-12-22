@@ -259,6 +259,8 @@ export interface AppState {
   setCourse: (glyph: string, entityId?: string) => Promise<void>;
   setHeading: (headingDeg: number, hours: number, entityId?: string) => Promise<void>;
   stopCourse: (entityId?: string) => Promise<StopNavigationResponse | null>;
+  mountModule: (shipEntityId: string, moduleEntityId: string) => Promise<boolean>;
+  unmountModule: (moduleEntityId: string) => Promise<boolean>;
   sendPulse: (angleStart: number, angleEnd: number, entityId?: string) => Promise<PulseResponse | null>;
   sendChat: (message: string, angleStart: number, angleEnd: number, entityId?: string) => Promise<void>;
   saveMiningSettings: (
@@ -945,6 +947,45 @@ export const useAppStore = create<AppState>()((set, get) => {
         return result;
       }
       return null;
+    },
+
+    mountModule: async (shipEntityId, moduleEntityId) => {
+      const result = await runCommand('Монтаж модуля', (key) =>
+        api.mountModule(shipEntityId, moduleEntityId, key),
+      );
+      if (result) {
+        pushLive(
+          'module_mount',
+          `Модуль «${result.moduleName}» установлен на «${result.shipName}» (${result.mountedCount}/${result.maxSlots})`,
+        );
+        triggerOsc('ui');
+        set((s) => ({ mechanicVersion: s.mechanicVersion + 1 }));
+        void get().refreshObjects();
+        void get().refreshRadar();
+        void get().refreshFuel();
+        void get().refreshCargo();
+        void get().refreshEntityDetails();
+        return true;
+      }
+      return false;
+    },
+
+    unmountModule: async (moduleEntityId) => {
+      const result = await runCommand('Демонтаж модуля', (key) =>
+        api.unmountModule(moduleEntityId, key),
+      );
+      if (result) {
+        pushLive('module_unmount', `Модуль «${result.moduleName}» снят с корабля`);
+        triggerOsc('ui');
+        set((s) => ({ mechanicVersion: s.mechanicVersion + 1 }));
+        void get().refreshObjects();
+        void get().refreshRadar();
+        void get().refreshFuel();
+        void get().refreshCargo();
+        void get().refreshEntityDetails();
+        return true;
+      }
+      return false;
     },
 
     sendPulse: async (angleStart, angleEnd, entityId) => {

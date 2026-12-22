@@ -100,7 +100,11 @@ export function WindowLayer() {
     const name = object?.displayName || object?.name || observerDisplayName || selectedEntityId;
     let tag: string | undefined;
     if (selectedEntityId === sessionMe?.shipEntityId) tag = 'ФЛАГМАН';
-    else if (object?.templateName === 'ShipModule') tag = object.hasSpeed ? 'МОДУЛЬ' : 'МОДУЛЬ · СТАТИЧЕН';
+    else if (object?.templateName === 'ShipModule') {
+      tag = object.parentEntityId
+        ? `НА БОРТУ · ${object.parentName || object.parentEntityId}`
+        : object.hasSpeed ? 'МОДУЛЬ' : 'МОДУЛЬ · СТАТИЧЕН';
+    }
     else if (object?.templateName === 'Base') tag = 'БАЗА';
     else if (object?.isShip) tag = 'КОРАБЛЬ';
     return { entityId: selectedEntityId, name, tag };

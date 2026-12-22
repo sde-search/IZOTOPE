@@ -82,6 +82,7 @@ export function ScannerPanel() {
   const insufficientCargo = parseBigInt(cargoProtium) < parseBigInt(pulseCost);
   const inTransit = observer?.inTransit ?? false;
   const interAvailable = Boolean(inter.available);
+  const mountedModuleNames = inter.mountedModuleNames ?? [];
   const interReason = interstellarReasonLabel(inter.reason);
   const interInsufficient = parseBigInt(inter.availableProtium) < parseBigInt(inter.pulseCost);
   const busy = pending.some((item) => item.label === 'Импульс сканера' || item.label === 'Сообщение в эфир');
@@ -170,6 +171,11 @@ export function ScannerPanel() {
       <div className={`scanner-readout mono ${isInterstellar ? 'interstellar' : ''}`}>
         {readout}
       </div>
+      {isInterstellar && mountedModuleNames.length > 0 && (
+        <div className="scanner-mounted-line mono">
+          Модуль на борту: {mountedModuleNames.join(', ')}
+        </div>
+      )}
       <div className="scanner-fuel-line mono">
         {isInterstellar ? (
           inter.resourceSource === 'flagship_cargo' ? (

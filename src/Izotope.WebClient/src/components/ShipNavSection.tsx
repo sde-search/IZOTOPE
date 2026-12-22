@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { PolarObserver } from '../api/types';
+import { MAX_MOUNTED_MODULES } from '../api/types';
 import { useAppStore } from '../store';
 import { formatUInt128 } from '../realtime/bigint';
 import { formatEta, observerSpeedView } from '../radar/shipStatusMath';
@@ -28,6 +29,10 @@ export function ShipNavSection({
   const entityId = useAppStore((s) => s.selectedEntityId);
   const fuel = useAppStore((s) => s.fuel);
   const stopCourse = useAppStore((s) => s.stopCourse);
+  const objects = useAppStore((s) => s.objects);
+  const mountModule = useAppStore((s) => s.mountModule);
+  const unmountModule = useAppStore((s) => s.unmountModule);
+  const pending = useAppStore((s) => s.pending);
   const [courseDraft, setCourseDraft] = useState(() => glyphDraft);
   const [headingDraft, setHeadingDraft] = useState('');
   const [hoursDraft, setHoursDraft] = useState('');
@@ -81,6 +86,25 @@ export function ShipNavSection({
   };
 
   const speed = observerSpeedView(observer);
+  const activeObject = objects.find((item) => item.id === entityId) ?? null;
+  const isModuleSelected = activeObject?.templateName === 'ShipModule';
+  const isShipSelected = Boolean(activeObject && !isModuleSelected && (
+    activeObject.isShip || activeObject.templateName === 'PlayerShip' || activeObject.templateName === 'Ship'));
+  const flagship = objects.find((item) => item.id === activeObject?.parentEntityId)
+    ?? objects.find((item) => item.isShip)
+    ?? null;
+  const mountedModules = activeObject?.mountedModules ?? [];
+  const looseModules = isShipSelected
+    ? objects.filter((item) => item.templateName === 'ShipModule' && !item.parentEntityId)
+    : [];
+  const moduleBusy = pending.some(
+    (item) => item.label === 'Монтаж модуля' || item.label === 'Демонтаж модуля',
+  );
+  const mountedOnName = activeObject?.parentEntityId
+    ? activeObject.parentName
+      || objects.find((item) => item.id === activeObject.parentEntityId)?.name
+      || activeObject.parentEntityId
+    : null;
   const targetLabel = observer?.inTransit
     ? observer.courseMode === 'heading'
       ? `Азимут ${observer.headingDeg ?? 0}°`
@@ -147,6 +171,68 @@ export function ShipNavSection({
           onClick={resetCourseDraft}
         >ОЧИСТИТЬ</button>
       </div>
+      {activeObject && (isShipSelected || isModuleSelected) && (
+        <div className="ship-section ship-modules-section">
+          <div className="ship-section-head">
+            МОДУЛИ НА БОРТУ ({mountedModules.length} / {MAX_MOUNTED_MODULES})
+          </div>
+          {isModuleSelected ? (
+            <div className="ship-module-row">
+              <span className="ship-module-name">{activeObject?.name}</span>
+              <span className="mini-tag dim">
+                {mountedOnName ? `НА БОРТУ · ${mountedOnName}` : 'НЕ СМОНТИРОВАН'}
+              </span>
+              {mountedOnName ? (
+                <button
+                  type="button"
+                  className="btn small"
+                  disabled={moduleBusy}
+                  onClick={() => { if (activeObject) void unmountModule(activeObject.id); }}
+                >СНЯТЬ</button>
+              ) : flagship ? (
+                <button
+                  type="button"
+                  className="btn small"
+                  disabled={moduleBusy || flagship.id === activeObject?.id}
+                  onClick={() => { if (activeObject) void mountModule(flagship.id, activeObject.id); }}
+                >УСТАНОВИТЬ</button>
+              ) : null}
+            </div>
+          ) : (
+            <>
+              {mountedModules.length === 0 && <div className="hint">Нет модулей на борту.</div>}
+              {mountedModules.map((mod) => (
+                <div className="ship-module-row" key={mod.id}>
+                  <span className="ship-module-name">{mod.name}</span>
+                  <span className="mini-tag dim">{mod.mechanics.join(' · ') || '—'}</span>
+                  <button
+                    type="button"
+                    className="btn small"
+                    disabled={moduleBusy}
+                    onClick={() => void unmountModule(mod.id)}
+                  >СНЯТЬ</button>
+                </div>
+              ))}
+              {looseModules.length > 0 && (
+                <>
+                  <div className="ship-section-subhead">СВОБОДНЫЕ МОДУЛИ</div>
+                  {looseModules.map((mod) => (
+                    <div className="ship-module-row" key={mod.id}>
+                      <span className="ship-module-name">{mod.name}</span>
+                      <button
+                        type="button"
+                        className="btn small"
+                        disabled={moduleBusy}
+                        onClick={() => { if (activeObject) void mountModule(activeObject.id, mod.id); }}
+                      >УСТАНОВИТЬ</button>
+                    </div>
+                  ))}
+                </>
+              )}
+            </>
+          )}
+        </div>
+      )}
       <div className="ship-heading-row">
         <input
           type="number"

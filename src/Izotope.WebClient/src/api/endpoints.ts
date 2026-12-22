@@ -6,7 +6,7 @@ import type {
   MiningStatus, OwnedObject, PlayerMe, PolarContact, PolarEcho, PolarSnapshot, PolarWave,
   PropertyCatalogItem, PulseResponse, RadarContactDetails, RadarDiscoveriesResponse,
   ShipBlueprintNode, SubstanceRow, TurnClock, WorldOverview,
-  StopNavigationResponse,
+  StopNavigationResponse, MountModuleResponse, UnmountModuleResponse,
 } from './types';
 
 export const api = {
@@ -123,6 +123,18 @@ export const api = {
       method: 'POST',
       idempotencyKey,
       body: { entityId },
+    }),
+  mountModule: (shipEntityId: string, moduleEntityId: string, idempotencyKey: string) =>
+    request<MountModuleResponse>('/api/modules/mount', {
+      method: 'POST',
+      idempotencyKey,
+      body: { shipEntityId, moduleEntityId },
+    }),
+  unmountModule: (moduleEntityId: string, idempotencyKey: string) =>
+    request<UnmountModuleResponse>('/api/modules/unmount', {
+      method: 'POST',
+      idempotencyKey,
+      body: { moduleEntityId },
     }),
   pulse: (
     entityId: string,

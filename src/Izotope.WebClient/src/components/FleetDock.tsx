@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api/endpoints';
 import type { OwnedObject } from '../api/types';
+import { MAX_MOUNTED_MODULES } from '../api/types';
 import { useAppStore } from '../store';
 import { entityIconUrl } from '../api/icons';
 import { GlyphTag } from './GlyphTag';
@@ -20,6 +21,10 @@ export function FleetDock() {
   const setActiveTarget = useAppStore((s) => s.setActiveTarget);
   const radar = useAppStore((s) => s.radar);
   const mechanicVersion = useAppStore((s) => s.mechanicVersion);
+  const sessionMe = useAppStore((s) => s.sessionMe);
+  const mountModule = useAppStore((s) => s.mountModule);
+  const unmountModule = useAppStore((s) => s.unmountModule);
+  const pending = useAppStore((s) => s.pending);
   const [badges, setBadges] = useState<Record<string, LiveBadges>>({});
 
   useEffect(() => {
@@ -59,6 +64,118 @@ export function FleetDock() {
     return () => { cancelled = true; clearInterval(timer); };
   }, [objects, mechanicVersion]);
 
+  const flagship = useMemo(
+    () => objects.find((item) => item.id === sessionMe?.shipEntityId)
+      ?? objects.find((item) => item.isShip)
+      ?? null,
+    [objects, sessionMe?.shipEntityId],
+  );
+  const moduleBusy = pending.some(
+    (item) => item.label === 'Монтаж модуля' || item.label === 'Демонтаж модуля',
+  );
+  const byId = useMemo(() => new Map(objects.map((item) => [item.id, item])), [objects]);
+  const childrenOf = buildChildrenMap(objects);
+  const ordered = objects.filter((obj) => !obj.parentEntityId || !byId.has(obj.parentEntityId));
+
+  const selectObject = (obj: OwnedObject) => {
+    void selectEntity(obj.id);
+    setActiveTarget({
+      kind: 'contact',
+      entityId: obj.id,
+      glyph: obj.glyph,
+      bearingDeg: 0,
+      distance: 0,
+      label: obj.displayName || obj.name || obj.templateName,
+      source: 'own',
+    });
+  };
+
+  const renderItem = (obj: OwnedObject, nested: boolean) => {
+    const live = badges[obj.id] ?? {};
+    const selected = obj.id === selectedEntityId;
+    const inTransit = selected
+      ? Boolean(radar?.observer.inTransit ?? obj.inTransit)
+      : Boolean(obj.inTransit ?? live.transit);
+    const isModule = obj.templateName === 'ShipModule';
+    const mountedOnName = obj.parentEntityId
+      ? obj.parentName || byId.get(obj.parentEntityId)?.name || obj.parentEntityId
+      : null;
+    const mountedChildren = childrenOf.get(obj.id) ?? [];
+    return (
+      <div
+        key={obj.id}
+        role="button"
+        tabIndex={0}
+        className={`fleet-item ${selected ? 'selected' : ''} ${nested || obj.parentEntityId ? 'fleet-module-nested' : ''}`}
+        onClick={(event) => {
+          event.stopPropagation();
+          selectObject(obj);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            event.stopPropagation();
+            selectObject(obj);
+          }
+        }}
+        title={`${obj.name} · ${obj.templateName} · ${obj.blueprintId ?? '—'}`}
+      >
+        <div className="fleet-head">
+          <img className="fleet-icon pixelated" src={entityIconUrl(obj.id)} width={24} height={24} alt="" />
+          <span className="fleet-name">{obj.name}</span>
+          {obj.isShip && <span className="mini-tag amber">ФЛАГМАН</span>}
+          {isModule && !mountedOnName && <span className="mini-tag dim">МОДУЛЬ</span>}
+        </div>
+        <GlyphTag glyph={obj.glyph} className="fleet-glyph mono" />
+        <div className="fleet-badges">
+          {mountedOnName && <span className="mini-tag sonar">НА БОРТУ · {mountedOnName}</span>}
+          {inTransit && <span className="mini-tag amber">В ПУТИ</span>}
+          {live.mining && <span className="mini-tag sonar">ДОБЫЧА</span>}
+          {live.craft && <span className="mini-tag sonar">КРАФТ</span>}
+          {live.construction && <span className="mini-tag amber">СТРОЙКА</span>}
+          {live.ai && <span className="mini-tag ai">ИИ</span>}
+          {(obj.mountedModules?.length ?? 0) > 0 && (
+            <span className="mini-tag dim">МОДУЛИ {obj.mountedModules!.length}/{MAX_MOUNTED_MODULES}</span>
+          )}
+          {!inTransit && !live.mining && !live.craft && !live.construction && !live.ai && !mountedOnName && (
+            <span className="mini-tag dim">{obj.hasSpeed ? 'ГОТОВ' : 'СТАТИЧЕН'}</span>
+          )}
+        </div>
+        {isModule && (mountedOnName || flagship) && (
+          <div className="fleet-actions">
+            {mountedOnName ? (
+              <button
+                type="button"
+                className="btn small"
+                disabled={moduleBusy}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  void unmountModule(obj.id);
+                }}
+              >СНЯТЬ</button>
+            ) : flagship ? (
+              <button
+                type="button"
+                className="btn small"
+                disabled={moduleBusy || flagship.id === obj.id}
+                title="Установить модуль на корабль (радиус 5000 ед., лимит 6)"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  void mountModule(flagship.id, obj.id);
+                }}
+              >УСТАНОВИТЬ НА {flagship.name}</button>
+            ) : null}
+          </div>
+        )}
+        {mountedChildren.length > 0 && (
+          <div className="fleet-children">
+            {mountedChildren.map((child) => renderItem(child, true))}
+          </div>
+        )}
+      </div>
+    );
+  };
+
   return (
     <section className="dock-panel fleet-panel">
       <div className="panel-head">
@@ -68,50 +185,19 @@ export function FleetDock() {
       </div>
       <div className="fleet-list">
         {objects.length === 0 && <div className="hint">Нет доступных объектов.</div>}
-        {objects.map((obj) => {
-          const live = badges[obj.id] ?? {};
-          const selected = obj.id === selectedEntityId;
-          const inTransit = selected
-            ? Boolean(radar?.observer.inTransit ?? obj.inTransit)
-            : Boolean(obj.inTransit ?? live.transit);
-          return (
-            <button
-              key={obj.id}
-              className={`fleet-item ${selected ? 'selected' : ''}`}
-              onClick={() => {
-                void selectEntity(obj.id);
-                setActiveTarget({
-                  kind: 'contact',
-                  entityId: obj.id,
-                  glyph: obj.glyph,
-                  bearingDeg: 0,
-                  distance: 0,
-                  label: obj.displayName || obj.name || obj.templateName,
-                  source: 'own',
-                });
-              }}
-              title={`${obj.name} · ${obj.templateName} · ${obj.blueprintId ?? '—'}`}
-            >
-              <div className="fleet-head">
-                <img className="fleet-icon pixelated" src={entityIconUrl(obj.id)} width={24} height={24} alt="" />
-                <span className="fleet-name">{obj.name}</span>
-                {obj.isShip && <span className="mini-tag amber">ФЛАГМАН</span>}
-              </div>
-              <GlyphTag glyph={obj.glyph} className="fleet-glyph mono" />
-              <div className="fleet-badges">
-                {inTransit && <span className="mini-tag amber">В ПУТИ</span>}
-                {live.mining && <span className="mini-tag sonar">ДОБЫЧА</span>}
-                {live.craft && <span className="mini-tag sonar">КРАФТ</span>}
-                {live.construction && <span className="mini-tag amber">СТРОЙКА</span>}
-                {live.ai && <span className="mini-tag ai">ИИ</span>}
-                {!inTransit && !live.mining && !live.craft && !live.construction && !live.ai && (
-                  <span className="mini-tag dim">{obj.hasSpeed ? 'ГОТОВ' : 'СТАТИЧЕН'}</span>
-                )}
-              </div>
-            </button>
-          );
-        })}
+        {ordered.map((obj) => renderItem(obj, false))}
       </div>
     </section>
   );
+}
+
+function buildChildrenMap(objects: OwnedObject[]): Map<string, OwnedObject[]> {
+  const map = new Map<string, OwnedObject[]>();
+  for (const obj of objects) {
+    if (!obj.parentEntityId) continue;
+    const list = map.get(obj.parentEntityId) ?? [];
+    list.push(obj);
+    map.set(obj.parentEntityId, list);
+  }
+  return map;
 }
