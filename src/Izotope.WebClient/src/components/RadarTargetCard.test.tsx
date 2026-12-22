@@ -198,7 +198,7 @@ describe('RadarTargetCard', () => {
     await act(async () => { compositionHead.click(); });
     const body = container!.querySelector('.target-spoiler-body.target-composition')?.textContent ?? '';
     expect(body).toContain('Звезда · состав не разведан (unscanned)');
-    expect(body).toContain('нужен системный скан');
+    expect(body).toContain('Нужен системный скан');
   });
 
   it('does not show flight block for a charted planet', async () => {

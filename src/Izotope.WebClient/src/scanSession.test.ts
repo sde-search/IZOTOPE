@@ -213,7 +213,7 @@ describe('sendPulse entity switch and snapshot recovery', () => {
     });
 
     const promise = useAppStore.getState().sendPulse(0, 360);
-    expect(pulseSpy).toHaveBeenCalledWith('33720', 0, 360, expect.any(String));
+    expect(pulseSpy).toHaveBeenCalledWith('33720', 0, 360, expect.any(String), 'system');
     useAppStore.setState({ selectedEntityId: '34000' });
     pulseDeferred.resolve({
       waveId: 10, kind: 'scan_pulse', maxRadius: 500, speed: 300,

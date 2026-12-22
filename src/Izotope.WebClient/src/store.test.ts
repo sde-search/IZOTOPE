@@ -312,7 +312,7 @@ describe('scan sessions and results in store', () => {
     const result = await useAppStore.getState().sendPulse(30, 60);
     expect(result?.waveId).toBe(9);
     expect(result?.cargoProtium).toBe('50');
-    expect(pulseSpy).toHaveBeenCalledWith('33720', 30, 60, expect.any(String));
+    expect(pulseSpy).toHaveBeenCalledWith('33720', 30, 60, expect.any(String), 'system');
     expect(useAppStore.getState().windows.scanResults.open).toBe(true);
     expect(useAppStore.getState().scanSession).toMatchObject({
       entityId: '33720', waveId: 9, angleStart: 30, angleEnd: 60,
@@ -320,7 +320,7 @@ describe('scan sessions and results in store', () => {
     });
     await Promise.resolve();
     await Promise.resolve();
-    expect(radarSpy).toHaveBeenCalledWith('33720');
+    expect(radarSpy).toHaveBeenCalledWith('33720', 'system');
     expect(fuelSpy).toHaveBeenCalledWith('33720');
     expect(cargoSpy).toHaveBeenCalledWith('33720');
     useAppStore.setState({ windows: windowsBefore, pending: [], scanSession: null });
