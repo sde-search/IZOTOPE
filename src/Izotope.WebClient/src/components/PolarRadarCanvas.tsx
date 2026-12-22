@@ -93,6 +93,7 @@ export function PolarRadarCanvas({
   const closeLabelElsRef = useRef<Map<string, HTMLDivElement>>(new Map());
   const prevWidthRef = useRef<number | null>(null);
   const prevBandRef = useRef<'system' | 'interstellar' | null>(null);
+  const tacticalViewRangeRef = useRef<number | null>(null);
   if (!starsRef.current) starsRef.current = createStarLayers();
   const drawRef = useRef<() => void>(() => undefined);
 
@@ -116,6 +117,10 @@ export function PolarRadarCanvas({
       setMapZoom(zoom);
     },
   });
+
+  useEffect(() => {
+    if (mapScope !== 'system' || scannerBand !== 'system') tacticalViewRangeRef.current = null;
+  }, [mapScope, scannerBand]);
 
   useEffect(() => {
     const state = useAppStore.getState();
@@ -186,6 +191,9 @@ export function PolarRadarCanvas({
       scannerBand,
       scope: mapScope,
       snapshotServerUtcMs: snapshotServerUtcRef.current,
+      viewRangeOverride: mapScope === 'system' && scannerBand === 'system'
+        ? tacticalViewRangeRef.current
+        : null,
     });
     const shiftScreenX = result.motionShift.dx * result.scale;
     const shiftScreenY = result.motionShift.dy * result.scale;
@@ -345,17 +353,16 @@ export function PolarRadarCanvas({
     const width = Math.max(1, wrapper?.clientWidth ?? 682);
     const height = Math.max(1, wrapper?.clientHeight ?? 386);
     const scan = snapshotRef.current?.scanner ?? scannerRef.current;
-    const distances = sceneSnapshotDistances(snapshotRef.current, serverNowRef.current());
-    const viewRange = computeSceneViewRange({
+    const baseViewRange = computeSceneViewRange({
       scanner: scan,
       scope: 'system',
       scannerBand: 'system',
       widthDeg: widthRef.current,
-      maxDistance: distances.maxDistance,
-      maxWaveRadius: distances.maxWaveRadius,
-      hasInterstellarWave: distances.hasInterstellarWave,
+      maxDistance: 0,
+      maxWaveRadius: 0,
+      hasInterstellarWave: false,
     });
-    const zoom = computeTacticalZoom(width, height, viewRange, 50);
+    const zoom = computeTacticalZoom(width, height, baseViewRange, 50);
     const store = useAppStore.getState();
     store.setScannerBand('system');
     store.setMapScope('system');
@@ -363,6 +370,7 @@ export function PolarRadarCanvas({
     store.setMapZoom(zoom);
     zoomRef.current = zoom;
     panRef.current = ZERO_PAN;
+    tacticalViewRangeRef.current = baseViewRange;
   };
 
   useEffect(() => () => {
@@ -375,7 +383,7 @@ export function PolarRadarCanvas({
         <button
           className="chip"
           title="Вернуть камеру к кораблю (panX=0, panY=0)"
-          onClick={() => updatePan(ZERO_PAN)}
+          onClick={() => { tacticalViewRangeRef.current = null; updatePan(ZERO_PAN); }}
         >К КОРАБЛЮ</button>
         <button
           className="chip"
@@ -385,20 +393,25 @@ export function PolarRadarCanvas({
         <button
           className="chip"
           title="Сбросить зум (×1) и смещение камеры — показать все открытые объекты и волны"
-          onClick={() => { zoomRef.current = 1; setMapZoom(1); updatePan(ZERO_PAN); }}
+          onClick={() => {
+            tacticalViewRangeRef.current = null;
+            zoomRef.current = 1;
+            setMapZoom(1);
+            updatePan(ZERO_PAN);
+          }}
         >ПОКАЗАТЬ ОТКРЫТЫЕ</button>
         <div className="radar-scope-toggle" role="group" aria-label="Масштаб карты">
           <button
             type="button"
             className={`chip ${mapScope === 'system' ? 'active' : ''}`}
             title="Локальный масштаб системы"
-            onClick={() => setMapScope('system')}
+            onClick={() => { tacticalViewRangeRef.current = null; setMapScope('system'); }}
           >СИСТЕМА</button>
           <button
             type="button"
             className={`chip interstellar ${mapScope === 'galaxy' ? 'active' : ''}`}
             title="Галактический масштаб (scope=galaxy, до 200 контактов)"
-            onClick={() => setMapScope('galaxy')}
+            onClick={() => { tacticalViewRangeRef.current = null; setMapScope('galaxy'); }}
           >ГАЛАКТИКА</button>
         </div>
         <span className="radar-scale">

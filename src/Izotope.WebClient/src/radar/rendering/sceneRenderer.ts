@@ -36,6 +36,8 @@ export interface SceneRenderInput {
   scannerBand?: 'system' | 'interstellar';
   scope?: 'system' | 'galaxy';
   snapshotServerUtcMs?: number | null;
+  /** Тактический режим БЛИЖНИЙ: фиксированный системный диапазон, чтобы масштаб был ровно ~50 px/ед. */
+  viewRangeOverride?: number | null;
 }
 
 /** Один кадр глубокого космоса; возвращает масштаб для hit-test/оверлеев. */
@@ -63,7 +65,7 @@ export function renderDeepSpaceScene(input: SceneRenderInput): {
   }
 
   const distances = sceneSnapshotDistances(snapshot, input.now);
-  const viewRange = computeSceneViewRange({
+  const computedRange = computeSceneViewRange({
     scanner,
     scope: input.scope,
     scannerBand: input.scannerBand,
@@ -72,6 +74,9 @@ export function renderDeepSpaceScene(input: SceneRenderInput): {
     maxWaveRadius: distances.maxWaveRadius,
     hasInterstellarWave: distances.hasInterstellarWave,
   });
+  const viewRange = input.viewRangeOverride && input.viewRangeOverride > 0
+    ? input.viewRangeOverride
+    : computedRange;
   const scale = (Math.min(width, height) * 0.44 / viewRange) * input.zoom;
   const serverSnapshotMs = input.snapshotServerUtcMs
     ?? (snapshot.serverUtc ? Date.parse(snapshot.serverUtc) : Number.NaN);
