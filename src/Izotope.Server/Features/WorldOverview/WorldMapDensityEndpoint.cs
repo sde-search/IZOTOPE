@@ -204,7 +204,8 @@ private static DensityConfig LoadConfig(string? dbConfigJson)
                     || !entry.TryGetProperty("mass", out var massEl)
                     || massEl.ValueKind != JsonValueKind.String
                     || massEl.GetString() is not { } massText
-                    || !UInt128.TryParse(massText, out var mass))
+                    || !UInt128.TryParse(massText, out var mass)
+                    || mass == UInt128.Zero)
                     continue;
                 var place = placement.GetString();
                 if (string.Equals(place, "star", StringComparison.Ordinal))

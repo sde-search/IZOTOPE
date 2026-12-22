@@ -3,7 +3,7 @@ using Izotope.Infrastructure.Glyphs;
 using Izotope.Infrastructure.Postgres;
 using Izotope.Server.Features.Scan;
 
-namespace Izotope.Core.Tests;
+namespace Izotope.Server.Tests;
 
 public class WaveDescriptionTests
 {

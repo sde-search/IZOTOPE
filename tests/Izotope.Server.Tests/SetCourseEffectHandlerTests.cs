@@ -4,7 +4,7 @@ using Izotope.Core.Mechanics.Ai;
 using Izotope.Infrastructure.Mechanics;
 using Izotope.Infrastructure.Postgres;
 
-namespace Izotope.Core.Tests;
+namespace Izotope.Server.Tests;
 
 public class SetCourseEffectHandlerTests
 {

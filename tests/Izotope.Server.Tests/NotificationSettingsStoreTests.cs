@@ -1,7 +1,7 @@
 using System.Net;
 using Izotope.Server.Services;
 
-namespace Izotope.Core.Tests;
+namespace Izotope.Server.Tests;
 
 public sealed class NotificationSettingsStoreTests
 {

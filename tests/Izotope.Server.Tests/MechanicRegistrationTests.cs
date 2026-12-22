@@ -8,7 +8,7 @@ using Izotope.Server.Services;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace Izotope.Core.Tests;
+namespace Izotope.Server.Tests;
 
 public class MechanicRegistrationTests
 {

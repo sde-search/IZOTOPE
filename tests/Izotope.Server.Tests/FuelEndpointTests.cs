@@ -3,7 +3,7 @@ using Izotope.Server.Features.Fuel;
 using Izotope.Server.Models;
 using Microsoft.AspNetCore.Http;
 
-namespace Izotope.Core.Tests;
+namespace Izotope.Server.Tests;
 
 public class FuelEndpointTests
 {

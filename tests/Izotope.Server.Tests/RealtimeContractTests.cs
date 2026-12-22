@@ -2,7 +2,7 @@ using System.Text.Json;
 using Izotope.Server.DI;
 using Izotope.Server.Realtime;
 
-namespace Izotope.Core.Tests;
+namespace Izotope.Server.Tests;
 
 public class RealtimeContractTests
 {

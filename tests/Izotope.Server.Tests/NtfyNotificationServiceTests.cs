@@ -2,7 +2,7 @@ using System.Net;
 using System.Text;
 using Izotope.Server.Services;
 
-namespace Izotope.Core.Tests;
+namespace Izotope.Server.Tests;
 
 public sealed class NtfyNotificationServiceTests
 {

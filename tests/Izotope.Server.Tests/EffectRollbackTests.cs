@@ -4,7 +4,7 @@ using Izotope.Core.Simulation;
 using Izotope.Core.Storage;
 using Izotope.Infrastructure.Mechanics;
 
-namespace Izotope.Core.Tests;
+namespace Izotope.Server.Tests;
 
 /// <summary>Откат эффектов без PostgreSQL: порядок, ошибки отката и стабильные ключи.</summary>
 public class EffectRollbackTests

@@ -5,7 +5,7 @@ using Izotope.Core.Simulation;
 using Izotope.Server.Realtime;
 using Xunit.Abstractions;
 
-namespace Izotope.Core.Tests;
+namespace Izotope.Server.Tests;
 
 public class RealtimeSimulationBenchmarkTests
 {

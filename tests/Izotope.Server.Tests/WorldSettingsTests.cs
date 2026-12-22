@@ -2,7 +2,7 @@ using Izotope.Core.Constants;
 using Izotope.Core.Simulation;
 using Izotope.Genesis;
 
-namespace Izotope.Core.Tests;
+namespace Izotope.Server.Tests;
 
 public sealed class WorldSettingsTests
 {

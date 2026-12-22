@@ -4,7 +4,7 @@ using Izotope.Core.Mechanics;
 using Izotope.Server.Features.Mechanics.Aging;
 using Izotope.Server.Realtime;
 
-namespace Izotope.Core.Tests;
+namespace Izotope.Server.Tests;
 
 public class RealtimeActiveSetTests
 {

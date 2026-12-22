@@ -13,7 +13,7 @@ using Izotope.Server.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace Izotope.Core.Tests;
+namespace Izotope.Server.Tests;
 
 internal static class ScanAntiSpamTestSupport
 {

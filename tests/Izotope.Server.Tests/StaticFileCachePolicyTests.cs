@@ -1,6 +1,6 @@
 using Izotope.Server.Services;
 
-namespace Izotope.Core.Tests;
+namespace Izotope.Server.Tests;
 
 public class StaticFileCachePolicyTests
 {

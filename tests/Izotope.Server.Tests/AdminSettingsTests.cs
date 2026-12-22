@@ -1,7 +1,7 @@
 using Izotope.Core.Simulation;
 using Izotope.Server.Features.Admin;
 
-namespace Izotope.Core.Tests;
+namespace Izotope.Server.Tests;
 
 public sealed class AdminSettingsTests
 {

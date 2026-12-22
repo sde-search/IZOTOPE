@@ -1,4 +1,4 @@
-namespace Izotope.Core.Tests;
+namespace Izotope.Server.Tests;
 
 public sealed class AdminTestKeyTests
 {

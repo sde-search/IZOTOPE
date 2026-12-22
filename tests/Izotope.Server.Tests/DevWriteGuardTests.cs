@@ -2,7 +2,7 @@ using System.Text.Json;
 using Izotope.Server.Features.Materials;
 using Microsoft.AspNetCore.Http;
 
-namespace Izotope.Core.Tests;
+namespace Izotope.Server.Tests;
 
 public class DevWriteGuardTests
 {

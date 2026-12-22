@@ -5,7 +5,7 @@ using Izotope.Core.Simulation;
 using Izotope.Core.Storage;
 using Izotope.Server.Features.Mechanics.Tank;
 
-namespace Izotope.Core.Tests;
+namespace Izotope.Server.Tests;
 
 public class FuelTankPumpTests
 {

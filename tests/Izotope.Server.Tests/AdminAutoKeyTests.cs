@@ -2,7 +2,7 @@ using Izotope.Server.Features.Admin;
 using Izotope.Server.Services;
 using Microsoft.AspNetCore.Http;
 
-namespace Izotope.Core.Tests;
+namespace Izotope.Server.Tests;
 
 public class AdminAutoKeyTests
 {

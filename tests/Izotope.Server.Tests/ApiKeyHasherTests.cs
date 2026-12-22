@@ -1,6 +1,6 @@
 using Izotope.Infrastructure.Postgres;
 
-namespace Izotope.Core.Tests;
+namespace Izotope.Server.Tests;
 
 /// <summary>
 /// Тесты ApiKeyHasher: формат ключа, детерминированность хеша, уникальность.

@@ -4,7 +4,7 @@ using Izotope.Core.Storage;
 using Izotope.Genesis;
 using Izotope.Infrastructure.Postgres;
 
-namespace Izotope.Core.Tests;
+namespace Izotope.Server.Tests;
 
 public sealed class LedgerConservationTests
 {

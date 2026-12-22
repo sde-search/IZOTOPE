@@ -4,7 +4,7 @@ using Izotope.Core.Simulation;
 using Izotope.Genesis;
 using Xunit;
 
-namespace Izotope.Core.Tests;
+namespace Izotope.Server.Tests;
 
 /// <summary>
 /// Регрессия «Conservation check: FAIL» на реальных рецептах из Data/recipe_overrides.json:

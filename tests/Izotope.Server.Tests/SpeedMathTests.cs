@@ -5,7 +5,7 @@ using Izotope.Core.Mechanics;
 using Izotope.Server.Features.Properties.Mechanics;
 using Izotope.Server.Services;
 
-namespace Izotope.Core.Tests;
+namespace Izotope.Server.Tests;
 
 public class SpeedMathTests
 {

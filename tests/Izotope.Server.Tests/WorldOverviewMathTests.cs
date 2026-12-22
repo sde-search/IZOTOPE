@@ -6,7 +6,7 @@ using Izotope.Infrastructure.Blueprints;
 using Izotope.Infrastructure.Postgres;
 using Izotope.Server.Features.WorldOverview;
 
-namespace Izotope.Core.Tests;
+namespace Izotope.Server.Tests;
 
 public class WorldOverviewMathTests
 {

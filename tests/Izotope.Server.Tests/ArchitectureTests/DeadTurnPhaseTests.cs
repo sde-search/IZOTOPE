@@ -3,7 +3,7 @@ using Izotope.Core.Simulation;
 using Izotope.Server.DI;
 using Izotope.Server.Features.Turns;
 
-namespace Izotope.Core.Tests.ArchitectureTests;
+namespace Izotope.Server.Tests.ArchitectureTests;
 
 /// <summary>
 /// Пустой ITurnPhase не должен снова сесть в сборку: тик его не вызывает.

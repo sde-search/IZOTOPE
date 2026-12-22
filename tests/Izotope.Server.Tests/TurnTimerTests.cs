@@ -1,6 +1,6 @@
 using Izotope.Server.Features.Turns;
 
-namespace Izotope.Core.Tests;
+namespace Izotope.Server.Tests;
 
 public class TurnTimerTests
 {

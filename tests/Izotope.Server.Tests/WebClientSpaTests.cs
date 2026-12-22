@@ -9,7 +9,7 @@ using System.Net;
 using Izotope.Server.DI;
 using Izotope.Server.Services;
 
-namespace Izotope.Core.Tests;
+namespace Izotope.Server.Tests;
 
 public sealed class WebClientSpaTests
 {

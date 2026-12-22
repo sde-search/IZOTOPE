@@ -1,6 +1,6 @@
 using Izotope.Infrastructure.Glyphs;
 
-namespace Izotope.Core.Tests;
+namespace Izotope.Server.Tests;
 
 public sealed class GlyphCodecTests
 {

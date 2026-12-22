@@ -5,7 +5,7 @@ using Izotope.Infrastructure.Postgres;
 
 using Izotope.Core.Storage;
 
-namespace Izotope.Core.Tests;
+namespace Izotope.Server.Tests;
 
 public sealed class RegionalChemistryTests
 {

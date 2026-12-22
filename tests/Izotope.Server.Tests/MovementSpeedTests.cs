@@ -2,7 +2,7 @@ using Izotope.Core.Blueprints;
 using Izotope.Server.Features.Turns;
 using Izotope.Server.Services;
 
-namespace Izotope.Core.Tests;
+namespace Izotope.Server.Tests;
 
 public class MovementSpeedTests
 {

@@ -2,7 +2,7 @@ using System.Text.Json;
 using Izotope.Core.Constants;
 using Izotope.Server.Features.Navigation;
 
-namespace Izotope.Core.Tests;
+namespace Izotope.Server.Tests;
 
 public class NavigationStatusContractTests
 {

@@ -1,6 +1,6 @@
 using Xunit;
 
-namespace Izotope.Core.Tests;
+namespace Izotope.Server.Tests;
 
 /// <summary>
 /// Реестр рецептов статический: тесты, меняющие рецепты, идут отдельно от остальных,

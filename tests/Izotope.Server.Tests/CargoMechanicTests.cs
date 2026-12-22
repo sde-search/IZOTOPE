@@ -4,7 +4,7 @@ using Izotope.Core.Mechanics;
 using Izotope.Core.Storage;
 using Izotope.Server.Features.Mechanics.Cargo;
 
-namespace Izotope.Core.Tests;
+namespace Izotope.Server.Tests;
 
 public class CargoMechanicTests
 {

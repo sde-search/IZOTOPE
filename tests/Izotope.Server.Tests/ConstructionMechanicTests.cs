@@ -9,7 +9,7 @@ using Izotope.Server.Features.Mechanics;
 using Izotope.Server.Features.Mechanics.Construction;
 using Izotope.Server.Services;
 
-namespace Izotope.Core.Tests;
+namespace Izotope.Server.Tests;
 
 public class ConstructionMechanicTests
 {

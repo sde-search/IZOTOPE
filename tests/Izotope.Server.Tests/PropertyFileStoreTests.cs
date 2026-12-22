@@ -3,7 +3,7 @@ using Izotope.Core.Constants;
 using Izotope.Server.Features.Properties.Mechanics;
 using Izotope.Server.Services;
 
-namespace Izotope.Core.Tests;
+namespace Izotope.Server.Tests;
 
 public class PropertyFileStoreTests
 {

@@ -11,7 +11,7 @@ using Izotope.Server.Realtime;
 using Izotope.Server.Services;
 using Microsoft.AspNetCore.Http;
 
-namespace Izotope.Core.Tests;
+namespace Izotope.Server.Tests;
 
 public class RadarContactOwnBlocksTests
 {

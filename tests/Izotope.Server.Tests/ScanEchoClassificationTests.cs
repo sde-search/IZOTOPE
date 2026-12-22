@@ -9,7 +9,7 @@ using Izotope.Server.Models;
 using Izotope.Server.Realtime;
 using Microsoft.AspNetCore.Http;
 
-namespace Izotope.Core.Tests;
+namespace Izotope.Server.Tests;
 
 public class ScanEchoClassificationTests
 {

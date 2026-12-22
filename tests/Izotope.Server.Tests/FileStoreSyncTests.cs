@@ -6,7 +6,7 @@ using Izotope.Server.Features.Materials;
 using Izotope.Server.Services;
 using Xunit;
 
-namespace Izotope.Core.Tests;
+namespace Izotope.Server.Tests;
 
 /// <summary>
 /// Файловые хранилища читаются несколькими процессами (игровой сервер и конструкторы).

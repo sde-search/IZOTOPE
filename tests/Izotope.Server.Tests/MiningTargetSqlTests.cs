@@ -2,7 +2,7 @@ using Izotope.Core.Constants;
 using Izotope.Core.Storage;
 using Izotope.Infrastructure.Postgres;
 
-namespace Izotope.Core.Tests;
+namespace Izotope.Server.Tests;
 
 public class MiningTargetSqlTests
 {

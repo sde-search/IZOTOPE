@@ -1,3 +1,4 @@
+using Izotope.Core.Constants;
 using Izotope.Core.Simulation;
 
 namespace Izotope.Genesis;
@@ -57,7 +58,12 @@ public sealed partial class GenesisConfig
             throw new InvalidOperationException("genesis_config: нет spawn с placement=planet.");
 
         var masses = new Dictionary<string, string>(
-            DeriveEntityMasses(spawn, PlayerShip), StringComparer.Ordinal);
+            DeriveCanonicalMasses(spawn, PlayerShip), StringComparer.Ordinal);
+        if (masses.TryGetValue(EntityTemplates.Planet, out var newPlanetMass))
+        {
+            masses[EntityTemplates.RockyPlanet] = newPlanetMass;
+            masses[EntityTemplates.GasPlanet] = newPlanetMass;
+        }
 
         return new GenesisConfig
         {

@@ -3,7 +3,7 @@ using Izotope.Core.Storage;
 using Izotope.Infrastructure.Postgres;
 using Npgsql;
 
-namespace Izotope.Core.Tests;
+namespace Izotope.Server.Tests;
 
 internal sealed class PostgresLedgerTestContext : IAsyncDisposable
 {

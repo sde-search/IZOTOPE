@@ -3,7 +3,7 @@ using Izotope.Core.Simulation;
 using Izotope.Core.Storage;
 using Izotope.Genesis;
 
-namespace Izotope.Core.Tests;
+namespace Izotope.Server.Tests;
 
 public sealed class GenesisLedgerReplayTests
 {
@@ -84,6 +84,23 @@ public sealed class GenesisLedgerReplayTests
                 new PostedAmounts(CreditsPosted: UInt128.Zero, DebitsPosted: new UInt128(0, 200)),
         };
         Assert.Equal(GenesisLedgerReplay.Decision.Abort, GenesisLedgerReplay.Evaluate(expected, doubleEmission));
+    }
+
+    [Fact]
+    public async Task NeedsAllocation_skips_empty_plan_without_ledger_reads()
+    {
+        var plan = new GenesisSynthesisPlan
+        {
+            Emission = new Dictionary<LedgerId, UInt128>(),
+            MintToFreeSpace = new Dictionary<LedgerId, UInt128>(),
+            ToVault = new Dictionary<LedgerId, UInt128>(),
+            MintToEntity = [],
+            Entropy = new Dictionary<LedgerId, UInt128>(),
+        };
+        var ledger = new FakeLedger();
+
+        Assert.False(await GenesisLedgerReplay.NeedsAllocationAsync(plan, ledger));
+        Assert.Equal(0, ledger.CreateAccountsBatchCalls);
     }
 
     [Fact]

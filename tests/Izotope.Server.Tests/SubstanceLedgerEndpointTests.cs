@@ -7,7 +7,7 @@ using Izotope.Server.Features.WorldOverview;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace Izotope.Core.Tests;
+namespace Izotope.Server.Tests;
 
 [Collection("RecipeOverridesMutable")]
 public class SubstanceLedgerEndpointTests

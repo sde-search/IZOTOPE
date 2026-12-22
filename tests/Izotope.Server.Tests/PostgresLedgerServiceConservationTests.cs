@@ -1,6 +1,6 @@
 using Izotope.Core.Constants;
 
-namespace Izotope.Core.Tests;
+namespace Izotope.Server.Tests;
 
 public sealed class PostgresLedgerServiceConservationTests
 {

@@ -1,6 +1,6 @@
 using System.Reflection;
 
-namespace Izotope.Core.Tests.ArchitectureTests;
+namespace Izotope.Server.Tests.ArchitectureTests;
 
 /// <summary>
 /// Проверяет, что Izotope.Genesis.WorldGenerator не использует типы с плавающей точкой

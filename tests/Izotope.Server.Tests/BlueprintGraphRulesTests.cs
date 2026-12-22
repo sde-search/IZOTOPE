@@ -2,7 +2,7 @@ using Izotope.Core.Blueprints;
 using Izotope.Core.Constants;
 using Izotope.Infrastructure.Blueprints;
 
-namespace Izotope.Core.Tests;
+namespace Izotope.Server.Tests;
 
 public class BlueprintGraphRulesTests
 {

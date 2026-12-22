@@ -3,9 +3,9 @@ using Izotope.Core.Constants;
 using Izotope.Infrastructure.Postgres;
 using Izotope.Server.Realtime;
 using Microsoft.AspNetCore.Http;
-using static Izotope.Core.Tests.ScanAntiSpamTestSupport;
+using static Izotope.Server.Tests.ScanAntiSpamTestSupport;
 
-namespace Izotope.Core.Tests;
+namespace Izotope.Server.Tests;
 
 public class ScanLegacyPendingTests
 {

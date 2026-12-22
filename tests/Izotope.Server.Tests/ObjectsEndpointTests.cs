@@ -7,7 +7,7 @@ using Izotope.Infrastructure.Glyphs;
 using Izotope.Infrastructure.Postgres;
 using Microsoft.AspNetCore.Http;
 
-namespace Izotope.Core.Tests;
+namespace Izotope.Server.Tests;
 
 public class ObjectsEndpointTests
 {

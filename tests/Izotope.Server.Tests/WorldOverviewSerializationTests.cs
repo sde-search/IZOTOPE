@@ -2,7 +2,7 @@ using System.Text.Json;
 using Izotope.Core.Constants;
 using Izotope.Server.Features.WorldOverview;
 
-namespace Izotope.Core.Tests;
+namespace Izotope.Server.Tests;
 
 /// <summary>
 /// Тесты корректной сериализации WorldOverviewResponse

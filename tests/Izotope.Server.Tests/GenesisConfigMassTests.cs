@@ -3,7 +3,7 @@ using Izotope.Core.Constants;
 using Izotope.Core.Simulation;
 using Izotope.Genesis;
 
-namespace Izotope.Core.Tests;
+namespace Izotope.Server.Tests;
 
 public sealed class GenesisConfigMassTests
 {
@@ -13,17 +13,25 @@ public sealed class GenesisConfigMassTests
         var path = FindConfigPath();
         var config = GenesisConfig.Load(path);
 
-        Assert.Equal("2000000000000000000", config.EntityMasses[EntityTemplates.Star]);
-        Assert.Equal("170000000000000000", config.EntityMasses[EntityTemplates.Planet]);
-        Assert.Equal("170000000000000000", config.EntityMasses[EntityTemplates.RockyPlanet]);
-        Assert.Equal("170000000000000000", config.EntityMasses[EntityTemplates.GasPlanet]);
-        Assert.Equal("5000000", config.EntityMasses[EntityTemplates.PlayerShip]);
-        Assert.Equal(UInt128.Parse("170000000000000000"), config.GetEntityMass("Planet"));
-        Assert.Equal(UInt128.Parse("5000000"), config.GetEntityMass("PlayerShip"));
-
         using var doc = JsonDocument.Parse(File.ReadAllText(path));
         Assert.False(doc.RootElement.TryGetProperty("entityMasses", out _),
             "genesis_config.json не должен дублировать entityMasses — источник истины spawn[].mass/playerShip.mass");
+
+        var starMass = doc.RootElement.GetProperty("spawn").EnumerateArray()
+            .Single(x => x.GetProperty("placement").GetString() == "star")
+            .GetProperty("mass").GetString()!;
+        var planetMass = doc.RootElement.GetProperty("spawn").EnumerateArray()
+            .Single(x => x.GetProperty("placement").GetString() == "planet")
+            .GetProperty("mass").GetString()!;
+        var shipMass = doc.RootElement.GetProperty("playerShip").GetProperty("mass").GetString()!;
+
+        Assert.Equal(starMass, config.EntityMasses[EntityTemplates.Star]);
+        Assert.Equal(planetMass, config.EntityMasses[EntityTemplates.Planet]);
+        Assert.Equal(planetMass, config.EntityMasses[EntityTemplates.RockyPlanet]);
+        Assert.Equal(planetMass, config.EntityMasses[EntityTemplates.GasPlanet]);
+        Assert.Equal(shipMass, config.EntityMasses[EntityTemplates.PlayerShip]);
+        Assert.Equal(UInt128.Parse(planetMass), config.GetEntityMass("Planet"));
+        Assert.Equal(UInt128.Parse(shipMass), config.GetEntityMass("PlayerShip"));
     }
 
     [Fact]
@@ -85,6 +93,78 @@ public sealed class GenesisConfigMassTests
         Assert.Equal(UInt128.Parse("456000"), applied.GetEntityMass(EntityTemplates.GasPlanet));
         Assert.All(applied.Spawn.Where(s => s.Placement == "star"), s => Assert.Equal("123000", s.Mass));
         Assert.All(applied.Spawn.Where(s => s.Placement == "planet"), s => Assert.Equal("456000", s.Mass));
+    }
+
+    [Fact]
+    public void Load_preserves_legacy_gas_mass_and_fills_missing_planet_aliases()
+    {
+        var path = TempPath();
+        try
+        {
+            File.WriteAllText(path, ConfigJson(starMass: "100", planetMass: "200", shipMass: "300",
+                legacyEntityMasses: "{\"Star\":\"100\",\"GasPlanet\":\"350\",\"PlayerShip\":\"300\"}"));
+
+            var config = GenesisConfig.Load(path);
+
+            Assert.Equal("100", config.EntityMasses[EntityTemplates.Star]);
+            Assert.Equal("200", config.EntityMasses[EntityTemplates.Planet]);
+            Assert.Equal("200", config.EntityMasses[EntityTemplates.RockyPlanet]);
+            Assert.Equal("350", config.EntityMasses[EntityTemplates.GasPlanet]);
+            Assert.Equal("300", config.EntityMasses[EntityTemplates.PlayerShip]);
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void Load_accepts_multiple_planet_spawns_with_different_masses()
+    {
+        var path = TempPath();
+        try
+        {
+            File.WriteAllText(path, """
+            {
+              "seed": 1,
+              "playerShip": { "mass": "300" },
+              "spawn": [
+                { "blueprintId": "star", "count": 1, "mass": "100", "placement": "star" },
+                { "blueprintId": "planet-a", "count": 1, "mass": "200", "placement": "planet" },
+                { "blueprintId": "planet-b", "count": 1, "mass": "400", "placement": "planet" }
+              ]
+            }
+            """);
+
+            var config = GenesisConfig.Load(path);
+
+            Assert.Equal(2, config.Spawn.Count(x => x.Placement == "planet"));
+            Assert.Equal("200", config.Spawn.First(x => x.BlueprintId == "planet-a").Mass);
+            Assert.Equal("400", config.Spawn.First(x => x.BlueprintId == "planet-b").Mass);
+            Assert.Equal("100", config.EntityMasses[EntityTemplates.Star]);
+            Assert.False(config.EntityMasses.ContainsKey(EntityTemplates.Planet));
+            Assert.Equal("300", config.EntityMasses[EntityTemplates.PlayerShip]);
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void Load_rejects_zero_player_ship_mass()
+    {
+        var path = TempPath();
+        try
+        {
+            File.WriteAllText(path, ConfigJson(starMass: "100", planetMass: "200", shipMass: "0", legacyEntityMasses: null));
+            var ex = Assert.Throws<InvalidOperationException>(() => GenesisConfig.Load(path));
+            Assert.Contains("playerShip.mass", ex.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
     }
 
     private static string ConfigJson(

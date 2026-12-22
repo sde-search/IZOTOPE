@@ -3,7 +3,7 @@ using Izotope.Core.Constants;
 using Izotope.Core.Mechanics;
 using Izotope.Server.Features.Mechanics.Construction;
 
-namespace Izotope.Core.Tests;
+namespace Izotope.Server.Tests;
 
 public class ConstructionPlanTests
 {

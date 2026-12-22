@@ -10,7 +10,7 @@ using Izotope.Server.Features.Mechanics.Ai;
 using Izotope.Server.Services;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace Izotope.Core.Tests;
+namespace Izotope.Server.Tests;
 
 public class AiMechanicTests
 {

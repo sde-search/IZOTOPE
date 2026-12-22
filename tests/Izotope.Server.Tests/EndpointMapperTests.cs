@@ -5,7 +5,7 @@ using Izotope.Server.Features.Mechanics.Craft;
 using Izotope.Server.Features.Mechanics.Mining;
 using Izotope.Server.Features.Properties;
 
-namespace Izotope.Core.Tests;
+namespace Izotope.Server.Tests;
 
 public class EndpointMapperTests
 {

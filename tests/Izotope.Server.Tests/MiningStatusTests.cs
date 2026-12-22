@@ -6,7 +6,7 @@ using Izotope.Infrastructure.Blueprints;
 using Izotope.Infrastructure.Glyphs;
 using Izotope.Server.Features.Mechanics.Mining;
 
-namespace Izotope.Core.Tests;
+namespace Izotope.Server.Tests;
 
 public class MiningStatusTests
 {

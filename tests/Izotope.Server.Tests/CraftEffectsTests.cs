@@ -7,7 +7,7 @@ using Izotope.Infrastructure.Mechanics;
 using Izotope.Server.DI;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace Izotope.Core.Tests;
+namespace Izotope.Server.Tests;
 
 public class CraftEffectsTests
 {

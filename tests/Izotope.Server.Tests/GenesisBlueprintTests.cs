@@ -6,7 +6,7 @@ using Izotope.Genesis;
 using Izotope.Infrastructure.Blueprints;
 using Izotope.Infrastructure.Postgres;
 
-namespace Izotope.Core.Tests;
+namespace Izotope.Server.Tests;
 
 public class GenesisBlueprintTests
 {
