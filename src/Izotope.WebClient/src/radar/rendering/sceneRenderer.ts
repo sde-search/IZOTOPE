@@ -2,7 +2,12 @@ import type { Graphics } from 'pixi.js';
 import type { PolarScanner, PolarSnapshot } from '../../api/types';
 import type { StarLayer } from '../deepSpace';
 import type { RadarDragState, RadarTarget } from '../radarTypes';
-import { beamRange, COLOR_INTERSTELLAR } from '../radarMath';
+import {
+  beamRange,
+  COLOR_INTERSTELLAR,
+  computeSceneViewRange,
+  sceneSnapshotDistances,
+} from '../radarMath';
 import { sceneCenter } from '../panMath';
 import { drawStarField } from './starField';
 import { drawWaves } from './waveRenderer';
@@ -50,18 +55,16 @@ export function renderDeepSpaceScene(input: SceneRenderInput): {
     return { scale: 1, viewRange: 4000, cx, cy, zoom: input.zoom };
   }
 
-  const baseRange360 = Math.max(1, scanner.baseRange360 || 1000);
-  const maxBeam = Math.max(baseRange360, scanner.maxBeamRange || 36000);
-  let maxDistance = 0;
-  for (const contact of snapshot.contacts) maxDistance = Math.max(maxDistance, contact.distance);
-  for (const echo of snapshot.echoes) maxDistance = Math.max(maxDistance, echo.distance);
-  const nearRange = (scanner.nearPassiveRadius || 300) * 4;
-  const systemViewRange = Math.max(
-    baseRange360 * 4,
-    Math.min(maxBeam, Math.max(baseRange360 * 4, maxDistance * 1.15, nearRange)),
-  );
-  const galaxyViewRange = Math.max(baseRange360 * 4, maxDistance * 1.15, nearRange);
-  const viewRange = input.scope === 'galaxy' ? galaxyViewRange : systemViewRange;
+  const distances = sceneSnapshotDistances(snapshot, input.now);
+  const viewRange = computeSceneViewRange({
+    scanner,
+    scope: input.scope,
+    scannerBand: input.scannerBand,
+    widthDeg: input.widthDeg,
+    maxDistance: distances.maxDistance,
+    maxWaveRadius: distances.maxWaveRadius,
+    hasInterstellarWave: distances.hasInterstellarWave,
+  });
   const scale = (Math.min(width, height) * 0.44 / viewRange) * input.zoom;
   const interstellar = input.scannerBand === 'interstellar';
   const ringColor = interstellar ? COLOR_INTERSTELLAR : 0xd89a3c;

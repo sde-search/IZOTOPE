@@ -771,11 +771,15 @@ export const useAppStore = create<AppState>()((set, get) => {
       return { windows };
     }),
     setScannerMode: (mode) => set({ scannerMode: mode }),
-    setScannerBand: (band) => set({ scannerBand: band === 'interstellar' ? 'interstellar' : 'system' }),
+    setScannerBand: (band) => {
+      const next = band === 'interstellar' ? 'interstellar' : 'system';
+      if (get().scannerBand === next) return;
+      set({ scannerBand: next, mapPan: ZERO_PAN, mapZoom: 1 });
+    },
     setMapScope: (scope) => {
       const next = scope === 'galaxy' ? 'galaxy' : 'system';
       if (get().mapScope === next) return;
-      set({ mapScope: next });
+      set({ mapScope: next, mapPan: ZERO_PAN, mapZoom: 1 });
       if (get().selectedEntityId) void get().refreshRadar();
     },
     setScannerSectorWidth: (deg) => set({

@@ -1,13 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import type { PolarEcho, PolarWave } from '../api/types';
+import type { PolarEcho, PolarScanner, PolarSnapshot, PolarWave } from '../api/types';
 import {
-  bearingFromCenter,
   beamRange,
+  beamScreenRadius,
+  bearingFromCenter,
+  computeSceneViewRange,
   computeWaveRadius,
   echoAlpha,
   hoursFromDrag,
   interstellarBeamRange,
+  interstellarDisplayRange,
+  maxZoomForBeam,
   normalizeDeg,
+  sceneSnapshotDistances,
   sectorFromAim,
   sectorWidth,
   waveOriginScreen,
@@ -90,6 +95,87 @@ describe('radarMath', () => {
     expect(interstellarBeamRange(0, 360, 2500000)).toBe(0);
     expect(interstellarBeamRange(400000, 360, 0)).toBe(0);
     expect(interstellarBeamRange(800000, 360, 4000000)).toBe(800000);
+  });
+
+  it('auto-fits galaxy/interstellar view range so the full beam stays inside the map', () => {
+    const scanner: PolarScanner = {
+      nearPassiveRadius: 300, baseRange360: 1000, maxBeamRange: 36000,
+      minSectorDeg: 10, scannerPowerPercent: 100, pulseFuelCost: 100,
+      interstellar: {
+        available: true, reason: null, requiresIdle: true,
+        baseRange360: 400000, maxBeamRange: 2500000,
+        waveSpeedUnitsPerSec: 30000, pulseSubstanceId: 101,
+        pulseCost: '200', pulseCostMultiplier: 2,
+        availableProtium: '500', resourceSource: 'cargo',
+      },
+    };
+    const width = 600;
+    const height = 400;
+    const minDim = Math.min(width, height);
+    for (const sector of [360, 120, 45, 15, 10]) {
+      const beam = interstellarBeamRange(400000, sector, 2500000);
+      const viewRange = computeSceneViewRange({
+        scanner, scope: 'galaxy', scannerBand: 'interstellar',
+        widthDeg: sector, maxDistance: 10000, maxWaveRadius: 0, hasInterstellarWave: false,
+      });
+      expect(viewRange).toBeGreaterThanOrEqual(beam * 1.12);
+      expect(beamScreenRadius(beam, viewRange, width, height, 1)).toBeLessThanOrEqual(minDim * 0.46);
+      expect(maxZoomForBeam(viewRange, beam)).toBeGreaterThan(1);
+    }
+    expect(interstellarDisplayRange(scanner, 360, 5000)).toBe(400000);
+    expect(interstellarDisplayRange(scanner, 45, 5000)).toBe(1128000);
+    expect(maxZoomForBeam(
+      computeSceneViewRange({
+        scanner, scope: 'galaxy', scannerBand: 'interstellar', widthDeg: 360,
+        maxDistance: 10000, maxWaveRadius: 0, hasInterstellarWave: false,
+      }),
+      400000,
+    )).toBeCloseTo(0.46 * 1.12 / 0.44, 5);
+  });
+
+  it('falls back to max(contact distance, 400k) in galaxy mode without interstellar data', () => {
+    const scanner: PolarScanner = {
+      nearPassiveRadius: 300, baseRange360: 1000, maxBeamRange: 36000,
+      minSectorDeg: 10, scannerPowerPercent: 100, pulseFuelCost: 100,
+    };
+    expect(interstellarDisplayRange(scanner, 360, 5000)).toBe(400000);
+    expect(interstellarDisplayRange(scanner, 360, 900000)).toBe(900000);
+    const range = computeSceneViewRange({
+      scanner, scope: 'galaxy', scannerBand: 'system', widthDeg: 45,
+      maxDistance: 500000, maxWaveRadius: 0, hasInterstellarWave: false,
+    });
+    expect(range).toBeGreaterThanOrEqual(400000 * 1.12);
+    expect(range).toBeGreaterThanOrEqual(500000 * 1.05);
+    // В системном режиме поведение прежнее.
+    expect(computeSceneViewRange({
+      scanner, scope: 'system', scannerBand: 'system', widthDeg: 45,
+      maxDistance: 500, maxWaveRadius: 0, hasInterstellarWave: false,
+    })).toBe(4000);
+  });
+
+  it('collects max distances and active interstellar wave radius for auto-fit', () => {
+    const snapshot = {
+      serverUtc: '2026-01-01T00:00:00Z', currentTurn: 1, tickIntervalSeconds: 1,
+      passiveRadius: 300,
+      observer: {
+        entityId: '1', currentGlyph: 'g', inTransit: false, courseMode: 'idle',
+        speed: 0, maxSpeed: 7, speedUnit: 'ед./ч', remainingDistance: '0',
+        antenna: { mode: 'receive', online: true, offlineUntilTurn: 0, listening: true, exposed: false },
+      },
+      contacts: [{ entityId: '2', glyph: 'g2', bearingDeg: 10, distance: 120000, explored: true, kind: 'Star' }],
+      waves: [{
+        waveId: 5, kind: 'interstellar_scan', isOwn: true, originGlyph: 'g',
+        originBearingDeg: 0, originDistance: 0, angleStart: 0, angleEnd: 360,
+        currentRadius: 30000, maxRadius: 400000, speedPerTick: 108000000,
+        waveSpeedUnitsPerSec: 30000, emittedAtUtc: '2026-01-01T00:00:00Z',
+        anchorUtc: '2026-01-01T00:00:00Z', expiresAtUtc: '2026-01-01T01:00:00Z',
+      }],
+      echoes: [],
+    } as unknown as PolarSnapshot;
+    const distances = sceneSnapshotDistances(snapshot, Date.parse('2026-01-01T00:00:01Z'));
+    expect(distances.maxDistance).toBe(120000);
+    expect(distances.maxWaveRadius).toBe(400000);
+    expect(distances.hasInterstellarWave).toBe(true);
   });
 
   it('builds aimed sector from width', () => {

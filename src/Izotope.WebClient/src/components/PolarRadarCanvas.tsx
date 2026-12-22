@@ -5,7 +5,13 @@ import { RadarHoverCard } from './RadarHoverCard';
 import { estimateBurnForHours } from '../radar/contactMath';
 import type { RadarDragState, RadarHoverState, RadarTarget } from '../radar/radarTypes';
 import { createStarLayers } from '../radar/deepSpace';
-import { worldToScreen } from '../radar/radarMath';
+import {
+  interstellarDisplayRange,
+  maxZoomForBeam,
+  computeSceneViewRange,
+  sceneSnapshotDistances,
+  worldToScreen,
+} from '../radar/radarMath';
 import { FIXATION_MS } from '../radar/rendering/worldObjects';
 import { ZERO_PAN, type PanOffset } from '../radar/panMath';
 import { signatureKindLabel } from '../radar/echoAlertMath';
@@ -71,6 +77,8 @@ export function PolarRadarCanvas({
   const starsRef = useRef<ReturnType<typeof createStarLayers> | null>(null);
   const fixationLabelRef = useRef<HTMLDivElement | null>(null);
   const vectorLabelRef = useRef<HTMLDivElement | null>(null);
+  const prevWidthRef = useRef<number | null>(null);
+  const prevBandRef = useRef<'system' | 'interstellar' | null>(null);
   if (!starsRef.current) starsRef.current = createStarLayers();
   const drawRef = useRef<() => void>(() => undefined);
 
@@ -99,6 +107,39 @@ export function PolarRadarCanvas({
   scannerRef.current = scanner;
   widthRef.current = effectiveWidth;
   if (!dragRef.current) aimRef.current = scannerAimDeg;
+
+  // При смене ширины луча в межзвёздном/галактическом режиме мягко подгоняем зум,
+  // если он обрезает конец луча; ручной зум после этого снова свободен.
+  useEffect(() => {
+    const prevWidth = prevWidthRef.current;
+    const prevBand = prevBandRef.current;
+    prevWidthRef.current = effectiveWidth;
+    prevBandRef.current = scannerBand;
+    if (prevWidth == null || prevBand == null) return;
+    const astro = scannerBand === 'interstellar' || mapScope === 'galaxy';
+    if (!astro || prevWidth === effectiveWidth) return;
+    const wrapper = wrapperRef.current;
+    if (!wrapper) return;
+    const width = Math.max(1, wrapper.clientWidth);
+    const height = Math.max(1, wrapper.clientHeight);
+    const distances = sceneSnapshotDistances(snapshotRef.current, serverNowRef.current());
+    const viewRange = computeSceneViewRange({
+      scanner,
+      scope: mapScope,
+      scannerBand,
+      widthDeg: effectiveWidth,
+      maxDistance: distances.maxDistance,
+      maxWaveRadius: distances.maxWaveRadius,
+      hasInterstellarWave: distances.hasInterstellarWave,
+    });
+    const beamRange = interstellarDisplayRange(scanner, effectiveWidth, distances.maxDistance);
+    const maxZoom = maxZoomForBeam(viewRange, beamRange);
+    const currentZoom = useAppStore.getState().mapZoom;
+    if (currentZoom > maxZoom + 1e-9) {
+      zoomRef.current = maxZoom;
+      setMapZoom(maxZoom);
+    }
+  }, [effectiveWidth, scannerBand, mapScope, scanner, setMapZoom, wrapperRef]);
 
   drawRef.current = () => {
     const g = graphicsRef.current;

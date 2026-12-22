@@ -1,4 +1,5 @@
-import type { PolarEcho, PolarWave } from '../api/types';
+import type { PolarEcho, PolarScanner, PolarSnapshot, PolarWave } from '../api/types';
+import { clampZoom } from './panMath';
 
 export const FULL_CIRCLE_DEG = 360;
 
@@ -33,6 +34,11 @@ export function beamRange(
   return Math.max(1, Number(raw));
 }
 
+export const INTERSTELLAR_FALLBACK_RANGE = 400_000;
+export const VIEW_FIT_FACTOR = 0.44;
+export const BEAM_FIT_LIMIT_FACTOR = 0.46;
+export const VIEW_RANGE_MARGIN = 1.12;
+
 /**
  * Межзвёздный луч (mirrors server InterstellarScanMath.ComputeBeamRange):
  * focus = floor(sqrt(floor(360 * 10000 / width))), range = min(maxBeam, base * focus / 100).
@@ -55,6 +61,107 @@ export function interstellarBeamRange(
   if (raw > BigInt(cap)) return cap;
   if (raw < 1n) return 1;
   return Number(raw);
+}
+
+/**
+ * Дальность для отображения луча в межзвёздном/галактическом режиме:
+ * interstellarBeamRange по блоку scanner.interstellar, иначе (нет блока/нули)
+ * fallback на max(maxContactDistance, 400_000).
+ */
+export function interstellarDisplayRange(
+  scanner: PolarScanner,
+  sectorWidthDeg: number,
+  maxContactDistance = 0,
+): number {
+  const inter = scanner.interstellar;
+  const computed = inter
+    ? interstellarBeamRange(inter.baseRange360, sectorWidthDeg, inter.maxBeamRange)
+    : 0;
+  if (computed > 0) return computed;
+  return Math.max(
+    Number.isFinite(maxContactDistance) ? Math.max(0, maxContactDistance) : 0,
+    INTERSTELLAR_FALLBACK_RANGE,
+  );
+}
+
+export interface SceneRangeInput {
+  scanner: PolarScanner;
+  scope?: 'system' | 'galaxy';
+  scannerBand?: 'system' | 'interstellar';
+  widthDeg: number;
+  maxDistance: number;
+  maxWaveRadius: number;
+  hasInterstellarWave: boolean;
+}
+
+/** Режим, в котором карта обязана вмещать весь межзвёздный луч и активную волну. */
+export function isGalacticViewMode(input: Pick<SceneRangeInput, 'scope' | 'scannerBand' | 'hasInterstellarWave'>): boolean {
+  return input.scope === 'galaxy' || input.scannerBand === 'interstellar' || input.hasInterstellarWave;
+}
+
+/** Диапазон мира (viewRange в единицах), который должна вмещать сцена. */
+export function computeSceneViewRange(input: SceneRangeInput): number {
+  const { scanner, widthDeg, maxDistance, maxWaveRadius } = input;
+  const baseRange360 = Math.max(1, scanner.baseRange360 || 1000);
+  const maxBeam = Math.max(baseRange360, scanner.maxBeamRange || 36000);
+  const nearRange = (scanner.nearPassiveRadius || 300) * 4;
+  if (isGalacticViewMode(input)) {
+    const beamRange = interstellarDisplayRange(scanner, widthDeg, maxDistance);
+    return Math.max(
+      1,
+      beamRange * VIEW_RANGE_MARGIN,
+      Math.max(0, maxWaveRadius) * VIEW_RANGE_MARGIN,
+      Math.max(0, maxDistance) * 1.05,
+      nearRange,
+    );
+  }
+  return Math.max(
+    baseRange360 * 4,
+    Math.min(
+      maxBeam,
+      Math.max(baseRange360 * 4, Math.max(0, maxDistance) * 1.15, nearRange),
+    ),
+  );
+}
+
+/** Максимальный зум, при котором луч/волна ещё целиком помещается в поле окна (0.46 * min(w,h)). */
+export function maxZoomForBeam(viewRange: number, beamRange: number): number {
+  if (!(viewRange > 0) || !(beamRange > 0)) return 1;
+  const limit = (BEAM_FIT_LIMIT_FACTOR * viewRange) / (VIEW_FIT_FACTOR * beamRange);
+  return clampZoom(Number.isFinite(limit) ? limit : 1);
+}
+
+/** Максимальный экранный радиус луча при заданных размерах окна и зуме. */
+export function beamScreenRadius(
+  beamRange: number,
+  viewRange: number,
+  width: number,
+  height: number,
+  zoom = 1,
+): number {
+  if (!(beamRange > 0) || !(viewRange > 0)) return 0;
+  const scale = (Math.min(width, height) * VIEW_FIT_FACTOR / viewRange) * zoom;
+  return beamRange * scale;
+}
+
+/** Сводные дистанции снимка: максимальный контакт/эхо и максимальный радиус активных волн. */
+export function sceneSnapshotDistances(
+  snapshot: PolarSnapshot | null,
+  nowMs: number,
+): { maxDistance: number; maxWaveRadius: number; hasInterstellarWave: boolean } {
+  if (!snapshot) return { maxDistance: 0, maxWaveRadius: 0, hasInterstellarWave: false };
+  let maxDistance = 0;
+  for (const contact of snapshot.contacts) maxDistance = Math.max(maxDistance, contact.distance);
+  for (const echo of snapshot.echoes) maxDistance = Math.max(maxDistance, echo.distance);
+  let maxWaveRadius = 0;
+  let hasInterstellarWave = false;
+  for (const wave of snapshot.waves) {
+    const current = computeWaveRadius(wave, nowMs);
+    const interstellar = wave.kind === 'interstellar_scan';
+    if (interstellar) hasInterstellarWave = true;
+    maxWaveRadius = Math.max(maxWaveRadius, current, interstellar ? wave.maxRadius : 0);
+  }
+  return { maxDistance, maxWaveRadius, hasInterstellarWave };
 }
 
 /** Экранная точка origin волны: своя — центр наблюдателя, чужая — её originBearingDeg/originDistance. */
