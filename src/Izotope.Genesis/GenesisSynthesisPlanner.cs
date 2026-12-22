@@ -53,7 +53,7 @@ public static class GenesisSynthesisPlanner
                     var plan = RecipeRegistry.PlanSynthesis(sub, entityRaw);
                     MergeInto(entropy, plan.PrecursorsToEntropy);
                     AllocateEntities(sub, plan.ProducedAmount, entityShares, mintToEntity);
-                    ExpandOneStep(sub, plan.ProducedAmount, toVault);
+                    RecipeStepMath.ExpandOneStep(sub, plan.ProducedAmount, toVault);
                 }
 
                 // toVault на этом шаге уже содержит спрос, пришедший от синтеза более глубоких веществ.
@@ -61,14 +61,14 @@ public static class GenesisSynthesisPlanner
                 if (inputNeed == UInt128.Zero)
                     continue;
 
-                // Спрос мог прийти не кратно партии рецепта (переопределённые рецепты).
-                // Округляем вверх до целой партии, иначе синтез потеряет остаток.
-                var aligned = AlignToBatch(sub, inputNeed);
+                // Спрос мог прийти не кратно партии рецепта (вложенные рецепты и переопределения).
+                // Округляем вверх до точной партии, иначе синтез потеряет остаток.
+                var aligned = RecipeStepMath.AlignUp(sub, inputNeed);
                 // В сейф идёт ровно спрос: излишек партии остаётся в свободном
                 // пространстве, иначе проверка сохранения (vault == mint) врёт.
 
                 mintToFreeSpace[sub] = mintToFreeSpace.GetValueOrDefault(sub, UInt128.Zero) + aligned;
-                ExpandOneStep(sub, aligned, toVault);
+                RecipeStepMath.ExpandOneStep(sub, aligned, toVault);
             }
         }
 
@@ -144,33 +144,6 @@ public static class GenesisSynthesisPlanner
             if (parts[i] > UInt128.Zero)
                 target.Add((list[i].EntityId, substance, parts[i]));
         }
-    }
-
-    private static UInt128 AlignToBatch(LedgerId compound, UInt128 amount)
-    {
-        var recipe = RecipeRegistry.GetRecipe(compound);
-        if (recipe == null || recipe.OutputAmount == UInt128.Zero)
-            return amount;
-
-        var remainder = amount % recipe.OutputAmount;
-        return remainder == UInt128.Zero
-            ? amount
-            : amount + (recipe.OutputAmount - remainder);
-    }
-
-    private static void ExpandOneStep(LedgerId compound, UInt128 amount, Dictionary<LedgerId, UInt128> target)
-    {
-        if (amount == UInt128.Zero)
-            return;
-        var recipe = RecipeRegistry.GetRecipe(compound)
-            ?? throw new InvalidOperationException($"Missing recipe for compound {compound.Value}");
-        if (amount % recipe.OutputAmount != UInt128.Zero)
-            throw new InvalidOperationException(
-                $"Compound {compound.Value} amount {amount} is not divisible by recipe output {recipe.OutputAmount}");
-
-        var batches = amount / recipe.OutputAmount;
-        foreach (var (sub, perUnit) in recipe.Inputs)
-            target[sub] = target.GetValueOrDefault(sub, UInt128.Zero) + batches * perUnit;
     }
 
     private static void MergeInto(Dictionary<LedgerId, UInt128> target, IReadOnlyDictionary<LedgerId, UInt128> source)

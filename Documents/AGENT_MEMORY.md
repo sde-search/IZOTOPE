@@ -3,6 +3,12 @@
 **Обновлено:** 2026-12-22. Ветка `feature/cursor-realtime-ui` (интегрированы `feature/cursor-npc`, `feature/cursor-planetary-orbits`, `feature/cursor-android-monitor`).
 **Назначение:** короткая карта, чтобы не перечитывать проект. Подробности — в `AGENTS.md`, `docs/`, открытых GitHub Issues. `Documents/plans/` — архив до 2026-12-20.
 
+## Genesis: точная партия рецепта (`[Исправлено 2026-12-22]`)
+
+- `RecipeRegistry.GetExactBatch` после сокращения на НОД может вернуть партию меньше `OutputAmount` (`204`: `25` при выходе `10`); `GenesisSynthesisPlanner` падал `Compound 204 amount ... is not divisible by recipe output 10` на планетах со случайным составом.
+- `Izotope.Core.Simulation.RecipeStepMath` (`AlignUp`, `ExpandOneStep`) выравнивает спрос по точной партии и раскладывает `amount = exactBatches × batchSize` на непосредственные входы `inputAmount × batchSize / OutputAmount × exactBatches`; сумма входов равна сумме выходов. `GenesisSynthesisPlanner` использует его в обоих местах.
+- Тесты: `tests/Izotope.Core.Tests/RecipeStepMathTests.cs` (3), `tests/Izotope.Server.Tests/GenesisPlannerExactBatchTests.cs` (1); ядро **322**, Server.Tests **649**, всего **971/971**.
+
 ## RT-13: RandomSubstance (качество по тирам), выбор чертежей категории и 8 звёзд + 3 планеты (`[Добавлено 2026-12-22]`, issue #113)
 
 - **Модель:** `RandomSubstanceSpec { rule: "choice"|"weighted", options: [{ ledgerId, weight }] }` в `BlueprintGraphNode.RandomSubstance`; `RandomSubstanceRules.Validate/Choose` (вес >0, 58 веществ, без дублей; choice — seed % count, weighted — по сумме весов); `BlueprintGraphRules.ResolveLedgerId(node, seed)`; `ledgerId` узла остаётся базовым. `randomMass` и `randomSubstance` независимы.
