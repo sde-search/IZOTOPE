@@ -104,11 +104,11 @@ export const api = {
     idempotencyKey: string,
   ) =>
     api.executeMechanic('tank', entityId, { direction, amount }, idempotencyKey),
-  course: (entityId: string, glyph: string, idempotencyKey: string) =>
-    request<{ message: string; glyph: string; speed: number }>('/api/glyphs/course', {
+  course: (entityId: string, glyph: string, idempotencyKey: string, targetEntityId?: string) =>
+    request<{ message: string; glyph: string; speed: number; targetEntityId?: string | null }>('/api/glyphs/course', {
       method: 'POST',
       idempotencyKey,
-      body: { entityId, glyph },
+      body: { entityId, glyph, ...(targetEntityId ? { targetEntityId } : {}) },
     }),
   heading: (entityId: string, headingDeg: number, hours: number, idempotencyKey: string) =>
     request<{ message: string; headingDeg: number; hours: number; speed: number }>(

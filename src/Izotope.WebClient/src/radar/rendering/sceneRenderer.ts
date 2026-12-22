@@ -10,10 +10,12 @@ import {
 } from '../radarMath';
 import { sceneCenter } from '../panMath';
 import { computeObserverSubUnitShift } from '../motionInterpolation';
+import { computeContactOrbitShift, orbitElapsedSecFromNow, type OrbitShift } from '../orbitInterpolation';
 import { drawStarField } from './starField';
 import { drawWaves } from './waveRenderer';
 import { drawContacts, drawContactVectors, drawEchoes, drawFlightVector, drawShip } from './worldObjects';
 import { drawAimBeam, drawCourseDrag, drawTacticalRings } from './overlays';
+import { drawOrbitArrows, drawOrbitRings } from './orbitRenderer';
 
 export interface SceneRenderInput {
   g: Graphics;
@@ -49,6 +51,8 @@ export function renderDeepSpaceScene(input: SceneRenderInput): {
   cy: number;
   zoom: number;
   motionShift: { dx: number; dy: number; totalSubUnits: number };
+  orbitElapsedSec: number;
+  orbitShifts: Map<string, OrbitShift>;
 } {
   const { g, width, height, snapshot, scanner } = input;
   const baseCx = width / 2;
@@ -61,6 +65,7 @@ export function renderDeepSpaceScene(input: SceneRenderInput): {
     return {
       scale: 1, pixelsPerUnit: 1, viewRange: 4000, cx, cy, zoom: input.zoom,
       motionShift: { dx: 0, dy: 0, totalSubUnits: 0 },
+      orbitElapsedSec: 0, orbitShifts: new Map(),
     };
   }
 
@@ -87,6 +92,29 @@ export function renderDeepSpaceScene(input: SceneRenderInput): {
   );
   const interstellar = input.scannerBand === 'interstellar';
   const ringColor = interstellar ? COLOR_INTERSTELLAR : 0xd89a3c;
+  const orbitElapsedSec = orbitElapsedSecFromNow(
+    Number.isFinite(serverSnapshotMs) ? serverSnapshotMs : input.now,
+    input.now,
+  );
+  const showOrbitGuides = input.scope !== 'galaxy';
+  const orbitShifts = new Map<string, OrbitShift>();
+  const snapshotSimSeconds = Number(snapshot.simSeconds);
+  if (showOrbitGuides && Number.isFinite(snapshotSimSeconds)) {
+    for (const contact of snapshot.contacts) {
+      if (!contact.orbit) continue;
+      const shift = computeContactOrbitShift(
+        contact, snapshot.contacts, snapshotSimSeconds, orbitElapsedSec,
+      );
+      if (shift.dx !== 0 || shift.dy !== 0) {
+        orbitShifts.set(contact.entityId ?? contact.glyph, shift);
+      }
+    }
+    drawOrbitRings(
+      g, snapshot, cx, cy, scale,
+      motionShift.dx * scale, motionShift.dy * scale,
+      width, height,
+    );
+  }
 
   drawWaves(g, snapshot.waves, cx, cy, scale, width, height, input.now);
   drawTacticalRings(g, cx, cy, scale, width, height);
@@ -108,8 +136,16 @@ export function renderDeepSpaceScene(input: SceneRenderInput): {
       shiftX: motionShift.dx,
       shiftY: motionShift.dy,
       observerId: snapshot.observer.entityId,
+      orbitShifts,
     },
   );
+  if (showOrbitGuides) {
+    drawOrbitArrows(
+      g, snapshot, cx, cy, scale,
+      motionShift.dx * scale, motionShift.dy * scale,
+      orbitElapsedSec, width, height, orbitShifts,
+    );
+  }
   drawFlightVector(g, snapshot, cx, cy, scale, width, height);
   drawContactVectors(g, snapshot, cx, cy, scale, width, height);
   if (input.showAimBeam) {
@@ -119,6 +155,6 @@ export function renderDeepSpaceScene(input: SceneRenderInput): {
   drawShip(g, snapshot.observer, cx, cy);
   return {
     scale, pixelsPerUnit: scale, viewRange, cx, cy, zoom: input.zoom,
-    motionShift,
+    motionShift, orbitElapsedSec, orbitShifts,
   };
 }

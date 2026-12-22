@@ -11,6 +11,7 @@ import {
   worldToScreen,
 } from '../radar/radarMath';
 import { panByDrag, type PanOffset } from '../radar/panMath';
+import type { OrbitShift } from '../radar/orbitInterpolation';
 
 interface Options {
   wrapperRef: MutableRefObject<HTMLDivElement | null>;
@@ -19,6 +20,7 @@ interface Options {
     cx: number; cy: number; scale: number; width: number; height: number;
     viewRange: number; zoom?: number; pixelsPerUnit?: number;
     shiftScreenX?: number; shiftScreenY?: number;
+    orbitShifts?: Map<string, OrbitShift>;
   }>;
   pointerRef: MutableRefObject<{ nx: number; ny: number }>;
   aimRef: MutableRefObject<number>;
@@ -54,7 +56,7 @@ export function useRadarInteraction(options: Options) {
     if (!snap) return null;
     const {
       cx, cy, scale, zoom: viewportZoom,
-      shiftScreenX = 0, shiftScreenY = 0,
+      shiftScreenX = 0, shiftScreenY = 0, orbitShifts,
     } = viewportRef.current;
     const markerZoom = viewportZoom ?? 1;
     const candidates: Array<{ target: RadarTarget; dist: number; isContact: boolean }> = [];
@@ -82,6 +84,11 @@ export function useRadarInteraction(options: Options) {
         pos.x -= shiftScreenX;
         pos.y -= shiftScreenY;
       }
+      const orbitShift = orbitShifts?.get(contact.entityId ?? contact.glyph);
+      if (orbitShift) {
+        pos.x += orbitShift.dx * scale;
+        pos.y += orbitShift.dy * scale;
+      }
       const d = Math.hypot(pos.x - x, pos.y - y);
       const radius = Math.max(14, contactMarkerHitRadius(contact, markerZoom));
       if (d <= radius) {
@@ -101,6 +108,7 @@ export function useRadarInteraction(options: Options) {
             headingDeg: contact.headingDeg ?? null,
             targetGlyph: contact.targetGlyph ?? null,
             speed: contact.speed ?? null,
+            orbit: contact.orbit ?? null,
           },
         });
       }

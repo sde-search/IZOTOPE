@@ -204,6 +204,14 @@ export interface RadarContactMountedModule {
   mechanics: string[];
 }
 
+export interface OrbitInfo {
+  starEntityId: string;
+  radius: number;
+  periodHours: number;
+  phasePermille: number;
+  epochTurn: number;
+}
+
 export interface PolarObserver {
   entityId: string;
   displayName?: string | null;
@@ -213,6 +221,8 @@ export interface PolarObserver {
   isDrifting?: boolean;
   courseMode: string;
   targetGlyph?: string | null;
+  targetEntityId?: string | null;
+  targetName?: string | null;
   headingDeg?: number | null;
   speed: number;
   maxSpeed: number;
@@ -247,6 +257,7 @@ export interface PolarContact {
   headingDeg?: number | null;
   targetGlyph?: string | null;
   speed?: number | null;
+  orbit?: OrbitInfo | null;
 }
 
 export interface PolarInterstellarScanner {
@@ -353,6 +364,7 @@ export interface RadarDiscoveryItem {
   compositionSource: string;
   systemEntityId?: string | null;
   systemName?: string | null;
+  orbit?: OrbitInfo | null;
 }
 
 export interface RadarDiscoveriesResponse {
@@ -384,6 +396,7 @@ export interface RadarContactDetails {
   mountedOnName?: string | null;
   mountedModules?: RadarContactMountedModule[] | null;
   container?: PublicContainerInfo | null;
+  orbit?: OrbitInfo | null;
 }
 
 export interface PolarWave {
@@ -423,6 +436,7 @@ export interface PolarEcho {
 export interface PolarSnapshot {
   serverUtc: string;
   currentTurn: number;
+  simSeconds?: number;
   nextTickUtc?: string | null;
   tickIntervalSeconds: number;
   observer: PolarObserver;

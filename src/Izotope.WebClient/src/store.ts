@@ -262,7 +262,7 @@ export interface AppState {
   executeCommand: <T>(label: string, fn: (key: string) => Promise<T>, rollback?: () => void) => Promise<T | null>;
   setAntennaMode: (entityId: string, mode: string) => Promise<void>;
   pumpTank: (entityId: string, direction: 'to_tank' | 'to_cargo', amount: string) => Promise<void>;
-  setCourse: (glyph: string, entityId?: string) => Promise<void>;
+  setCourse: (glyph: string, entityId?: string, targetEntityId?: string) => Promise<void>;
   setHeading: (headingDeg: number, hours: number, entityId?: string) => Promise<void>;
   stopCourse: (entityId?: string) => Promise<StopNavigationResponse | null>;
   mountModule: (shipEntityId: string, moduleEntityId: string) => Promise<boolean>;
@@ -969,11 +969,11 @@ export const useAppStore = create<AppState>()((set, get) => {
       );
     },
 
-    setCourse: async (glyph, entityId) => {
+    setCourse: async (glyph, entityId, targetEntityId) => {
       const id = entityId ?? get().selectedEntityId;
       if (!id) return;
       await runCommand('Курс по глифу', async (key) => {
-        const result = await api.course(id, glyph, key);
+        const result = await api.course(id, glyph, key, targetEntityId);
         set({ highlightGlyph: glyph, glyphDraft: glyph });
         pushLive('course', `Курс проложен к ${glyph}`);
         triggerOsc('ui');
@@ -1498,6 +1498,12 @@ export const useAppStore = create<AppState>()((set, get) => {
           if (glyph) set({ highlightGlyph: glyph });
           pushLive('comms', `Эфир ${glyph}: «${message}»`);
           triggerOsc('comms', 1);
+          break;
+        }
+        case 'world.orbits.updated': {
+          // Тихий фоновый сдвиг орбит: обновляем радар и (если открыт) атлас без строк в ЭФИР.
+          void get().refreshRadar();
+          if (get().windows.atlas.open) void get().refreshDiscoveries();
           break;
         }
         default:

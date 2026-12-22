@@ -3,6 +3,7 @@ import type { FuelState, PolarObserver } from '../api/types';
 import type { RadarTarget } from '../radar/radarTypes';
 import { computeEtaSeconds, formatEta } from '../radar/shipStatusMath';
 import { formatBearingDistance, planFlightFuel } from '../radar/contactMath';
+import { formatOrbitSummary } from '../radar/orbitInterpolation';
 import { formatUInt128 } from '../realtime/bigint';
 import { entityIconUrl } from '../api/icons';
 import { shortGlyph } from '../utils/glyphFormat';
@@ -94,7 +95,21 @@ export function RadarHoverCard({
     {
       id: 'geometry',
       title: 'ПЕЛЕНГ И ДИСТАНЦИЯ',
-      content: <div className="hover-card-geometry mono">{geometry}</div>,
+      content: (
+        <>
+          <div className="hover-card-geometry mono">{geometry}</div>
+          {target.orbit && (
+            <div className="hover-card-row hover-card-orbit-row">
+              <span>Орбита: {formatOrbitSummary(target.orbit)}</span>
+            </div>
+          )}
+          {observer?.targetEntityId && (
+            <div className="hover-card-row hover-card-follow-row">
+              <span>Сопровождение цели: {observer.targetName || observer.targetEntityId}</span>
+            </div>
+          )}
+        </>
+      ),
     },
   ];
 

@@ -3,6 +3,7 @@ import type { PolarEcho, PolarObserver, PolarSnapshot } from '../../api/types';
 import { echoAlpha, worldToScreen } from '../radarMath';
 import { flightVectorGeometry } from '../flightVectorMath';
 import { drawDashedLine } from '../dashedLine';
+import type { OrbitShift } from '../orbitInterpolation';
 import { COLOR_AMBER, COLOR_SONAR, contactMarkerHitRadius, drawContactMarker } from './contactMarkers';
 
 export const FIXATION_MS = 6000;
@@ -70,6 +71,7 @@ export function drawContacts(
   ringColor = COLOR_AMBER,
   view?: {
     width: number; height: number; shiftX?: number; shiftY?: number; observerId?: string;
+    orbitShifts?: Map<string, OrbitShift>;
   },
 ): void {
   for (const contact of contacts) {
@@ -79,6 +81,11 @@ export function drawContacts(
       if (!self) {
         pos.x -= (view.shiftX ?? 0) * scale;
         pos.y -= (view.shiftY ?? 0) * scale;
+      }
+      const orbitShift = view.orbitShifts?.get(contact.entityId ?? contact.glyph);
+      if (orbitShift) {
+        pos.x += orbitShift.dx * scale;
+        pos.y += orbitShift.dy * scale;
       }
       if (pos.x < -140 || pos.y < -140 || pos.x > view.width + 140 || pos.y > view.height + 140) continue;
     }

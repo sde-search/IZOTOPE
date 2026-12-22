@@ -18,6 +18,7 @@ import {
   planFlightFuel,
   prepareComposition,
 } from '../radar/contactMath';
+import { formatOrbitSummary } from '../radar/orbitInterpolation';
 import { useAppStore } from '../store';
 import { SubstanceName } from './SubstanceName';
 import { GlyphTag } from './GlyphTag';
@@ -28,7 +29,7 @@ interface Props {
   observer: PolarObserver | null;
   fuel: FuelState | null;
   busy?: boolean;
-  onCourse: (glyph: string) => void;
+  onCourse: (glyph: string, targetEntityId?: string) => void;
   onClose: () => void;
 }
 
@@ -234,7 +235,7 @@ export function RadarTargetCard({ target, observer, fuel, busy = false, onCourse
         <div className="target-identity-text">
           <b className="target-name">{name}</b>
           <div className="target-glyph-line">
-            <GlyphTag glyph={target.glyph} onSetCourse={isSelf ? undefined : onCourse} />
+            <GlyphTag glyph={target.glyph} onSetCourse={isSelf ? undefined : (glyph) => onCourse(glyph, target.entityId)} />
           </div>
         </div>
       </div>
@@ -424,6 +425,16 @@ export function RadarTargetCard({ target, observer, fuel, busy = false, onCourse
       <div className="target-meta">
         <div className="kv-row"><span>Тип</span><b>{kindLabel}</b></div>
         <div className="kv-row"><span>Статус</span><b>{contactSourceLabel(source)}</b></div>
+        {details?.orbit && (
+          <div className="kv-row target-orbit-row">
+            <span>Орбита: <b>{formatOrbitSummary(details.orbit)}</b></span>
+          </div>
+        )}
+        {observer?.targetEntityId && (
+          <div className="kv-row target-follow-row">
+            <span>Сопровождение цели: <b>{observer.targetName || observer.targetEntityId}</b></span>
+          </div>
+        )}
         {details && (
           <>
             <div className="kv-row">
@@ -600,7 +611,7 @@ export function RadarTargetCard({ target, observer, fuel, busy = false, onCourse
         <button
           className="btn primary full"
           disabled={busy}
-          onClick={() => onCourse(target.glyph)}
+          onClick={() => onCourse(target.glyph, target.entityId)}
         >ПРОЛОЖИТЬ КУРС</button>
       )}
     </div>

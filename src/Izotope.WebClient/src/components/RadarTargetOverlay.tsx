@@ -19,7 +19,7 @@ export function RadarTargetOverlay() {
         observer={observer}
         fuel={fuel}
         busy={busy}
-        onCourse={(glyph) => void setCourse(glyph)}
+        onCourse={(glyph, targetEntityId) => void setCourse(glyph, undefined, targetEntityId)}
         onClose={closeActiveTarget}
       />
     </div>

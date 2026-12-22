@@ -1,3 +1,5 @@
+import type { OrbitInfo } from '../api/types';
+
 export interface RadarTarget {
   kind: 'contact' | 'echo';
   echoId?: number;
@@ -17,6 +19,7 @@ export interface RadarTarget {
   headingDeg?: number | null;
   targetGlyph?: string | null;
   speed?: number | null;
+  orbit?: OrbitInfo | null;
 }
 
 export interface RadarHoverState {

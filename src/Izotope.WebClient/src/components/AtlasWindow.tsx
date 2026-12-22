@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { formatAtlasOrbit } from '../radar/orbitInterpolation';
 import { useAppStore } from '../store';
 import type { RadarDiscoveryItem } from '../api/types';
 import { entityIconUrl, substanceIconUrl } from '../api/icons';
@@ -265,6 +266,9 @@ export function AtlasWindow() {
                           <div className="atlas-object-meta">
                             <span className="atlas-type-badge">{typeLabel(item.kind)}</span>
                             <span className="atlas-system">{item.systemName ? `· ${item.systemName}` : '—'}</span>
+                            {item.orbit && (
+                              <span className="atlas-orbit">{formatAtlasOrbit(item.orbit)}</span>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -332,7 +336,7 @@ export function AtlasWindow() {
                           className="atlas-btn-go"
                           disabled={goDisabled}
                           title={goTitle}
-                          onClick={() => { if (!goDisabled) void setCourse(item.glyph); }}
+                          onClick={() => { if (!goDisabled) void setCourse(item.glyph, undefined, item.entityId); }}
                         >В ПУТЬ</button>
                         <button
                           type="button"

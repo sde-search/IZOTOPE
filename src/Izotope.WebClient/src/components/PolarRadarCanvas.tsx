@@ -19,6 +19,7 @@ import {
 import { computeScaleBar } from '../radar/scaleBar';
 import { signatureKindLabel } from '../radar/echoAlertMath';
 import { observerSpeedView } from '../radar/shipStatusMath';
+import type { OrbitShift } from '../radar/orbitInterpolation';
 import { renderDeepSpaceScene } from '../radar/rendering/sceneRenderer';
 import { flightVectorGeometry } from '../radar/flightVectorMath';
 import { useRadarScene } from '../hooks/useRadarScene';
@@ -69,6 +70,7 @@ export function PolarRadarCanvas({
   const viewportRef = useRef({
     cx: 0, cy: 0, scale: 1, pixelsPerUnit: 1, width: 0, height: 0, viewRange: 4000, zoom: 1,
     shiftScreenX: 0, shiftScreenY: 0,
+    orbitShifts: new Map<string, OrbitShift>(),
   });
   const snapshotRef = useRef<PolarSnapshot | null>(snapshot);
   const snapshotServerUtcRef = useRef<number | null>(snapshotServerUtcMs);
@@ -200,7 +202,7 @@ export function PolarRadarCanvas({
     viewportRef.current = {
       cx: result.cx, cy: result.cy, scale: result.scale, pixelsPerUnit: result.pixelsPerUnit,
       width, height, viewRange: result.viewRange, zoom: result.zoom,
-      shiftScreenX, shiftScreenY,
+      shiftScreenX, shiftScreenY, orbitShifts: result.orbitShifts,
     };
     const maxZoom = computeMaxZoomForScope(width, height, result.viewRange);
     maxZoomRef.current = maxZoom;
@@ -236,6 +238,11 @@ export function PolarRadarCanvas({
           if (!(contact.entityId && contact.entityId === snap.observer.entityId)) {
             pos.x -= shiftScreenX;
             pos.y -= shiftScreenY;
+          }
+          const orbitShift = result.orbitShifts.get(contact.entityId ?? contact.glyph);
+          if (orbitShift) {
+            pos.x += orbitShift.dx * result.scale;
+            pos.y += orbitShift.dy * result.scale;
           }
           if (pos.x < -40 || pos.y < -40 || pos.x > width + 40 || pos.y > height + 40) continue;
           const key = contact.entityId || contact.glyph || `c-${count}`;
@@ -330,6 +337,7 @@ export function PolarRadarCanvas({
         label: match.kind,
         source: match.source ?? prev.source,
         entityId: match.entityId ?? prev.entityId,
+        orbit: match.orbit ?? prev.orbit ?? null,
       });
       return;
     }
