@@ -79,7 +79,7 @@ internal static class RadarContactOwnBlocksBuilder
             string.Equals(PropertyRules.NormalizeKey(property.Reader), "cargo", StringComparison.Ordinal));
         var fuel = stats != null && fuelProfile != null && ledger != null
             && (!isModule || hasFuelProperty)
-            ? await BuildFuelAsync(target, inTransit, stats, fuelProfile, ledger, antennaRepo, ct)
+            ? await BuildFuelAsync(target, inTransit, x, y, stats, fuelProfile, ledger, antennaRepo, world, ct)
             : null;
         var cargo = stats != null && ledger != null && propertyStore != null
             && (!isModule || hasCargoProperty)
@@ -151,10 +151,13 @@ internal static class RadarContactOwnBlocksBuilder
     private static async Task<RadarContactFuelDto> BuildFuelAsync(
         WorldEntityRecord target,
         bool inTransit,
+        long x,
+        long y,
         EntityComputedStats stats,
         ShipFuelProfile fuelProfile,
         ILedgerService ledger,
         AntennaRepository? antennaRepo,
+        WorldRepository? world,
         CancellationToken ct)
     {
         var shipEid = new EntityId((ulong)target.Id);
@@ -182,9 +185,19 @@ internal static class RadarContactOwnBlocksBuilder
                 profile.TotalMass,
                 profile.CargoMass).FuelToBurn
             : UInt128.Zero;
-        var harvestPerHour = inTransit
-            ? UInt128.Zero
-            : FuelMath.ComputeIdleHarvest(settings, fill, tankCap, antennaMode);
+        var harvestPerHour = UInt128.Zero;
+        if (!inTransit && world != null)
+        {
+            var nearest = await world.FindNearestStarAsync(x, y, ct);
+            if (nearest.HasValue
+                && (settings.HarvestRadius <= 0
+                    || FuelMath.WithinHarvestRadius(settings, nearest.Value.DistanceSquared)))
+            {
+                var distanceSq = new UInt128(0, (ulong)Math.Max(0L, nearest.Value.DistanceSquared));
+                harvestPerHour = FuelMath.ComputeIdleHarvest(
+                    settings, fill, tankCap, antennaMode, distanceSq);
+            }
+        }
 
         return new RadarContactFuelDto
         {

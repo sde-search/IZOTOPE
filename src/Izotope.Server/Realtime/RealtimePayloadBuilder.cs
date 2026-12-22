@@ -56,9 +56,21 @@ public static class RealtimePayloadBuilder
                 settings, antennaMode, profile.Modifiers,
                 profile.Mass, profile.TotalMass, profile.CargoMass).FuelToBurn
             : UInt128.Zero;
-        var harvest = inTransit
-            ? UInt128.Zero
-            : FuelMath.ComputeIdleHarvest(settings, fill, tankCap, antennaMode);
+        var harvest = UInt128.Zero;
+        if (!inTransit)
+        {
+            var shipX = nav?.X ?? record?.X ?? 0;
+            var shipY = nav?.Y ?? record?.Y ?? 0;
+            var nearest = await world.FindNearestStarAsync(shipX, shipY, ct);
+            if (nearest.HasValue
+                && (settings.HarvestRadius <= 0
+                    || FuelMath.WithinHarvestRadius(settings, nearest.Value.DistanceSquared)))
+            {
+                var distanceSq = new UInt128(0, (ulong)Math.Max(0L, nearest.Value.DistanceSquared));
+                harvest = FuelMath.ComputeIdleHarvest(
+                    settings, fill, tankCap, antennaMode, distanceSq);
+            }
+        }
 
         return new FuelUpdatedPayload
         {

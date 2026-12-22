@@ -39,15 +39,15 @@ public sealed class FuelPhysicsTests
     }
 
     [Fact]
-    public void Idle_harvest_fills_tank_in_12_hours_in_silence_and_slowly_when_active()
+    public void Idle_harvest_fills_tank_five_times_faster_in_silence_and_slowly_when_active()
     {
         var cap = new UInt128(0, FuelPhysics.DefaultTankCapacity);
         var silent = FuelPhysics.ComputeIdleHarvest(UInt128.Zero, cap, "silence");
-        Assert.Equal(new UInt128(0, 840), silent);
-        Assert.True(silent * 12 >= cap);
+        Assert.Equal(new UInt128(0, 4_200), silent);
+        Assert.True(silent * 3 >= cap);
 
         var active = FuelPhysics.ComputeIdleHarvest(UInt128.Zero, cap, "transmit");
-        Assert.Equal(new UInt128(0, 100), active);
+        Assert.Equal(new UInt128(0, 500), active);
 
         // Не переполняет бак
         var nearFull = FuelPhysics.ComputeIdleHarvest(cap - 50, cap, "silence");

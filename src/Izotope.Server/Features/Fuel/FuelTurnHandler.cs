@@ -256,26 +256,20 @@ public sealed class FuelTurnHandler : IFlightFuelBurner, IIdleFuelHarvester, IRe
                 continue;
             var installed = InstalledProtium(record);
             var fill = FuelTankFill.Resolve(record?.State, balance.Value, installed, tankCap);
+            var nearest = await _worldRepo.FindNearestStarAsync(x, y, ct);
+            if (!nearest.HasValue) continue;
+            if (settings.HarvestRadius > 0
+                && !FuelMath.WithinHarvestRadius(settings, nearest.Value.DistanceSquared))
+                continue;
+            var starDistanceSq = new UInt128(0, (ulong)Math.Max(0L, nearest.Value.DistanceSquared));
             var harvestRem = accumulators.Get(shipId).HarvestRemainder;
-            var step = FuelMath.ComputeIdleHarvestDt(settings, fill, tankCap, mode, dtSeconds, harvestRem);
+            var step = FuelMath.ComputeIdleHarvestDt(
+                settings, fill, tankCap, mode, starDistanceSq, dtSeconds, harvestRem);
             accumulators.Update(shipId, s => s.HarvestRemainder = step.NewRemainder);
             if (step.WholeDelta == UInt128.Zero) continue;
 
             var harvest = step.WholeDelta;
-            long starId;
-            if (settings.HarvestRadius > 0)
-            {
-                var nearest = await _worldRepo.FindNearestStarAsync(x, y, ct);
-                if (!nearest.HasValue) continue;
-                if (!FuelMath.WithinHarvestRadius(settings, nearest.Value.DistanceSquared)) continue;
-                starId = nearest.Value.Id;
-            }
-            else
-            {
-                var found = await _worldRepo.FindNearestStarIdAsync(x, y, ct);
-                if (!found.HasValue) continue;
-                starId = found.Value;
-            }
+            var starId = nearest.Value.Id;
             var starEid = new EntityId((ulong)starId);
             var starCorona = await _ledger.GetBalanceAsync(AccountId.From(starEid, harvestLedger));
             var actual = starCorona.Value < harvest ? starCorona.Value : harvest;
@@ -328,25 +322,17 @@ public sealed class FuelTurnHandler : IFlightFuelBurner, IIdleFuelHarvester, IRe
             var installed = InstalledProtium(record);
             // Issue #19: сбор пишет в fill (включая установленную ячейку 101).
             var fill = FuelTankFill.Resolve(record?.State, balance.Value, installed, tankCap);
-            var harvest = FuelMath.ComputeIdleHarvest(settings, fill, tankCap, mode);
+            var nearest = await _worldRepo.FindNearestStarAsync(x, y, ct);
+            if (!nearest.HasValue) continue;
+            if (settings.HarvestRadius > 0
+                && !FuelMath.WithinHarvestRadius(settings, nearest.Value.DistanceSquared))
+                continue;
+            var starDistanceSq = new UInt128(0, (ulong)Math.Max(0L, nearest.Value.DistanceSquared));
+            var harvest = FuelMath.ComputeIdleHarvest(
+                settings, fill, tankCap, mode, starDistanceSq);
             if (harvest == UInt128.Zero) continue;
 
-            long starId;
-            if (settings.HarvestRadius > 0)
-            {
-                var nearest = await _worldRepo.FindNearestStarAsync(x, y, ct);
-                if (!nearest.HasValue
-                    || !FuelMath.WithinHarvestRadius(settings, nearest.Value.DistanceSquared))
-                    continue;
-                starId = nearest.Value.Id;
-            }
-            else
-            {
-                var found = await _worldRepo.FindNearestStarIdAsync(x, y, ct);
-                if (!found.HasValue) continue;
-                starId = found.Value;
-            }
-
+            var starId = nearest.Value.Id;
             var starEid = new EntityId((ulong)starId);
             var starCorona = await _ledger.GetBalanceAsync(AccountId.From(starEid, harvestLedger));
             var actual = starCorona.Value < harvest ? starCorona.Value : harvest;

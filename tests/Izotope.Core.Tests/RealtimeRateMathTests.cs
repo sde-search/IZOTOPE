@@ -108,14 +108,15 @@ public class RealtimeRateMathTests
     public void Fuel_idle_harvest_dt_3600_times_1s_equals_hourly_rate()
     {
         var settings = FuelSettings.Default;
+        var distance = new UInt128(0, 400_000_000);
         var hourly = FuelMath.ComputeIdleHarvest(
-            settings, UInt128.Zero, new UInt128(0, 1_000_000), "silence");
+            settings, UInt128.Zero, new UInt128(0, 1_000_000), "silence", distance);
         var remainder = 0L;
         var whole = UInt128.Zero;
         for (var i = 0; i < 3600; i++)
         {
             var step = FuelMath.ComputeIdleHarvestDt(
-                settings, whole, new UInt128(0, 1_000_000), "silence", 1, remainder);
+                settings, whole, new UInt128(0, 1_000_000), "silence", distance, 1, remainder);
             whole += step.WholeDelta;
             remainder = step.NewRemainder;
         }

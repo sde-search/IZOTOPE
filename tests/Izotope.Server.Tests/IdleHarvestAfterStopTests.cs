@@ -110,25 +110,25 @@ public class IdleHarvestAfterStopTests
                 await phase.ExecuteAsync(ctx, CancellationToken.None);
             }
 
-            // 840/ч за 1 с × 10 тиков: 8400 / 3600 = 2 кванта, остаток 1200.
-            Assert.Equal(1200, accumulators.Get(10).HarvestRemainder);
+            // 4200/ч (×5) за 1 с × 10 тиков: 42000 / 3600 = 11 квантов, остаток 2400.
+            Assert.Equal(2400, accumulators.Get(10).HarvestRemainder);
             var afterHarvest = await world.GetEntityWithSlotsAsync(10);
             Assert.True(FuelTankFill.TryReadState(afterHarvest!.State, out var fill, out var version));
-            Assert.Equal(new UInt128(0, 52), fill);
+            Assert.Equal(new UInt128(0, 61), fill);
             Assert.Equal(FuelTankFill.CurrentVersion, version);
             Assert.Equal(
-                new QuantumMass((UInt128)52),
+                new QuantumMass((UInt128)61),
                 await ledger.GetBalanceAsync(AccountId.From(shipEid, SubstanceLedgers.Protium)));
             Assert.Equal(
-                new QuantumMass((UInt128)998),
+                new QuantumMass((UInt128)989),
                 await ledger.GetBalanceAsync(AccountId.From(starEid, SubstanceLedgers.CoronaPlasma)));
 
             var harvestEvents = realtime.Drain();
-            Assert.Equal(2, harvestEvents.Count);
+            Assert.Equal(10, harvestEvents.Count);
             Assert.All(harvestEvents, item => Assert.Equal(RealtimeEventTypes.FuelUpdated, item.Type));
             var lastFuel = Assert.IsType<FuelUpdatedPayload>(harvestEvents[^1].Payload);
-            Assert.Equal("52", lastFuel.Fill);
-            Assert.Equal("840", lastFuel.HarvestPerHour);
+            Assert.Equal("61", lastFuel.Fill);
+            Assert.Equal("4200", lastFuel.HarvestPerHour);
             Assert.Equal("0", lastFuel.BurnPerHour);
             Assert.False(lastFuel.InTransit);
 
@@ -137,7 +137,7 @@ public class IdleHarvestAfterStopTests
                 Assert.Equal(debits, credits);
 
             // Корабль в movingShipIds — фаза 200 его пропускает, остаток и балансы не меняются.
-            const long remainderBefore = 1200;
+            const long remainderBefore = 2400;
             for (var i = 1; i <= 3; i++)
             {
                 var moving = new TurnTickContext(startTurn + 10 + i)
@@ -152,15 +152,78 @@ public class IdleHarvestAfterStopTests
 
             Assert.Equal(remainderBefore, accumulators.Get(10).HarvestRemainder);
             Assert.Equal(
-                new QuantumMass((UInt128)52),
+                new QuantumMass((UInt128)61),
                 await ledger.GetBalanceAsync(AccountId.From(shipEid, SubstanceLedgers.Protium)));
             Assert.Equal(
-                new QuantumMass((UInt128)998),
+                new QuantumMass((UInt128)989),
                 await ledger.GetBalanceAsync(AccountId.From(starEid, SubstanceLedgers.CoronaPlasma)));
             Assert.Empty(realtime.Drain());
             var still = await world.GetEntityWithSlotsAsync(10);
             Assert.True(FuelTankFill.TryReadState(still!.State, out var stillFill, out _));
-            Assert.Equal(new UInt128(0, 52), stillFill);
+            Assert.Equal(new UInt128(0, 61), stillFill);
+        }
+        finally
+        {
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public async Task Idle_harvest_rate_depends_on_distance_to_star()
+    {
+        await using var test = await PostgresLedgerTestContext.TryCreateAsync();
+        if (test is null) return;
+
+        var path = TempPath();
+        try
+        {
+            var properties = new PropertyFileStore(path);
+            var tank = properties.Add("Бак", [SubstanceLedgers.Protium], "tank",
+                new Dictionary<string, string> { ["capacity"] = "50000" });
+            var world = new WorldRepository(test.ConnectionString);
+            await world.BulkInsertAsync(
+            [
+                Entity(10, EntityTemplates.PlayerShip, 20_000, 0, controller: 1001, slots: "{}",
+                    properties: [tank.Id], state: "{\"fuel.tank\":{\"v\":\"2\",\"fill\":\"0\"}}"),
+                Entity(11, EntityTemplates.PlayerShip, 40_000, 0, controller: 1002, slots: "{}",
+                    properties: [tank.Id], state: "{\"fuel.tank\":{\"v\":\"2\",\"fill\":\"0\"}}"),
+                Entity(20, EntityTemplates.Star, 0, 0, controller: null),
+            ]);
+            var ledger = test.Ledger;
+            var starEid = new EntityId(20);
+            await CreditAsync(ledger, starEid, SubstanceLedgers.CoronaPlasma, 100_000);
+            await ledger.CreateSystemAccountAsync(SystemEntityIds.SynthesisVault, SubstanceLedgers.CoronaPlasma);
+            await ledger.CreateSystemAccountAsync(SystemEntityIds.SynthesisMint, SubstanceLedgers.Protium);
+
+            var stats = new ShipStatsProvider(world, properties: properties, ledger: ledger);
+            var fuelProfile = new ShipFuelProfile(world, properties, ledger, null);
+            var handler = new FuelTurnHandler(
+                ledger: ledger, antennaRepo: null, worldRepo: world, eventsRepo: null,
+                shipStats: stats, fuelProfile: fuelProfile, notifications: null);
+
+            await handler.ProcessIdleHarvestAsync(new HashSet<long>(), 5, CancellationToken.None);
+
+            Assert.Equal(
+                new QuantumMass((UInt128)4_200),
+                await ledger.GetBalanceAsync(AccountId.From(new EntityId(10), SubstanceLedgers.Protium)));
+            Assert.Equal(
+                new QuantumMass((UInt128)1_050),
+                await ledger.GetBalanceAsync(AccountId.From(new EntityId(11), SubstanceLedgers.Protium)));
+            Assert.Equal(
+                new QuantumMass((UInt128)(100_000 - 5_250)),
+                await ledger.GetBalanceAsync(AccountId.From(starEid, SubstanceLedgers.CoronaPlasma)));
+
+            var near = await world.GetEntityWithSlotsAsync(10);
+            var far = await world.GetEntityWithSlotsAsync(11);
+            Assert.True(FuelTankFill.TryReadState(near!.State, out var nearFill, out _));
+            Assert.True(FuelTankFill.TryReadState(far!.State, out var farFill, out _));
+            Assert.Equal(new UInt128(0, 4_200), nearFill);
+            Assert.Equal(new UInt128(0, 1_050), farFill);
+
+            var sums = await test.QueryLedgerSumsAsync();
+            foreach (var (_, (debits, credits)) in sums)
+                Assert.Equal(debits, credits);
         }
         finally
         {

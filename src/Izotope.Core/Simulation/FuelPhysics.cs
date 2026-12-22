@@ -8,9 +8,11 @@ public static class FuelPhysics
 {
     public const ulong DefaultTankCapacity = 10_000;
     public const ulong BaseFlightBurnPerHour = 410;          // ~24 ч полёта на полном баке (9 840 квантов)
-    public const ulong IdleHarvestSilencePerHour = 840;      // 12 ч до полного начального бака 10 000
-    public const ulong IdleHarvestActiveAntennaPerHour = 100; // медленный сбор при приёме/передаче (для SOS)
+    public const ulong IdleHarvestSilencePerHour = 4_200;      // ×5 к базовым 840: полный бак 50 000 у звезды за ~12 ч
+    public const ulong IdleHarvestActiveAntennaPerHour = 500;  // ×5 к базовым 100: медленный сбор при активной антенне
     public const ulong BasePulseFuelCost = 100;
+    public const long HarvestFullRateDistance = 20_000;        // до 20 000 ед. от звезды множитель 1000‰
+    public const int HarvestMinFactorPermille = 50;             // минимум 50‰ (5%) в глубоком войде
 
     /// <summary>
     /// Одновременный приём + передача (radar-active) запрещён в полёте.

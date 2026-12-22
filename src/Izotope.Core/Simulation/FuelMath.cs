@@ -112,38 +112,69 @@ public static class FuelMath
             dtSeconds,
             burnRemainder);
 
-    /// <summary>Сбор за dtSeconds с накопителем остатка и ограничением свободного бака.</summary>
+    /// <summary>Базовая ставка сбора на стоянке (4200/ч silence, 500/ч активная антенна) до расстояния.</summary>
+    public static UInt128 IdleHarvestBasePerHour(FuelSettings settings, string antennaMode) =>
+        string.Equals(antennaMode, "silence", StringComparison.Ordinal)
+            ? new UInt128(0, settings.HarvestSilence)
+            : new UInt128(0, settings.HarvestActive);
+
+    /// <summary>
+    /// Множитель расстояния до ближайшей звезды в промилле: 1000‰ до 20 000 ед.,
+    /// далее обратный квадрат с минимумом 50‰ (глубокий войд).
+    /// </summary>
+    public static int HarvestDistanceFactorPermille(UInt128 distanceSquared)
+    {
+        var full = (ulong)FuelPhysics.HarvestFullRateDistance;
+        var fullSq = (UInt128)full * full;
+        if (distanceSquared <= fullSq)
+            return 1_000;
+
+        var scaled = fullSq * 1_000 / distanceSquared;
+        if (scaled < (UInt128)FuelPhysics.HarvestMinFactorPermille)
+            return FuelPhysics.HarvestMinFactorPermille;
+        return (int)scaled;
+    }
+
+    /// <summary>Эффективная ставка сбора в час с учётом расстояния до звезды.</summary>
+    public static UInt128 IdleHarvestRatePerHour(
+        FuelSettings settings,
+        string antennaMode,
+        UInt128 distanceSquared)
+    {
+        var baseRate = IdleHarvestBasePerHour(settings, antennaMode);
+        var factor = (UInt128)HarvestDistanceFactorPermille(distanceSquared);
+        return baseRate * factor / 1_000;
+    }
+
+    /// <summary>Сбор за dtSeconds с накопителем остатка, ограничением бака и расстоянием до звезды.</summary>
     public static AccumulatorStep ComputeIdleHarvestDt(
         FuelSettings settings,
         UInt128 currentFuel,
         UInt128 tankCapacity,
         string antennaMode,
+        UInt128 distanceSquared,
         long dtSeconds,
         long harvestRemainder)
     {
-        var rate = string.Equals(antennaMode, "silence", StringComparison.Ordinal)
-            ? new UInt128(0, settings.HarvestSilence)
-            : new UInt128(0, settings.HarvestActive);
+        var rate = IdleHarvestRatePerHour(settings, antennaMode, distanceSquared);
         var step = IntegerRateAccumulator.Advance(rate, dtSeconds, harvestRemainder);
         var free = currentFuel >= tankCapacity ? UInt128.Zero : tankCapacity - currentFuel;
         var whole = step.WholeDelta <= free ? step.WholeDelta : free;
         return new AccumulatorStep(whole, step.NewRemainder);
     }
 
-    /// <summary>Сколько топлива собирается за час стоянки с учётом потолка бака.</summary>
+    /// <summary>Сколько топлива собирается за час стоянки с учётом потолка бака и расстояния до звезды.</summary>
     public static UInt128 ComputeIdleHarvest(
         FuelSettings settings,
         UInt128 currentFuel,
         UInt128 tankCapacity,
-        string antennaMode)
+        string antennaMode,
+        UInt128 distanceSquared)
     {
         if (currentFuel >= tankCapacity)
             return UInt128.Zero;
 
-        var rate = string.Equals(antennaMode, "silence", StringComparison.Ordinal)
-            ? new UInt128(0, settings.HarvestSilence)
-            : new UInt128(0, settings.HarvestActive);
-
+        var rate = IdleHarvestRatePerHour(settings, antennaMode, distanceSquared);
         var freeSpace = tankCapacity - currentFuel;
         return rate <= freeSpace ? rate : freeSpace;
     }

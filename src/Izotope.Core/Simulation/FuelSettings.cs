@@ -142,8 +142,8 @@ public readonly record struct FuelSettings(
             Title = "Сбор в молчании",
             Kind = MechanicParameterKind.Number,
             Unit = "квант/ч",
-            DefaultValue = "840",
-            Description = "Сколько топлива собирается за час стоянки при выключенной антенне.",
+            DefaultValue = "4200",
+            Description = "Базовая скорость сбора за час стоянки в молчании у звезды (до 20 000 ед.); дальше падает по расстоянию.",
         },
         new()
         {
@@ -151,8 +151,8 @@ public readonly record struct FuelSettings(
             Title = "Сбор при антенне",
             Kind = MechanicParameterKind.Number,
             Unit = "квант/ч",
-            DefaultValue = "100",
-            Description = "Сколько топлива собирается за час стоянки при включённой антенне.",
+            DefaultValue = "500",
+            Description = "Базовая скорость сбора за час стоянки при активной антенне у звезды (до 20 000 ед.); дальше падает по расстоянию.",
         },
         new()
         {

@@ -47,7 +47,8 @@ public class RealtimeSimulationBenchmarkTests
         for (var i = 0; i < count; i++)
         {
             var harvest = FuelMath.ComputeIdleHarvestDt(
-                settings, UInt128.Zero, new UInt128(0, 50000), "silence", 1, 0);
+                settings, UInt128.Zero, new UInt128(0, 50000), "silence",
+                new UInt128(0, 400_000_000), 1, 0);
             _ = harvest.WholeDelta;
         }
 

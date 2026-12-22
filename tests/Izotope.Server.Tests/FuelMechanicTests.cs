@@ -121,18 +121,41 @@ public class FuelMechanicTests
     }
 
     [Fact]
-    public void Idle_harvest_is_capped_by_tank()
+    public void Idle_harvest_is_capped_by_tank_and_five_times_base()
+    {
+        var settings = FuelSettings.Default;
+        var near = new UInt128(0, 400_000_000); // 20 000 ед. -> 1000‰
+
+        Assert.Equal(new UInt128(0, 4_200),
+            FuelMath.ComputeIdleHarvest(settings, UInt128.Zero, new UInt128(0, 10_000), "silence", near));
+        Assert.Equal(new UInt128(0, 500),
+            FuelMath.ComputeIdleHarvest(settings, UInt128.Zero, new UInt128(0, 10_000), "receive", near));
+        Assert.Equal(new UInt128(0, 50),
+            FuelMath.ComputeIdleHarvest(settings, new UInt128(0, 9_950), new UInt128(0, 10_000), "silence", near));
+        Assert.Equal(UInt128.Zero,
+            FuelMath.ComputeIdleHarvest(settings, new UInt128(0, 10_000), new UInt128(0, 10_000), "silence", near));
+    }
+
+    [Fact]
+    public void Idle_harvest_depends_on_distance_to_star()
     {
         var settings = FuelSettings.Default;
 
-        Assert.Equal(new UInt128(0, 840),
-            FuelMath.ComputeIdleHarvest(settings, UInt128.Zero, new UInt128(0, 10_000), "silence"));
-        Assert.Equal(new UInt128(0, 100),
-            FuelMath.ComputeIdleHarvest(settings, UInt128.Zero, new UInt128(0, 10_000), "receive"));
-        Assert.Equal(new UInt128(0, 50),
-            FuelMath.ComputeIdleHarvest(settings, new UInt128(0, 9_950), new UInt128(0, 10_000), "silence"));
-        Assert.Equal(UInt128.Zero,
-            FuelMath.ComputeIdleHarvest(settings, new UInt128(0, 10_000), new UInt128(0, 10_000), "silence"));
+        Assert.Equal(1_000, FuelMath.HarvestDistanceFactorPermille(UInt128.Zero));
+        Assert.Equal(1_000, FuelMath.HarvestDistanceFactorPermille(new UInt128(0, 400_000_000)));
+        Assert.Equal(250, FuelMath.HarvestDistanceFactorPermille(new UInt128(0, 1_600_000_000)));
+        Assert.Equal(50, FuelMath.HarvestDistanceFactorPermille(new UInt128(0, 400_000_000_000_000)));
+
+        var near = FuelMath.ComputeIdleHarvest(
+            settings, UInt128.Zero, new UInt128(0, 50_000), "silence", new UInt128(0, 400_000_000));
+        var far = FuelMath.ComputeIdleHarvest(
+            settings, UInt128.Zero, new UInt128(0, 50_000), "silence", new UInt128(0, 1_600_000_000));
+        var voidFar = FuelMath.ComputeIdleHarvest(
+            settings, UInt128.Zero, new UInt128(0, 50_000), "silence", new UInt128(0, 400_000_000_000_000));
+        Assert.Equal(new UInt128(0, 4_200), near);
+        Assert.Equal(new UInt128(0, 1_050), far);
+        Assert.Equal(new UInt128(0, 210), voidFar);
+        Assert.True(near > far && far > voidFar);
     }
 
     [Fact]

@@ -84,9 +84,21 @@ public static class FuelEndpoint
                     profile.TotalMass,
                     profile.CargoMass).FuelToBurn
                 : UInt128.Zero;
-            var harvestPerHour = inTransit
-                ? UInt128.Zero
-                : FuelMath.ComputeIdleHarvest(settings, fill, tankCap, antennaMode);
+            var harvestPerHour = UInt128.Zero;
+            if (!inTransit)
+            {
+                var shipX = status?.X ?? shipRecord?.X ?? 0;
+                var shipY = status?.Y ?? shipRecord?.Y ?? 0;
+                var nearest = await world.FindNearestStarAsync(shipX, shipY, ct);
+                if (nearest.HasValue
+                    && (settings.HarvestRadius <= 0
+                        || FuelMath.WithinHarvestRadius(settings, nearest.Value.DistanceSquared)))
+                {
+                    var distanceSq = new UInt128(0, (ulong)Math.Max(0L, nearest.Value.DistanceSquared));
+                    harvestPerHour = FuelMath.ComputeIdleHarvest(
+                        settings, fill, tankCap, antennaMode, distanceSq);
+                }
+            }
 
             return Results.Ok(new
             {
