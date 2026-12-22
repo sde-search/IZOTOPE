@@ -75,6 +75,8 @@ export function drawContacts(
   },
 ): void {
   for (const contact of contacts) {
+    // Свой корабль-наблюдатель рисуется шевроном drawShip (центр), без дубля маркера контакта.
+    if (view?.observerId && contact.entityId === view.observerId) continue;
     const pos = worldToScreen(cx, cy, scale, contact.bearingDeg, contact.distance);
     if (view) {
       const self = Boolean(contact.entityId && contact.entityId === view.observerId);
@@ -237,6 +239,11 @@ export function drawContactVectors(
 }
 
 export function drawShip(g: Graphics, observer: PolarObserver, cx: number, cy: number): void {
+  if (observer.planetStatus === 'landed') {
+    // Посадочное кольцо: планета остаётся под шевроном, корабль без дубля маркера.
+    g.circle(cx, cy, 13).stroke({ width: 1.4, color: COLOR_SONAR, alpha: 0.85 });
+    g.circle(cx, cy, 18).stroke({ width: 1, color: COLOR_SONAR, alpha: 0.35 });
+  }
   g.circle(cx, cy, 8).fill({ color: COLOR_AMBER, alpha: 0.12 });
   const headingRad = observer.headingDeg != null && Number.isFinite(observer.headingDeg)
     ? (observer.headingDeg * Math.PI) / 180

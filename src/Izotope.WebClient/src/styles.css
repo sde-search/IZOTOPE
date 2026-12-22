@@ -2021,3 +2021,16 @@ input[type='range'] {
 .atlas-orbit { color: var(--text-dim); font-size: var(--fs-8-5); }
 .target-orbit-row span, .target-follow-row span { color: var(--text-muted); }
 .hover-card-orbit-row span, .hover-card-follow-row span { color: var(--text-muted); font-size: var(--fs-9); }
+.planet-status-badge { white-space: nowrap; }
+.ship-planet-btn { margin-top: 4px; }
+.target-planet-block {
+  border: 1px solid var(--border-dim);
+  background: var(--bg-panel);
+  padding: var(--pad-row);
+  margin-bottom: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.target-planet-block .ship-kv b { color: var(--sonar); }
+.fleet-planet-badge { white-space: nowrap; }

@@ -11,7 +11,7 @@ export function RadarTargetOverlay() {
   const closeActiveTarget = useAppStore((s) => s.closeActiveTarget);
   if (!target) return null;
   const busy = pending.some((item) =>
-    ['Курс по глифу', 'Курс по азимуту', 'Импульс сканера', 'Сообщение в эфир', 'Остановка корабля'].includes(item.label));
+    ['Курс по глифу', 'Курс в точку', 'Курс по азимуту', 'Импульс сканера', 'Сообщение в эфир', 'Остановка корабля', 'Посадка на планету', 'Взлёт с планеты'].includes(item.label));
   return (
     <div className="target-card-layer" aria-label="Карточка выбранной цели">
       <RadarTargetCard

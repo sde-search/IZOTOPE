@@ -443,3 +443,66 @@ describe('RadarTargetCard public container', () => {
     expect(onCourse).toHaveBeenCalledWith(FULL, '40001');
   });
 });
+describe('RadarTargetCard planet status and landing controls', () => {
+  it('shows orbit status and ПОСАДКА НА <name>, calling land for observer ship', async () => {
+    const before = useAppStore.getState();
+    const land = vi.fn().mockResolvedValue(null);
+    const takeoff = vi.fn().mockResolvedValue(null);
+    radarContactMock.mockResolvedValue(ownDetails);
+    useAppStore.setState({ land, takeoff, pending: [] });
+    const orbitObserver: PolarObserver = {
+      ...observer,
+      entityId: '33720',
+      planetStatus: 'orbit', planetId: '20', planetName: 'Луна-7',
+    };
+    await act(async () => {
+      root!.render(
+        <RadarTargetCard
+          target={target} observer={orbitObserver} fuel={null}
+          onCourse={() => undefined} onClose={() => undefined}
+        />,
+      );
+    });
+    await act(async () => { await Promise.resolve(); });
+    const block = container!.querySelector('.target-planet-block');
+    expect(block).not.toBeNull();
+    expect(block!.textContent).toContain('НА ОРБИТЕ · Луна-7');
+    const button = Array.from(block!.querySelectorAll<HTMLButtonElement>('button'))
+      .find((item) => item.textContent === 'ПОСАДКА НА Луна-7')!;
+    expect(button).toBeTruthy();
+    await act(async () => { button.click(); });
+    expect(land).toHaveBeenCalledWith('33720');
+    await act(async () => { useAppStore.setState(before); });
+  });
+
+  it('shows landed status and ВЗЛЁТ НА ОРБИТУ, calling takeoff', async () => {
+    const before = useAppStore.getState();
+    const land = vi.fn().mockResolvedValue(null);
+    const takeoff = vi.fn().mockResolvedValue(null);
+    radarContactMock.mockResolvedValue(ownDetails);
+    useAppStore.setState({ land, takeoff, pending: [] });
+    const landedObserver: PolarObserver = {
+      ...observer,
+      entityId: '33720',
+      planetStatus: 'landed', planetId: '20', planetName: 'Луна-7',
+    };
+    await act(async () => {
+      root!.render(
+        <RadarTargetCard
+          target={target} observer={landedObserver} fuel={null}
+          onCourse={() => undefined} onClose={() => undefined}
+        />,
+      );
+    });
+    await act(async () => { await Promise.resolve(); });
+    const block = container!.querySelector('.target-planet-block');
+    expect(block).not.toBeNull();
+    expect(block!.textContent).toContain('НА ПЛАНЕТЕ · Луна-7');
+    const button = Array.from(block!.querySelectorAll<HTMLButtonElement>('button'))
+      .find((item) => item.textContent === 'ВЗЛЁТ НА ОРБИТУ')!;
+    expect(button).toBeTruthy();
+    await act(async () => { button.click(); });
+    expect(takeoff).toHaveBeenCalledWith('33720');
+    await act(async () => { useAppStore.setState(before); });
+  });
+});

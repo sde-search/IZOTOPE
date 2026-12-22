@@ -109,6 +109,46 @@ describe('RadarObserverHud calm statuses', () => {
   });
 });
 
+describe('Planet landing status badges', () => {
+  it('shows НА ПЛАНЕТЕ / НА ОРБИТЕ in RadarObserverHud', async () => {
+    useAppStore.setState({ objects: [] });
+    await act(async () => {
+      root!.render(
+        <RadarObserverHud observer={{ ...idleObserver, planetStatus: 'landed', planetId: '20', planetName: 'Луна-7' }} />,
+      );
+    });
+    expect(container!.textContent).toContain('НА ПЛАНЕТЕ · Луна-7');
+    await act(async () => {
+      root!.render(
+        <RadarObserverHud observer={{ ...idleObserver, planetStatus: 'orbit', planetId: '20', planetName: 'Луна-7' }} />,
+      );
+    });
+    expect(container!.textContent).toContain('НА ОРБИТЕ · Луна-7');
+  });
+
+  it('shows planet status badge in FleetDock for owned objects and selected observer', async () => {
+    useAppStore.setState({
+      objects: [
+        object('33720', 'SHP-26XR', false, { planetStatus: 'orbit', planetId: '20', planetName: 'Луна-7' }),
+        object('34062', 'Буровой', false, { planetStatus: 'landed', planetId: '20', planetName: 'Луна-7' }),
+      ],
+      selectedEntityId: '34062',
+      radar: {
+        observer: {
+          ...idleObserver,
+          entityId: '34062',
+          planetStatus: 'landed', planetId: '20', planetName: 'Луна-7',
+        },
+      } as never,
+    });
+    await act(async () => { root!.render(<FleetDock />); });
+    await act(async () => { await Promise.resolve(); });
+    const items = Array.from(container!.querySelectorAll<HTMLElement>('.fleet-item'));
+    expect(items[0].textContent).toContain('НА ОРБИТЕ · Луна-7');
+    expect(items[1].textContent).toContain('НА ПЛАНЕТЕ · Луна-7');
+  });
+});
+
 describe('FleetDock mounted modules', () => {
   it('nests mounted module under ship and unmounts without changing selection', async () => {
     const before = useAppStore.getState();

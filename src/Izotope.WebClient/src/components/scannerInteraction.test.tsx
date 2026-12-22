@@ -809,3 +809,57 @@ describe('ScannerPanel cargo Protium 101 and active scan', () => {
     await act(async () => { useAppStore.setState(before); });
   });
 });
+describe('Planet landing hit-test priority', () => {
+  it('opens planet at ship center when landed, otherwise own ship', async () => {
+    probeTarget = null;
+    const shipsContact: PolarContact = {
+      entityId: '33720', glyph: 'g-self', bearingDeg: 0, distance: 0,
+      explored: true, kind: 'PlayerShip', source: 'own', name: 'SHP-26XR',
+    };
+    const planetContact: PolarContact = {
+      entityId: '40', glyph: 'g-planet', bearingDeg: 0, distance: 0,
+      explored: true, kind: 'RockyPlanet', source: 'charted', name: 'Луна-7',
+    };
+    const landedSnapshot: PolarSnapshot = {
+      ...snapshot,
+      observer: {
+        ...snapshot.observer,
+        planetStatus: 'landed', planetId: '40', planetName: 'Луна-7',
+      },
+      contacts: [shipsContact, planetContact],
+    };
+    await act(async () => {
+      root!.render(
+        <CourseProbe
+          scannerOpen={false}
+          snapshotValue={landedSnapshot}
+          onPointCourse={() => undefined}
+        />,
+      );
+    });
+    await act(async () => {
+      probeApi.onPointerDown(pointerEvent(100, 100, 0));
+      probeApi.onPointerUp(pointerEvent(100, 100, 0));
+    });
+    expect(probeTarget).toMatchObject({ kind: 'contact', entityId: '40', glyph: 'g-planet' });
+
+    const spaceSnapshot: PolarSnapshot = {
+      ...landedSnapshot,
+      observer: { ...snapshot.observer, planetStatus: 'space', planetId: null, planetName: null },
+    };
+    await act(async () => {
+      root!.render(
+        <CourseProbe
+          scannerOpen={false}
+          snapshotValue={spaceSnapshot}
+          onPointCourse={() => undefined}
+        />,
+      );
+    });
+    await act(async () => {
+      probeApi.onPointerDown(pointerEvent(100, 100, 0));
+      probeApi.onPointerUp(pointerEvent(100, 100, 0));
+    });
+    expect(probeTarget).toMatchObject({ kind: 'contact', entityId: '33720', glyph: 'g-self' });
+  });
+});

@@ -5,6 +5,7 @@ import {
   formatFlowLine,
   formatPerTick,
   formatShortDuration,
+  planetPositionLabel,
   shipBadges,
   timeToEmptySeconds,
   timeToFullSeconds,
@@ -30,6 +31,14 @@ describe('shipStatusMath', () => {
     expect(timeToEmptySeconds('1000', '0')).toBeNull();
     expect(timeToFullSeconds('1000', '200', '400')).toBe(7200n);
     expect(formatShortDuration(13320n)).toBe('3 ч 42 м');
+  });
+
+  it('formats planet landing/orbit position labels', () => {
+    expect(planetPositionLabel('landed', 'Луна-1')).toBe('НА ПЛАНЕТЕ · Луна-1');
+    expect(planetPositionLabel('orbit', 'Луна-1')).toBe('НА ОРБИТЕ · Луна-1');
+    expect(planetPositionLabel('landed', null)).toBe('НА ПЛАНЕТЕ');
+    expect(planetPositionLabel('space', 'Луна-1')).toBeNull();
+    expect(planetPositionLabel(undefined, null)).toBeNull();
   });
 
   it('derives active status badges including drift and idle', () => {

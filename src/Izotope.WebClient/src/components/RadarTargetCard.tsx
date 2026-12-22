@@ -10,6 +10,7 @@ import {
   formatEta,
   formatFlowLine,
   formatShortDuration,
+  planetPositionLabel,
   timeToEmptySeconds,
 } from '../radar/shipStatusMath';
 import {
@@ -56,6 +57,8 @@ export function RadarTargetCard({ target, observer, fuel, busy = false, onCourse
   const [reloadTick, setReloadTick] = useState(0);
   const timeOffsetMs = useAppStore((s) => s.timeOffsetMs);
   const stopCourse = useAppStore((s) => s.stopCourse);
+  const land = useAppStore((s) => s.land);
+  const takeoff = useAppStore((s) => s.takeoff);
   const objects = useAppStore((s) => s.objects);
   const mountModule = useAppStore((s) => s.mountModule);
   const unmountModule = useAppStore((s) => s.unmountModule);
@@ -156,6 +159,20 @@ export function RadarTargetCard({ target, observer, fuel, busy = false, onCourse
     target.entityId
     && (observer?.entityId === target.entityId || (!observer && target.source === 'own')),
   );
+  const planetBusy = pending.some(
+    (item) => item.label === 'Посадка на планету' || item.label === 'Взлёт с планеты',
+  );
+  const isObserverPlanet = Boolean(
+    observer?.planetId && target.entityId && observer.planetId === target.entityId,
+  );
+  const planetStatus = isSelf
+    ? observer?.planetStatus
+    : (targetObject?.planetStatus ?? (isObserverPlanet ? observer?.planetStatus : undefined));
+  const planetName = isSelf
+    ? observer?.planetName
+    : (targetObject?.planetName ?? (isObserverPlanet ? observer?.planetName : undefined));
+  const planetLabel = planetPositionLabel(planetStatus, planetName);
+  const planetActionEntityId = observer?.entityId ?? (isSelf ? target.entityId : undefined);
   const stopPropagation = (event: SyntheticEvent) => event.stopPropagation();
   const source = details?.source ?? target.source ?? (target.kind === 'echo' ? 'echo' : 'passive');
   const kindLabel = details?.kind ?? target.label;
@@ -398,6 +415,31 @@ export function RadarTargetCard({ target, observer, fuel, busy = false, onCourse
                 onClick={() => setStopConfirm(true)}
               >ОСТАНОВИТЬ КОРАБЛЬ</button>
             )
+          )}
+        </div>
+      )}
+
+      {planetLabel && (
+        <div className="target-planet-block">
+          <div className="ship-kv">
+            <span>Положение</span>
+            <b>{planetLabel}</b>
+          </div>
+          {!observer?.inTransit && planetActionEntityId && planetStatus === 'orbit' && (
+            <button
+              type="button"
+              className="btn small full target-planet-btn"
+              disabled={busy || planetBusy}
+              onClick={() => void land(planetActionEntityId)}
+            >ПОСАДКА НА {(planetName || '').trim() || 'ПЛАНЕТУ'}</button>
+          )}
+          {!observer?.inTransit && planetActionEntityId && planetStatus === 'landed' && (
+            <button
+              type="button"
+              className="btn small full target-planet-btn"
+              disabled={busy || planetBusy}
+              onClick={() => void takeoff(planetActionEntityId)}
+            >ВЗЛЁТ НА ОРБИТУ</button>
           )}
         </div>
       )}

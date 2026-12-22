@@ -4,6 +4,7 @@ import { parseBigInt } from '../realtime/bigint';
 import {
   computeEtaSeconds,
   formatFlowLine,
+  planetPositionLabel,
   shipBadges,
   timeToEmptySeconds,
   timeToFullSeconds,
@@ -70,14 +71,22 @@ export function ShipStatusPanel() {
   const aiProgram = Boolean(ai?.program);
   const aiRunning = Boolean(aiProgram && ai?.enabled && ai?.status !== 'paused');
 
-  const badges = useMemo(() => shipBadges({
-    inTransit,
-    fuelEmpty: inTransit && fuelEmpty,
-    miningActive,
-    craftActive,
-    constructionActive,
-    aiRunning,
-  }), [inTransit, fuelEmpty, miningActive, craftActive, constructionActive, aiRunning]);
+  const planetLabel = planetPositionLabel(
+    observer?.planetStatus ?? activeObject?.planetStatus,
+    observer?.planetName ?? activeObject?.planetName,
+  );
+  const badges = useMemo(() => {
+    const base = shipBadges({
+      inTransit,
+      fuelEmpty: inTransit && fuelEmpty,
+      miningActive,
+      craftActive,
+      constructionActive,
+      aiRunning,
+    });
+    if (!planetLabel) return base;
+    return [...base, { id: 'planet', label: planetLabel, tone: 'sonar' as const }];
+  }, [inTransit, fuelEmpty, miningActive, craftActive, constructionActive, aiRunning, planetLabel]);
 
   const serverNow = now + timeOffsetMs;
   const etaSeconds = useMemo(() => {

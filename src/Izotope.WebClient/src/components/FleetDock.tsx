@@ -5,6 +5,7 @@ import { MAX_MOUNTED_MODULES } from '../api/types';
 import { useAppStore } from '../store';
 import { entityIconUrl } from '../api/icons';
 import { GlyphTag } from './GlyphTag';
+import { planetPositionLabel } from '../radar/shipStatusMath';
 
 interface LiveBadges {
   transit?: boolean;
@@ -96,6 +97,9 @@ export function FleetDock() {
     const inTransit = selected
       ? Boolean(radar?.observer.inTransit ?? obj.inTransit)
       : Boolean(obj.inTransit ?? live.transit);
+    const planetStatus = selected && radar?.observer ? radar.observer.planetStatus : obj.planetStatus;
+    const planetName = selected && radar?.observer ? radar.observer.planetName : obj.planetName;
+    const planetLabel = planetPositionLabel(planetStatus, planetName);
     const isModule = obj.templateName === 'ShipModule';
     const mountedOnName = obj.parentEntityId
       ? obj.parentName || byId.get(obj.parentEntityId)?.name || obj.parentEntityId
@@ -130,6 +134,9 @@ export function FleetDock() {
         <div className="fleet-badges">
           {mountedOnName && <span className="mini-tag sonar">НА БОРТУ · {mountedOnName}</span>}
           {inTransit && <span className="mini-tag amber">В ПУТИ</span>}
+          {!inTransit && planetLabel && (
+            <span className="mini-tag sonar fleet-planet-badge">{planetLabel}</span>
+          )}
           {live.mining && <span className="mini-tag sonar">ДОБЫЧА</span>}
           {live.craft && <span className="mini-tag sonar">КРАФТ</span>}
           {live.construction && <span className="mini-tag amber">СТРОЙКА</span>}
@@ -137,7 +144,7 @@ export function FleetDock() {
           {(obj.mountedModules?.length ?? 0) > 0 && (
             <span className="mini-tag dim">МОДУЛИ {obj.mountedModules!.length}/{MAX_MOUNTED_MODULES}</span>
           )}
-          {!inTransit && !live.mining && !live.craft && !live.construction && !live.ai && !mountedOnName && (
+          {!inTransit && !planetLabel && !live.mining && !live.craft && !live.construction && !live.ai && !mountedOnName && (
             <span className="mini-tag dim">{obj.hasSpeed ? 'ГОТОВ' : 'СТАТИЧЕН'}</span>
           )}
         </div>

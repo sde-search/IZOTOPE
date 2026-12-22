@@ -132,3 +132,22 @@ describe('ShipStatusPanel active ship identity', () => {
     await act(async () => { useAppStore.setState(before); });
   });
 });
+describe('ShipStatusPanel planet badge', () => {
+  it('shows НА ОРБИТЕ in status badges when observer is in orbit', async () => {
+    useAppStore.setState({
+      radar: {
+        ...radar,
+        observer: {
+          ...radar.observer,
+          planetStatus: 'orbit', planetId: '20', planetName: 'Луна-7',
+        },
+      },
+    });
+    await act(async () => { root!.render(<ShipStatusPanel />); });
+    const badges = container!.querySelector('.ship-status-badges');
+    expect(badges?.textContent).toContain('НА ОРБИТЕ · Луна-7');
+    expect(container!.querySelector('.ship-planet-status')?.textContent).toContain('НА ОРБИТЕ · Луна-7');
+    expect(Array.from(container!.querySelectorAll<HTMLButtonElement>('button'))
+      .some((button) => button.textContent === 'ПОСАДКА НА Луна-7')).toBe(true);
+  });
+});

@@ -1,6 +1,6 @@
 import type { PolarObserver } from '../api/types';
 import { formatUInt128 } from '../realtime/bigint';
-import { observerSpeedView } from '../radar/shipStatusMath';
+import { observerSpeedView, planetPositionLabel } from '../radar/shipStatusMath';
 import { useAppStore } from '../store';
 import { GlyphTag } from './GlyphTag';
 
@@ -12,6 +12,7 @@ export function RadarObserverHud({ observer }: { observer: PolarObserver | null 
     ? ` · ${observer.headingDeg}°`
     : '';
   const object = objects.find((item) => item.id === observer.entityId) ?? null;
+  const planetLabel = planetPositionLabel(observer.planetStatus, observer.planetName);
   const drifting = Boolean(observer.isDrifting);
   const badgeText = drifting
     ? 'ДРЕЙФ'
@@ -29,6 +30,11 @@ export function RadarObserverHud({ observer }: { observer: PolarObserver | null 
       <span className={`badge ${badgeTone}`}>
         {badgeText}
       </span>
+      {planetLabel && (
+        <span className="badge sonar planet-status-badge" data-planet-status={observer.planetStatus}>
+          {planetLabel}
+        </span>
+      )}
       <span>
         {speed.current} {observer.speedUnit || 'ед./ч'}
         {!speed.inTransit && speed.max > 0 ? ` · макс. ${speed.max}` : ''}

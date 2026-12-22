@@ -12,7 +12,7 @@ export function RadarMapModule() {
   const setHeading = useAppStore((s) => s.setHeading);
   const setPointCourse = useAppStore((s) => s.setPointCourse);
   const busy = pending.some((item) =>
-    ['Курс по глифу', 'Курс в точку', 'Курс по азимуту', 'Импульс сканера', 'Сообщение в эфир'].includes(item.label));
+    ['Курс по глифу', 'Курс в точку', 'Курс по азимуту', 'Импульс сканера', 'Сообщение в эфир', 'Посадка на планету', 'Взлёт с планеты'].includes(item.label));
   const serverNow = () => Date.now() + timeOffsetMs;
 
   return (

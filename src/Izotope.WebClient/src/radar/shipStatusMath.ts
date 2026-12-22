@@ -140,3 +140,13 @@ export function observerSpeedView(
   const current = Number.isFinite(raw) ? Math.max(0, raw) : 0;
   return { inTransit, current, max };
 }
+/** Статус положения корабля у планеты: «НА ПЛАНЕТЕ · имя» / «НА ОРБИТЕ · имя» или null. */
+export function planetPositionLabel(
+  status: string | null | undefined,
+  name?: string | null,
+): string | null {
+  if (status !== 'landed' && status !== 'orbit') return null;
+  const label = status === 'landed' ? 'НА ПЛАНЕТЕ' : 'НА ОРБИТЕ';
+  const cleanName = name?.trim();
+  return cleanName ? `${label} · ${cleanName}` : label;
+}

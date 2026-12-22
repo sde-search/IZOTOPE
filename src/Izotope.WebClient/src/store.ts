@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { api } from './api/endpoints';
 import { AuthError, loginWithKey, resolveSession, setApiKey } from './api/client';
-import { ApiError, type AiProgram, type AntennaStatus, type CargoState, type EntityDetails, type FuelState, type OwnedObject, type PlayerMe, type PolarContact, type PolarEcho, type PolarSnapshot, type PolarWave, type PulseResponse, type RadarDiscoveryItem, type StopNavigationResponse, type DisintegrationStatus, type SubstanceRow, type TurnClock, type WorldOverview } from './api/types';
+import { ApiError, type AiProgram, type AntennaStatus, type CargoState, type EntityDetails, type FuelState, type OwnedObject, type PlayerMe, type PolarContact, type PolarEcho, type PolarSnapshot, type PolarWave, type PulseResponse, type RadarDiscoveryItem, type StopNavigationResponse, type PlanetActionResponse, type DisintegrationStatus, type SubstanceRow, type TurnClock, type WorldOverview } from './api/types';
 import { PendingTable, type PendingCommand } from './api/pending';
 import { generateIdempotencyKey } from './realtime/idempotency';
 import type { ConnectionStatus, RealtimeEnvelope, TickBundleEnvelope } from './realtime/signalr';
@@ -266,6 +266,8 @@ export interface AppState {
   setPointCourse: (bearingMillideg: number, distance: number, entityId?: string) => Promise<void>;
   setHeading: (headingDeg: number, hours: number, entityId?: string) => Promise<void>;
   stopCourse: (entityId?: string) => Promise<StopNavigationResponse | null>;
+  land: (entityId?: string) => Promise<PlanetActionResponse | null>;
+  takeoff: (entityId?: string) => Promise<PlanetActionResponse | null>;
   mountModule: (shipEntityId: string, moduleEntityId: string) => Promise<boolean>;
   unmountModule: (moduleEntityId: string) => Promise<boolean>;
   jettisonContainer: (
@@ -1022,6 +1024,46 @@ export const useAppStore = create<AppState>()((set, get) => {
         void get().refreshFuel();
         return result;
       });
+    },
+
+    land: async (entityId) => {
+      const id = entityId ?? get().selectedEntityId;
+      if (!id) return null;
+      const result = await runCommand('Посадка на планету', (key) => api.land(id, key));
+      if (result) {
+        pushLive(
+          'land',
+          `Корабль совершил посадку на планету «${result.planetName || result.planetId || '—'}»`,
+        );
+        triggerOsc('ui');
+        void get().refreshRadar();
+        void get().refreshObjects();
+        void get().refreshFuel();
+        void get().refreshCargo();
+        void get().refreshEntityDetails();
+        return result;
+      }
+      return null;
+    },
+
+    takeoff: async (entityId) => {
+      const id = entityId ?? get().selectedEntityId;
+      if (!id) return null;
+      const result = await runCommand('Взлёт с планеты', (key) => api.takeoff(id, key));
+      if (result) {
+        pushLive(
+          'takeoff',
+          `Корабль совершил взлёт с планеты «${result.planetName || result.planetId || '—'}» на орбиту`,
+        );
+        triggerOsc('ui');
+        void get().refreshRadar();
+        void get().refreshObjects();
+        void get().refreshFuel();
+        void get().refreshCargo();
+        void get().refreshEntityDetails();
+        return result;
+      }
+      return null;
     },
 
     stopCourse: async (entityId) => {

@@ -7,7 +7,7 @@ import {
   contactMarkerScale,
   drawContactMarker,
 } from './contactMarkers';
-import { drawContacts } from './worldObjects';
+import { drawContacts, drawShip } from './worldObjects';
 
 function contact(kind: string, extra: Partial<PolarContact> = {}): PolarContact {
   return {
@@ -143,5 +143,41 @@ describe('drawContacts', () => {
     // Кольцо выделения не меньше хитрaдиуса маркера.
     expect(Math.max(...low.circles)).toBeGreaterThanOrEqual(contactMarkerHitRadius(star, 1));
     expect(Math.max(...high.circles)).toBeGreaterThanOrEqual(contactMarkerHitRadius(star, 4));
+  });
+
+  it('skips observer own ship marker (chevron drawShip represents it)', () => {
+    const own = contact('PlayerShip', { entityId: '10', glyph: 'g-own', distance: 0 });
+    const planet = contact('RockyPlanet', { entityId: '20', glyph: 'g-planet', distance: 0 });
+    const test = mockGraphics();
+    drawContacts(test.g, [own], 100, 100, 1, null, null, 1, 0xffaa00, {
+      width: 400, height: 300, observerId: '10',
+    });
+    expect(test.circles).toHaveLength(0);
+    drawContacts(test.g, [own, planet], 100, 100, 1, null, null, 1, 0xffaa00, {
+      width: 400, height: 300, observerId: '10',
+    });
+    expect(test.circles.length).toBeGreaterThan(0);
+  });
+});
+
+describe('drawShip planet landing ring', () => {
+  const base = {
+    entityId: '10', currentGlyph: 'g', inTransit: false, courseMode: 'idle',
+    speed: 0, maxSpeed: 7, speedUnit: 'ед./ч', remainingDistance: '0',
+    antenna: { mode: 'receive', online: true, offlineUntilTurn: 0, listening: false, exposed: false },
+  } as const;
+
+  it('draws landing ring only when observer is landed on planet', () => {
+    const idle = mockGraphics();
+    drawShip(idle.g, base, 100, 100);
+    expect(idle.circles).not.toContain(13);
+    const landed = mockGraphics();
+    drawShip(landed.g, {
+      ...base,
+      planetStatus: 'landed', planetId: '20', planetName: 'Луна',
+    }, 100, 100);
+    expect(landed.circles).toContain(13);
+    expect(landed.circles).toContain(18);
+    expect(landed.strokes).toContain(1.4);
   });
 });

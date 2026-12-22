@@ -96,7 +96,7 @@ export function useRadarInteraction(options: Options) {
       shiftScreenX = 0, shiftScreenY = 0, orbitShifts,
     } = viewportRef.current;
     const markerZoom = viewportZoom ?? 1;
-    const candidates: Array<{ target: RadarTarget; dist: number; isContact: boolean }> = [];
+    const candidates: Array<{ target: RadarTarget; dist: number; isContact: boolean; priority: number }> = [];
     for (const echo of snap.echoes) {
       const pos = worldToScreen(cx, cy, scale, echo.bearingDeg, echo.distance);
       pos.x -= shiftScreenX;
@@ -106,6 +106,7 @@ export function useRadarInteraction(options: Options) {
         candidates.push({
           isContact: false,
           dist: d,
+          priority: 0,
           target: {
             kind: 'echo', echoId: echo.echoId, entityId: echo.entityId, glyph: echo.glyph,
             bearingDeg: echo.bearingDeg, distance: echo.distance, label: echo.signatureClass,
@@ -129,9 +130,16 @@ export function useRadarInteraction(options: Options) {
       const d = Math.hypot(pos.x - x, pos.y - y);
       const radius = Math.max(14, contactMarkerHitRadius(contact, markerZoom));
       if (d <= radius) {
+        const observerPlanet = Boolean(
+          snap.observer.planetStatus
+          && snap.observer.planetStatus !== 'space'
+          && snap.observer.planetId
+          && contact.entityId === snap.observer.planetId,
+        );
         candidates.push({
           isContact: true,
           dist: d,
+          priority: observerPlanet ? 2 : 1,
           target: {
             kind: 'contact', entityId: contact.entityId, glyph: contact.glyph,
             bearingDeg: contact.bearingDeg, distance: contact.distance, label: contact.kind,
@@ -151,9 +159,11 @@ export function useRadarInteraction(options: Options) {
       }
     }
     if (candidates.length === 0) return null;
-    // Строго ближайший к курсору; при равной дистанции — контакт (контейнер/модуль) важнее эха.
+    // Строго ближайший к курсору; при равной дистанции планета под кораблём важнее,
+    // затем контакт (контейнер/модуль) важнее эха.
     candidates.sort((a, b) => {
       if (a.dist !== b.dist) return a.dist - b.dist;
+      if (a.priority !== b.priority) return b.priority - a.priority;
       if (a.isContact !== b.isContact) return a.isContact ? -1 : 1;
       return 0;
     });

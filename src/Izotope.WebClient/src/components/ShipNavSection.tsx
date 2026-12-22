@@ -3,7 +3,7 @@ import type { PolarObserver } from '../api/types';
 import { MAX_MOUNTED_MODULES } from '../api/types';
 import { useAppStore } from '../store';
 import { formatUInt128 } from '../realtime/bigint';
-import { formatEta, observerSpeedView } from '../radar/shipStatusMath';
+import { formatEta, observerSpeedView, planetPositionLabel } from '../radar/shipStatusMath';
 import { GlyphTag } from './GlyphTag';
 import { StopShipConfirm } from './StopShipConfirm';
 
@@ -29,6 +29,8 @@ export function ShipNavSection({
   const entityId = useAppStore((s) => s.selectedEntityId);
   const fuel = useAppStore((s) => s.fuel);
   const stopCourse = useAppStore((s) => s.stopCourse);
+  const land = useAppStore((s) => s.land);
+  const takeoff = useAppStore((s) => s.takeoff);
   const objects = useAppStore((s) => s.objects);
   const mountModule = useAppStore((s) => s.mountModule);
   const unmountModule = useAppStore((s) => s.unmountModule);
@@ -100,6 +102,12 @@ export function ShipNavSection({
   const moduleBusy = pending.some(
     (item) => item.label === 'Монтаж модуля' || item.label === 'Демонтаж модуля',
   );
+  const planetBusy = pending.some(
+    (item) => item.label === 'Посадка на планету' || item.label === 'Взлёт с планеты',
+  );
+  const planetLabel = planetPositionLabel(observer?.planetStatus, observer?.planetName);
+  const planetName = observer?.planetName?.trim() || 'ПЛАНЕТУ';
+  const planetActionEntityId = observer?.entityId ?? entityId;
   const mountedOnName = activeObject?.parentEntityId
     ? activeObject.parentName
       || objects.find((item) => item.id === activeObject.parentEntityId)?.name
@@ -125,6 +133,12 @@ export function ShipNavSection({
           {observer?.currentGlyph ? <GlyphTag glyph={observer.currentGlyph} /> : '—'}
         </b>
       </div>
+      {planetLabel && (
+        <div className="ship-kv ship-planet-status">
+          <span>Положение</span>
+          <b>{planetLabel}</b>
+        </div>
+      )}
       <div className="ship-kv"><span>Цель / курс</span><b>{targetLabel}</b></div>
       <div className="ship-kv">
         <span>Скорость</span>
@@ -138,6 +152,22 @@ export function ShipNavSection({
         <span>ETA</span>
         <b>{inTransit || (observer?.remainingDistance && observer.remainingDistance !== '0') ? formatEta(etaSeconds) : formatEta(0n)}</b>
       </div>
+      {!inTransit && observer?.planetStatus === 'orbit' && planetActionEntityId && (
+        <button
+          type="button"
+          className="btn small ship-planet-btn full"
+          disabled={busy || planetBusy}
+          onClick={() => void land(planetActionEntityId)}
+        >ПОСАДКА НА {planetName}</button>
+      )}
+      {!inTransit && observer?.planetStatus === 'landed' && planetActionEntityId && (
+        <button
+          type="button"
+          className="btn small ship-planet-btn full"
+          disabled={busy || planetBusy}
+          onClick={() => void takeoff(planetActionEntityId)}
+        >ВЗЛЁТ НА ОРБИТУ</button>
+      )}
       {inTransit && (
         stopConfirm ? (
           <StopShipConfirm

@@ -1,7 +1,7 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { FuelState, SubstanceRow } from '../api/types';
+import type { FuelState, PolarObserver, SubstanceRow } from '../api/types';
 import { useAppStore } from '../store';
 import { ShipNavSection } from './ShipNavSection';
 
@@ -322,6 +322,67 @@ describe('ShipNavSection emergency stop', () => {
     const confirm = container!.querySelector('.stop-confirm');
     expect(confirm).not.toBeNull();
     expect(confirm!.textContent).toContain('Нет данных о топливе');
+    await act(async () => { useAppStore.setState(before); });
+  });
+});
+describe('ShipNavSection planet landing controls', () => {
+  const observerBase: PolarObserver = {
+    entityId: '33720',
+    currentGlyph: 'g-self',
+    inTransit: false,
+    courseMode: 'idle',
+    speed: 0,
+    maxSpeed: 7,
+    speedUnit: 'ед./ч',
+    remainingDistance: '0',
+    antenna: { mode: 'receive', online: true, offlineUntilTurn: 0, listening: true, exposed: false },
+  };
+
+  it('shows orbit status and ПОСАДКА НА <name> calling land', async () => {
+    const before = useAppStore.getState();
+    const land = vi.fn().mockResolvedValue(null);
+    const takeoff = vi.fn().mockResolvedValue(null);
+    useAppStore.setState({
+      selectedEntityId: '33720', glyphDraft: '', pending: [], land, takeoff,
+    });
+    await act(async () => {
+      root!.render(
+        <ShipNavSection
+          observer={{ ...observerBase, planetStatus: 'orbit', planetId: '20', planetName: 'Луна-7' }}
+          clockTurn={1} inTransit={false} etaSeconds={null} busy={false}
+        />,
+      );
+    });
+    expect(container!.textContent).toContain('НА ОРБИТЕ · Луна-7');
+    const button = buttonByText('ПОСАДКА НА Луна-7');
+    expect(button).toBeTruthy();
+    await act(async () => { button!.click(); });
+    expect(land).toHaveBeenCalledWith('33720');
+    expect(takeoff).not.toHaveBeenCalled();
+    await act(async () => { useAppStore.setState(before); });
+  });
+
+  it('shows landed status and ВЗЛЁТ НА ОРБИТУ calling takeoff', async () => {
+    const before = useAppStore.getState();
+    const land = vi.fn().mockResolvedValue(null);
+    const takeoff = vi.fn().mockResolvedValue(null);
+    useAppStore.setState({
+      selectedEntityId: '33720', glyphDraft: '', pending: [], land, takeoff,
+    });
+    await act(async () => {
+      root!.render(
+        <ShipNavSection
+          observer={{ ...observerBase, planetStatus: 'landed', planetId: '20', planetName: 'Луна-7' }}
+          clockTurn={1} inTransit={false} etaSeconds={null} busy={false}
+        />,
+      );
+    });
+    expect(container!.textContent).toContain('НА ПЛАНЕТЕ · Луна-7');
+    const button = buttonByText('ВЗЛЁТ НА ОРБИТУ');
+    expect(button).toBeTruthy();
+    await act(async () => { button!.click(); });
+    expect(takeoff).toHaveBeenCalledWith('33720');
+    expect(land).not.toHaveBeenCalled();
     await act(async () => { useAppStore.setState(before); });
   });
 });

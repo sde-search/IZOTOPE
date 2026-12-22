@@ -250,6 +250,13 @@ export interface PointCourseResponse {
   speed: number;
 }
 
+export interface PlanetActionResponse {
+  entityId: string;
+  planetStatus: string;
+  planetId?: string | null;
+  planetName?: string | null;
+}
+
 export interface PolarAntenna {
   mode: string;
   online: boolean;
