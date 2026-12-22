@@ -73,6 +73,14 @@ public sealed class FuelTankFillTests
     }
 
     [Fact]
+    public void Empty_installed_cell_puts_full_starting_protium_into_tank()
+    {
+        var fill = FuelTankFill.Resolve(null, balanceProtium: 50000, installedProtium: 0, tankCapacity: 50000);
+        Assert.Equal(new UInt128(0, 50000), fill);
+        Assert.Equal(UInt128.Zero, FuelTankFill.CargoProtium(50000, fill));
+    }
+
+    [Fact]
     public void Round_trip_json()
     {
         var written = new FuelTankFill(12345).ToJson();

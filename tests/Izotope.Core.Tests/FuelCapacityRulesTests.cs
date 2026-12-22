@@ -121,20 +121,17 @@ public class FuelCapacityRulesTests
     }
 
     [Fact]
-    public void Fuel_property_without_exact_fuel_cell_reports_error()
+    public void Fuel_property_without_exact_fuel_cell_is_allowed()
     {
         var materials = new Dictionary<LedgerId, UInt128>
         {
             [new LedgerId(206)] = new UInt128(0, 500_000),
         };
 
-        var errors = FuelCapacityRules.Validate(
+        Assert.Empty(FuelCapacityRules.Validate(
             materials,
             [Fuel(), Tank("50000")],
-            new UInt128(0, 1000));
-
-        var error = Assert.Single(errors);
-        Assert.Contains("В чертеже нет топлива:", error, StringComparison.Ordinal);
+            new UInt128(0, 1000)));
     }
 
     [Fact]

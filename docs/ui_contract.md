@@ -155,7 +155,9 @@ issue #112). Планеты и привязанные к ним постройк
 `tankCapacity`, `cargoProtium` (свободный 101 в трюме), `slag`, `burnPerHour`, `harvestPerHour`,
 LedgerId-поля, `massMode`, `mass`, `totalMass`, `cargoMass`, `modifiers`.
 Бак не равен всему балансу 101: счёт 101 один, `fill` + `cargoProtium` + установленные ячейки 101
-дают баланс. Перекачка — `POST /api/mechanics/tank/execute` (`direction`: `to_tank`/`to_cargo`,
+дают баланс. У нового стартового чертежа `bp_lab_n_193784f4` ячеек 101 нет, `installedCell101 = 0`,
+а стартовый `playerShip.cargo` даёт `101: 50000` — весь протий оказывается в баке и свободно
+перекачивается между баком и трюмом. Перекачка — `POST /api/mechanics/tank/execute` (`direction`: `to_tank`/`to_cargo`,
 `amount` > 0, Bearer + `Idempotency-Key`): только `SetStateEffect` на `fuel.tank`, без перевода
 леджера; на мостике поле количества и кнопки «В бак» / «В трюм».
 `GET /api/mechanics` отдаёт `unit` и `optionLabels` у параметров.
@@ -181,7 +183,8 @@ LedgerId-поля, `massMode`, `mass`, `totalMass`, `cargoMass`, `modifiers`.
 ёмкость бака; сумма 101 (ячейки + бак + трюм) не меняется.
 
 Согласование с чертежом: `FuelCapacityRules` требует, чтобы масса ячеек с `fuel.burn_substance`
-не превышала эффективную ёмкость (`tank.capacity` или корпус/дефолт). Проверка выполняется в
+не превышала эффективную ёмкость (`tank.capacity` или корпус/дефолт); пустое топливо в чертеже
+допустимо (стартовый бак может заливаться отдельно). Проверка выполняется в
 превью/сохранении чертежа (`/api/dev/blueprints/preview|PUT`) и в `Genesis` по итоговому
 масштабированному составу. Ошибка: «Топливо в чертеже: X, ёмкость бака: Y — уменьшите ячейку
 топлива или увеличьте capacity»; если ячейки с `burn_substance` нет — «В чертеже нет топлива».

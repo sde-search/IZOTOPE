@@ -28,12 +28,9 @@ public static class FuelCapacityRules
         var settings = FuelSettings.Resolve(properties, Randomizer.Default, seed);
         var fuelLedger = new LedgerId(settings.BurnSubstance);
         var fuelAmount = materials.GetValueOrDefault(fuelLedger, UInt128.Zero);
+        // Пустой бак допустим: чертёж не обязан содержать топливо, стартовый запас заливается в бак отдельно.
         if (fuelAmount == UInt128.Zero)
-        {
-            errors.Add(
-                $"В чертеже нет топлива: {SubstanceNames.GetName(fuelLedger)} (LedgerId {fuelLedger.Value}).");
             return errors;
-        }
 
         var tank = TankCapacity.Resolve(properties, hullTankCapacity, Randomizer.Default, seed);
         if (fuelAmount <= tank.Capacity)
