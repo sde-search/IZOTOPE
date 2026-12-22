@@ -29,13 +29,14 @@ export interface RadarHoverState {
 }
 
 export interface RadarDragState {
-  mode: 'course' | 'sector';
+  mode: 'point' | 'sector';
   startX: number;
   startY: number;
   x: number;
   y: number;
   bearingDeg: number;
-  hours: number;
+  bearingMillideg: number;
+  distance: number;
 }
 
 /** Легаси-режим переключателя (кнопки удалены в RT-10.2); хранится в store только для совместимости. */

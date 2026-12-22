@@ -5,8 +5,9 @@ import type { PolarSnapshot } from '../api/types';
 import type { RadarDragState, RadarHoverState, RadarTarget } from '../radar/radarTypes';
 import { contactMarkerHitRadius } from '../radar/rendering/contactMarkers';
 import {
+  MAX_POINT_COURSE_DISTANCE,
   bearingFromCenter,
-  hoursFromDrag,
+  bearingMillidegFromCenter,
   pointerToWorldDistance,
   worldToScreen,
 } from '../radar/radarMath';
@@ -33,22 +34,58 @@ interface Options {
   setDrag: Dispatch<SetStateAction<RadarDragState | null>>;
   setHover: Dispatch<SetStateAction<RadarHoverState | null>>;
   hoverRef: MutableRefObject<RadarHoverState | null>;
-  onHeading: (deg: number, hours: number) => void;
+  onPointCourse: (bearingMillideg: number, distance: number) => void;
   onAim?: (deg: number) => void;
 }
 
-/** Pointer-события глубокого космоса: курс (Shift+drag), прицел (при открытом сканере), выбор цели, hover-подпись. */
+const HINT_TIMEOUT_MS = 2800;
+
+/** Pointer-события глубокого космоса: Shift — точка курса, прицел, выбор цели, hover-подпись. */
 export function useRadarInteraction(options: Options) {
   const {
     wrapperRef, snapshotRef, viewportRef, pointerRef, aimRef, dragRef, panRef, onPan,
-    scannerOpen, busy, setTarget, setDrag, setHover, hoverRef, onHeading, onAim,
+    scannerOpen, busy, setTarget, setDrag, setHover, hoverRef, onPointCourse, onAim,
   } = options;
   const [panning, setPanning] = useState(false);
+  const [shiftHint, setShiftHint] = useState<string | null>(null);
   const panDragRef = useRef<{ startX: number; startY: number; startPan: PanOffset } | null>(null);
+  const pointerActiveRef = useRef(false);
+  const hintTimerRef = useRef<number | null>(null);
+
+  const showHint = (message: string) => {
+    setShiftHint(message);
+    if (hintTimerRef.current != null) window.clearTimeout(hintTimerRef.current);
+    hintTimerRef.current = window.setTimeout(() => {
+      setShiftHint(null);
+      hintTimerRef.current = null;
+    }, HINT_TIMEOUT_MS);
+  };
 
   const localPoint = (event: React.PointerEvent<HTMLDivElement>) => {
     const rect = wrapperRef.current!.getBoundingClientRect();
     return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+  };
+
+  const buildPointDrag = (
+    point: { x: number; y: number },
+    start: { x: number; y: number } = point,
+  ): RadarDragState => {
+    const { cx, cy, scale } = viewportRef.current;
+    const dx = point.x - cx;
+    const dy = point.y - cy;
+    const rawDistance = pointerToWorldDistance(dx, dy, scale);
+    const distance = Math.max(1, Math.min(MAX_POINT_COURSE_DISTANCE, Math.round(rawDistance)));
+    const bearingMillideg = bearingMillidegFromCenter(dx, dy);
+    return {
+      mode: 'point',
+      startX: start.x,
+      startY: start.y,
+      x: point.x,
+      y: point.y,
+      bearingDeg: bearingMillideg / 1000,
+      bearingMillideg,
+      distance,
+    };
   };
 
   const hitTest = (x: number, y: number): RadarTarget | null => {
@@ -155,32 +192,39 @@ export function useRadarInteraction(options: Options) {
     if (event.button !== 0) return;
     const point = localPoint(event);
     updatePointer(point);
-    const { cx, cy, scale } = viewportRef.current;
-    // Hit-test всегда раньше busy и Shift: простой клик (в том числе с Shift) по контакту/эху открывает цель.
-    const hit = hitTest(point.x, point.y);
-    if (hit) { setTarget(hit); return; }
-    if (busy) return;
-    const bearing = bearingFromCenter(point.x - cx, point.y - cy);
+    const { cx, cy } = viewportRef.current;
     if (event.shiftKey) {
-      event.currentTarget.setPointerCapture(event.pointerId);
+      // Shift приоритетнее hit-test контактов и прицела сканера: всегда точка курса.
+      if (busy) return;
       const snap = snapshotRef.current;
-      const speed = snap?.observer.maxSpeed ?? 0;
-      const distance = pointerToWorldDistance(point.x - cx, point.y - cy, scale);
-      const next: RadarDragState = {
-        mode: 'course', startX: point.x, startY: point.y, x: point.x, y: point.y,
-        bearingDeg: bearing, hours: hoursFromDrag(distance, speed),
-      };
+      if (!snap) return;
+      if (snap.observer.inTransit) {
+        showHint('Корабль в пути — смена курса недоступна');
+        return;
+      }
+      if (hoverRef.current) {
+        hoverRef.current = null;
+        setHover(null);
+      }
+      event.currentTarget.setPointerCapture(event.pointerId);
+      pointerActiveRef.current = true;
+      const next = buildPointDrag(point, point);
       dragRef.current = next;
       setDrag(next);
       return;
     }
+    const hit = hitTest(point.x, point.y);
+    if (hit) { setTarget(hit); return; }
+    if (busy) return;
+    const bearing = bearingFromCenter(point.x - cx, point.y - cy);
     if (!scannerOpen) return;
     event.currentTarget.setPointerCapture(event.pointerId);
+    pointerActiveRef.current = true;
     aimRef.current = bearing;
     onAim?.(bearing);
     dragRef.current = {
       mode: 'sector', startX: point.x, startY: point.y, x: point.x, y: point.y,
-      bearingDeg: bearing, hours: 0,
+      bearingDeg: bearing, bearingMillideg: bearing * 1000, distance: 0,
     };
   };
 
@@ -200,26 +244,48 @@ export function useRadarInteraction(options: Options) {
     }
     const point = localPoint(event);
     updatePointer(point);
-    const { cx, cy, scale } = viewportRef.current;
+    const { cx, cy } = viewportRef.current;
     const current = dragRef.current;
-    if (current) {
+    if (current && pointerActiveRef.current) {
       const bearing = bearingFromCenter(point.x - cx, point.y - cy);
       if (current.mode === 'sector') {
         aimRef.current = bearing;
         onAim?.(bearing);
-        dragRef.current = { ...current, x: point.x, y: point.y, bearingDeg: bearing };
+        dragRef.current = { ...current, x: point.x, y: point.y, bearingDeg: bearing, bearingMillideg: bearing * 1000 };
       } else {
-        const speed = snapshotRef.current?.observer.maxSpeed ?? 0;
-        const distance = pointerToWorldDistance(point.x - cx, point.y - cy, scale);
-        const next: RadarDragState = {
-          ...current, x: point.x, y: point.y, bearingDeg: bearing,
-          hours: hoursFromDrag(distance, speed),
-        };
+        const next = buildPointDrag(point, { x: current.startX, y: current.startY });
         dragRef.current = next;
         setDrag(next);
       }
       return;
     }
+    if (event.shiftKey) {
+      // Живой предпросмотр точки назначения при наведении с Shift (без клика).
+      if (busy) return;
+      const snap = snapshotRef.current;
+      if (!snap) return;
+      if (snap.observer.inTransit) {
+        if (shiftHint == null) showHint('Корабль в пути — смена курса недоступна');
+        if (dragRef.current?.mode === 'point') {
+          dragRef.current = null;
+          setDrag(null);
+        }
+        return;
+      }
+      if (hoverRef.current) {
+        hoverRef.current = null;
+        setHover(null);
+      }
+      const next = buildPointDrag(point, point);
+      dragRef.current = next;
+      setDrag(next);
+      return;
+    }
+    if (dragRef.current?.mode === 'point') {
+      dragRef.current = null;
+      setDrag(null);
+    }
+    if (current) return;
     const hit = hitTest(point.x, point.y);
     if (hit) {
       const previous = hoverRef.current;
@@ -242,9 +308,11 @@ export function useRadarInteraction(options: Options) {
       return;
     }
     const current = dragRef.current;
+    const wasActive = pointerActiveRef.current;
+    pointerActiveRef.current = false;
     dragRef.current = null;
     setDrag(null);
-    if (!current) return;
+    if (!current || current.mode === 'sector' && !wasActive) return;
     try {
       event.currentTarget.releasePointerCapture(event.pointerId);
     } catch {
@@ -260,20 +328,27 @@ export function useRadarInteraction(options: Options) {
       onAim?.(bearing);
       return;
     }
-    const moved = Math.hypot(point.x - current.startX, point.y - current.startY);
-    if (moved < 6) return;
+    if (!wasActive) return;
     const snap = snapshotRef.current;
-    if (!snap || !snap.observer.maxSpeed) {
-      setTarget(null);
+    if (!snap) return;
+    if (snap.observer.inTransit) {
+      showHint('Корабль в пути — смена курса недоступна');
       return;
     }
-    const distance = pointerToWorldDistance(point.x - cx, point.y - cy, scale);
-    onHeading(bearingFromCenter(point.x - cx, point.y - cy), hoursFromDrag(distance, snap.observer.maxSpeed));
+    if (busy) return;
+    const dx = point.x - cx;
+    const dy = point.y - cy;
+    const distance = Math.max(
+      1,
+      Math.min(MAX_POINT_COURSE_DISTANCE, Math.round(pointerToWorldDistance(dx, dy, scale))),
+    );
+    onPointCourse(bearingMillidegFromCenter(dx, dy), distance);
   };
 
   const onPointerCancel = (event: React.PointerEvent<HTMLDivElement>) => {
     panDragRef.current = null;
     setPanning(false);
+    pointerActiveRef.current = false;
     dragRef.current = null;
     setDrag(null);
     try {
@@ -285,11 +360,18 @@ export function useRadarInteraction(options: Options) {
 
   const onPointerLeave = () => {
     pointerRef.current = { nx: 0, ny: 0 };
+    if (!pointerActiveRef.current && dragRef.current?.mode === 'point') {
+      dragRef.current = null;
+      setDrag(null);
+    }
     if (hoverRef.current) {
       hoverRef.current = null;
       setHover(null);
     }
   };
 
-  return { onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onPointerLeave, panning };
+  return {
+    onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onPointerLeave, panning,
+    shiftHint,
+  };
 }

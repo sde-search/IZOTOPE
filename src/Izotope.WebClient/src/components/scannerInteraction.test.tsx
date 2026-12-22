@@ -91,14 +91,14 @@ let probePan = { x: 0, y: 0 };
 function CourseProbe({
   scannerOpen = false,
   busy = false,
-  onHeading,
+  onPointCourse,
   onAim,
   snapshotValue = snapshot,
   children,
 }: {
   scannerOpen?: boolean;
   busy?: boolean;
-  onHeading: (deg: number, hours: number) => void;
+  onPointCourse: (bearingMillideg: number, distance: number) => void;
   onAim?: (deg: number) => void;
   snapshotValue?: PolarSnapshot;
   children?: ReactNode;
@@ -132,14 +132,14 @@ function CourseProbe({
     wrapperRef, snapshotRef, viewportRef, pointerRef, aimRef, dragRef, panRef,
     onPan: (pan) => { panRef.current = pan; probePan = pan; },
     scannerOpen, busy, setTarget, setDrag, setHover, hoverRef,
-    onHeading, onAim,
+    onPointCourse, onAim,
   });
   return <div ref={wrapperRef} style={{ width: 200, height: 200 }}>{children}</div>;
 }
 
 describe('radar pointer interaction', () => {
-  it('opens target card on contact click regardless of scanner, ignores buttons/card, and requires Shift+drag for heading', async () => {
-    const headingCalls: Array<[number, number]> = [];
+  it('opens target card on contact click, ignores buttons/card, and Shift+click/drag sends point course', async () => {
+    const pointCalls: Array<[number, number]> = [];
     const aimCalls: number[] = [];
     const snapshotWithContact: PolarSnapshot = { ...snapshot, contacts: [contactAtZero] };
     probeDrag = null;
@@ -151,7 +151,7 @@ describe('radar pointer interaction', () => {
         <CourseProbe
           scannerOpen={false}
           snapshotValue={snapshotWithContact}
-          onHeading={(deg, hours) => headingCalls.push([deg, hours])}
+          onPointCourse={(bearingMillideg, distance) => pointCalls.push([bearingMillideg, distance])}
           onAim={(deg) => aimCalls.push(deg)}
         >
           <div className="radar-target-card">
@@ -171,7 +171,7 @@ describe('radar pointer interaction', () => {
         probeApi.onPointerUp(pointerEvent(160, 100, 0, element));
       });
     }
-    expect(headingCalls).toHaveLength(0);
+    expect(pointCalls).toHaveLength(0);
 
     // Клик по контакту (bearing 0, distance 50 → экран 150,100) открывает карточку цели.
     await act(async () => {
@@ -179,17 +179,18 @@ describe('radar pointer interaction', () => {
       probeApi.onPointerUp(pointerEvent(150, 100, 0));
     });
     expect(probeTarget).toMatchObject({ kind: 'contact', entityId: '33721', glyph: 'g-contact' });
-    expect(headingCalls).toHaveLength(0);
+    expect(pointCalls).toHaveLength(0);
     expect(aimCalls).toHaveLength(0);
 
-    // Hit-test раньше Shift: Shift+клик по контакту тоже открывает цель и не начинает курс.
+    // Shift обходит hit-test контактов: Shift+клик по контакту — точка курса, а не карточка цели.
     probeTarget = null;
     await act(async () => {
       probeApi.onPointerDown(pointerEvent(150, 100, 0, undefined, true));
       probeApi.onPointerUp(pointerEvent(150, 100, 0, undefined, true));
     });
-    expect(probeTarget).toMatchObject({ kind: 'contact', entityId: '33721' });
-    expect(headingCalls).toHaveLength(0);
+    expect(probeTarget).toBeNull();
+    expect(pointCalls).toHaveLength(1);
+    expect(pointCalls[0]).toEqual([0, 50]);
     expect(probeDrag).toBeNull();
 
     // Одиночный клик и drag без Shift при закрытом сканере — no-op.
@@ -199,40 +200,86 @@ describe('radar pointer interaction', () => {
       probeApi.onPointerDown(pointerEvent(120, 100, 0));
       probeApi.onPointerUp(pointerEvent(180, 100, 0));
     });
-    expect(headingCalls).toHaveLength(0);
+    expect(pointCalls).toHaveLength(0);
     expect(aimCalls).toHaveLength(0);
     expect(probeDrag).toBeNull();
 
-    // Shift+клик (<6px) ничего не шлёт.
+    // Shift+клик без движения тоже шлёт точку курса (блокировка moved<6 снята).
     await act(async () => {
       probeApi.onPointerDown(pointerEvent(120, 100, 0, undefined, true));
       probeApi.onPointerUp(pointerEvent(122, 102, 0, undefined, true));
     });
-    expect(headingCalls).toHaveLength(0);
+    expect(pointCalls).toHaveLength(2);
+    expect(pointCalls[1][0]).toBeGreaterThan(0);
+    expect(pointCalls[1][1]).toBe(22);
 
-    // Shift+drag (>6px): подпись drag обновляется, на отпускании уходит onHeading.
+    // Shift+drag: подпись drag обновляется, на отпускании уходит точка (азимут/дистанция).
     await act(async () => {
       probeApi.onPointerDown(pointerEvent(120, 100, 0, undefined, true));
       probeApi.onPointerMove(pointerEvent(150, 100, 0, undefined, true));
       probeApi.onPointerMove(pointerEvent(180, 100, 0, undefined, true));
     });
     const activeDrag = probeDrag as RadarDragState | null;
-    expect(activeDrag?.mode).toBe('course');
+    expect(activeDrag?.mode).toBe('point');
     expect(activeDrag?.bearingDeg).toBe(0);
-    expect(activeDrag?.hours).toBeGreaterThan(0);
-    expect(probeDragHistory.some((item) => item?.mode === 'course' && item.bearingDeg === 0)).toBe(true);
+    expect(activeDrag?.bearingMillideg).toBe(0);
+    expect(activeDrag?.distance).toBe(80);
+    expect(probeDragHistory.some((item) => item?.mode === 'point' && item.bearingDeg === 0)).toBe(true);
     await act(async () => {
       probeApi.onPointerUp(pointerEvent(180, 100, 0, undefined, true));
     });
-    expect(headingCalls).toHaveLength(1);
-    expect(headingCalls[0][0]).toBe(0);
-    expect(headingCalls[0][1]).toBeGreaterThan(0);
+    expect(pointCalls).toHaveLength(3);
+    expect(pointCalls[2]).toEqual([0, 80]);
     expect(probeDrag).toBeNull();
+  });
+
+  it('Shift+hover previews destination point and inTransit only shows hint without sending', async () => {
+    const pointCalls: Array<[number, number]> = [];
+    probeDrag = null;
+    probeDragHistory = [];
+    await act(async () => {
+      root!.render(
+        <CourseProbe
+          scannerOpen={false}
+          onPointCourse={(bearingMillideg, distance) => pointCalls.push([bearingMillideg, distance])}
+        />,
+      );
+    });
+    await act(async () => {
+      probeApi.onPointerMove(pointerEvent(150, 100, 0, undefined, true));
+    });
+    expect((probeDrag as RadarDragState | null)?.mode).toBe('point');
+    expect((probeDrag as RadarDragState | null)?.bearingMillideg).toBe(0);
+    expect((probeDrag as RadarDragState | null)?.distance).toBe(50);
+    await act(async () => {
+      probeApi.onPointerMove(pointerEvent(150, 100, 0));
+    });
+    expect(probeDrag).toBeNull();
+
+    const inTransitSnapshot: PolarSnapshot = {
+      ...snapshot,
+      observer: { ...snapshot.observer, inTransit: true, courseMode: 'target', targetGlyph: 'g-target' },
+    };
+    await act(async () => {
+      root!.render(
+        <CourseProbe
+          scannerOpen={false}
+          snapshotValue={inTransitSnapshot}
+          onPointCourse={(bearingMillideg, distance) => pointCalls.push([bearingMillideg, distance])}
+        />,
+      );
+    });
+    await act(async () => {
+      probeApi.onPointerDown(pointerEvent(150, 100, 0, undefined, true));
+      probeApi.onPointerUp(pointerEvent(150, 100, 0, undefined, true));
+    });
+    expect(pointCalls).toHaveLength(0);
+    expect(probeApi.shiftHint).toContain('в пути');
   });
 
   it('scannerOpen: drag on empty space only aims, never sends pulse/heading; right button pans camera', async () => {
     const aimCalls: number[] = [];
-    const headingCalls: Array<[number, number]> = [];
+    const pointCalls: Array<[number, number]> = [];
     const sendPulseCalls: unknown[] = [];
     probePan = { x: 0, y: 0 };
     const before = useAppStore.getState();
@@ -242,7 +289,7 @@ describe('radar pointer interaction', () => {
       root!.render(
         <CourseProbe
           scannerOpen
-          onHeading={(deg, hours) => headingCalls.push([deg, hours])}
+          onPointCourse={(bearingMillideg, distance) => pointCalls.push([bearingMillideg, distance])}
           onAim={(deg) => aimCalls.push(deg)}
         />,
       );
@@ -256,7 +303,7 @@ describe('radar pointer interaction', () => {
     expect(aimCalls).toContain(270);
     expect(aimCalls).toContain(0);
     expect(aimCalls).toContain(180);
-    expect(headingCalls).toHaveLength(0);
+    expect(pointCalls).toHaveLength(0);
     expect(sendPulseCalls).toHaveLength(0);
     expect(probeApi.panning).toBe(false);
 
@@ -266,7 +313,8 @@ describe('radar pointer interaction', () => {
       probeApi.onPointerDown(pointerEvent(120, 100, 0, undefined, true));
       probeApi.onPointerUp(pointerEvent(180, 100, 0, undefined, true));
     });
-    expect(headingCalls).toHaveLength(1);
+    expect(pointCalls).toHaveLength(1);
+    expect(pointCalls[0]).toEqual([0, 80]);
     expect(aimCalls).toHaveLength(aimCount);
     expect(sendPulseCalls).toHaveLength(0);
 
@@ -283,7 +331,7 @@ describe('radar pointer interaction', () => {
 
   it('contact click opens target even when busy, but busy blocks aim and Shift+drag course', async () => {
     const aimCalls: number[] = [];
-    const headingCalls: Array<[number, number]> = [];
+    const pointCalls: Array<[number, number]> = [];
     probeTarget = null;
     probeDrag = null;
     const snapshotWithContact: PolarSnapshot = { ...snapshot, contacts: [contactAtZero] };
@@ -293,7 +341,7 @@ describe('radar pointer interaction', () => {
           scannerOpen
           busy
           snapshotValue={snapshotWithContact}
-          onHeading={(deg, hours) => headingCalls.push([deg, hours])}
+          onPointCourse={(bearingMillideg, distance) => pointCalls.push([bearingMillideg, distance])}
           onAim={(deg) => aimCalls.push(deg)}
         />,
       );
@@ -303,7 +351,7 @@ describe('radar pointer interaction', () => {
       probeApi.onPointerUp(pointerEvent(150, 100, 0));
     });
     expect(probeTarget).toMatchObject({ kind: 'contact', glyph: 'g-contact' });
-    expect(headingCalls).toHaveLength(0);
+    expect(pointCalls).toHaveLength(0);
     expect(aimCalls).toHaveLength(0);
 
     // busy: aim-drag по пустому и Shift+drag не запускаются.
@@ -315,19 +363,19 @@ describe('radar pointer interaction', () => {
       probeApi.onPointerUp(pointerEvent(180, 100, 0, undefined, true));
     });
     expect(aimCalls).toHaveLength(0);
-    expect(headingCalls).toHaveLength(0);
+    expect(pointCalls).toHaveLength(0);
     expect(probeDrag).toBeNull();
   });
 
-  it('onPointerCancel resets course/aim drag and panning without calling onHeading or onAim', async () => {
+  it('onPointerCancel resets point/aim drag and panning without calling onPointCourse or onAim', async () => {
     const aimCalls: number[] = [];
-    const headingCalls: Array<[number, number]> = [];
+    const pointCalls: Array<[number, number]> = [];
     probeDrag = null;
     await act(async () => {
       root!.render(
         <CourseProbe
           scannerOpen
-          onHeading={(deg, hours) => headingCalls.push([deg, hours])}
+          onPointCourse={(bearingMillideg, distance) => pointCalls.push([bearingMillideg, distance])}
           onAim={(deg) => aimCalls.push(deg)}
         />,
       );
@@ -338,11 +386,11 @@ describe('radar pointer interaction', () => {
       probeApi.onPointerDown(pointerEvent(120, 100, 0, undefined, true));
       probeApi.onPointerMove(pointerEvent(180, 100, 0, undefined, true));
     });
-    expect((probeDrag as RadarDragState | null)?.mode).toBe('course');
+    expect((probeDrag as RadarDragState | null)?.mode).toBe('point');
     await act(async () => {
       probeApi.onPointerCancel(pointerEvent(180, 100, 0, undefined, true));
     });
-    expect(headingCalls).toHaveLength(0);
+    expect(pointCalls).toHaveLength(0);
     expect(probeDrag).toBeNull();
 
     // Отмена прицела: после pointerdown (aim уже зафиксирован) cancel не шлёт новый onAim.
@@ -355,7 +403,7 @@ describe('radar pointer interaction', () => {
       probeApi.onPointerCancel(pointerEvent(100, 0, 0));
     });
     expect(aimCalls).toHaveLength(aimAfterDown);
-    expect(headingCalls).toHaveLength(0);
+    expect(pointCalls).toHaveLength(0);
 
     // Отмена панорамирования сбрасывает panning.
     await act(async () => {
@@ -370,7 +418,7 @@ describe('radar pointer interaction', () => {
 
   it('contact click opens target also when scanner window is open and does not start aim', async () => {
     const aimCalls: number[] = [];
-    const headingCalls: Array<[number, number]> = [];
+    const pointCalls: Array<[number, number]> = [];
     probeTarget = null;
     const snapshotWithContact: PolarSnapshot = { ...snapshot, contacts: [contactAtZero] };
     await act(async () => {
@@ -378,7 +426,7 @@ describe('radar pointer interaction', () => {
         <CourseProbe
           scannerOpen
           snapshotValue={snapshotWithContact}
-          onHeading={(deg, hours) => headingCalls.push([deg, hours])}
+          onPointCourse={(bearingMillideg, distance) => pointCalls.push([bearingMillideg, distance])}
           onAim={(deg) => aimCalls.push(deg)}
         />,
       );
@@ -389,7 +437,7 @@ describe('radar pointer interaction', () => {
     });
     expect(probeTarget).toMatchObject({ kind: 'contact', glyph: 'g-contact' });
     expect(aimCalls).toHaveLength(0);
-    expect(headingCalls).toHaveLength(0);
+    expect(pointCalls).toHaveLength(0);
   });
 
   it('СКАНИРОВАТЬ button sends pulse only on explicit click with selected sector', async () => {

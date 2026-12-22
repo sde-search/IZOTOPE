@@ -263,6 +263,7 @@ export interface AppState {
   setAntennaMode: (entityId: string, mode: string) => Promise<void>;
   pumpTank: (entityId: string, direction: 'to_tank' | 'to_cargo', amount: string) => Promise<void>;
   setCourse: (glyph: string, entityId?: string, targetEntityId?: string) => Promise<void>;
+  setPointCourse: (bearingMillideg: number, distance: number, entityId?: string) => Promise<void>;
   setHeading: (headingDeg: number, hours: number, entityId?: string) => Promise<void>;
   stopCourse: (entityId?: string) => Promise<StopNavigationResponse | null>;
   mountModule: (shipEntityId: string, moduleEntityId: string) => Promise<boolean>;
@@ -836,16 +837,24 @@ export const useAppStore = create<AppState>()((set, get) => {
     setScannerMode: (mode) => set({ scannerMode: mode }),
     setScannerBand: (band) => {
       const next = band === 'interstellar' ? 'interstellar' : 'system';
-      const changed = get().scannerBand !== next;
-      set({ scannerBand: next, mapPan: ZERO_PAN, mapZoom: 1 });
-      if (changed && get().selectedEntityId) void get().refreshRadar();
+      const prev = get();
+      // МЕЖЗВЁЗДНЫЙ всегда включает галактический масштаб (без рассинхрона band/scope).
+      const nextScope = next === 'interstellar' ? 'galaxy' : prev.mapScope;
+      const changed = prev.scannerBand !== next || prev.mapScope !== nextScope;
+      set({ scannerBand: next, mapScope: nextScope, mapPan: ZERO_PAN, mapZoom: 1 });
+      if (changed && prev.selectedEntityId) void get().refreshRadar();
     },
     setMapScope: (scope) => {
       const next = scope === 'galaxy' ? 'galaxy' : 'system';
-      const changed = get().mapScope !== next;
+      const prev = get();
+      // СИСТЕМА несовместима с межзвёздным лучом: возвращаем системный сканер.
+      const nextBand = next === 'system' && prev.scannerBand === 'interstellar'
+        ? 'system'
+        : prev.scannerBand;
+      const changed = prev.mapScope !== next || prev.scannerBand !== nextBand;
       // Всегда сбрасываем камеру: после ГАЛАКТИКА/МЕЖЗВЁЗДНЫЙ зум и pan не должны залипать.
-      set({ mapScope: next, mapPan: ZERO_PAN, mapZoom: 1 });
-      if (changed && get().selectedEntityId) void get().refreshRadar();
+      set({ mapScope: next, scannerBand: nextBand, mapPan: ZERO_PAN, mapZoom: 1 });
+      if (changed && prev.selectedEntityId) void get().refreshRadar();
     },
     setScannerSectorWidth: (deg) => set({
       scannerSectorWidthDeg: Math.max(1, Math.min(360, Math.round(Number.isFinite(deg) ? deg : 45))),
@@ -976,6 +985,25 @@ export const useAppStore = create<AppState>()((set, get) => {
         const result = await api.course(id, glyph, key, targetEntityId);
         set({ highlightGlyph: glyph, glyphDraft: glyph });
         pushLive('course', `Курс проложен к ${glyph}`);
+        triggerOsc('ui');
+        void get().refreshRadar();
+        void get().refreshFuel();
+        return result;
+      });
+    },
+
+    setPointCourse: async (bearingMillideg, distance, entityId) => {
+      const id = entityId ?? get().selectedEntityId;
+      if (!id) return;
+      const safeBearing = ((Math.round(bearingMillideg) % 360_000) + 360_000) % 360_000;
+      const safeDistance = Math.max(1, Math.min(10_000_000, Math.round(distance)));
+      await runCommand('Курс в точку', async (key) => {
+        const result = await api.pointCourse(id, safeBearing, safeDistance, key);
+        set({ highlightGlyph: result.targetGlyph, glyphDraft: result.targetGlyph });
+        pushLive(
+          'course',
+          `Курс в точку ${result.targetGlyph}: ${safeBearing / 1000}° · ${safeDistance} ед.`,
+        );
         triggerOsc('ui');
         void get().refreshRadar();
         void get().refreshFuel();

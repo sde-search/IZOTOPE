@@ -1,7 +1,8 @@
 import type { Graphics } from 'pixi.js';
-import type { PolarObserver, PolarScanner } from '../../api/types';
+import type { PolarScanner } from '../../api/types';
 import type { RadarDragState } from '../radarTypes';
 import { computeTacticalRings } from '../scaleBar';
+import { clampSegmentToViewport } from '../flightVectorMath';
 import {
   COLOR_INTERSTELLAR,
   COLOR_INTERSTELLAR_ACCENT,
@@ -75,25 +76,68 @@ export function drawCourseDrag(
   cx: number,
   cy: number,
   scale: number,
-  observer: PolarObserver,
+  width = 0,
+  height = 0,
 ): void {
-  if (!drag || drag.mode !== 'course') return;
-  const speed = Math.max(0, observer.maxSpeed || 0);
-  const end = speed > 0
-    ? worldToScreen(cx, cy, scale, drag.bearingDeg, speed * drag.hours)
-    : { x: drag.x, y: drag.y };
-  const maxScreen = Math.hypot(cx, cy);
-  const length = Math.hypot(end.x - cx, end.y - cy);
-  const clamped = Math.max(0, Math.min(maxScreen, length));
-  const display = speed > 0 && length > clamped
-    ? {
-        x: cx + Math.cos((drag.bearingDeg * Math.PI) / 180) * clamped,
-        y: cy + Math.sin((drag.bearingDeg * Math.PI) / 180) * clamped,
-      }
-    : end;
-  g.moveTo(cx, cy).lineTo(display.x, display.y).stroke({ width: 1.8, color: COLOR_AMBER, alpha: 0.9 });
-  g.circle(display.x, display.y, 7).fill({ color: COLOR_AMBER, alpha: 0.22 });
-  g.circle(display.x, display.y, 7).stroke({ width: 1.8, color: COLOR_AMBER, alpha: 0.95 });
+  if (!drag || drag.mode !== 'point') return;
+  const from = { x: cx, y: cy };
+  const to = worldToScreen(cx, cy, scale, drag.bearingDeg, drag.distance);
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const rawLength = Math.hypot(dx, dy);
+  if (!(rawLength > 1e-6)) return;
+  const dirX = dx / rawLength;
+  const dirY = dy / rawLength;
+  const clipped = width > 0 && height > 0
+    ? clampSegmentToViewport(from, to, width, height)
+    : { end: to, clipped: false };
+  const segments = buildPointDash(from, clipped.end);
+  for (const segment of segments) {
+    g.moveTo(segment.x1, segment.y1).lineTo(segment.x2, segment.y2);
+  }
+  g.stroke({ width: 1.4, color: COLOR_AMBER, alpha: 0.9 });
+  if (clipped.clipped) {
+    const angle = Math.atan2(dirY, dirX);
+    const len = 9;
+    g.moveTo(clipped.end.x + Math.cos(angle + 2.55) * len, clipped.end.y + Math.sin(angle + 2.55) * len)
+      .lineTo(clipped.end.x, clipped.end.y)
+      .lineTo(clipped.end.x + Math.cos(angle - 2.55) * len, clipped.end.y + Math.sin(angle - 2.55) * len)
+      .stroke({ width: 1.5, color: COLOR_AMBER, alpha: 0.95 });
+  } else {
+    g.circle(clipped.end.x, clipped.end.y, 7).fill({ color: COLOR_AMBER, alpha: 0.22 });
+    g.circle(clipped.end.x, clipped.end.y, 7).stroke({ width: 1.8, color: COLOR_AMBER, alpha: 0.95 });
+    g.circle(clipped.end.x, clipped.end.y, 2).fill({ color: COLOR_AMBER, alpha: 0.95 });
+  }
+}
+
+function buildPointDash(
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+): Array<{ x1: number; y1: number; x2: number; y2: number }> {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const length = Math.hypot(dx, dy);
+  if (!(length > 1e-6)) return [];
+  const ux = dx / length;
+  const uy = dy / length;
+  const dash = 5;
+  const gap = 4;
+  const period = dash + gap;
+  const limit = Math.min(Math.ceil(length / period), 160);
+  const out: Array<{ x1: number; y1: number; x2: number; y2: number }> = [];
+  for (let i = 0; i < limit; i += 1) {
+    const start = i * period;
+    if (start >= length) break;
+    const end = Math.min(length, start + dash);
+    if (end <= start + 0.01) continue;
+    out.push({
+      x1: from.x + ux * start,
+      y1: from.y + uy * start,
+      x2: from.x + ux * end,
+      y2: from.y + uy * end,
+    });
+  }
+  return out;
 }
 
 

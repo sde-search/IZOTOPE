@@ -10,8 +10,9 @@ export function RadarMapModule() {
   const timeOffsetMs = useAppStore((s) => s.timeOffsetMs);
   const setCourse = useAppStore((s) => s.setCourse);
   const setHeading = useAppStore((s) => s.setHeading);
+  const setPointCourse = useAppStore((s) => s.setPointCourse);
   const busy = pending.some((item) =>
-    ['Курс по глифу', 'Курс по азимуту', 'Импульс сканера', 'Сообщение в эфир'].includes(item.label));
+    ['Курс по глифу', 'Курс в точку', 'Курс по азимуту', 'Импульс сканера', 'Сообщение в эфир'].includes(item.label));
   const serverNow = () => Date.now() + timeOffsetMs;
 
   return (
@@ -24,6 +25,7 @@ export function RadarMapModule() {
         pending={pending.length > 0}
         busy={busy}
         onCourse={(glyph) => void setCourse(glyph)}
+        onPointCourse={(bearingMillideg, distance) => void setPointCourse(bearingMillideg, distance)}
         onHeading={(deg, hours) => void setHeading(deg, hours)}
       />
     </div>

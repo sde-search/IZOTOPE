@@ -146,12 +146,12 @@ export function renderDeepSpaceScene(input: SceneRenderInput): {
       orbitElapsedSec, width, height, orbitShifts,
     );
   }
-  drawFlightVector(g, snapshot, cx, cy, scale, width, height);
-  drawContactVectors(g, snapshot, cx, cy, scale, width, height);
+  drawFlightVector(g, snapshot, cx, cy, scale, width, height, { motionShift, orbitShifts });
+  drawContactVectors(g, snapshot, cx, cy, scale, width, height, { motionShift, orbitShifts });
   if (input.showAimBeam) {
     drawAimBeam(g, cx, cy, scale, input.widthDeg, input.aimDeg, scanner, beamRange, interstellar, { width, height });
   }
-  drawCourseDrag(g, input.drag, cx, cy, scale, snapshot.observer);
+  drawCourseDrag(g, input.drag, cx, cy, scale, width, height);
   drawShip(g, snapshot.observer, cx, cy);
   return {
     scale, pixelsPerUnit: scale, viewRange, cx, cy, zoom: input.zoom,

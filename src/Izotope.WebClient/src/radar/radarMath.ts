@@ -34,14 +34,16 @@ export function beamRange(
   return Math.max(1, Number(raw));
 }
 
-export const INTERSTELLAR_FALLBACK_RANGE = 400_000;
+export const INTERSTELLAR_FALLBACK_RANGE = 200_000;
 export const VIEW_FIT_FACTOR = 0.44;
 export const BEAM_FIT_LIMIT_FACTOR = 0.46;
 export const VIEW_RANGE_MARGIN = 1.12;
+export const GALACTIC_VIEW_RANGE_MARGIN = 1.08;
+export const MAX_POINT_COURSE_DISTANCE = 10_000_000;
 
 /**
  * Межзвёздный луч (mirrors server InterstellarScanMath.ComputeBeamRange):
- * focus = floor(sqrt(floor(360 * 10000 / width))), range = min(maxBeam, base * focus / 100).
+ * линейный закон фокусировки range = min(maxBeam, base * 360 / width), целочисленно.
  * При base <= 0 или maxBeam <= 0 дальность 0 (нет свойства scan / нулевая полезная масса).
  */
 export function interstellarBeamRange(
@@ -53,12 +55,8 @@ export function interstellarBeamRange(
   const cap = Math.max(0, Math.trunc(Number.isFinite(maxBeamRange) ? maxBeamRange : 0));
   if (base <= 0 || cap <= 0) return 0;
   const width = Math.max(1, Math.min(360, Math.trunc(Number.isFinite(sectorWidthDeg) ? sectorWidthDeg : 360)));
-  const ratio = Math.floor((360 * 10000) / width);
-  let focus = Math.floor(Math.sqrt(ratio));
-  while ((focus + 1) * (focus + 1) <= ratio) focus += 1;
-  while (focus * focus > ratio) focus -= 1;
-  const raw = (BigInt(base) * BigInt(focus)) / 100n;
-  if (raw > BigInt(cap)) return cap;
+  let raw = (BigInt(base) * 360n) / BigInt(width);
+  if (raw > BigInt(cap)) raw = BigInt(cap);
   if (raw < 1n) return 1;
   return Number(raw);
 }
@@ -99,27 +97,28 @@ export function isGalacticViewMode(input: Pick<SceneRangeInput, 'scope' | 'scann
   return input.scope === 'galaxy' || input.scannerBand === 'interstellar' || input.hasInterstellarWave;
 }
 
-/** Диапазон мира (viewRange в единицах), который должна вмещать сцена. */
+/**
+ * Диапазон мира (viewRange в единицах), который должна вмещать сцена.
+ * В галактическом/межзвёздном режиме диапазон фиксирован по максимальному лучу
+ * (maxBeamRange * 1.08) и не зависит от ширины луча, волн и дальних контактов:
+ * смена ползунка ширины меняет только дальность луча, но не масштаб карты.
+ */
 export function computeSceneViewRange(input: SceneRangeInput): number {
-  const { scanner, widthDeg, maxDistance, maxWaveRadius } = input;
+  const { scanner } = input;
   const baseRange360 = Math.max(1, scanner.baseRange360 || 1000);
   const maxBeam = Math.max(baseRange360, scanner.maxBeamRange || 36000);
   const nearRange = (scanner.nearPassiveRadius || 300) * 4;
   if (isGalacticViewMode(input)) {
-    const beamRange = interstellarDisplayRange(scanner, widthDeg, maxDistance);
-    return Math.max(
-      1,
-      beamRange * VIEW_RANGE_MARGIN,
-      Math.max(0, maxWaveRadius) * VIEW_RANGE_MARGIN,
-      Math.max(0, maxDistance) * 1.05,
-      nearRange,
-    );
+    const interCap = scanner.interstellar?.maxBeamRange && scanner.interstellar.maxBeamRange > 0
+      ? scanner.interstellar.maxBeamRange
+      : Math.max(maxBeam, INTERSTELLAR_FALLBACK_RANGE);
+    return Math.max(1, interCap * GALACTIC_VIEW_RANGE_MARGIN);
   }
   return Math.max(
     baseRange360 * 4,
     Math.min(
       maxBeam,
-      Math.max(baseRange360 * 4, Math.max(0, maxDistance) * 1.15, nearRange),
+      Math.max(baseRange360 * 4, Math.max(0, input.maxDistance) * 1.15, nearRange),
     ),
   );
 }
@@ -199,6 +198,13 @@ export function sectorWidth(startDeg: number, endDeg: number): number {
 export function bearingFromCenter(dx: number, dy: number): number {
   if (dx === 0 && dy === 0) return 0;
   return Math.round(normalizeDeg((Math.atan2(dy, dx) * 180) / Math.PI)) % 360;
+}
+
+/** Точный пеленг в тысячных долях градуса (0..359999) для POST /api/navigation/point. */
+export function bearingMillidegFromCenter(dx: number, dy: number): number {
+  if (dx === 0 && dy === 0) return 0;
+  const raw = Math.round(((Math.atan2(dy, dx) * 180) / Math.PI) * 1000);
+  return ((raw % 360_000) + 360_000) % 360_000;
 }
 
 /** Polar projection: 0° = +X (right), 90° = +Y (down), matching DirectionTable. */

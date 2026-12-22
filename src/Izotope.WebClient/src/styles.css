@@ -649,6 +649,21 @@ input[type='range'] {
 }
 .radar-drag-label b { color: var(--amber); }
 .radar-drag-label small { color: var(--text-muted); font-size: var(--fs-8-5); }
+.radar-shift-hint {
+  position: absolute;
+  left: 50%;
+  top: 16px;
+  transform: translateX(-50%);
+  z-index: 4;
+  padding: 4px 10px;
+  border: 1px solid var(--amber);
+  border-radius: 4px;
+  background: rgba(13, 18, 25, 0.92);
+  color: var(--amber);
+  font-family: var(--font-mono), monospace;
+  font-size: var(--fs-9);
+  pointer-events: none;
+}
 .radar-burn-line {
   display: flex; justify-content: space-between; gap: 8px; padding: 5px 12px;
   border-top: 1px solid var(--border-dim); background: rgba(13, 17, 22, 0.9);

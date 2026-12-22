@@ -1,7 +1,7 @@
 import type { Graphics } from 'pixi.js';
 import type { PolarEcho, PolarObserver, PolarSnapshot } from '../../api/types';
 import { echoAlpha, worldToScreen } from '../radarMath';
-import { flightVectorGeometry } from '../flightVectorMath';
+import { clampSegmentToViewport, flightVectorGeometry, type FlightVectorOptions } from '../flightVectorMath';
 import { drawDashedLine } from '../dashedLine';
 import type { OrbitShift } from '../orbitInterpolation';
 import { COLOR_AMBER, COLOR_SONAR, contactMarkerHitRadius, drawContactMarker } from './contactMarkers';
@@ -100,7 +100,7 @@ export function drawContacts(
   }
 }
 
-/** Тонкий пунктирный вектор наблюдателя (1px, без тяжёлой стрелки). */
+/** Тонкий пунктирный маршрут наблюдателя до точки назначения (Liang–Barsky клип у края). */
 export function drawFlightVector(
   g: Graphics,
   snapshot: PolarSnapshot,
@@ -109,21 +109,77 @@ export function drawFlightVector(
   scale: number,
   width: number,
   height: number,
+  options: FlightVectorOptions = {},
 ): void {
   const vec = flightVectorGeometry(
-    snapshot.observer, snapshot.contacts, cx, cy, scale, width, height,
+    snapshot.observer, snapshot.contacts, cx, cy, scale, width, height, options,
   );
   if (!vec) return;
-  drawDashedLine(g, vec.from.x, vec.from.y, vec.to.x, vec.to.y, {
+  drawDashedLine(g, vec.from.x, vec.from.y, vec.end.x, vec.end.y, {
     color: COLOR_AMBER, alpha: 0.72, width: 1, dashPx: 5, gapPx: 4,
   });
-  g.circle(vec.to.x, vec.to.y, 1.8).fill({ color: COLOR_AMBER, alpha: 0.9 });
-  if (vec.targetGlyph) {
-    g.circle(vec.to.x, vec.to.y, 7).stroke({ width: 1, color: COLOR_AMBER, alpha: 0.45 });
+  if (vec.clipped) {
+    drawRouteArrow(g, vec.end, vec.dirX, vec.dirY, COLOR_AMBER, 0.9);
+    g.circle(vec.end.x, vec.end.y, 2.2).fill({ color: COLOR_AMBER, alpha: 0.85 });
+  } else {
+    g.circle(vec.end.x, vec.end.y, 7).stroke({ width: 1, color: COLOR_AMBER, alpha: 0.55 });
+    g.circle(vec.end.x, vec.end.y, 2.2).fill({ color: COLOR_AMBER, alpha: 0.9 });
   }
 }
 
-/** Пунктирные направления движения всех видимых/контролируемых кораблей и эхов. */
+function drawRouteArrow(
+  g: Graphics,
+  end: { x: number; y: number },
+  dirX: number,
+  dirY: number,
+  color: number,
+  alpha: number,
+): void {
+  const angle = Math.atan2(dirY, dirX);
+  const len = 9;
+  const a1 = angle + 2.55;
+  const a2 = angle - 2.55;
+  g.moveTo(end.x + Math.cos(a1) * len, end.y + Math.sin(a1) * len)
+    .lineTo(end.x, end.y)
+    .lineTo(end.x + Math.cos(a2) * len, end.y + Math.sin(a2) * len)
+    .stroke({ width: 1.5, color, alpha });
+}
+
+function shiftedContactPos(
+  contact: PolarSnapshot['contacts'][number],
+  observerId: string,
+  cx: number,
+  cy: number,
+  scale: number,
+  options: FlightVectorOptions,
+): { x: number; y: number } {
+  const pos = worldToScreen(cx, cy, scale, contact.bearingDeg, contact.distance);
+  const self = Boolean(contact.entityId && contact.entityId === observerId);
+  if (!self) {
+    pos.x -= (options.motionShift?.dx ?? 0) * scale;
+    pos.y -= (options.motionShift?.dy ?? 0) * scale;
+  }
+  const orbitShift = options.orbitShifts?.get(contact.entityId ?? contact.glyph);
+  if (orbitShift) {
+    pos.x += orbitShift.dx * scale;
+    pos.y += orbitShift.dy * scale;
+  }
+  return pos;
+}
+
+function shortHeadingTick(
+  from: { x: number; y: number },
+  headingDeg: number,
+  length = 18,
+): { x: number; y: number } {
+  const rad = (headingDeg * Math.PI) / 180;
+  return {
+    x: from.x + Math.cos(rad) * length,
+    y: from.y + Math.sin(rad) * length,
+  };
+}
+
+/** Пунктирные маршруты всех видимых/контролируемых кораблей; при неизвестной цели — короткая засечка. */
 export function drawContactVectors(
   g: Graphics,
   snapshot: PolarSnapshot,
@@ -132,44 +188,52 @@ export function drawContactVectors(
   scale: number,
   width: number,
   height: number,
+  options: FlightVectorOptions = {},
 ): void {
   const observerId = snapshot.observer.entityId;
   for (const contact of snapshot.contacts) {
     if (!contact.inTransit || contact.headingDeg == null || !Number.isFinite(contact.headingDeg)) continue;
     if (contact.entityId && contact.entityId === observerId) continue;
     const isOwn = contact.source === 'own';
-    const from = worldToScreen(cx, cy, scale, contact.bearingDeg, contact.distance);
+    const color = isOwn ? COLOR_SONAR : 0xd8a05a;
+    const from = shiftedContactPos(contact, observerId, cx, cy, scale, options);
+    if (from.x < -120 || from.y < -120 || from.x > width + 120 || from.y > height + 120) continue;
     const target = contact.targetGlyph
       ? snapshot.contacts.find((item) => item.glyph === contact.targetGlyph) ?? null
       : null;
-    const to = target
-      ? worldToScreen(cx, cy, scale, target.bearingDeg, target.distance)
-      : directionalEnd(from, contact.headingDeg, width, height);
-    drawDashedLine(g, from.x, from.y, to.x, to.y, {
-      color: isOwn ? COLOR_SONAR : 0xd8a05a,
-      alpha: isOwn ? 0.6 : 0.45,
-      width: 1,
-      dashPx: 4,
-      gapPx: 4,
-    });
-    g.circle(to.x, to.y, 1.4).fill({ color: isOwn ? COLOR_SONAR : 0xd8a05a, alpha: isOwn ? 0.75 : 0.55 });
+    if (target) {
+      const to = shiftedContactPos(target, observerId, cx, cy, scale, options);
+      const dx = to.x - from.x;
+      const dy = to.y - from.y;
+      const rawLen = Math.hypot(dx, dy);
+      if (!(rawLen > 1e-6)) continue;
+      const clamped = clampSegmentToViewport(from, to, width, height);
+      drawDashedLine(g, from.x, from.y, clamped.end.x, clamped.end.y, {
+        color, alpha: isOwn ? 0.6 : 0.45, width: 1, dashPx: 4, gapPx: 4,
+      });
+      if (clamped.clipped) {
+        drawRouteArrow(g, clamped.end, dx / rawLen, dy / rawLen, color, isOwn ? 0.8 : 0.6);
+      }
+      g.circle(clamped.end.x, clamped.end.y, 1.6).fill({ color, alpha: isOwn ? 0.8 : 0.6 });
+    } else {
+      const to = shortHeadingTick(from, contact.headingDeg, 18);
+      g.moveTo(from.x, from.y).lineTo(to.x, to.y).stroke({
+        width: 1, color, alpha: isOwn ? 0.55 : 0.4,
+      });
+      g.circle(to.x, to.y, 1.2).fill({ color, alpha: isOwn ? 0.7 : 0.5 });
+    }
   }
 
   for (const echo of snapshot.echoes) {
     const heading = echo.headingDeg;
     if (heading == null || !Number.isFinite(heading)) continue;
     const from = worldToScreen(cx, cy, scale, echo.bearingDeg, echo.distance);
-    const to = directionalEnd(from, heading, width, height);
-    drawDashedLine(g, from.x, from.y, to.x, to.y, {
-      color: 0xd8a05a, alpha: 0.45, width: 1, dashPx: 4, gapPx: 4,
-    });
+    from.x -= (options.motionShift?.dx ?? 0) * scale;
+    from.y -= (options.motionShift?.dy ?? 0) * scale;
+    if (from.x < -120 || from.y < -120 || from.x > width + 120 || from.y > height + 120) continue;
+    const to = shortHeadingTick(from, heading, 16);
+    g.moveTo(from.x, from.y).lineTo(to.x, to.y).stroke({ width: 1, color: 0xd8a05a, alpha: 0.4 });
   }
-}
-
-function directionalEnd(from: { x: number; y: number }, headingDeg: number, width: number, height: number) {
-  const length = Math.max(72, Math.min(120, Math.min(width, height) * 0.11));
-  const rad = (headingDeg * Math.PI) / 180;
-  return { x: from.x + Math.cos(rad) * length, y: from.y + Math.sin(rad) * length };
 }
 
 export function drawShip(g: Graphics, observer: PolarObserver, cx: number, cy: number): void {

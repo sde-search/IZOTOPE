@@ -58,6 +58,9 @@ export interface OwnedObject {
   hasSpeed: boolean;
   inTransit?: boolean;
   courseMode?: string;
+  planetStatus?: string;
+  planetId?: string | null;
+  planetName?: string | null;
   mechanics: string[];
 }
 
@@ -223,6 +226,12 @@ export interface PolarObserver {
   targetGlyph?: string | null;
   targetEntityId?: string | null;
   targetName?: string | null;
+  targetBearingDeg?: number | null;
+  targetDistance?: number | null;
+  remainingSeconds?: number | null;
+  planetStatus?: string;
+  planetId?: string | null;
+  planetName?: string | null;
   headingDeg?: number | null;
   speed: number;
   maxSpeed: number;
@@ -230,6 +239,15 @@ export interface PolarObserver {
   remainingDistance: string;
   estimatedArrivalUtc?: string | null;
   antenna: PolarAntenna;
+}
+
+export interface PointCourseResponse {
+  entityId: string;
+  mode: string;
+  targetGlyph: string;
+  bearingDeg: number;
+  distance: number;
+  speed: number;
 }
 
 export interface PolarAntenna {

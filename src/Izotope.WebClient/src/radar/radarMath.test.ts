@@ -85,25 +85,25 @@ describe('radarMath', () => {
     expect(beamRange(1, 360, 1, 0)).toBe(1);
   });
 
-  it('computes interstellar sqrt-focus beam range and caps it', () => {
-    expect(interstellarBeamRange(400000, 360, 2500000)).toBe(400000);
-    expect(interstellarBeamRange(400000, 120, 2500000)).toBe(692000);
-    expect(interstellarBeamRange(400000, 45, 2500000)).toBe(1128000);
-    expect(interstellarBeamRange(400000, 15, 2500000)).toBe(1956000);
-    expect(interstellarBeamRange(400000, 10, 2500000)).toBe(2400000);
-    expect(interstellarBeamRange(400000, 1, 2500000)).toBe(2500000);
-    expect(interstellarBeamRange(0, 360, 2500000)).toBe(0);
-    expect(interstellarBeamRange(400000, 360, 0)).toBe(0);
+  it('computes linear interstellar beam range and caps it', () => {
+    expect(interstellarBeamRange(200000, 360, 5200000)).toBe(200000);
+    expect(interstellarBeamRange(200000, 120, 5200000)).toBe(600000);
+    expect(interstellarBeamRange(200000, 45, 5200000)).toBe(1600000);
+    expect(interstellarBeamRange(200000, 15, 5200000)).toBe(4800000);
+    expect(interstellarBeamRange(200000, 10, 5200000)).toBe(5200000);
+    expect(interstellarBeamRange(200000, 1, 5200000)).toBe(5200000);
+    expect(interstellarBeamRange(0, 360, 5200000)).toBe(0);
+    expect(interstellarBeamRange(200000, 360, 0)).toBe(0);
     expect(interstellarBeamRange(800000, 360, 4000000)).toBe(800000);
   });
 
-  it('auto-fits galaxy/interstellar view range so the full beam stays inside the map', () => {
+  it('fixes galaxy/interstellar view range to maxBeamRange*1.08 regardless of width/waves/contacts', () => {
     const scanner: PolarScanner = {
       nearPassiveRadius: 300, baseRange360: 1000, maxBeamRange: 36000,
       minSectorDeg: 10, scannerPowerPercent: 100, pulseFuelCost: 100,
       interstellar: {
         available: true, reason: null, requiresIdle: true,
-        baseRange360: 400000, maxBeamRange: 2500000,
+        baseRange360: 200000, maxBeamRange: 5200000,
         waveSpeedUnitsPerSec: 30000, pulseSubstanceId: 101,
         pulseCost: '200', pulseCostMultiplier: 2,
         availableProtium: '500', resourceSource: 'cargo',
@@ -112,40 +112,37 @@ describe('radarMath', () => {
     const width = 600;
     const height = 400;
     const minDim = Math.min(width, height);
+    const fixedRange = 5_200_000 * 1.08;
     for (const sector of [360, 120, 45, 15, 10]) {
-      const beam = interstellarBeamRange(400000, sector, 2500000);
+      const beam = interstellarBeamRange(200000, sector, 5200000);
       const viewRange = computeSceneViewRange({
         scanner, scope: 'galaxy', scannerBand: 'interstellar',
-        widthDeg: sector, maxDistance: 10000, maxWaveRadius: 0, hasInterstellarWave: false,
+        widthDeg: sector, maxDistance: 10_000_000, maxWaveRadius: 5_000_000, hasInterstellarWave: true,
       });
-      expect(viewRange).toBeGreaterThanOrEqual(beam * 1.12);
+      expect(viewRange).toBeCloseTo(fixedRange, 6);
       expect(beamScreenRadius(beam, viewRange, width, height, 1)).toBeLessThanOrEqual(minDim * 0.46);
-      expect(maxZoomForBeam(viewRange, beam)).toBeGreaterThan(1);
     }
-    expect(interstellarDisplayRange(scanner, 360, 5000)).toBe(400000);
-    expect(interstellarDisplayRange(scanner, 45, 5000)).toBe(1128000);
-    expect(maxZoomForBeam(
-      computeSceneViewRange({
-        scanner, scope: 'galaxy', scannerBand: 'interstellar', widthDeg: 360,
-        maxDistance: 10000, maxWaveRadius: 0, hasInterstellarWave: false,
-      }),
-      400000,
-    )).toBeCloseTo(0.46 * 1.12 / 0.44, 5);
+    expect(computeSceneViewRange({
+      scanner, scope: 'galaxy', scannerBand: 'system', widthDeg: 45,
+      maxDistance: 0, maxWaveRadius: 0, hasInterstellarWave: false,
+    })).toBeCloseTo(fixedRange, 6);
+    expect(interstellarDisplayRange(scanner, 360, 5000)).toBe(200000);
+    expect(interstellarDisplayRange(scanner, 45, 5000)).toBe(1600000);
+    expect(maxZoomForBeam(fixedRange, 200000)).toBeCloseTo(0.46 * 1.08 / 0.44, 5);
   });
 
-  it('falls back to max(contact distance, 400k) in galaxy mode without interstellar data', () => {
+  it('falls back to 200k display and fixed 200k*1.08 galaxy range without interstellar data', () => {
     const scanner: PolarScanner = {
       nearPassiveRadius: 300, baseRange360: 1000, maxBeamRange: 36000,
       minSectorDeg: 10, scannerPowerPercent: 100, pulseFuelCost: 100,
     };
-    expect(interstellarDisplayRange(scanner, 360, 5000)).toBe(400000);
+    expect(interstellarDisplayRange(scanner, 360, 5000)).toBe(200000);
     expect(interstellarDisplayRange(scanner, 360, 900000)).toBe(900000);
     const range = computeSceneViewRange({
       scanner, scope: 'galaxy', scannerBand: 'system', widthDeg: 45,
       maxDistance: 500000, maxWaveRadius: 0, hasInterstellarWave: false,
     });
-    expect(range).toBeGreaterThanOrEqual(400000 * 1.12);
-    expect(range).toBeGreaterThanOrEqual(500000 * 1.05);
+    expect(range).toBeCloseTo(200000 * 1.08, 6);
     // В системном режиме поведение прежнее.
     expect(computeSceneViewRange({
       scanner, scope: 'system', scannerBand: 'system', widthDeg: 45,

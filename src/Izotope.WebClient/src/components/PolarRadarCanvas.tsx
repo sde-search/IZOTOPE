@@ -2,23 +2,18 @@ import { useEffect, useRef, useState } from 'react';
 import type { FuelState, PolarEcho, PolarScanner, PolarSnapshot } from '../api/types';
 import { RadarObserverHud } from './RadarObserverHud';
 import { RadarHoverCard } from './RadarHoverCard';
-import { estimateBurnForHours } from '../radar/contactMath';
+import { estimateBurnForHours, formatEtaForDistance, planFlightFuel } from '../radar/contactMath';
 import type { RadarDragState, RadarHoverState, RadarTarget } from '../radar/radarTypes';
 import { createStarLayers } from '../radar/deepSpace';
-import {
-  interstellarDisplayRange,
-  maxZoomForBeam,
-  computeSceneViewRange,
-  sceneSnapshotDistances,
-  worldToScreen,
-} from '../radar/radarMath';
+import { computeSceneViewRange, worldToScreen } from '../radar/radarMath';
 import { FIXATION_MS } from '../radar/rendering/worldObjects';
 import {
   MAX_ZOOM, ZERO_PAN, computeMaxZoomForScope, computeTacticalZoom, type PanOffset,
 } from '../radar/panMath';
 import { computeScaleBar } from '../radar/scaleBar';
 import { signatureKindLabel } from '../radar/echoAlertMath';
-import { observerSpeedView } from '../radar/shipStatusMath';
+import { computeEtaSeconds, observerSpeedView } from '../radar/shipStatusMath';
+import { formatExact } from '../realtime/bigint';
 import type { OrbitShift } from '../radar/orbitInterpolation';
 import { renderDeepSpaceScene } from '../radar/rendering/sceneRenderer';
 import { flightVectorGeometry } from '../radar/flightVectorMath';
@@ -33,7 +28,8 @@ export interface PolarRadarProps {
   fuel?: FuelState | null;
   serverNow: () => number;
   onCourse: (glyph: string) => void;
-  onHeading: (headingDeg: number, hours: number) => void;
+  onPointCourse?: (bearingMillideg: number, distance: number) => void;
+  onHeading?: (headingDeg: number, hours: number) => void;
   highlightGlyph?: string | null;
   busy?: boolean;
   pending?: boolean;
@@ -49,7 +45,7 @@ const DEFAULT_SCANNER: PolarScanner = {
 };
 
 export function PolarRadarCanvas({
-  snapshot, fuel, serverNow, onHeading,
+  snapshot, fuel, serverNow, onPointCourse,
   highlightGlyph, busy = false, pending = false,
 }: PolarRadarProps) {
   const sectorWidthDeg = useAppStore((s) => s.scannerSectorWidthDeg);
@@ -93,8 +89,6 @@ export function PolarRadarCanvas({
   const scaleBarLabelRef = useRef<HTMLSpanElement | null>(null);
   const closeLabelsRef = useRef<HTMLDivElement | null>(null);
   const closeLabelElsRef = useRef<Map<string, HTMLDivElement>>(new Map());
-  const prevWidthRef = useRef<number | null>(null);
-  const prevBandRef = useRef<'system' | 'interstellar' | null>(null);
   const tacticalViewRangeRef = useRef<number | null>(null);
   if (!starsRef.current) starsRef.current = createStarLayers();
   const drawRef = useRef<() => void>(() => undefined);
@@ -142,39 +136,6 @@ export function PolarRadarCanvas({
   scannerRef.current = scanner;
   widthRef.current = effectiveWidth;
   if (!dragRef.current) aimRef.current = scannerAimDeg;
-
-  // При смене ширины луча в межзвёздном/галактическом режиме мягко подгоняем зум,
-  // если он обрезает конец луча; ручной зум после этого снова свободен.
-  useEffect(() => {
-    const prevWidth = prevWidthRef.current;
-    const prevBand = prevBandRef.current;
-    prevWidthRef.current = effectiveWidth;
-    prevBandRef.current = scannerBand;
-    if (prevWidth == null || prevBand == null) return;
-    const astro = scannerBand === 'interstellar' || mapScope === 'galaxy';
-    if (!astro || prevWidth === effectiveWidth) return;
-    const wrapper = wrapperRef.current;
-    if (!wrapper) return;
-    const width = Math.max(1, wrapper.clientWidth);
-    const height = Math.max(1, wrapper.clientHeight);
-    const distances = sceneSnapshotDistances(snapshotRef.current, serverNowRef.current());
-    const viewRange = computeSceneViewRange({
-      scanner,
-      scope: mapScope,
-      scannerBand,
-      widthDeg: effectiveWidth,
-      maxDistance: distances.maxDistance,
-      maxWaveRadius: distances.maxWaveRadius,
-      hasInterstellarWave: distances.hasInterstellarWave,
-    });
-    const beamRange = interstellarDisplayRange(scanner, effectiveWidth, distances.maxDistance);
-    const maxZoom = maxZoomForBeam(viewRange, beamRange);
-    const currentZoom = useAppStore.getState().mapZoom;
-    if (currentZoom > maxZoom + 1e-9) {
-      zoomRef.current = maxZoom;
-      setMapZoom(maxZoom);
-    }
-  }, [effectiveWidth, scannerBand, mapScope, scanner, setMapZoom, wrapperRef]);
 
   drawRef.current = () => {
     const g = graphicsRef.current;
@@ -297,15 +258,18 @@ export function PolarRadarCanvas({
     if (vectorLabel) {
       const snap = snapshotRef.current;
       const obs = snap?.observer;
-      if (snap && obs?.inTransit && obs.headingDeg != null) {
-        const vec = flightVectorGeometry(obs, snap.contacts, result.cx, result.cy, result.scale, width, height);
+      if (snap && obs?.inTransit) {
+        const vec = flightVectorGeometry(
+          obs, snap.contacts, result.cx, result.cy, result.scale, width, height,
+          { motionShift: result.motionShift, orbitShifts: result.orbitShifts },
+        );
         if (vec) {
-          const midX = (vec.from.x + vec.to.x) / 2;
-          const midY = (vec.from.y + vec.to.y) / 2;
+          const midX = (vec.from.x + vec.end.x) / 2;
+          const midY = (vec.from.y + vec.end.y) / 2;
           vectorLabel.style.display = 'block';
-          vectorLabel.style.left = `${Math.round(midX)}px`;
-          vectorLabel.style.top = `${Math.round(midY)}px`;
-          const text = `${Math.round(obs.headingDeg)}° · ${observerSpeedView(obs).current} ед./ч`;
+          vectorLabel.style.left = `${Math.round(Math.max(24, Math.min(width - 24, midX)))}px`;
+          vectorLabel.style.top = `${Math.round(Math.max(16, Math.min(height - 16, midY)))}px`;
+          const text = vec.clipped ? `${vec.label} · → к краю` : vec.label;
           if (vectorLabel.textContent !== text) vectorLabel.textContent = text;
         } else {
           vectorLabel.style.display = 'none';
@@ -316,9 +280,12 @@ export function PolarRadarCanvas({
     }
   };
 
-  const { onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onPointerLeave, panning } = useRadarInteraction({
+  const {
+    onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onPointerLeave, panning, shiftHint,
+  } = useRadarInteraction({
     wrapperRef, snapshotRef, viewportRef, pointerRef, aimRef, dragRef, panRef, onPan: updatePan,
-    scannerOpen: scannerWindowOpen, busy, setTarget: setActiveTarget, setDrag, setHover, hoverRef, onHeading,
+    scannerOpen: scannerWindowOpen, busy, setTarget: setActiveTarget, setDrag, setHover, hoverRef,
+    onPointCourse: onPointCourse ?? (() => undefined),
     onAim: setScannerAimDeg,
   });
 
@@ -355,6 +322,10 @@ export function PolarRadarCanvas({
 
   const observer = snapshot?.observer;
   const speedView = observerSpeedView(observer);
+  const dragEta = drag?.mode === 'point' && snapshot
+    ? computeEtaSeconds(BigInt(Math.round(drag.distance)), snapshot.observer.maxSpeed)
+    : null;
+  const dragFuelPlan = drag?.mode === 'point' ? planFlightFuel(fuel ?? null, dragEta) : null;
 
   const applyTacticalZoom = () => {
     const wrapper = wrapperRef.current;
@@ -447,12 +418,14 @@ export function PolarRadarCanvas({
         </div>
         {!snapshot && <div className="radar-empty">ТИШИНА · НЕТ ДАННЫХ</div>}
         <RadarObserverHud observer={observer ?? null} />
-        {drag?.mode === 'course' && snapshot && (
+        {drag?.mode === 'point' && snapshot && (
           <div className="radar-drag-label" style={{ left: drag.x, top: drag.y + (drag.y > viewportRef.current.cy ? -42 : 42) }}>
-            <b>{drag.bearingDeg}°</b> · {drag.hours} ч · {estimateBurnForHours(snapshot, fuel, drag.hours)} квант
-            <small>отпустите для курса · дрейф в точке маркера</small>
+            <b>точка</b> · {drag.bearingDeg.toFixed(1)}° · {formatExact(drag.distance)} ед. · ETA{' '}
+            {formatEtaForDistance(drag.distance, snapshot.observer.maxSpeed)}
+            <small>{dragFuelPlan?.text ?? 'Нет данных о топливе'} · отпустите для курса в точку</small>
           </div>
         )}
+        {shiftHint && <div className="radar-shift-hint">{shiftHint}</div>}
         {hover && (
           <RadarHoverCard
             target={hover.target}
@@ -468,7 +441,7 @@ export function PolarRadarCanvas({
         <div className="radar-hint">
           ЛКМ по контакту — карточка цели;{' '}
           {scannerWindowOpen ? 'ЛКМ/drag по пустому — навести луч (выстрел кнопкой «СКАНИРОВАТЬ»); ' : ''}
-          Shift+drag — курс; ПКМ — панорама; колесо — зум.
+          Shift+клик/drag — курс в точку; ПКМ — панорама; колесо — зум.
         </div>
       </div>
       <div className="radar-burn-line">

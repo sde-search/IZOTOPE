@@ -8,6 +8,7 @@ import type {
   ShipBlueprintNode, SubstanceRow, TurnClock, WorldOverview,
   StopNavigationResponse, MountModuleResponse, UnmountModuleResponse,
   ContainerJettisonResponse, ContainerTransferResponse, DisintegrationStatus,
+  PointCourseResponse,
 } from './types';
 
 export const api = {
@@ -119,6 +120,17 @@ export const api = {
         body: { entityId, headingDeg, hours },
       },
     ),
+  pointCourse: (
+    entityId: string,
+    bearingMillideg: number,
+    distance: number,
+    idempotencyKey: string,
+  ) =>
+    request<PointCourseResponse>('/api/navigation/point', {
+      method: 'POST',
+      idempotencyKey,
+      body: { entityId, bearingMillideg, distance },
+    }),
   stopNavigation: (entityId: string, idempotencyKey: string) =>
     request<StopNavigationResponse>('/api/navigation/stop', {
       method: 'POST',
