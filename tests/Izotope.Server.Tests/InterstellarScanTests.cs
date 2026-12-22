@@ -143,7 +143,7 @@ public class InterstellarScanTests
             Assert.Equal("500", body.GetProperty("cargoProtium").GetString());
             Assert.Equal("10", body.GetProperty("fuelPayerEntityId").GetString());
             Assert.Equal("cargo", body.GetProperty("resourceSource").GetString());
-            Assert.Equal(400_000, body.GetProperty("maxRadius").GetInt64());
+            Assert.Equal(200_000, body.GetProperty("maxRadius").GetInt64());
             Assert.Equal(108_000_000, body.GetProperty("speed").GetInt64());
             Assert.Equal(30_000, body.GetProperty("speedPerSec").GetInt64());
 
@@ -166,8 +166,8 @@ public class InterstellarScanTests
             Assert.Equal(101, snapshot.Scanner.Interstellar.PulseSubstanceId);
             Assert.Equal("200", snapshot.Scanner.Interstellar.PulseCost);
             Assert.Equal(2, snapshot.Scanner.Interstellar.PulseCostMultiplier);
-            Assert.Equal(400_000, snapshot.Scanner.Interstellar.BaseRange360);
-            Assert.Equal(2_500_000, snapshot.Scanner.Interstellar.MaxBeamRange);
+            Assert.Equal(200_000, snapshot.Scanner.Interstellar.BaseRange360);
+            Assert.Equal(5_200_000, snapshot.Scanner.Interstellar.MaxBeamRange);
             Assert.Equal(30_000, snapshot.Scanner.Interstellar.WaveSpeedUnitsPerSec, 3);
             Assert.Equal("cargo", snapshot.Scanner.Interstellar.ResourceSource);
         }

@@ -90,11 +90,15 @@ public static class NavigationEndpoint
                 var names = await world.GetDisplayNamesByIdsAsync([targetEntityId.Value], ct);
                 names.TryGetValue(targetEntityId.Value, out targetName);
             }
+            var planetInfo = await new PlanetStatusService().ResolveAsync(world, entity!, ct);
             var isAdmin = AdminKeyGuard.IsAuthorized(http.Request);
             return Results.Ok(new NavigationStatusResponse
             {
                 TargetEntityId = targetEntityId?.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 TargetName = string.IsNullOrWhiteSpace(targetName) ? null : targetName,
+                PlanetStatus = planetInfo.Status,
+                PlanetId = planetInfo.PlanetId?.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                PlanetName = string.IsNullOrWhiteSpace(planetInfo.PlanetName) ? null : planetInfo.PlanetName,
                 ShipEntityId = new EntityId((ulong)shipId),
                 CurrentGlyph = codec.EncodeStable(x, y),
                 CurrentX = isAdmin ? x : null,

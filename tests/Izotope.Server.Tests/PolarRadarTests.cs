@@ -572,8 +572,14 @@ public class PolarRadarTests
         Assert.Equal("500", moving.Observer.RemainingDistance);
         Assert.Equal(moving.Observer.MaxSpeed, moving.Observer.Speed);
         Assert.True(moving.Observer.MaxSpeed > 0);
+        Assert.True(moving.Observer.TargetBearingDeg.HasValue);
+        Assert.Equal(53.13, moving.Observer.TargetBearingDeg!.Value, 3);
+        Assert.True(moving.Observer.TargetDistance.HasValue);
+        Assert.Equal(500.0, moving.Observer.TargetDistance!.Value, 3);
+        Assert.Equal("space", moving.Observer.PlanetStatus);
         Assert.NotNull(moving.Observer.EstimatedArrivalUtc);
         var expectedSeconds = Math.Ceiling(500.0 * 3600.0 / moving.Observer.MaxSpeed);
+        Assert.Equal((long)expectedSeconds, moving.Observer.RemainingSeconds);
         var delta = (moving.Observer.EstimatedArrivalUtc!.Value - before).TotalSeconds;
         Assert.InRange(delta, expectedSeconds - 60, expectedSeconds + 60);
         Assert.True(delta > 3600); // часы, а не секунды/тики
@@ -590,6 +596,9 @@ public class PolarRadarTests
         Assert.True(idle.Observer.MaxSpeed > 0);
         Assert.Null(idle.Observer.HeadingDeg);
         Assert.Null(idle.Observer.EstimatedArrivalUtc);
+        Assert.Null(idle.Observer.TargetBearingDeg);
+        Assert.Null(idle.Observer.TargetDistance);
+        Assert.Null(idle.Observer.RemainingSeconds);
 
         // Режим heading: остаток часов * 3600 секунд.
         await nav.SetHeadingCourseAsync(10, 90, 2, 5, CancellationToken.None);
@@ -599,6 +608,9 @@ public class PolarRadarTests
         Assert.Equal("heading", heading.Observer.CourseMode);
         Assert.Equal(90, heading.Observer.HeadingDeg);
         Assert.Equal(2 * heading.Observer.MaxSpeed, long.Parse(heading.Observer.RemainingDistance!));
+        Assert.Equal(90.0, heading.Observer.TargetBearingDeg!.Value, 3);
+        Assert.Equal(7200, heading.Observer.RemainingSeconds);
+        Assert.Equal(2.0 * heading.Observer.MaxSpeed, heading.Observer.TargetDistance!.Value, 3);
         var headingDelta = (heading.Observer.EstimatedArrivalUtc!.Value - before).TotalSeconds;
         Assert.InRange(headingDelta, 7200 - 60, 7200 + 60);
     }

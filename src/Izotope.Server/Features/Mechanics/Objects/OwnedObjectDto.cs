@@ -19,5 +19,8 @@ public sealed class OwnedObjectDto
     public bool HasSpeed { get; init; }
     public bool InTransit { get; init; }
     public string CourseMode { get; init; } = "idle";
+    public string PlanetStatus { get; init; } = "space";
+    public string? PlanetId { get; init; }
+    public string? PlanetName { get; init; }
     public IReadOnlyList<string> Mechanics { get; init; } = [];
 }

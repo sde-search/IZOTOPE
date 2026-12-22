@@ -240,7 +240,7 @@ public static class NavigationActionsEndpoint
     {
         var body = JsonSerializer.Serialize(payload, Json);
         memory?.Remember(key, status, body);
-        return Results.Text(body, "application/json", statusCode: status);
+        return Results.Json(payload, Json, statusCode: status);
     }
 
     private static async Task<(T? Value, IResult? Error)> ReadBodyAsync<T>(HttpContext http, CancellationToken ct)

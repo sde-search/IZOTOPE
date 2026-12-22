@@ -76,6 +76,29 @@ public sealed record PolarObserverDto
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? TargetName { get; init; }
 
+    [JsonPropertyName("targetBearingDeg")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? TargetBearingDeg { get; init; }
+
+    [JsonPropertyName("targetDistance")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? TargetDistance { get; init; }
+
+    [JsonPropertyName("remainingSeconds")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? RemainingSeconds { get; init; }
+
+    [JsonPropertyName("planetStatus")]
+    public string PlanetStatus { get; init; } = "space";
+
+    [JsonPropertyName("planetId")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? PlanetId { get; init; }
+
+    [JsonPropertyName("planetName")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? PlanetName { get; init; }
+
     [JsonPropertyName("headingDeg")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? HeadingDeg { get; init; }

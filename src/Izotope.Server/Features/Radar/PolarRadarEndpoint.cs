@@ -96,6 +96,25 @@ public static partial class PolarRadarEndpoint
             var names = await world.GetDisplayNamesByIdsAsync([targetEntityId], ct);
             names.TryGetValue(targetEntityId, out targetName);
         }
+        double? targetBearingDeg = null;
+        double? targetDistance = null;
+        long? exactRemainingSeconds = null;
+        if (status != null && string.Equals(status.Mode, "target", StringComparison.Ordinal))
+        {
+            var (bearing, distance) = PolarProjection.Compute(x, y, status.TargetX, status.TargetY);
+            targetBearingDeg = bearing;
+            targetDistance = distance;
+            exactRemainingSeconds = RemainingSeconds(status, x, y, maxSpeed);
+        }
+        else if (status != null && string.Equals(status.Mode, "heading", StringComparison.Ordinal))
+        {
+            if (status.HeadingDeg.HasValue)
+                targetBearingDeg = status.HeadingDeg.Value;
+            exactRemainingSeconds = RemainingSeconds(status, x, y, maxSpeed);
+            if (exactRemainingSeconds.HasValue && status.HeadingDeg.HasValue)
+                targetDistance = maxSpeed * exactRemainingSeconds.Value / 3600.0;
+        }
+        var planetInfo = await new PlanetStatusService().ResolveAsync(world, entity, ct);
         var observer = new PolarObserverDto
         {
             EntityId = shipId.ToString(CultureInfo.InvariantCulture),
@@ -108,6 +127,12 @@ public static partial class PolarRadarEndpoint
             TargetGlyph = targetGlyph,
             TargetEntityId = status?.TargetEntityId?.ToString(CultureInfo.InvariantCulture),
             TargetName = string.IsNullOrWhiteSpace(targetName) ? null : targetName,
+            TargetBearingDeg = targetBearingDeg,
+            TargetDistance = targetDistance,
+            RemainingSeconds = exactRemainingSeconds,
+            PlanetStatus = planetInfo.Status,
+            PlanetId = planetInfo.PlanetId?.ToString(CultureInfo.InvariantCulture),
+            PlanetName = string.IsNullOrWhiteSpace(planetInfo.PlanetName) ? null : planetInfo.PlanetName,
             HeadingDeg = ResolveHeadingDeg(status, x, y),
             Speed = inTransit ? maxSpeed : 0,
             MaxSpeed = maxSpeed,

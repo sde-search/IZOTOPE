@@ -36,6 +36,17 @@ public sealed class NavigationStatusResponse
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? TargetName { get; init; }
 
+    [JsonPropertyName("planetStatus")]
+    public string PlanetStatus { get; init; } = "space";
+
+    [JsonPropertyName("planetId")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? PlanetId { get; init; }
+
+    [JsonPropertyName("planetName")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? PlanetName { get; init; }
+
     [JsonPropertyName("targetGlyph")]
     public string? TargetGlyph { get; init; }
 

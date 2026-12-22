@@ -48,9 +48,10 @@ public static class ObjectsEndpoint
             var parentNames = parentIds.Length > 0
                 ? await world.GetDisplayNamesByIdsAsync(parentIds, ct)
                 : new Dictionary<long, string>();
+            var planetStatuses = await new PlanetStatusService().ResolveBatchAsync(world, entitiesList, ct);
             var objects = Describe(
                 entitiesList, player.PlayerId, player.ShipEntityId, properties!.Catalog(), codec,
-                mechanics, modes, mountedByParent, parentNames);
+                mechanics, modes, mountedByParent, parentNames, planetStatuses);
             return Results.Ok(new { objects });
         });
 
@@ -88,7 +89,8 @@ public static class ObjectsEndpoint
         MechanicRegistry? registry = null,
         IReadOnlyDictionary<long, string>? courseModes = null,
         IReadOnlyDictionary<long, IReadOnlyList<WorldEntityRecord>>? mountedByParent = null,
-        IReadOnlyDictionary<long, string>? parentNames = null)
+        IReadOnlyDictionary<long, string>? parentNames = null,
+        IReadOnlyDictionary<long, PlanetStatusInfo>? planetStatuses = null)
     {
         ArgumentNullException.ThrowIfNull(codec);
         var entitiesList = entities.ToList();
@@ -140,6 +142,9 @@ public static class ObjectsEndpoint
                 : "idle";
             if (string.IsNullOrWhiteSpace(mode))
                 mode = "idle";
+            var planetInfo = planetStatuses != null && planetStatuses.TryGetValue(entity.Id, out var foundPlanet)
+                ? foundPlanet
+                : PlanetStatusInfo.Space;
             result.Add(new OwnedObjectDto
             {
                 Id = entity.Id.ToString(CultureInfo.InvariantCulture),
@@ -161,6 +166,9 @@ public static class ObjectsEndpoint
                 HasSpeed = OwnedEntityRules.HasSpeedProperty(attached, registry),
                 InTransit = !string.Equals(mode, "idle", StringComparison.OrdinalIgnoreCase),
                 CourseMode = mode,
+                PlanetStatus = planetInfo.Status,
+                PlanetId = planetInfo.PlanetId?.ToString(CultureInfo.InvariantCulture),
+                PlanetName = string.IsNullOrWhiteSpace(planetInfo.PlanetName) ? null : planetInfo.PlanetName,
                 Mechanics = mechanics,
             });
         }
