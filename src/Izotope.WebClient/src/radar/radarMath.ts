@@ -2,6 +2,11 @@ import type { PolarEcho, PolarWave } from '../api/types';
 
 export const FULL_CIRCLE_DEG = 360;
 
+/** Фиолетовая палитра межзвёздного сканера: основной, светлый акцент, свечение. */
+export const COLOR_INTERSTELLAR = 0xb3a6f5;
+export const COLOR_INTERSTELLAR_ACCENT = 0xd8b4fe;
+export const COLOR_INTERSTELLAR_GLOW = 0x7c3aed;
+
 export function normalizeDeg(deg: number): number {
   if (!Number.isFinite(deg)) return 0;
   const value = deg % 360;
@@ -26,6 +31,30 @@ export function beamRange(
   const cap = Math.max(0, Math.trunc(Number.isFinite(maxBeamRange) ? maxBeamRange : 0));
   if (cap > 0 && raw > BigInt(cap)) return cap;
   return Math.max(1, Number(raw));
+}
+
+/**
+ * Межзвёздный луч (mirrors server InterstellarScanMath.ComputeBeamRange):
+ * focus = floor(sqrt(floor(360 * 10000 / width))), range = min(maxBeam, base * focus / 100).
+ * При base <= 0 или maxBeam <= 0 дальность 0 (нет свойства scan / нулевая полезная масса).
+ */
+export function interstellarBeamRange(
+  baseRange360: number,
+  sectorWidthDeg: number,
+  maxBeamRange: number,
+): number {
+  const base = Math.max(0, Math.trunc(Number.isFinite(baseRange360) ? baseRange360 : 0));
+  const cap = Math.max(0, Math.trunc(Number.isFinite(maxBeamRange) ? maxBeamRange : 0));
+  if (base <= 0 || cap <= 0) return 0;
+  const width = Math.max(1, Math.min(360, Math.trunc(Number.isFinite(sectorWidthDeg) ? sectorWidthDeg : 360)));
+  const ratio = Math.floor((360 * 10000) / width);
+  let focus = Math.floor(Math.sqrt(ratio));
+  while ((focus + 1) * (focus + 1) <= ratio) focus += 1;
+  while (focus * focus > ratio) focus -= 1;
+  const raw = (BigInt(base) * BigInt(focus)) / 100n;
+  if (raw > BigInt(cap)) return cap;
+  if (raw < 1n) return 1;
+  return Number(raw);
 }
 
 /** Экранная точка origin волны: своя — центр наблюдателя, чужая — её originBearingDeg/originDistance. */

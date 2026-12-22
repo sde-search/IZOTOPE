@@ -2,7 +2,7 @@ import type { Graphics } from 'pixi.js';
 import type { PolarScanner, PolarSnapshot } from '../../api/types';
 import type { StarLayer } from '../deepSpace';
 import type { RadarDragState, RadarTarget } from '../radarTypes';
-import { beamRange } from '../radarMath';
+import { beamRange, COLOR_INTERSTELLAR } from '../radarMath';
 import { sceneCenter } from '../panMath';
 import { drawStarField } from './starField';
 import { drawWaves } from './waveRenderer';
@@ -27,6 +27,8 @@ export interface SceneRenderInput {
   panX?: number;
   panY?: number;
   showAimBeam?: boolean;
+  scannerBand?: 'system' | 'interstellar';
+  scope?: 'system' | 'galaxy';
 }
 
 /** Один кадр глубокого космоса; возвращает масштаб для hit-test/оверлеев. */
@@ -53,28 +55,35 @@ export function renderDeepSpaceScene(input: SceneRenderInput): {
   let maxDistance = 0;
   for (const contact of snapshot.contacts) maxDistance = Math.max(maxDistance, contact.distance);
   for (const echo of snapshot.echoes) maxDistance = Math.max(maxDistance, echo.distance);
-  const viewRange = Math.max(
+  const nearRange = (scanner.nearPassiveRadius || 300) * 4;
+  const systemViewRange = Math.max(
     baseRange360 * 4,
-    Math.min(maxBeam, Math.max(baseRange360 * 4, maxDistance * 1.15, (scanner.nearPassiveRadius || 300) * 4)),
+    Math.min(maxBeam, Math.max(baseRange360 * 4, maxDistance * 1.15, nearRange)),
   );
+  const galaxyViewRange = Math.max(baseRange360 * 4, maxDistance * 1.15, nearRange);
+  const viewRange = input.scope === 'galaxy' ? galaxyViewRange : systemViewRange;
   const scale = (Math.min(width, height) * 0.44 / viewRange) * input.zoom;
+  const interstellar = input.scannerBand === 'interstellar';
+  const ringColor = interstellar ? COLOR_INTERSTELLAR : 0xd89a3c;
 
   drawWaves(g, snapshot.waves, cx, cy, scale, width, height, input.now);
   drawEchoes(
     g, snapshot.echoes, cx, cy, scale, input.now,
     input.target?.kind === 'echo' ? input.target.echoId ?? null : null,
     input.highlightGlyph,
+    ringColor,
   );
   drawContacts(
     g, snapshot.contacts, cx, cy, scale,
     input.target?.kind === 'contact' ? input.target.glyph : null,
     input.highlightGlyph,
     input.zoom,
+    ringColor,
   );
   drawFlightVector(g, snapshot, cx, cy, scale, width, height);
   drawContactVectors(g, snapshot, cx, cy, scale, width, height);
   if (input.showAimBeam) {
-    drawAimBeam(g, cx, cy, scale, input.widthDeg, input.aimDeg, scanner, beamRange);
+    drawAimBeam(g, cx, cy, scale, input.widthDeg, input.aimDeg, scanner, beamRange, interstellar);
   }
   drawCourseDrag(g, input.drag, cx, cy, scale, snapshot.observer);
   drawShip(g, snapshot.observer, cx, cy);

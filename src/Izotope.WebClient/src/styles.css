@@ -573,8 +573,19 @@ input[type='range'] {
   background: rgba(7, 9, 12, 0.86); border: 1px solid var(--border-dim);
   backdrop-filter: blur(2px); line-height: var(--lh-body);
 }
+.scanner-band-toggle { display: flex; gap: 5px; }
+.scanner-band-toggle .chip { flex: 1; font-size: var(--fs-8-5); padding: 4px 8px; line-height: var(--lh-tight); letter-spacing: 0.08em; }
+.chip.interstellar { color: var(--violet); border-color: rgba(179, 166, 245, 0.55); }
+.chip.interstellar.active { color: #ede7ff; border-color: var(--violet); background: rgba(179, 166, 245, 0.18); box-shadow: 0 0 10px var(--violet-glow); }
 .scanner-presets { display: flex; flex-wrap: wrap; gap: 5px; }
 .scanner-presets .chip { font-size: var(--fs-8-5); padding: 4px 7px; line-height: var(--lh-tight); }
+.scanner-panel.interstellar { border-color: rgba(179, 166, 245, 0.5); box-shadow: 0 0 18px rgba(124, 58, 237, 0.16); }
+.scanner-readout.interstellar { color: var(--violet); }
+.scanner-warning.interstellar { color: #d8b4fe; border-color: rgba(179, 166, 245, 0.55); background: rgba(124, 58, 237, 0.10); }
+.btn.primary.scanner-fire-btn.interstellar { background: linear-gradient(180deg, #7c3aed, #5b21b6); border-color: var(--violet); box-shadow: 0 0 12px var(--violet-glow); }
+.btn.primary.scanner-fire-btn.interstellar:disabled { opacity: 0.45; box-shadow: none; }
+.radar-scope-toggle { display: inline-flex; gap: 4px; }
+.radar-scope-toggle .chip { font-size: var(--fs-8-5); padding: 3px 7px; line-height: var(--lh-tight); }
 .scanner-slider-row { display: flex; align-items: center; gap: var(--gap-xs); }
 .scanner-slider-row input { flex: 1; }
 .scanner-slider-row span { width: 44px; text-align: right; font-family: var(--font-mono); font-size: var(--fs-9-5); color: var(--amber); }

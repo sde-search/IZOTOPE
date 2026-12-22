@@ -16,6 +16,7 @@ export function drawEchoes(
   now: number,
   selectedEchoId: number | null,
   highlightGlyph: string | null,
+  ringColor = COLOR_AMBER,
 ): void {
   for (const echo of echoes) {
     const alpha = echoAlpha(echo, now);
@@ -46,7 +47,7 @@ export function drawEchoes(
     g.circle(pos.x, pos.y, 2.4 + echo.signalStrength * 1.4)
       .fill({ color: COLOR_AMBER, alpha: 0.55 + alpha * 0.45 });
     if (selected || highlighted) {
-      g.circle(pos.x, pos.y, 12).stroke({ width: 1.8, color: COLOR_AMBER, alpha: 0.9 });
+      g.circle(pos.x, pos.y, 12).stroke({ width: 1.8, color: ringColor, alpha: 0.9 });
     }
   }
 }
@@ -60,6 +61,7 @@ export function drawContacts(
   selectedGlyph: string | null,
   highlightGlyph: string | null,
   zoom = 1,
+  ringColor = COLOR_AMBER,
 ): void {
   for (const contact of contacts) {
     const pos = worldToScreen(cx, cy, scale, contact.bearingDeg, contact.distance);
@@ -68,8 +70,8 @@ export function drawContacts(
     drawContactMarker(g, contact, pos.x, pos.y, zoom);
     if (selected || highlighted) {
       const ring = Math.max(11, contactMarkerHitRadius(contact, zoom) + 2);
-      g.circle(pos.x, pos.y, ring).stroke({ width: 1.8, color: COLOR_AMBER, alpha: 0.9 });
-      g.moveTo(cx, cy).lineTo(pos.x, pos.y).stroke({ width: 1, color: COLOR_AMBER, alpha: 0.35 });
+      g.circle(pos.x, pos.y, ring).stroke({ width: 1.8, color: ringColor, alpha: 0.9 });
+      g.moveTo(cx, cy).lineTo(pos.x, pos.y).stroke({ width: 1, color: ringColor, alpha: 0.35 });
     }
   }
 }

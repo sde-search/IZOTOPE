@@ -93,6 +93,20 @@ export interface PolarContact {
   speed?: number | null;
 }
 
+export interface PolarInterstellarScanner {
+  available: boolean;
+  reason?: string | null;
+  requiresIdle: boolean;
+  baseRange360: number;
+  maxBeamRange: number;
+  waveSpeedUnitsPerSec: number;
+  pulseSubstanceId: number;
+  pulseCost: string;
+  pulseCostMultiplier: number;
+  availableProtium: string;
+  resourceSource: string;
+}
+
 export interface PolarScanner {
   nearPassiveRadius: number;
   baseRange360: number;
@@ -104,6 +118,7 @@ export interface PolarScanner {
   hasCargo?: boolean;
   hasTank?: boolean;
   effectivePulseFuelCost?: string;
+  interstellar?: PolarInterstellarScanner;
 }
 
 export interface PolarActiveScan {
@@ -270,6 +285,8 @@ export interface PulseResponse {
   fuelSource?: string;
   fuelSpent?: string;
   cargoProtium?: string;
+  fuelPayerEntityId?: string | null;
+  resourceSource?: string | null;
   energyCostStub?: string;
 }
 

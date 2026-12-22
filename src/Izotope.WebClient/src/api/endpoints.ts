@@ -12,8 +12,10 @@ import type {
 export const api = {
   me: () => request<PlayerMe>('/api/auth/me'),
   objects: () => request<{ objects: OwnedObject[] }>('/api/mechanics/objects'),
-  radar: (entityId: string) =>
-    request<PolarSnapshot>(`/api/radar/polar?entityId=${encodeURIComponent(entityId)}`),
+  radar: (entityId: string, scope?: 'system' | 'galaxy') =>
+    request<PolarSnapshot>(
+      `/api/radar/polar?entityId=${encodeURIComponent(entityId)}${scope && scope !== 'system' ? `&scope=${encodeURIComponent(scope)}` : ''}`,
+    ),
   radarContact: (targetEntityId: string, observerEntityId?: string) =>
     request<RadarContactDetails>(
       `/api/radar/contact/${encodeURIComponent(targetEntityId)}?observerEntityId=${encodeURIComponent(observerEntityId ?? '')}`,
@@ -122,11 +124,17 @@ export const api = {
       idempotencyKey,
       body: { entityId },
     }),
-  pulse: (entityId: string, angleStart: number, angleEnd: number, idempotencyKey: string) =>
+  pulse: (
+    entityId: string,
+    angleStart: number,
+    angleEnd: number,
+    idempotencyKey: string,
+    mode?: 'system' | 'interstellar',
+  ) =>
     request<PulseResponse>('/api/scan/pulse', {
       method: 'POST',
       idempotencyKey,
-      body: { entityId, angleStart, angleEnd },
+      body: { entityId, angleStart, angleEnd, mode: mode ?? 'system' },
     }),
   chat: (
     entityId: string,

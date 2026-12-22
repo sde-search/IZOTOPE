@@ -1,7 +1,12 @@
 import { useEffect, useState } from 'react';
 import type { PolarScanner } from '../api/types';
 import { useAppStore } from '../store';
-import { beamRange, sectorFromAim } from '../radar/radarMath';
+import { beamRange, interstellarBeamRange, sectorFromAim } from '../radar/radarMath';
+import {
+  DEFAULT_INTERSTELLAR_SCANNER,
+  fuelSourceLabel,
+  interstellarReasonLabel,
+} from '../radar/scannerBandMath';
 import { formatExact, formatUInt128, parseBigInt } from '../realtime/bigint';
 import { SubstanceName } from './SubstanceName';
 
@@ -33,6 +38,8 @@ export function ScannerPanel() {
   const scanSession = useAppStore((s) => s.scanSession);
   const timeOffsetMs = useAppStore((s) => s.timeOffsetMs);
   const openModule = useAppStore((s) => s.openModule);
+  const band = useAppStore((s) => s.scannerBand);
+  const setBand = useAppStore((s) => s.setScannerBand);
   const width = useAppStore((s) => s.scannerSectorWidthDeg);
   const setWidth = useAppStore((s) => s.setScannerSectorWidth);
   const aim = useAppStore((s) => s.scannerAimDeg);
@@ -52,15 +59,23 @@ export function ScannerPanel() {
     setAimDraft(String(aim));
   }, [aim]);
 
+  const isInterstellar = band === 'interstellar';
+  const inter = scanner.interstellar ?? DEFAULT_INTERSTELLAR_SCANNER;
   const minSectorDeg = Math.max(1, Math.min(360, scanner.minSectorDeg || 10));
   const effectiveWidth = Math.max(minSectorDeg, Math.min(360, width));
-  const rangeNow = beamRange(scanner.baseRange360, effectiveWidth, scanner.scannerPowerPercent, scanner.maxBeamRange);
+  const rangeNow = isInterstellar
+    ? interstellarBeamRange(inter.baseRange360, effectiveWidth, inter.maxBeamRange)
+    : beamRange(scanner.baseRange360, effectiveWidth, scanner.scannerPowerPercent, scanner.maxBeamRange);
   const sector = sectorFromAim(aim, effectiveWidth);
   const rangeText = formatExact(Math.max(0, Math.round(rangeNow)));
   const cargoProtium = scanner.cargoProtium ?? '0';
   const pulseCost = scanner.effectivePulseFuelCost ?? String(scanner.pulseFuelCost ?? 0);
   const hasCargo = scanner.hasCargo ?? false;
   const insufficientCargo = parseBigInt(cargoProtium) < parseBigInt(pulseCost);
+  const inTransit = observer?.inTransit ?? false;
+  const interAvailable = Boolean(inter.available);
+  const interReason = interstellarReasonLabel(inter.reason);
+  const interInsufficient = parseBigInt(inter.availableProtium) < parseBigInt(inter.pulseCost);
   const busy = pending.some((item) => item.label === 'Импульс сканера' || item.label === 'Сообщение в эфир');
   const antennaOnline = observer?.antenna?.online ?? false;
   const activeWave = activeScan?.active ? activeScan : null;
@@ -73,19 +88,56 @@ export function ScannerPanel() {
   const scanningLabel = remainingSec != null
     ? `СКАНИРОВАНИЕ… (ост. ${remainingSec} с)`
     : 'СКАНИРОВАНИЕ…';
-  const fireDisabled = !entityId || busy || scanning || !hasCargo || insufficientCargo;
+  const bandBlocked = isInterstellar
+    ? !interAvailable || inTransit || interInsufficient
+    : !hasCargo || insufficientCargo;
+  const fireDisabled = !entityId || busy || scanning || bandBlocked;
   const fireTitle = !antennaOnline
     ? 'Антенна на перестройке/выключена'
-    : !hasCargo
-      ? 'У объекта нет трюма'
-      : insufficientCargo
-        ? 'Недостаточно Protium 101 в трюме'
-        : scanning
-          ? 'Сканирование уже выполняется'
-          : 'Запустить импульс в выбранном направлении';
+    : isInterstellar
+      ? !interAvailable
+        ? `Межзвёздный сканер недоступен: ${interReason}`
+        : inTransit
+          ? 'Межзвёздный импульс возможен только на стоянке'
+          : interInsufficient
+            ? 'Недостаточно Protium 101 в трюме для межзвёздного импульса'
+            : scanning
+              ? 'Сканирование уже выполняется'
+              : 'Запустить межзвёздный импульс (цена ×2, топливо из трюма)'
+      : !hasCargo
+        ? 'У объекта нет трюма'
+        : insufficientCargo
+          ? 'Недостаточно Protium 101 в трюме'
+          : scanning
+            ? 'Сканирование уже выполняется'
+            : 'Запустить импульс в выбранном направлении';
+  const readout = isInterstellar
+    ? `МЕЖЗВЁЗДНЫЙ · ${effectiveWidth >= 360 ? 'Круг 360°' : `Луч ${effectiveWidth}°`} → дальность ${rangeText} ед. · `
+      + `скорость ${formatExact(Math.max(0, Math.round(inter.waveSpeedUnitsPerSec)))} ед./с · ×${inter.pulseCostMultiplier}`
+    : `МОЩНОСТЬ: ${scanner.scannerPowerPercent}% · ${
+      effectiveWidth >= 360
+        ? `Круг 360° → дальность ${rangeText} ед.`
+        : `Луч ${effectiveWidth}° → дальность ${rangeText} ед.`
+    }`;
 
   return (
-    <div className="scanner-panel module-panel">
+    <div className={`scanner-panel module-panel ${isInterstellar ? 'interstellar' : ''}`}>
+      <div className="scanner-band-toggle" role="tablist" aria-label="Режим сканера">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={!isInterstellar}
+          className={`chip ${!isInterstellar ? 'active' : ''}`}
+          onClick={() => setBand('system')}
+        >СИСТЕМНЫЙ</button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={isInterstellar}
+          className={`chip interstellar ${isInterstellar ? 'active' : ''}`}
+          onClick={() => setBand('interstellar')}
+        >МЕЖЗВЁЗДНЫЙ</button>
+      </div>
       <div className="scanner-presets">
         {PRESETS.map((preset) => (
           <button
@@ -107,17 +159,28 @@ export function ScannerPanel() {
         />
         <span className="mono">{effectiveWidth}°</span>
       </div>
-      <div className="scanner-readout mono">
-        МОЩНОСТЬ: {scanner.scannerPowerPercent}% ·{' '}
-        {effectiveWidth >= 360
-          ? `Круг 360° → дальность ${rangeText} ед.`
-          : `Луч ${effectiveWidth}° → дальность ${rangeText} ед.`}
+      <div className={`scanner-readout mono ${isInterstellar ? 'interstellar' : ''}`}>
+        {readout}
       </div>
       <div className="scanner-fuel-line mono">
-        <span title={formatExact(cargoProtium)}>
-          <SubstanceName ledgerId={101} fallbackName="Protium" showId /> в трюме: {formatUInt128(cargoProtium)}
-        </span>
-        <span title={formatExact(pulseCost)}>Расход импульса: {formatUInt128(pulseCost)}</span>
+        {isInterstellar ? (
+          <>
+            <span title={formatExact(inter.availableProtium)}>
+              <SubstanceName ledgerId={101} fallbackName="Protium" showId /> в {fuelSourceLabel(inter.resourceSource)}:{' '}
+              {formatUInt128(inter.availableProtium)}
+            </span>
+            <span title={formatExact(inter.pulseCost)}>
+              Цена межзвёздного импульса (×{inter.pulseCostMultiplier}): {formatUInt128(inter.pulseCost)}
+            </span>
+          </>
+        ) : (
+          <>
+            <span title={formatExact(cargoProtium)}>
+              <SubstanceName ledgerId={101} fallbackName="Protium" showId /> в трюме: {formatUInt128(cargoProtium)}
+            </span>
+            <span title={formatExact(pulseCost)}>Расход импульса: {formatUInt128(pulseCost)}</span>
+          </>
+        )}
       </div>
       <div className="scanner-aim">
         <div className="scanner-aim-controls">
@@ -157,14 +220,37 @@ export function ScannerPanel() {
         <div className="scanner-aim-line">
           <span>Прицел {aim}° · сектор {sector.start}°–{sector.end}°</span>
         </div>
-        {!hasCargo && (
-          <div className="scanner-warning">У объекта нет трюма</div>
-        )}
-        {hasCargo && insufficientCargo && (
-          <div className="scanner-warning">Недостаточно Protium 101 в трюме (перекачайте из бака в трюм)</div>
+        {isInterstellar ? (
+          <>
+            {!interAvailable && (
+              <div className="scanner-warning interstellar">
+                Межзвёздный сканер недоступен: {interReason}
+              </div>
+            )}
+            {interAvailable && inTransit && (
+              <div className="scanner-warning interstellar">
+                Межзвёздный импульс только на стоянке (корабль в пути)
+              </div>
+            )}
+            {interAvailable && !inTransit && interInsufficient && (
+              <div className="scanner-warning interstellar">
+                Недостаточно Protium 101 в {fuelSourceLabel(inter.resourceSource)}: нужно{' '}
+                {formatUInt128(inter.pulseCost)}, доступно {formatUInt128(inter.availableProtium)}
+              </div>
+            )}
+          </>
+        ) : (
+          <>
+            {!hasCargo && (
+              <div className="scanner-warning">У объекта нет трюма</div>
+            )}
+            {hasCargo && insufficientCargo && (
+              <div className="scanner-warning">Недостаточно Protium 101 в трюме (перекачайте из бака в трюм)</div>
+            )}
+          </>
         )}
         <button
-          className="btn primary full scanner-fire-btn"
+          className={`btn primary full scanner-fire-btn ${isInterstellar ? 'interstellar' : ''}`}
           disabled={fireDisabled}
           title={fireTitle}
           onClick={() => void sendPulse(sector.start, sector.end)}
@@ -173,9 +259,13 @@ export function ScannerPanel() {
             ? scanningLabel
             : busy
               ? 'СКАНИРОВАНИЕ…'
-              : effectiveWidth >= 360
-                ? 'СКАНИРОВАТЬ 360°'
-                : `СКАНИРОВАТЬ ${aim}° · ±${Math.round(effectiveWidth / 2)}°`}
+              : isInterstellar
+                ? effectiveWidth >= 360
+                  ? 'МЕЖЗВЁЗДНЫЙ 360°'
+                  : `МЕЖЗВЁЗДНЫЙ ${aim}° · ±${Math.round(effectiveWidth / 2)}°`
+                : effectiveWidth >= 360
+                  ? 'СКАНИРОВАТЬ 360°'
+                  : `СКАНИРОВАТЬ ${aim}° · ±${Math.round(effectiveWidth / 2)}°`}
         </button>
         {(scanning || sessionForEntity) && (
           <button

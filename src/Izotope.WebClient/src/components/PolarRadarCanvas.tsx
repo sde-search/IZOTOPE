@@ -53,6 +53,9 @@ export function PolarRadarCanvas({
   const mapPan = useAppStore((s) => s.mapPan);
   const setMapZoom = useAppStore((s) => s.setMapZoom);
   const setMapPan = useAppStore((s) => s.setMapPan);
+  const scannerBand = useAppStore((s) => s.scannerBand);
+  const mapScope = useAppStore((s) => s.mapScope);
+  const setMapScope = useAppStore((s) => s.setMapScope);
   const viewportRef = useRef({ cx: 0, cy: 0, scale: 1, width: 0, height: 0, viewRange: 4000, zoom: 1 });
   const snapshotRef = useRef<PolarSnapshot | null>(snapshot);
   const highlightRef = useRef<string | null | undefined>(highlightGlyph);
@@ -111,6 +114,8 @@ export function PolarRadarCanvas({
       highlightGlyph: highlightRef.current ?? null,
       panX: panRef.current.x, panY: panRef.current.y,
       showAimBeam: scannerWindowOpen,
+      scannerBand,
+      scope: mapScope,
     });
     viewportRef.current = {
       cx: result.cx, cy: result.cy, scale: result.scale, width, height,
@@ -220,7 +225,25 @@ export function PolarRadarCanvas({
           title="Сбросить зум (×1) и смещение камеры — показать все открытые объекты и волны"
           onClick={() => { zoomRef.current = 1; setMapZoom(1); updatePan(ZERO_PAN); }}
         >ПОКАЗАТЬ ОТКРЫТЫЕ</button>
-        <span className="radar-scale">МОЩНОСТЬ {scanner.scannerPowerPercent}% · ×{mapZoom.toFixed(2)}</span>
+        <div className="radar-scope-toggle" role="group" aria-label="Масштаб карты">
+          <button
+            type="button"
+            className={`chip ${mapScope === 'system' ? 'active' : ''}`}
+            title="Локальный масштаб системы"
+            onClick={() => setMapScope('system')}
+          >СИСТЕМА</button>
+          <button
+            type="button"
+            className={`chip interstellar ${mapScope === 'galaxy' ? 'active' : ''}`}
+            title="Галактический масштаб (scope=galaxy, до 200 контактов)"
+            onClick={() => setMapScope('galaxy')}
+          >ГАЛАКТИКА</button>
+        </div>
+        <span className="radar-scale">
+          {mapScope === 'galaxy' ? 'ГАЛАКТИКА' : 'СИСТЕМА'}
+          {scannerBand === 'interstellar' ? ' · МЕЖЗВЁЗДНЫЙ' : ''}
+          {' · '}МОЩНОСТЬ {scanner.scannerPowerPercent}% · ×{mapZoom.toFixed(2)}
+        </span>
         {pending && <span className="radar-pending">PENDING…</span>}
       </div>
       <div

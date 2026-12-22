@@ -83,6 +83,7 @@ export interface ScanSessionResult {
 export interface ScanSession {
   entityId: string | null;
   waveId: number | null;
+  kind?: string;
   angleStart: number | null;
   angleEnd: number | null;
   maxRadius: number | null;
@@ -139,6 +140,7 @@ function sessionFromActiveScan(entityId: string, active: NonNullable<PolarSnapsh
   return {
     entityId,
     waveId: typeof active.waveId === 'number' ? active.waveId : null,
+    kind: active.kind,
     angleStart: active.angleStart ?? null,
     angleEnd: active.angleEnd ?? null,
     maxRadius: active.maxRadius ?? null,
@@ -183,8 +185,10 @@ export interface AppState {
   windows: WindowLayout;
   windowsViewport: Viewport;
   scannerMode: InteractionMode;
+  scannerBand: 'system' | 'interstellar';
   scannerSectorWidthDeg: number;
   scannerAimDeg: number;
+  mapScope: 'system' | 'galaxy';
   echoAlerts: EchoAlert[];
   unreadEther: number;
   activeTarget: RadarTarget | null;
@@ -233,6 +237,8 @@ export interface AppState {
   stepModuleScale: (id: ModuleId, delta: number) => void;
   resetModuleScale: (id: ModuleId) => void;
   setScannerMode: (mode: InteractionMode) => void;
+  setScannerBand: (band: 'system' | 'interstellar') => void;
+  setMapScope: (scope: 'system' | 'galaxy') => void;
   setScannerSectorWidth: (deg: number) => void;
   setScannerAimDeg: (deg: number) => void;
   dismissEchoAlert: (id: string) => void;
@@ -372,8 +378,10 @@ export const useAppStore = create<AppState>()((set, get) => {
     mapZoom: 1,
     mapPan: ZERO_PAN,
     scannerMode: 'course',
+    scannerBand: 'system',
     scannerSectorWidthDeg: 45,
     scannerAimDeg: 0,
+    mapScope: 'system',
     echoAlerts: [],
     unreadEther: 0,
     activeTarget: null,
@@ -501,7 +509,7 @@ export const useAppStore = create<AppState>()((set, get) => {
       if (!id) return;
       const seq = ++radarRequestSeq;
       try {
-        const radar = await api.radar(id);
+        const radar = await api.radar(id, get().mapScope);
         if (get().selectedEntityId !== id || seq !== radarRequestSeq) return;
         set({ radar });
         const currentSession = get().scanSession;
@@ -763,6 +771,13 @@ export const useAppStore = create<AppState>()((set, get) => {
       return { windows };
     }),
     setScannerMode: (mode) => set({ scannerMode: mode }),
+    setScannerBand: (band) => set({ scannerBand: band === 'interstellar' ? 'interstellar' : 'system' }),
+    setMapScope: (scope) => {
+      const next = scope === 'galaxy' ? 'galaxy' : 'system';
+      if (get().mapScope === next) return;
+      set({ mapScope: next });
+      if (get().selectedEntityId) void get().refreshRadar();
+    },
     setScannerSectorWidth: (deg) => set({
       scannerSectorWidthDeg: Math.max(1, Math.min(360, Math.round(Number.isFinite(deg) ? deg : 45))),
     }),
@@ -932,8 +947,12 @@ export const useAppStore = create<AppState>()((set, get) => {
       const id = entityId ?? get().selectedEntityId;
       if (!id) return null;
       return runCommand('Импульс сканера', async (key) => {
-        const result = await api.pulse(id, angleStart, angleEnd, key);
-        pushLive('scan_pulse', `Импульс ${angleStart}°–${angleEnd}° (дальность ${result.maxRadius})`);
+        const band = get().scannerBand;
+        const result = await api.pulse(id, angleStart, angleEnd, key, band);
+        pushLive(
+          result.kind || 'scan_pulse',
+          `${band === 'interstellar' ? 'Межзвёздный импульс' : 'Импульс'} ${angleStart}°–${angleEnd}° (дальность ${result.maxRadius})`,
+        );
         triggerOsc('wave');
         if (get().selectedEntityId !== id) return result;
         const existingEchoes = get().radar?.echoes ?? [];
@@ -947,6 +966,7 @@ export const useAppStore = create<AppState>()((set, get) => {
           scanSession: {
             entityId: id,
             waveId: result.waveId,
+            kind: result.kind,
             angleStart,
             angleEnd,
             maxRadius: typeof result.maxRadius === 'number' ? result.maxRadius : null,
