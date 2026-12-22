@@ -34,7 +34,7 @@ public static class GenesisReset
             RESTART IDENTITY;
             UPDATE world_state
             SET current_turn = 0, next_entity_id = 0, next_tick_utc = NULL,
-                sim_seconds = 0, orbit_last_hour = 0, tick_open = FALSE
+                sim_seconds = 0, orbit_last_hour = 0, orbit_last_step_sec = 0, tick_open = FALSE
             WHERE id = 1;
             """;
         await using var cmd = new NpgsqlCommand(sql, conn);

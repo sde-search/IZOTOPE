@@ -1,3 +1,4 @@
+using Izotope.Core.Simulation;
 using Npgsql;
 
 namespace Izotope.Infrastructure.Postgres;
@@ -67,7 +68,8 @@ public sealed partial class WorldRepository
         IReadOnlyList<(long Id, long X, long Y)> moves,
         IReadOnlyList<(long EntityId, long X, long Y, string Glyph)> discoveries,
         long completedHour,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        long completedStepSeconds = -1)
     {
         await using var conn = new NpgsqlConnection(_connectionString);
         await conn.OpenAsync(ct);
@@ -118,14 +120,60 @@ public sealed partial class WorldRepository
         }
 
         await using (var clock = new NpgsqlCommand(
-            "UPDATE world_state SET orbit_last_hour = GREATEST(orbit_last_hour, @hour) WHERE id = 1",
+            """
+            UPDATE world_state
+            SET orbit_last_hour = GREATEST(orbit_last_hour, @hour),
+                orbit_last_step_sec = CASE
+                    WHEN @step >= 0 THEN GREATEST(orbit_last_step_sec, @step)
+                    ELSE orbit_last_step_sec
+                END
+            WHERE id = 1
+            """,
             conn, tx))
         {
             clock.Parameters.AddWithValue("hour", Math.Max(0, completedHour));
+            clock.Parameters.AddWithValue("step", completedStepSeconds);
             await clock.ExecuteNonQueryAsync(ct);
         }
 
         await tx.CommitAsync(ct);
         return changed;
+    }
+
+    /// <summary>Сажает объект на якорь ближайшей планеты в радиусе 64 ед. (или возвращает null).</summary>
+    public async Task<AnchorSpec?> TryAnchorNearPlanetAsync(
+        long entityId, long x, long y, CancellationToken ct = default)
+    {
+        var nearby = await FindNearbyAsync(x, y, 64, 16, ct);
+        var planet = nearby.FirstOrDefault(candidate =>
+            candidate.Id != entityId && Izotope.Core.Mechanics.MiningMath.IsPlanet(candidate.TemplateName));
+        if (planet == null)
+            return null;
+        var anchor = new AnchorSpec(planet.Id, x - planet.X, y - planet.Y);
+        if (!anchor.IsValid)
+            return null;
+        await SetAnchorAsync(entityId, anchor, ct);
+        return anchor;
+    }
+
+    /// <summary>Записывает state["anchor"] объекту.</summary>
+    public async Task SetAnchorAsync(long entityId, AnchorSpec anchor, CancellationToken ct = default)
+    {
+        var json = string.Create(
+            System.Globalization.CultureInfo.InvariantCulture,
+            $"{{\"entityId\":{anchor.EntityId},\"dx\":{anchor.Dx},\"dy\":{anchor.Dy}}}");
+        await UpdateMechanicStateAsync(entityId, AnchorStateJson.StateKey, json, ct);
+    }
+
+    /// <summary>Удаляет state["anchor"] (например, при выставлении курса).</summary>
+    public async Task ClearAnchorAsync(long entityId, CancellationToken ct = default)
+    {
+        await using var conn = new NpgsqlConnection(_connectionString);
+        await conn.OpenAsync(ct);
+        await using var cmd = new NpgsqlCommand(
+            "UPDATE world_entities SET state = COALESCE(state, '{}'::jsonb) - 'anchor' WHERE id = @id",
+            conn);
+        cmd.Parameters.AddWithValue("id", entityId);
+        await cmd.ExecuteNonQueryAsync(ct);
     }
 }

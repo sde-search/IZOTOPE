@@ -160,6 +160,7 @@ public sealed partial class ModuleContainerService
             return new JettisonResult(404, "Контейнер не найден.");
         }
 
+        await _world.TryAnchorNearPlanetAsync(containerId, point.Value.X, point.Value.Y, ct);
         _grid?.Upsert(containerId, point.Value.X, point.Value.Y, EntityTemplates.ShipModule);
         var containerName = NameOf(container);
         var glyph = _codec?.EncodeStable(point.Value.X, point.Value.Y) ?? "";

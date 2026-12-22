@@ -203,6 +203,7 @@ builder.Services.AddSingleton(new SimulationOptions
     AgingIntervalSeconds = builder.Configuration.GetValue("Simulation:AgingIntervalSeconds", 60),
     AntennaSwitchSeconds = builder.Configuration.GetValue("Simulation:AntennaSwitchSeconds", 30),
     MaxCatchupDtSeconds = builder.Configuration.GetValue("Simulation:MaxCatchupDtSeconds", 60),
+    OrbitStepSeconds = builder.Configuration.GetValue("Simulation:OrbitStepSeconds", 60),
     AllowManualTick = builder.Configuration.GetValue("Simulation:AllowManualTick", true),
 });
 builder.Services.AddSingleton<ActiveEntityTracker>();

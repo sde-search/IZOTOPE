@@ -142,6 +142,7 @@ public sealed class NavigationStopService
         await _world.UpdateMechanicStateAsync(
             shipId, FuelTankFill.StateKey, new FuelTankFill(fillAfter).ToJson(), ct);
         await _navRepo.ClearCourseAsync(shipId, ct);
+        await _world.TryAnchorNearPlanetAsync(shipId, status.X, status.Y, ct);
 
         if (_accumulators != null)
         {

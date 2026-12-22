@@ -93,6 +93,10 @@ public static class OrbitMath
         return (long)angle;
     }
 
+    /// <summary>Точная секундная позиция (алиас Position; часы не используются, дрейф исключён).</summary>
+    public static (long X, long Y) PositionAtSeconds(long starX, long starY, OrbitSpec orbit, long simSeconds) =>
+        Position(starX, starY, orbit, simSeconds);
+
     public static (long X, long Y) Position(long starX, long starY, OrbitSpec orbit, long simSeconds)
     {
         if (!IsValid(orbit))

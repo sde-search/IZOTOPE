@@ -11,5 +11,7 @@ public sealed class SimulationOptions
     public int AgingIntervalSeconds { get; init; } = 60;
     public int AntennaSwitchSeconds { get; init; } = 30;
     public int MaxCatchupDtSeconds { get; init; } = 60;
+    /// <summary>Шаг материализации орбит в realtime (секунды симуляции); в пошаговом режиме всегда 3600.</summary>
+    public int OrbitStepSeconds { get; init; } = 60;
     public bool AllowManualTick { get; init; } = true;
 }

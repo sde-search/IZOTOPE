@@ -1,4 +1,5 @@
 using Izotope.Core.Constants;
+using Izotope.Core.Mechanics;
 using Izotope.Core.Simulation;
 using Izotope.Infrastructure.Glyphs;
 using Izotope.Infrastructure.Postgres;
@@ -7,10 +8,9 @@ using Izotope.Server.Realtime;
 namespace Izotope.Server.Features.Turns;
 
 /// <summary>
-/// Фаза 50: раз в игровой час (3600 с симуляции) материализует позиции планет
-/// по орбитам и привязанных к ним построек одной транзакцией.
-/// Позиция — чистая функция абсолютного времени, поэтому рестарт и догоняющий
-/// тик не накапливают дрейф.
+/// Фаза 50: материализует позиции планет по орбитам и привязанных к ним объектов
+/// одной транзакцией. В realtime шаг по умолчанию 60 с (Simulation:OrbitStepSeconds),
+/// в пошаговом/тестовом режиме — 3600 с. Позиция — чистая функция абсолютного времени.
 /// </summary>
 public sealed class OrbitalMotionPhase : IServerTurnPhase
 {
@@ -20,17 +20,23 @@ public sealed class OrbitalMotionPhase : IServerTurnPhase
     private readonly TurnStateRepository? _turns;
     private readonly SpatialGrid? _grid;
     private readonly GlyphCodec? _codec;
+    private readonly SimulationOptions? _options;
+    private readonly NavigationRepository? _nav;
 
     public OrbitalMotionPhase(
         WorldRepository? world = null,
         TurnStateRepository? turns = null,
         SpatialGrid? grid = null,
-        GlyphCodec? codec = null)
+        GlyphCodec? codec = null,
+        SimulationOptions? options = null,
+        NavigationRepository? nav = null)
     {
         _world = world;
         _turns = turns;
         _grid = grid;
         _codec = codec;
+        _options = options;
+        _nav = nav;
     }
 
     public async Task ExecuteAsync(TurnTickContext context, CancellationToken ct = default)
@@ -39,17 +45,20 @@ public sealed class OrbitalMotionPhase : IServerTurnPhase
             return;
 
         var simSeconds = Math.Max(0, context.SimSeconds);
-        var hour = simSeconds / OrbitMath.SecondsPerGameHour;
-        if (hour <= 0)
+        var realtime = _options != null
+            && string.Equals(_options.SimulationMode, "realtime", StringComparison.Ordinal);
+        var stepSeconds = realtime
+            ? Math.Max(1, _options!.OrbitStepSeconds)
+            : OrbitMath.SecondsPerGameHour;
+        var step = (simSeconds / stepSeconds) * stepSeconds;
+        if (step <= 0)
             return;
 
-        var lastHour = await _turns.GetOrbitLastHourAsync(ct);
-        if (hour <= lastHour)
+        var lastStep = await _turns.GetOrbitLastStepSecondsAsync(ct);
+        if (step <= lastStep)
             return;
 
-        var rows = (await _world.GetOrbitRowsAsync(ct))
-            .Where(row => !string.Equals(row.TemplateName, EntityTemplates.ShipModule, StringComparison.Ordinal))
-            .ToList();
+        var rows = (await _world.GetOrbitRowsAsync(ct)).ToList();
         var positions = new Dictionary<long, (long X, long Y)>();
         var templates = new Dictionary<long, string>();
         foreach (var row in rows)
@@ -58,9 +67,13 @@ public sealed class OrbitalMotionPhase : IServerTurnPhase
             templates[row.Id] = row.TemplateName;
         }
 
+        var activeShipIds = _nav != null
+            ? (await _nav.GetActiveCourseDetailsAsync(ct)).Select(course => course.ShipId).ToHashSet()
+            : new HashSet<long>();
+
         var planetIds = new HashSet<long>();
 
-        // 1. Планеты: позиция считается от звезды по абсолютному времени.
+        // 1. Планеты: позиция считается от звезды по абсолютному времени (в секундах).
         foreach (var row in rows)
         {
             if (!OrbitStateJson.TryRead(row.State, out var orbit)
@@ -70,13 +83,12 @@ public sealed class OrbitalMotionPhase : IServerTurnPhase
             if (!positions.TryGetValue(orbit.StarId, out var star))
                 continue;
 
-            var (newX, newY) = OrbitMath.Position(star.X, star.Y, orbit, simSeconds);
+            var (newX, newY) = OrbitMath.PositionAtSeconds(star.X, star.Y, orbit, simSeconds);
             positions[row.Id] = (newX, newY);
             planetIds.Add(row.Id);
         }
 
-        // 2. Якоря: несколько проходов, чтобы вложенные цепочки
-        // (станция → база) разрешились от итоговой позиции родителя.
+        // 2. Якоря: несколько проходов для вложенных цепочек (станция → база/модуль).
         var anchors = new List<(long Id, AnchorSpec Anchor)>();
         foreach (var row in rows)
         {
@@ -90,6 +102,9 @@ public sealed class OrbitalMotionPhase : IServerTurnPhase
             var changed = false;
             foreach (var (id, anchor) in anchors)
             {
+                // Корабль с активным курсом не тащим за планетой: он летит сам.
+                if (activeShipIds.Contains(id) && MiningMath.IsPlayerShip(templates.GetValueOrDefault(id, "")))
+                    continue;
                 if (!positions.TryGetValue(anchor.EntityId, out var target))
                     continue;
                 var next = (target.X + anchor.Dx, target.Y + anchor.Dy);
@@ -124,7 +139,8 @@ public sealed class OrbitalMotionPhase : IServerTurnPhase
             }
         }
 
-        await _world.ApplyOrbitMovesAsync(moves, discoveries, hour, ct);
+        var hour = simSeconds / OrbitMath.SecondsPerGameHour;
+        await _world.ApplyOrbitMovesAsync(moves, discoveries, hour, ct, step);
         if (moves.Count == 0)
             return;
 
@@ -132,6 +148,33 @@ public sealed class OrbitalMotionPhase : IServerTurnPhase
         {
             foreach (var (id, x, y) in moves)
                 _grid.Upsert(id, x, y, templates.GetValueOrDefault(id, "Entity"));
+        }
+
+        // Смонтированные модули летят синхронно со своими кораблями-носителями.
+        foreach (var (id, x, y) in moves)
+        {
+            var template = templates.GetValueOrDefault(id, "");
+            if (!MiningMath.IsPlayerShip(template))
+                continue;
+            var moduleIds = await _world.SyncMountedModuleCoordsAsync(id, x, y, ct);
+            if (_grid != null)
+            {
+                foreach (var moduleId in moduleIds)
+                    _grid.Upsert(moduleId, x, y, EntityTemplates.ShipModule);
+            }
+        }
+
+        if (context.Realtime != null)
+        {
+            context.Realtime.Enqueue(
+                RealtimeStreams.WorldClock,
+                context.CurrentTurn,
+                RealtimeEventTypes.WorldOrbitsUpdated,
+                new WorldOrbitsUpdatedPayload
+                {
+                    SimSeconds = simSeconds,
+                    MovedCount = moves.Count,
+                });
         }
     }
 }

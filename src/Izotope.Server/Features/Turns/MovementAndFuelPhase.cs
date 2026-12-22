@@ -97,6 +97,7 @@ public sealed class MovementAndFuelPhase : IServerTurnPhase
             if (!await TryBurnAsync(c.ShipId, context.CurrentTurn, ct))
             {
                 await _navRepo.UpdateShipStepAsync(c.ShipId, c.X, c.Y, arrived: true, nextRemainingHours: null, ct);
+                await TryAnchorAfterStopAsync(c.ShipId, c.X, c.Y, ct);
                 _grid?.Upsert(c.ShipId, c.X, c.Y, "Ship");
                 _ = _notifications?.NotifyAsync(
                     $"🛑 Корабль #{c.ShipId} остановился: топливо исчерпано, перешёл в дрейф.");
@@ -150,6 +151,7 @@ public sealed class MovementAndFuelPhase : IServerTurnPhase
 
             if (step.Arrived)
             {
+                await TryAnchorAfterStopAsync(c.ShipId, step.NewX, step.NewY, ct);
                 context.ShipsArrived++;
                 if (_exploredRepo != null)
                     await _exploredRepo.MarkExploredAsync(step.NewX, step.NewY, null, context.CurrentTurn, ct);
@@ -187,6 +189,7 @@ public sealed class MovementAndFuelPhase : IServerTurnPhase
             if (!await TryBurnDtAsync(c.ShipId, context, ct))
             {
                 await _navRepo.UpdateShipStepAsync(c.ShipId, c.X, c.Y, arrived: true, nextRemainingHours: null, ct);
+                await TryAnchorAfterStopAsync(c.ShipId, c.X, c.Y, ct);
                 _grid?.Upsert(c.ShipId, c.X, c.Y, "Ship");
                 _ = _notifications?.NotifyAsync(
                     $"🛑 Корабль #{c.ShipId} остановился: топливо исчерпано, перешёл в дрейф.");
@@ -252,6 +255,7 @@ public sealed class MovementAndFuelPhase : IServerTurnPhase
             }
 
             if (!step.Arrived) continue;
+            await TryAnchorAfterStopAsync(c.ShipId, step.NewX, step.NewY, ct);
             context.ShipsArrived++;
             if (_exploredRepo != null)
                 await _exploredRepo.MarkExploredAsync(step.NewX, step.NewY, null, context.CurrentTurn, ct);
@@ -343,6 +347,13 @@ public sealed class MovementAndFuelPhase : IServerTurnPhase
         }
 
         return true;
+    }
+
+    private async Task TryAnchorAfterStopAsync(long shipId, long x, long y, CancellationToken ct)
+    {
+        if (_worldRepo == null)
+            return;
+        await _worldRepo.TryAnchorNearPlanetAsync(shipId, x, y, ct);
     }
 
     private async Task SyncMountedModulesAsync(long shipId, long x, long y, CancellationToken ct)

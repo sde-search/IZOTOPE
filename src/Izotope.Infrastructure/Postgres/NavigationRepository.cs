@@ -39,6 +39,7 @@ public sealed partial class NavigationRepository : INavigationRepository
         var rows = await cmd.ExecuteNonQueryAsync(ct);
         if (rows == 0)
             throw new InvalidOperationException("Ship already has an active course");
+        await ClearAnchorForCourseAsync(conn, shipEntityId, ct);
     }
 
     /// <summary>
@@ -180,6 +181,16 @@ public sealed partial class NavigationRepository : INavigationRepository
         var rows = await cmd.ExecuteNonQueryAsync(ct);
         if (rows == 0)
             throw new InvalidOperationException("Ship already has an active course");
+        await ClearAnchorForCourseAsync(conn, shipEntityId, ct);
+    }
+
+    private static async Task ClearAnchorForCourseAsync(NpgsqlConnection conn, long shipEntityId, CancellationToken ct)
+    {
+        await using var clear = new NpgsqlCommand(
+            "UPDATE world_entities SET state = COALESCE(state, '{}'::jsonb) - 'anchor' WHERE id = @id",
+            conn);
+        clear.Parameters.AddWithValue("id", shipEntityId);
+        await clear.ExecuteNonQueryAsync(ct);
     }
 
     /// <summary>

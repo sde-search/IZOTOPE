@@ -127,6 +127,17 @@ public sealed class TurnStateRepository
         return result is long l ? l : 0;
     }
 
+    /// <summary>Последняя секунда симуляции, для которой орбиты материализованы в world_entities.</summary>
+    public async Task<long> GetOrbitLastStepSecondsAsync(CancellationToken ct = default)
+    {
+        await using var conn = new NpgsqlConnection(_connectionString);
+        await conn.OpenAsync(ct);
+        await using var cmd = new NpgsqlCommand(
+            "SELECT orbit_last_step_sec FROM world_state WHERE id = 1", conn);
+        var result = await cmd.ExecuteScalarAsync(ct);
+        return result is long l ? l : 0;
+    }
+
     /// <summary>
     /// Возвращает сохранённое время следующего планового авто-тика (UTC), если оно задано.
     /// </summary>
@@ -169,7 +180,7 @@ public sealed class TurnStateRepository
         await conn.OpenAsync(ct);
 
         await using var cmd = new NpgsqlCommand(
-            "UPDATE world_state SET current_turn = 0, next_tick_utc = NULL, sim_seconds = 0, orbit_last_hour = 0, tick_open = FALSE WHERE id = 1", conn);
+            "UPDATE world_state SET current_turn = 0, next_tick_utc = NULL, sim_seconds = 0, orbit_last_hour = 0, orbit_last_step_sec = 0, tick_open = FALSE WHERE id = 1", conn);
         await cmd.ExecuteNonQueryAsync(ct);
     }
 }
