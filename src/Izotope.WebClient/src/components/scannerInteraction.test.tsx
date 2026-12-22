@@ -479,6 +479,54 @@ describe('radar pointer interaction', () => {
     expect(pulseCalls[0]).toEqual([108, 138]);
     await act(async () => { useAppStore.setState(before); });
   });
+
+  it('shows flagship fuel source explicitly for interstellar scanner module', async () => {
+    const before = useAppStore.getState();
+    const interstellar = {
+      available: true, reason: null, requiresIdle: true, baseRange360: 400000, maxBeamRange: 2500000,
+      waveSpeedUnitsPerSec: 30000, pulseSubstanceId: 101, pulseCost: '200', pulseCostMultiplier: 2,
+      availableProtium: '500', resourceSource: 'flagship_cargo',
+    };
+    const substances = {
+      '101': {
+        ledgerId: '101', name: 'T1_Protium', tier: 'tier1', created: '1',
+        free: '0', vault: '0', entropy: '0', balanced: false,
+      },
+    };
+    useAppStore.setState({
+      selectedEntityId: '34099',
+      radar: withScannerSnapshot({ scanner: { ...snapshot.scanner!, interstellar } }),
+      pending: [],
+      scanSession: null,
+      timeOffsetMs: 0,
+      scannerBand: 'interstellar',
+      scannerSectorWidthDeg: 360,
+      scannerAimDeg: 0,
+      substancesById: substances,
+      sessionMe: { playerId: '1001', displayName: 'Пилот', shipEntityId: '33720', keyPrefix: 'izo_' },
+      objects: [
+        {
+          id: '33720', name: 'SHP-26XR', displayName: 'SHP-26XR', templateName: 'Ship',
+          blueprintId: null, glyph: 'g', isShip: true, hasAi: false, hasMining: false,
+          hasCargo: true, hasSpeed: true, mechanics: ['cargo'],
+        },
+        {
+          id: '34099', name: 'Межзвездный сканер', displayName: 'Межзвездный сканер', templateName: 'ShipModule',
+          blueprintId: 'bp_lab_n_16e638bb', glyph: 'g2', isShip: false, hasAi: false, hasMining: false,
+          hasCargo: false, hasSpeed: false, mechanics: ['scan'],
+        },
+      ] as never,
+    });
+    await act(async () => root!.render(<ScannerPanel />));
+    const text = container!.textContent ?? '';
+    expect(text).toContain('Топливо списывается из трюма флагмана:');
+    expect(text).toContain('SHP-26XR');
+    expect(text).toContain('нужно 200 / доступно 500');
+    const flagship = container!.querySelector('.scanner-flagship-source');
+    expect(flagship?.querySelector('img')?.getAttribute('src')).toBe('/api/icon/33720');
+    expect(useAppStore.getState().scannerBand).toBe('interstellar');
+    await act(async () => { useAppStore.setState(before); });
+  });
 });
 
 function withScannerSnapshot(patch: Partial<PolarSnapshot>): PolarSnapshot {
@@ -642,6 +690,48 @@ describe('ScannerPanel cargo Protium 101 and active scan', () => {
     expect(button.disabled).toBe(true);
     expect(container!.querySelector('.scanner-warning')?.textContent).toContain('только на стоянке');
 
+    await act(async () => { useAppStore.setState(before); });
+  });
+
+  it('shows flagship fuel source explicitly for interstellar scanner module', async () => {
+    const before = useAppStore.getState();
+    const interstellar = {
+      available: true, reason: null, requiresIdle: true, baseRange360: 400000, maxBeamRange: 2500000,
+      waveSpeedUnitsPerSec: 30000, pulseSubstanceId: 101, pulseCost: '200', pulseCostMultiplier: 2,
+      availableProtium: '500', resourceSource: 'flagship_cargo',
+    };
+    useAppStore.setState({
+      selectedEntityId: '34099',
+      radar: withScannerSnapshot({ scanner: { ...snapshot.scanner!, interstellar } }),
+      pending: [],
+      scanSession: null,
+      timeOffsetMs: 0,
+      scannerBand: 'interstellar',
+      scannerSectorWidthDeg: 360,
+      scannerAimDeg: 0,
+      substancesById: substances,
+      sessionMe: { playerId: '1001', displayName: 'Пилот', shipEntityId: '33720', keyPrefix: 'izo_' },
+      objects: [
+        {
+          id: '33720', name: 'SHP-26XR', displayName: 'SHP-26XR', templateName: 'Ship',
+          blueprintId: null, glyph: 'g', isShip: true, hasAi: false, hasMining: false,
+          hasCargo: true, hasSpeed: true, mechanics: ['cargo'],
+        },
+        {
+          id: '34099', name: 'Межзвездный сканер', displayName: 'Межзвездный сканер', templateName: 'ShipModule',
+          blueprintId: 'bp_lab_n_16e638bb', glyph: 'g2', isShip: false, hasAi: false, hasMining: false,
+          hasCargo: false, hasSpeed: false, mechanics: ['scan'],
+        },
+      ] as never,
+    });
+    await act(async () => root!.render(<ScannerPanel />));
+    const text = container!.textContent ?? '';
+    expect(text).toContain('Топливо списывается из трюма флагмана:');
+    expect(text).toContain('SHP-26XR');
+    expect(text).toContain('нужно 200 / доступно 500');
+    const flagship = container!.querySelector('.scanner-flagship-source');
+    expect(flagship?.querySelector('img')?.getAttribute('src')).toBe('/api/icon/33720');
+    expect(useAppStore.getState().scannerBand).toBe('interstellar');
     await act(async () => { useAppStore.setState(before); });
   });
 });

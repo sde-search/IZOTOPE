@@ -9,6 +9,7 @@ import {
 } from '../radar/scannerBandMath';
 import { formatExact, formatUInt128, parseBigInt } from '../realtime/bigint';
 import { SubstanceName } from './SubstanceName';
+import { entityIconUrl } from '../api/icons';
 
 const PRESETS = [
   { width: 15, label: '15° УЗКИЙ' },
@@ -45,6 +46,8 @@ export function ScannerPanel() {
   const aim = useAppStore((s) => s.scannerAimDeg);
   const setAim = useAppStore((s) => s.setScannerAimDeg);
   const entityId = useAppStore((s) => s.selectedEntityId);
+  const objects = useAppStore((s) => s.objects);
+  const sessionMe = useAppStore((s) => s.sessionMe);
   const pending = useAppStore((s) => s.pending);
   const sendPulse = useAppStore((s) => s.sendPulse);
   const [now, setNow] = useState(() => Date.now());
@@ -61,6 +64,11 @@ export function ScannerPanel() {
 
   const isInterstellar = band === 'interstellar';
   const inter = scanner.interstellar ?? DEFAULT_INTERSTELLAR_SCANNER;
+  const flagship = objects.find((item) => item.id === sessionMe?.shipEntityId)
+    ?? objects.find((item) => item.isShip)
+    ?? null;
+  const flagshipId = flagship?.id ?? sessionMe?.shipEntityId ?? '';
+  const flagshipName = flagship?.displayName || flagship?.name || 'Флагман';
   const minSectorDeg = Math.max(1, Math.min(360, scanner.minSectorDeg || 10));
   const effectiveWidth = Math.max(minSectorDeg, Math.min(360, width));
   const rangeNow = isInterstellar
@@ -164,15 +172,36 @@ export function ScannerPanel() {
       </div>
       <div className="scanner-fuel-line mono">
         {isInterstellar ? (
-          <>
-            <span title={formatExact(inter.availableProtium)}>
-              <SubstanceName ledgerId={101} fallbackName="Protium" showId /> в {fuelSourceLabel(inter.resourceSource)}:{' '}
-              {formatUInt128(inter.availableProtium)}
-            </span>
-            <span title={formatExact(inter.pulseCost)}>
-              Цена межзвёздного импульса (×{inter.pulseCostMultiplier}): {formatUInt128(inter.pulseCost)}
-            </span>
-          </>
+          inter.resourceSource === 'flagship_cargo' ? (
+            <>
+              <span className="scanner-flagship-source">
+                Топливо списывается из трюма флагмана:{' '}
+                {flagshipId && (
+                  <img
+                    className="inline-icon pixelated"
+                    src={entityIconUrl(flagshipId)}
+                    width={18}
+                    height={18}
+                    alt=""
+                  />
+                )}
+                {flagshipName}
+              </span>
+              <span title={`нужно ${formatExact(inter.pulseCost)} / доступно ${formatExact(inter.availableProtium)}`}>
+                нужно {formatUInt128(inter.pulseCost)} / доступно {formatUInt128(inter.availableProtium)}
+              </span>
+            </>
+          ) : (
+            <>
+              <span title={formatExact(inter.availableProtium)}>
+                <SubstanceName ledgerId={101} fallbackName="Protium" showId /> в {fuelSourceLabel(inter.resourceSource)}:{' '}
+                {formatUInt128(inter.availableProtium)}
+              </span>
+              <span title={formatExact(inter.pulseCost)}>
+                Цена межзвёздного импульса (×{inter.pulseCostMultiplier}): {formatUInt128(inter.pulseCost)}
+              </span>
+            </>
+          )
         ) : (
           <>
             <span title={formatExact(cargoProtium)}>

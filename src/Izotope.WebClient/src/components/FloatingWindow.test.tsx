@@ -148,6 +148,30 @@ describe('FloatingWindow', () => {
     expect(buttons[1].disabled).toBe(true);
   });
 
+  it('renders entity badge beside unchanged title with icon, name and tag', async () => {
+    await act(async () => {
+      root!.render(
+        <FloatingWindow
+          id="scanner" title="СКАНЕР" win={win} viewport={{ width: 1440, height: 900 }}
+          entityBadge={{ entityId: '34099', name: 'Межзвездный сканер', tag: 'МОДУЛЬ · СТАТИЧЕН' }}
+          onFocus={() => undefined} onClose={() => undefined} onMove={() => undefined}
+          onResize={() => undefined} onStepScale={() => undefined} onResetScale={() => undefined}
+        ><div>body</div></FloatingWindow>,
+      );
+    });
+    expect(container!.querySelector('.floating-window-title')?.textContent).toBe('СКАНЕР');
+    const badge = container!.querySelector('.floating-window-entity')!;
+    expect(badge).not.toBeNull();
+    expect(badge.getAttribute('title')).toBe('Межзвездный сканер · МОДУЛЬ · СТАТИЧЕН');
+    const icon = container!.querySelector<HTMLImageElement>('.floating-window-entity-icon')!;
+    expect(icon.getAttribute('src')).toBe('/api/icon/34099');
+    expect(icon.width).toBe(18);
+    expect(container!.querySelector('.floating-window-entity-name')?.textContent).toBe('Межзвездный сканер');
+    expect(container!.querySelector('.floating-window-entity-tag')?.textContent).toBe('МОДУЛЬ · СТАТИЧЕН');
+    expect(Array.from(container!.querySelectorAll('.floating-window-actions button')).map((b) => b.textContent))
+      .toEqual(['−', '+', '×']);
+  });
+
   it('forwards antenna data attributes and maps −/+ to camera zoom without CSS zoom for map', async () => {
     const onStep = vi.fn();
     const onReset = vi.fn();

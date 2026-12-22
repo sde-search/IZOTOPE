@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { useAppStore } from '../store';
 import { MODULE_DEFS, topWindowId, type ModuleId } from '../windows/WindowManager';
 import { MAX_ZOOM, MIN_ZOOM } from '../radar/panMath';
-import { FloatingWindow, type WindowZoomOverride } from './FloatingWindow';
+import { FloatingWindow, type EntityBadge, type WindowZoomOverride } from './FloatingWindow';
 import { ShipStatusPanel } from './ShipStatusPanel';
 import { AntennaSwitch } from './AntennaSwitch';
 import { ScannerPanel } from './ScannerPanel';
@@ -89,6 +89,26 @@ export function WindowLayer() {
   const mapZoom = useAppStore((s) => s.mapZoom);
   const stepMapZoom = useAppStore((s) => s.stepMapZoom);
   const setMapZoom = useAppStore((s) => s.setMapZoom);
+  const selectedEntityId = useAppStore((s) => s.selectedEntityId);
+  const objects = useAppStore((s) => s.objects);
+  const sessionMe = useAppStore((s) => s.sessionMe);
+  const observerDisplayName = useAppStore((s) => s.radar?.observer.displayName ?? null);
+
+  const entityBadge = useMemo<EntityBadge | undefined>(() => {
+    if (!selectedEntityId) return undefined;
+    const object = objects.find((item) => item.id === selectedEntityId);
+    const name = object?.displayName || object?.name || observerDisplayName || selectedEntityId;
+    let tag: string | undefined;
+    if (selectedEntityId === sessionMe?.shipEntityId) tag = 'ФЛАГМАН';
+    else if (object?.templateName === 'ShipModule') tag = object.hasSpeed ? 'МОДУЛЬ' : 'МОДУЛЬ · СТАТИЧЕН';
+    else if (object?.templateName === 'Base') tag = 'БАЗА';
+    else if (object?.isShip) tag = 'КОРАБЛЬ';
+    return { entityId: selectedEntityId, name, tag };
+  }, [selectedEntityId, objects, sessionMe?.shipEntityId, observerDisplayName]);
+  const BOUND_HEADER_MODULES = new Set<ModuleId>([
+    'map', 'navigation', 'antenna', 'scanner', 'broadcast', 'scanResults',
+    'cargo', 'mining', 'craft', 'construction', 'ai', 'atlas',
+  ]);
 
   const antennaMode = antenna?.mode ?? radarAntenna?.mode ?? 'silence';
   const offlineUntil = antenna?.offlineUntilUtc ? Date.parse(antenna.offlineUntilUtc) : NaN;
@@ -128,6 +148,7 @@ export function WindowLayer() {
             attrs={id === 'antenna' ? antennaAttrs : undefined}
             disableContentZoom={id === 'map'}
             zoomOverride={id === 'map' ? mapZoomOverride : undefined}
+            entityBadge={BOUND_HEADER_MODULES.has(id) ? entityBadge : undefined}
             onFocus={() => focusModule(id)}
             onClose={() => closeModule(id)}
             onMove={(x, y, snap) => moveModule(id, x, y, snap)}

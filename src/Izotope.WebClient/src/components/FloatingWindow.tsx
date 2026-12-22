@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
+import { entityIconUrl } from '../api/icons';
 import {
   MAX_WINDOW_SCALE,
   MIN_WINDOW_SCALE,
@@ -17,6 +18,12 @@ export interface WindowZoomOverride {
   format: (value: number) => string;
 }
 
+export interface EntityBadge {
+  entityId: string;
+  name: string;
+  tag?: string;
+}
+
 interface Props {
   id: ModuleId;
   title: string;
@@ -31,6 +38,7 @@ interface Props {
   attrs?: Record<string, string>;
   disableContentZoom?: boolean;
   zoomOverride?: WindowZoomOverride;
+  entityBadge?: EntityBadge;
   focused?: boolean;
   children: ReactNode;
 }
@@ -38,7 +46,7 @@ interface Props {
 /** Перетаскиваемое независимое мини-окно поверх рабочего стола с сеткой. */
 export function FloatingWindow({
   id, title, win, viewport, onFocus, onClose, onMove, onResize,
-  onStepScale, onResetScale, attrs, disableContentZoom = false, zoomOverride, focused = false, children,
+  onStepScale, onResetScale, attrs, disableContentZoom = false, zoomOverride, entityBadge, focused = false, children,
 }: Props) {
   const sectionRef = useRef<HTMLElement | null>(null);
   const dragRef = useRef<{ dx: number; dy: number } | null>(null);
@@ -122,6 +130,25 @@ export function FloatingWindow({
         }}
       >
         <span className="floating-window-title">{title}</span>
+        {entityBadge && (
+          <>
+            <span className="floating-window-entity-sep" aria-hidden="true">·</span>
+            <span
+              className="floating-window-entity"
+              title={entityBadge.tag ? `${entityBadge.name} · ${entityBadge.tag}` : entityBadge.name}
+            >
+              <img
+                className="floating-window-entity-icon pixelated"
+                src={entityIconUrl(entityBadge.entityId)}
+                width={18}
+                height={18}
+                alt=""
+              />
+              <span className="floating-window-entity-name">{entityBadge.name}</span>
+              {entityBadge.tag && <span className="floating-window-entity-tag">{entityBadge.tag}</span>}
+            </span>
+          </>
+        )}
         <div className="floating-window-actions">
           <button
             className="icon-btn window-action-btn"
