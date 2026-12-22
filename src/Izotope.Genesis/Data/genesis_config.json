@@ -68,12 +68,6 @@
     "hotspotCount": 20,
     "provinceNoiseScale": 450000
   },
-  "entityMasses": {
-    "Star": "2000000000000000000",
-    "RockyPlanet": "170000000000000000",
-    "GasPlanet": "350000000000000000",
-    "PlayerShip": "5000000"
-  },
   "environmentMasses": {
     "315": "500000000000000000000",
     "316": "200000000000000000000",

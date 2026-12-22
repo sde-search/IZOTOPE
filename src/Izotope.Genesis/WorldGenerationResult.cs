@@ -1,4 +1,5 @@
 using Izotope.Core.Constants;
+using Izotope.Core.Storage;
 
 namespace Izotope.Genesis;
 
@@ -19,4 +20,10 @@ public sealed class WorldGenerationResult
 
     /// <summary>Итоговые массы на телах: нужны для сверки эмиссии.</summary>
     public IReadOnlyList<(EntityId EntityId, LedgerId Substance, UInt128 Amount)> MintToEntity { get; init; } = [];
+
+    /// <summary>Полный список сущностей после генерации (для детерминированных проверок).</summary>
+    public IReadOnlyList<WorldEntityRecord> Entities { get; init; } = [];
+
+    /// <summary>Построенный план синтеза (для детерминированных проверок).</summary>
+    public GenesisSynthesisPlan? Plan { get; init; }
 }

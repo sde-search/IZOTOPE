@@ -56,11 +56,8 @@ public sealed partial class GenesisConfig
         if (!planetApplied && settings.Planets > 0)
             throw new InvalidOperationException("genesis_config: нет spawn с placement=planet.");
 
-        var masses = new Dictionary<string, string>(EntityMasses, StringComparer.Ordinal)
-        {
-            ["Star"] = settings.StarMass,
-            ["Planet"] = settings.PlanetMass,
-        };
+        var masses = new Dictionary<string, string>(
+            DeriveEntityMasses(spawn, PlayerShip), StringComparer.Ordinal);
 
         return new GenesisConfig
         {

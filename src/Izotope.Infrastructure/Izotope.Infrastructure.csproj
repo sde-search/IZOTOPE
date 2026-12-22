@@ -11,6 +11,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Izotope.Core.Tests" />
+    <InternalsVisibleTo Include="Izotope.Server.Tests" />
   </ItemGroup>
 
   <PropertyGroup>

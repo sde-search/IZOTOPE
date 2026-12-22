@@ -52,6 +52,49 @@ public sealed class PerlinNoiseTests
     }
 
     [Fact]
+    public void Noise_is_continuous_across_cell_boundaries()
+    {
+        var noise = new IntegerPerlinNoise(42);
+        const long cell = 1L << 16;
+        const long ySample = 12_345;
+
+        for (var cellIndex = -8; cellIndex <= 80; cellIndex++)
+        {
+            var x = cellIndex * cell;
+            var before = noise.GetValue(x - 1, ySample);
+            var after = noise.GetValue(x, ySample);
+            Assert.True(
+                Math.Abs(before - after) <= 2,
+                $"Разрыв по X на границе ячейки {cellIndex}: {before} -> {after}");
+        }
+
+        const long xSample = 7_777;
+        for (var cellIndex = -8; cellIndex <= 80; cellIndex++)
+        {
+            var y = cellIndex * cell;
+            var before = noise.GetValue(xSample, y - 1);
+            var after = noise.GetValue(xSample, y);
+            Assert.True(
+                Math.Abs(before - after) <= 2,
+                $"Разрыв по Y на границе ячейки {cellIndex}: {before} -> {after}");
+        }
+
+        // Угол четырёх ячеек: все четыре значения должны быть близки.
+        var cornerX = 10 * cell;
+        var cornerY = 20 * cell;
+        var cornerValues = new[]
+        {
+            noise.GetValue(cornerX - 1, cornerY - 1),
+            noise.GetValue(cornerX, cornerY - 1),
+            noise.GetValue(cornerX - 1, cornerY),
+            noise.GetValue(cornerX, cornerY),
+        };
+        Assert.True(
+            cornerValues.Max() - cornerValues.Min() <= 2,
+            $"Разрыв в углу ячейки: {string.Join(", ", cornerValues)}");
+    }
+
+    [Fact]
     public void Noise_is_smooth_not_random()
     {
         var noise = new IntegerPerlinNoise(42);

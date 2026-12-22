@@ -61,6 +61,52 @@ public sealed class GenesisWorldGeneratorTests
 
         Assert.Equal(result1.TotalStars, result2.TotalStars);
         Assert.Equal(result1.TotalPlanets, result2.TotalPlanets);
+        Assert.Equal(result1.PlayerShipId, result2.PlayerShipId);
+        Assert.Equal(result1.PlayerShipX, result2.PlayerShipX);
+        Assert.Equal(result1.PlayerShipY, result2.PlayerShipY);
+
+        Assert.Equal(result1.Entities.Count, result2.Entities.Count);
+        for (var i = 0; i < result1.Entities.Count; i++)
+        {
+            var left = result1.Entities[i];
+            var right = result2.Entities[i];
+            Assert.Equal(left.Id, right.Id);
+            Assert.Equal(left.TemplateName, right.TemplateName);
+            Assert.Equal(left.DisplayName, right.DisplayName);
+            Assert.Equal(left.X, right.X);
+            Assert.Equal(left.Y, right.Y);
+            Assert.Equal(left.SlotsJson, right.SlotsJson);
+            Assert.Equal(left.ParentEntityId, right.ParentEntityId);
+            Assert.Equal(left.BlueprintId, right.BlueprintId);
+            Assert.Equal(left.Properties, right.Properties);
+            Assert.Equal(left.State, right.State);
+            Assert.Equal(left.ControllerPlayerId, right.ControllerPlayerId);
+        }
+
+        Assert.NotNull(result1.Plan);
+        Assert.NotNull(result2.Plan);
+        Assert.Equal(result1.Plan!.Emission, result2.Plan!.Emission);
+        Assert.Equal(result1.Plan.ToVault, result2.Plan.ToVault);
+        Assert.Equal(result1.Plan.MintToFreeSpace, result2.Plan.MintToFreeSpace);
+        Assert.Equal(result1.Plan.Entropy, result2.Plan.Entropy);
+        Assert.Equal(
+            result1.Plan.MintToEntity.OrderBy(x => x.EntityId.Value).ThenBy(x => x.Substance.Value).ToList(),
+            result2.Plan.MintToEntity.OrderBy(x => x.EntityId.Value).ThenBy(x => x.Substance.Value).ToList());
+    }
+
+    [Fact]
+    public async Task WorldGenerator_writes_progress_to_log_callback_instead_of_console()
+    {
+        var configPath = FindConfigPath();
+        Assert.NotNull(configPath);
+        var config = GenesisConfig.Load(configPath);
+        var log = new List<string>();
+
+        var generator = new WorldGenerator(config, labCatalog: CatalogWithPlayerRole(), log: log.Add);
+        await generator.GenerateAsync();
+
+        Assert.Contains(log, line => line.Contains("Phase 1", StringComparison.Ordinal));
+        Assert.Contains(log, line => line.Contains("Phase 1.5", StringComparison.Ordinal));
     }
 
     private static LabBlueprintCatalog CatalogWithPlayerRole(string role = "player_start")

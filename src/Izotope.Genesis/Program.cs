@@ -87,7 +87,8 @@ var propertyCatalog = PropertyCatalogFile.ReadAll(propertiesPath)
     .ToDictionary(group => group.Key, group => group.Last(), StringComparer.Ordinal);
 var gen = new WorldGenerator(
     config, repository: repo, playerRepo: playerRepo, ledger: ledger,
-    agentApiKey: agentApiKey, propertyCatalog: propertyCatalog);
+    agentApiKey: agentApiKey, propertyCatalog: propertyCatalog,
+    log: Console.WriteLine);
 WorldGenerationResult result;
 try
 {

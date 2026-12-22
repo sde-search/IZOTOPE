@@ -194,6 +194,29 @@ private static DensityConfig LoadConfig(string? dbConfigJson)
             foreach (var prop in em.EnumerateObject())
                 if (prop.Value.GetString() is { } txt) masses[prop.Name] = UInt128.Parse(txt);
         }
+        // Канонический источник масс тел — spawn[].mass (issue #99), поверх legacy entityMasses.
+        if (root.TryGetProperty("spawn", out var spawn) && spawn.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var entry in spawn.EnumerateArray())
+            {
+                if (!entry.TryGetProperty("placement", out var placement)
+                    || placement.ValueKind != JsonValueKind.String
+                    || !entry.TryGetProperty("mass", out var massEl)
+                    || massEl.ValueKind != JsonValueKind.String
+                    || massEl.GetString() is not { } massText
+                    || !UInt128.TryParse(massText, out var mass))
+                    continue;
+                var place = placement.GetString();
+                if (string.Equals(place, "star", StringComparison.Ordinal))
+                    masses[EntityTemplates.Star] = mass;
+                else if (string.Equals(place, "planet", StringComparison.Ordinal))
+                {
+                    masses[EntityTemplates.Planet] = mass;
+                    masses[EntityTemplates.RockyPlanet] = mass;
+                    masses[EntityTemplates.GasPlanet] = mass;
+                }
+            }
+        }
     }
 
     return new DensityConfig(seed, radius, coreRadius, armCount, armTwist, hotspotCount, provinceScale, masses);

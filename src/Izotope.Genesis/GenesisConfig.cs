@@ -37,8 +37,83 @@ public sealed partial class GenesisConfig
     {
         var json = File.ReadAllText(path);
         var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
-        return JsonSerializer.Deserialize<GenesisConfig>(json, options) ??
+        var config = JsonSerializer.Deserialize<GenesisConfig>(json, options) ??
                throw new InvalidOperationException("Failed to parse genesis config");
+        config.ApplyCanonicalMasses();
+        return config;
+    }
+
+    /// <summary>
+    /// Единый источник масс тел — spawn[].mass и playerShip.mass.
+    /// Legacy entityMasses (если остался в старом файле) проверяется на согласованность и дополняется.
+    /// </summary>
+    private void ApplyCanonicalMasses()
+    {
+        var derived = DeriveEntityMasses();
+        foreach (var (key, value) in EntityMasses)
+        {
+            if (!UInt128.TryParse(value, out var parsed) || parsed == UInt128.Zero)
+                throw new InvalidOperationException($"genesis_config: entityMasses['{key}']='{value}' — некорректная масса.");
+            if (derived.TryGetValue(key, out var expected)
+                && parsed != UInt128.Parse(expected))
+            {
+                throw new InvalidOperationException(
+                    $"genesis_config: entityMasses['{key}']={value} расходится с массой {expected} из spawn/playerShip.");
+            }
+        }
+
+        foreach (var (key, value) in derived)
+            EntityMasses[key] = value;
+    }
+
+    /// <summary>Массы, выведенные из spawn[].mass и playerShip.mass.</summary>
+    public IReadOnlyDictionary<string, string> DeriveEntityMasses() =>
+        DeriveEntityMasses(Spawn, PlayerShip);
+
+    private static IReadOnlyDictionary<string, string> DeriveEntityMasses(
+        IReadOnlyList<SpawnConfig> spawn,
+        PlayerShipConfig playerShip)
+    {
+        var stars = new HashSet<string>(StringComparer.Ordinal);
+        var planets = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var entry in spawn)
+        {
+            var mass = NormalizeMass(entry.Mass, $"spawn '{entry.BlueprintId}' ({entry.Placement})");
+            if (string.Equals(entry.Placement, "star", StringComparison.Ordinal))
+                stars.Add(mass);
+            else if (string.Equals(entry.Placement, "planet", StringComparison.Ordinal))
+                planets.Add(mass);
+        }
+
+        if (stars.Count > 1)
+            throw new InvalidOperationException(
+                $"genesis_config: spawn с placement=star имеют разные массы: {string.Join(", ", stars)}.");
+        if (planets.Count > 1)
+            throw new InvalidOperationException(
+                $"genesis_config: spawn с placement=planet имеют разные массы: {string.Join(", ", planets)}.");
+
+        var result = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (stars.Count == 1)
+            result[EntityTemplates.Star] = stars.Single();
+        if (planets.Count == 1)
+        {
+            var planetMass = planets.Single();
+            result[EntityTemplates.Planet] = planetMass;
+            result[EntityTemplates.RockyPlanet] = planetMass;
+            result[EntityTemplates.GasPlanet] = planetMass;
+        }
+
+        if (!string.IsNullOrWhiteSpace(playerShip.Mass))
+            result[EntityTemplates.PlayerShip] = NormalizeMass(playerShip.Mass, "playerShip.mass");
+        return result;
+    }
+
+    private static string NormalizeMass(string? raw, string scope)
+    {
+        if (!UInt128.TryParse(raw?.Trim(), out var mass) || mass == UInt128.Zero)
+            throw new InvalidOperationException(
+                $"genesis_config: {scope}: некорректная или отсутствующая масса '{raw}'.");
+        return mass.ToString();
     }
 
     /// <summary>Возвращает бюджет прекурсора как UInt128 (0, если не задан или "auto").</summary>
@@ -76,6 +151,9 @@ public sealed partial class GenesisConfig
     public UInt128 GetEntityMass(string templateName)
     {
         if (EntityMasses.TryGetValue(templateName, out var str))
+            return UInt128.Parse(str);
+        var derived = DeriveEntityMasses();
+        if (derived.TryGetValue(templateName, out str))
             return UInt128.Parse(str);
         return UInt128.Zero;
     }

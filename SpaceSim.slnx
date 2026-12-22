@@ -9,5 +9,6 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Izotope.Core.Tests/Izotope.Core.Tests.csproj" />
+    <Project Path="tests/Izotope.Server.Tests/Izotope.Server.Tests.csproj" />
   </Folder>
 </Solution>

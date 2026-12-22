@@ -19,23 +19,28 @@ public sealed class WorldGenerator
     private readonly LabBlueprintCatalog? _labCatalog;
     private readonly IReadOnlyDictionary<string, Izotope.Core.Blueprints.GameProperty>? _propertyCatalog;
     private readonly EntityCoordinateGenerator _coordGen;
+    private readonly Action<string>? _log;
     private ulong _transferSeq = 1;
 
     public WorldGenerator(GenesisConfig config, WorldRepository? repository = null,
         PlayerRepository? playerRepo = null, ILedgerService? ledger = null,
         string? agentApiKey = null, LabBlueprintCatalog? labCatalog = null,
-        IReadOnlyDictionary<string, Izotope.Core.Blueprints.GameProperty>? propertyCatalog = null)
+        IReadOnlyDictionary<string, Izotope.Core.Blueprints.GameProperty>? propertyCatalog = null,
+        Action<string>? log = null)
     {
         _config = config; _repository = repository; _playerRepo = playerRepo; _ledger = ledger;
         _agentApiKey = agentApiKey;
         _labCatalog = labCatalog;
         _propertyCatalog = propertyCatalog;
         _coordGen = new EntityCoordinateGenerator(config);
+        _log = log;
     }
+
+    private void Log(string message) => _log?.Invoke(message);
 
     public async Task<WorldGenerationResult> GenerateAsync()
     {
-        Console.WriteLine("  Phase 1: generating coordinates...");
+        Log("  Phase 1: generating coordinates...");
         var labCatalog = _labCatalog ?? LabBlueprintCatalog.Load();
         List<WorldEntityRecord> stars;
         List<WorldEntityRecord> planets;
@@ -93,18 +98,18 @@ public sealed class WorldGenerator
             .ToDictionary(pair => pair.Substance, pair => pair.Budget);
         var plan = GenesisSynthesisPlanner.Build(bodies, environments, budgets);
 
-        Console.WriteLine($"  Phase 1.5: populating blueprints for {all.Count} entities...");
+        Log($"  Phase 1.5: populating blueprints for {all.Count} entities...");
         all = GenesisSlotPopulator.Populate(all, plan, labCatalog, _config.GetPlayerShipCargo());
 
         if (_ledger != null)
         {
-            Console.WriteLine($"  Phase 2: layered synthesis for {all.Count} entities via ledger...");
+            Log($"  Phase 2: layered synthesis for {all.Count} entities via ledger...");
             await AllocateAsync(plan);
         }
 
         if (_repository != null)
         {
-            Console.WriteLine("  Phase 3: writing world entities to PostgreSQL...");
+            Log("  Phase 3: writing world entities to PostgreSQL...");
             await _repository.ClearAllAsync();
             await _repository.BulkInsertAsync(all);
         }
@@ -112,7 +117,7 @@ public sealed class WorldGenerator
         string? key = null;
         if (_playerRepo != null)
         {
-            Console.WriteLine("  Phase 4: creating starter player (and persistent AI-Agent)...");
+            Log("  Phase 4: creating starter player (and persistent AI-Agent)...");
             var (raw, hash, prefix) = ApiKeyHasher.Generate();
             await _playerRepo.ClearAllAsync();
             await _playerRepo.CreateAsync(
@@ -146,16 +151,18 @@ public sealed class WorldGenerator
             PlayerShipY = ship.Y,
             PlayerApiKey = key,
             MintToEntity = plan.MintToEntity,
+            Entities = all,
+            Plan = plan,
         };
     }
 
     private async Task AllocateAsync(GenesisSynthesisPlan plan)
     {
-        if (!await GenesisLedgerReplay.NeedsAllocationAsync(plan.Emission, _ledger!))
+        if (!await GenesisLedgerReplay.NeedsAllocationAsync(plan, _ledger!, Log))
             return;
 
         var accounts = BuildAccountList(plan);
-        Console.WriteLine($"    Creating {accounts.Count} ledger accounts in batches...");
+        Log($"    Creating {accounts.Count} ledger accounts in batches...");
         await _ledger!.CreateAccountsBatchAsync(accounts);
 
         // 1. BIG_BANG -> FREE_SPACE для веществ глубины 0.
