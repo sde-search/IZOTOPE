@@ -3,7 +3,8 @@ using Izotope.Core.Simulation;
 namespace Izotope.Core.Mechanics;
 
 /// <summary>
-/// Целочисленная математика межзвёздного сканера: √-фокус луча (Вариант A),
+/// Целочисленная математика межзвёздного сканера: линейный закон фокусировки
+/// (как ScannerPowerMath: baseRange360 * 360 / width с потолком maxBeamRange),
 /// масштабирование от полезной массы S и цена импульса ×2 от обычной.
 /// Никаких float/double/decimal.
 /// </summary>
@@ -23,9 +24,7 @@ public static class InterstellarScanMath
             return 0;
 
         var width = Math.Clamp(sectorWidthDeg, 1, 360);
-        var ratioScaled = new UInt128(0, 360UL * 10_000UL) / (ulong)width;
-        var focus = (long)IntegerMath.Sqrt(ratioScaled);
-        Int128 raw = (Int128)baseRange360 * focus / 100;
+        var raw = (Int128)baseRange360 * 360 / width;
         if (raw > maxBeamRange)
             return maxBeamRange;
         if (raw < 1)

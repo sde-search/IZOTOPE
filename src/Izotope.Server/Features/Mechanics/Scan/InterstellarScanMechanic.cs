@@ -5,7 +5,7 @@ namespace Izotope.Server.Features.Mechanics.Scan;
 
 /// <summary>
 /// Закон свойства «Межзвёздное сканирование» (reader/key scan):
-/// дальность √-фокусом, масштаб от полезной массы S и цена ×2 от обычного импульса.
+/// линейная дальность (baseRange360 * 360 / width), масштаб от полезной массы S и цена ×2 от обычного импульса.
 /// </summary>
 public sealed class InterstellarScanMechanic : IMechanic
 {

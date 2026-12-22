@@ -14,14 +14,14 @@ public readonly record struct InterstellarScanSettings(
     long WaveSpeedUnitsPerSec,
     int PulseCostMultiplier)
 {
-    public const long DefaultBaseRange360 = 400_000;
-    public const long DefaultMaxBeamRange = 2_500_000;
+    public const long DefaultBaseRange360 = 200_000;
+    public const long DefaultMaxBeamRange = 5_200_000;
     public const long DefaultWaveSpeedUnitsPerSec = 30_000;
     public const int DefaultPulseCostMultiplier = 2;
-    public const long MaxScaledBaseRange360 = 800_000;
-    public const long MaxScaledMaxBeamRange = 4_000_000;
-    public const long BaseRangeStepPerMass = 100_000;
-    public const long MaxBeamStepPerMass = 250_000;
+    public const long MaxScaledBaseRange360 = 400_000;
+    public const long MaxScaledMaxBeamRange = 7_000_000;
+    public const long BaseRangeStepPerMass = 50_000;
+    public const long MaxBeamStepPerMass = 400_000;
 
     public const string BaseRange360Parameter = "base_range_360";
     public const string MaxBeamRangeParameter = "max_beam_range";
@@ -36,7 +36,7 @@ public readonly record struct InterstellarScanSettings(
             Title = "Базовая дальность 360°",
             Kind = MechanicParameterKind.Number,
             Unit = "ед.",
-            DefaultValue = "400000",
+            DefaultValue = "200000",
             Description = "Дальность кругового импульса при 100% мощности и S=1.",
         },
         new()
@@ -45,7 +45,7 @@ public readonly record struct InterstellarScanSettings(
             Title = "Максимальная дальность луча",
             Kind = MechanicParameterKind.Number,
             Unit = "ед.",
-            DefaultValue = "2500000",
+            DefaultValue = "5200000",
             Description = "Потолок дальности узкого луча при S=1.",
         },
         new()

@@ -215,6 +215,7 @@ builder.Services.AddHostedService<SimulationAccumulatorFlushService>();
 builder.Services.AddHostedService<SimulationWarmupService>();
 builder.Services.AddSingleton<TickMetrics>();
 builder.Services.AddSingleton<GlyphIdempotencyMemory>();
+builder.Services.AddSingleton<NavigationIdempotencyMemory>();
 builder.Services.AddSingleton<AntennaIdempotencyMemory>();
 var traitFile = Path.Combine(builder.Environment.ContentRootPath, "Data", "material_traits.json");
 var traitStore = new MaterialTraitFileStore(traitFile);
@@ -238,6 +239,16 @@ recipeStore.LoadAndApply();
 builder.Services.AddSingleton(recipeStore);
 builder.Services.AddHostedService<Izotope.Server.Services.DataHotReloadService>();
 builder.Services.AddSingleton<Izotope.Server.Services.EntityCommandGate>();
+builder.Services.AddScoped(sp => new PlanetLandingService(
+    sp.GetService<WorldRepository>(),
+    sp.GetService<NavigationRepository>(),
+    sp.GetService<EntityCommandGate>(),
+    sp.GetService<PlayerEventRepository>(),
+    sp.GetService<PlayerDiscoveryRepository>(),
+    sp.GetService<GlyphCodec>(),
+    sp.GetService<SpatialGrid>(),
+    sp.GetService<TurnStateRepository>(),
+    sp.GetService<IRealtimeBuffer>()));
 builder.Services.AddScoped(sp => new NavigationStopService(
     sp.GetService<NavigationRepository>(),
     sp.GetService<WorldRepository>(),

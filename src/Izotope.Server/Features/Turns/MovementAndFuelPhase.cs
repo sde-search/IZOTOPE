@@ -151,7 +151,8 @@ public sealed class MovementAndFuelPhase : IServerTurnPhase
 
             if (step.Arrived)
             {
-                await TryAnchorAfterStopAsync(c.ShipId, step.NewX, step.NewY, ct);
+                if (!await TryAutoLandOnArrivalAsync(c, step.NewX, step.NewY, context.CurrentTurn, ct))
+                    await TryAnchorAfterStopAsync(c.ShipId, step.NewX, step.NewY, ct);
                 context.ShipsArrived++;
                 if (_exploredRepo != null)
                     await _exploredRepo.MarkExploredAsync(step.NewX, step.NewY, null, context.CurrentTurn, ct);
@@ -255,7 +256,8 @@ public sealed class MovementAndFuelPhase : IServerTurnPhase
             }
 
             if (!step.Arrived) continue;
-            await TryAnchorAfterStopAsync(c.ShipId, step.NewX, step.NewY, ct);
+            if (!await TryAutoLandOnArrivalAsync(c, step.NewX, step.NewY, context.CurrentTurn, ct))
+                await TryAnchorAfterStopAsync(c.ShipId, step.NewX, step.NewY, ct);
             context.ShipsArrived++;
             if (_exploredRepo != null)
                 await _exploredRepo.MarkExploredAsync(step.NewX, step.NewY, null, context.CurrentTurn, ct);
@@ -346,6 +348,45 @@ public sealed class MovementAndFuelPhase : IServerTurnPhase
                 return false;
         }
 
+        return true;
+    }
+
+    private async Task<bool> TryAutoLandOnArrivalAsync(
+        ActiveCourseRecord course,
+        long x,
+        long y,
+        long turn,
+        CancellationToken ct)
+    {
+        if (_worldRepo == null
+            || !string.Equals(course.Mode, "target", StringComparison.Ordinal)
+            || course.TargetEntityId is not long planetId)
+            return false;
+
+        var planet = await _worldRepo.GetEntityWithSlotsAsync(planetId, ct);
+        if (planet == null || !MiningMath.IsPlanet(planet.TemplateName))
+            return false;
+
+        var moduleIds = await _worldRepo.SetLandedWithCoordsAsync(
+            course.ShipId, planet.Id, planet.X, planet.Y, ct);
+        _grid?.Upsert(course.ShipId, planet.X, planet.Y, "Ship");
+        if (_grid != null)
+        {
+            foreach (var moduleId in moduleIds)
+                _grid.Upsert(moduleId, planet.X, planet.Y, EntityTemplates.ShipModule);
+        }
+
+        var name = string.IsNullOrWhiteSpace(planet.DisplayName)
+            ? planet.TemplateName
+            : planet.DisplayName.Trim();
+        if (_eventsRepo != null)
+        {
+            await _eventsRepo.AppendByShipAsync(
+                course.ShipId, turn, "land",
+                $"Корабль #{course.ShipId} совершил посадку на планету «{name}».", ct);
+        }
+        if (_notifications != null)
+            _ = _notifications.NotifyAsync($"🛬 Корабль #{course.ShipId} совершил посадку на планету «{name}».");
         return true;
     }
 

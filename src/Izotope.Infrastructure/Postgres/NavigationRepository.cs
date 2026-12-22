@@ -193,7 +193,7 @@ public sealed partial class NavigationRepository : INavigationRepository
     private static async Task ClearAnchorForCourseAsync(NpgsqlConnection conn, long shipEntityId, CancellationToken ct)
     {
         await using var clear = new NpgsqlCommand(
-            "UPDATE world_entities SET state = COALESCE(state, '{}'::jsonb) - 'anchor' WHERE id = @id",
+            "UPDATE world_entities SET state = COALESCE(state, '{}'::jsonb) - 'anchor' - 'landed' WHERE id = @id",
             conn);
         clear.Parameters.AddWithValue("id", shipEntityId);
         await clear.ExecuteNonQueryAsync(ct);
