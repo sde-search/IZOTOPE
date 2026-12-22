@@ -212,3 +212,120 @@ describe('RadarTargetCard', () => {
     expect(container!.querySelector('.target-name')?.textContent).toBe('Планета-40');
   });
 });
+
+describe('RadarTargetCard ShipModule mounting', () => {
+  const moduleTarget: RadarTarget = {
+    ...target, entityId: '34099', label: 'Межзвездный сканер',
+  };
+  const moduleDetails: RadarContactDetails = {
+    entityId: '34099', glyph: FULL, kind: 'ShipModule', name: 'Межзвездный сканер', source: 'own',
+    bearingDeg: 0, distance: 0, totalMass: '100', blueprintCode: 'bp_lab_n_16e638bb',
+    extractable: false, tiers: [2],
+    composition: [{ substanceId: '212', name: 'T2_Radiowave', tier: 2, amount: '10', sharePermille: 1000 }],
+    properties: ['p_scan'],
+    navigation: {
+      inTransit: false, courseMode: 'idle', speed: 0, maxSpeed: 0, speedUnit: 'ед./ч',
+      remainingDistance: '0', isDrifting: false,
+    },
+    fuel: null, cargo: null,
+    mountedOnEntityId: '33720', mountedOnName: 'SHP-26XR', mountedModules: null,
+  };
+  const shipObject = {
+    id: '33720', name: 'SHP-26XR', displayName: 'SHP-26XR', templateName: 'Ship', blueprintId: null,
+    glyph: FULL, isShip: true, hasAi: false, hasMining: false, hasCargo: true, hasSpeed: true,
+    mechanics: ['cargo'],
+  };
+  const moduleObject = {
+    id: '34099', name: 'Межзвездный сканер', displayName: 'Межзвездный сканер', templateName: 'ShipModule',
+    blueprintId: 'bp_lab_n_16e638bb', glyph: FULL, isShip: false, hasAi: false, hasMining: false,
+    hasCargo: false, hasSpeed: false, mechanics: ['scan'],
+  };
+
+  it('renders clean module card with onboard status and unmount action, no fuel/cargo spoilers', async () => {
+    const before = useAppStore.getState();
+    const unmount = vi.fn().mockResolvedValue(true);
+    useAppStore.setState({
+      objects: [shipObject, { ...moduleObject, parentEntityId: '33720', parentName: 'SHP-26XR' }] as never,
+      unmountModule: unmount,
+    });
+    radarContactMock.mockResolvedValue(moduleDetails);
+    await act(async () => {
+      root!.render(
+        <RadarTargetCard
+          target={moduleTarget} observer={observer} fuel={null}
+          onCourse={() => undefined} onClose={() => undefined}
+        />,
+      );
+    });
+    await act(async () => { await Promise.resolve(); });
+    const block = container!.querySelector('.target-module-block')!;
+    expect(block.textContent).toContain('НА БОРТУ · SHP-26XR');
+    expect(block.textContent).toContain('СНЯТЬ С КОРАБЛЯ');
+    expect(container!.querySelectorAll('.target-spoiler')).toHaveLength(1);
+    expect(container!.querySelector('.target-spoiler-head')?.textContent).toContain('СОСТАВ');
+    expect(container!.querySelector('.btn.primary.full')).toBeNull();
+    const button = Array.from(block.querySelectorAll<HTMLButtonElement>('button'))
+      .find((item) => item.textContent?.includes('СНЯТЬ С КОРАБЛЯ'))!;
+    await act(async () => { button.click(); });
+    expect(unmount).toHaveBeenCalledWith('34099');
+    await act(async () => { useAppStore.setState(before); });
+  });
+
+  it('mounts a loose own module onto flagship from its card', async () => {
+    const before = useAppStore.getState();
+    const mount = vi.fn().mockResolvedValue(true);
+    useAppStore.setState({
+      objects: [shipObject, moduleObject] as never,
+      mountModule: mount,
+    });
+    radarContactMock.mockResolvedValue({ ...moduleDetails, mountedOnEntityId: null, mountedOnName: null });
+    await act(async () => {
+      root!.render(
+        <RadarTargetCard
+          target={moduleTarget} observer={observer} fuel={null}
+          onCourse={() => undefined} onClose={() => undefined}
+        />,
+      );
+    });
+    await act(async () => { await Promise.resolve(); });
+    const block = container!.querySelector('.target-module-block')!;
+    expect(block.textContent).toContain('НЕ СМОНТИРОВАН');
+    const button = Array.from(block.querySelectorAll<HTMLButtonElement>('button'))
+      .find((item) => item.textContent?.includes('УСТАНОВИТЬ НА SHP-26XR'))!;
+    expect(button).toBeTruthy();
+    await act(async () => { button.click(); });
+    expect(mount).toHaveBeenCalledWith('33720', '34099');
+    await act(async () => { useAppStore.setState(before); });
+  });
+
+  it('lists mounted modules on own ship card and unmounts them', async () => {
+    const before = useAppStore.getState();
+    const unmount = vi.fn().mockResolvedValue(true);
+    useAppStore.setState({
+      objects: [
+        {
+          ...shipObject,
+          mountedModules: [{
+            id: '34099', name: 'Межзвездный сканер', blueprintId: 'bp_lab_n_16e638bb', mass: '100', mechanics: ['scan'],
+          }],
+        },
+        { ...moduleObject, parentEntityId: '33720', parentName: 'SHP-26XR' },
+      ] as never,
+      unmountModule: unmount,
+    });
+    await renderCard({
+      ...ownDetails,
+      mountedModules: [{
+        id: '34099', name: 'Межзвездный сканер', blueprintId: 'bp_lab_n_16e638bb', mass: '100', mechanics: ['scan'],
+      }],
+    });
+    const block = container!.querySelector('.target-mounted-block')!;
+    expect(block.textContent).toContain('МОДУЛИ НА БОРТУ (1 / 6)');
+    expect(block.textContent).toContain('Межзвездный сканер');
+    const button = Array.from(block.querySelectorAll<HTMLButtonElement>('button'))
+      .find((item) => item.textContent === 'СНЯТЬ')!;
+    await act(async () => { button.click(); });
+    expect(unmount).toHaveBeenCalledWith('34099');
+    await act(async () => { useAppStore.setState(before); });
+  });
+});

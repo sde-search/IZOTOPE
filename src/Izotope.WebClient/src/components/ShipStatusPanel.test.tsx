@@ -92,4 +92,43 @@ describe('ShipStatusPanel active ship identity', () => {
     expect(meta?.textContent).toContain('Ship');
     expect(meta?.querySelector('.glyph-tag')).not.toBeNull();
   });
+
+  it('shows МОДУЛИ НА БОРТУ section and mounts/unmounts modules from ship panel', async () => {
+    const before = useAppStore.getState();
+    const mount = vi.fn().mockResolvedValue(true);
+    const unmount = vi.fn().mockResolvedValue(true);
+    useAppStore.setState({
+      objects: [
+        {
+          id: '33720', name: 'SHP-26XR', displayName: 'SHP-26XR', templateName: 'Ship',
+          blueprintId: 'bp_lab_n_193784f4', glyph: 'g-self', isShip: true, hasAi: false,
+          hasMining: false, hasCargo: true, hasSpeed: true, mechanics: ['cargo'],
+          mountedModules: [{
+            id: '34099', name: 'Межзвездный сканер', blueprintId: 'bp', mass: '100', mechanics: ['scan'],
+          }],
+        },
+        {
+          id: '34100', name: 'Второй сканер', displayName: 'Второй сканер', templateName: 'ShipModule',
+          blueprintId: 'bp', glyph: 'g-mod', isShip: false, hasAi: false, hasMining: false,
+          hasCargo: false, hasSpeed: false, mechanics: ['scan'],
+        },
+      ] as never,
+      mountModule: mount,
+      unmountModule: unmount,
+    });
+    await act(async () => { root!.render(<ShipStatusPanel />); });
+    const section = container!.querySelector('.ship-modules-section')!;
+    expect(section.textContent).toContain('МОДУЛИ НА БОРТУ (1 / 6)');
+    expect(section.textContent).toContain('Межзвездный сканер');
+    const unmountBtn = Array.from(section.querySelectorAll<HTMLButtonElement>('button'))
+      .find((item) => item.textContent === 'СНЯТЬ')!;
+    await act(async () => { unmountBtn.click(); });
+    expect(unmount).toHaveBeenCalledWith('34099');
+    const mountBtn = Array.from(section.querySelectorAll<HTMLButtonElement>('button'))
+      .find((item) => item.textContent === 'УСТАНОВИТЬ')!;
+    expect(mountBtn).toBeTruthy();
+    await act(async () => { mountBtn.click(); });
+    expect(mount).toHaveBeenCalledWith('33720', '34100');
+    await act(async () => { useAppStore.setState(before); });
+  });
 });

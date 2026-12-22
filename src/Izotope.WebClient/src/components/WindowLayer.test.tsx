@@ -97,4 +97,17 @@ describe('WindowLayer entity badge', () => {
       expect(win.querySelector('.floating-window-actions')).not.toBeNull();
     }
   });
+
+  it('shows НА БОРТУ · parent badge for mounted module', async () => {
+    useAppStore.setState({
+      objects: [ship, { ...scanner, parentEntityId: '33720', parentName: 'SHP-26XR' }] as never,
+      selectedEntityId: '34099',
+      windows: windowsWith(['scanner']),
+    });
+    await act(async () => { root!.render(<WindowLayer />); });
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    const win = container!.querySelector('.floating-window[data-window-id="scanner"]')!;
+    expect(win.querySelector('.floating-window-entity-name')?.textContent).toBe('Межзвездный сканер');
+    expect(win.querySelector('.floating-window-entity-tag')?.textContent).toBe('НА БОРТУ · SHP-26XR');
+  });
 });

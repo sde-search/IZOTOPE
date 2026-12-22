@@ -1,6 +1,6 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FleetDock } from './FleetDock';
 import { RadarObserverHud } from './RadarObserverHud';
 import { useAppStore } from '../store';
@@ -106,5 +106,75 @@ describe('RadarObserverHud calm statuses', () => {
 
     await act(async () => { root!.render(<RadarObserverHud observer={{ ...idleObserver, isDrifting: true }} />); });
     expect(container!.textContent).toContain('ДРЕЙФ');
+  });
+});
+
+describe('FleetDock mounted modules', () => {
+  it('nests mounted module under ship and unmounts without changing selection', async () => {
+    const before = useAppStore.getState();
+    const unmount = vi.fn().mockResolvedValue(true);
+    const select = vi.fn().mockResolvedValue(undefined);
+    useAppStore.setState({
+      objects: [
+        object('33720', 'SHP-26XR', false, {
+          isShip: true,
+          mountedModules: [{
+            id: '34099', name: 'Межзвездный сканер', blueprintId: 'bp_scan', mass: '100', mechanics: ['scan'],
+          }],
+        }),
+        object('34099', 'Межзвездный сканер', false, {
+          isShip: false, templateName: 'ShipModule', parentEntityId: '33720', parentName: 'SHP-26XR',
+          hasSpeed: false, mechanics: ['scan'],
+        }),
+      ],
+      selectedEntityId: '33720',
+      radar: null,
+      unmountModule: unmount,
+      selectEntity: select,
+      pending: [],
+    });
+    await act(async () => { root!.render(<FleetDock />); });
+    await act(async () => { await Promise.resolve(); });
+    const items = Array.from(container!.querySelectorAll<HTMLElement>('.fleet-item'));
+    expect(items).toHaveLength(2);
+    expect(items[0].textContent).toContain('МОДУЛИ 1/6');
+    const nested = items[0].querySelector<HTMLElement>('.fleet-module-nested');
+    expect(nested).not.toBeNull();
+    expect(nested!.textContent).toContain('НА БОРТУ · SHP-26XR');
+    const button = Array.from(nested!.querySelectorAll<HTMLButtonElement>('button'))
+      .find((item) => item.textContent === 'СНЯТЬ')!;
+    await act(async () => { button.click(); });
+    expect(unmount).toHaveBeenCalledWith('34099');
+    expect(select).not.toHaveBeenCalled();
+    await act(async () => { useAppStore.setState(before); });
+  });
+
+  it('mounts a loose module onto flagship from fleet list', async () => {
+    const before = useAppStore.getState();
+    const mount = vi.fn().mockResolvedValue(true);
+    const select = vi.fn().mockResolvedValue(undefined);
+    useAppStore.setState({
+      objects: [
+        object('33720', 'SHP-26XR', false, { isShip: true }),
+        object('34099', 'Межзвездный сканер', false, {
+          isShip: false, templateName: 'ShipModule', hasSpeed: false, mechanics: ['scan'],
+        }),
+      ],
+      selectedEntityId: '33720',
+      radar: null,
+      mountModule: mount,
+      selectEntity: select,
+      pending: [],
+      sessionMe: { playerId: '1001', displayName: 'Пилот', shipEntityId: '33720', keyPrefix: 'izo_' },
+    });
+    await act(async () => { root!.render(<FleetDock />); });
+    await act(async () => { await Promise.resolve(); });
+    const button = Array.from(container!.querySelectorAll<HTMLButtonElement>('.fleet-item button'))
+      .find((item) => item.textContent?.includes('УСТАНОВИТЬ НА SHP-26XR'))!;
+    expect(button).toBeTruthy();
+    await act(async () => { button.click(); });
+    expect(mount).toHaveBeenCalledWith('33720', '34099');
+    expect(select).not.toHaveBeenCalled();
+    await act(async () => { useAppStore.setState(before); });
   });
 });

@@ -527,6 +527,32 @@ describe('radar pointer interaction', () => {
     expect(useAppStore.getState().scannerBand).toBe('interstellar');
     await act(async () => { useAppStore.setState(before); });
   });
+
+  it('shows mounted module names from interstellar profile', async () => {
+    const before = useAppStore.getState();
+    const substances = {
+      '101': {
+        ledgerId: '101', name: 'T1_Protium', tier: 'tier1', created: '1',
+        free: '0', vault: '0', entropy: '0', balanced: false,
+      },
+    };
+    const interstellar = {
+      available: true, reason: null, requiresIdle: true, baseRange360: 400000, maxBeamRange: 2500000,
+      waveSpeedUnitsPerSec: 30000, pulseSubstanceId: 101, pulseCost: '200', pulseCostMultiplier: 2,
+      availableProtium: '500', resourceSource: 'cargo', mountedModuleNames: ['Межзвездный сканер'],
+    };
+    useAppStore.setState({
+      selectedEntityId: '33720',
+      radar: withScannerSnapshot({ scanner: { ...snapshot.scanner!, interstellar } }),
+      pending: [], scanSession: null, timeOffsetMs: 0,
+      scannerBand: 'interstellar', scannerSectorWidthDeg: 360, scannerAimDeg: 0,
+      substancesById: substances,
+    });
+    await act(async () => root!.render(<ScannerPanel />));
+    expect(container!.querySelector('.scanner-mounted-line')?.textContent)
+      .toBe('Модуль на борту: Межзвездный сканер');
+    await act(async () => { useAppStore.setState(before); });
+  });
 });
 
 function withScannerSnapshot(patch: Partial<PolarSnapshot>): PolarSnapshot {
