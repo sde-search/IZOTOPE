@@ -146,9 +146,9 @@ public static class ConstructionMath
             pair => pair.Value.ToString(CultureInfo.InvariantCulture),
             StringComparer.Ordinal);
 
-    /// <summary>space: Ship и Base; ground: только Base.</summary>
+    /// <summary>space: Ship, Base и Utility-модули; ground: только Base.</summary>
     public static IReadOnlyList<string> AllowedCategories(string domain) =>
         string.Equals(domain, "ground", StringComparison.Ordinal)
             ? ["Base"]
-            : ["Ship", "Base"];
+            : ["Ship", "Base", "Utility"];
 }
