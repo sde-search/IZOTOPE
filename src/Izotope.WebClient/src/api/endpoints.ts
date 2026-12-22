@@ -74,13 +74,13 @@ export const api = {
     request<{ blueprints: Array<{ blueprintId: string; name: string; category: string }> }>(
       '/api/mechanics/craft/blueprints',
     ),
-  craftPlan: (entityId: string, blueprintId: string) =>
+  craftPlan: (entityId: string, blueprintId: string, key?: string) =>
     request<CraftPlan>(
-      `/api/mechanics/craft/plan?entityId=${encodeURIComponent(entityId)}&blueprintId=${encodeURIComponent(blueprintId)}`,
+      `/api/mechanics/craft/plan?entityId=${encodeURIComponent(entityId)}&blueprintId=${encodeURIComponent(blueprintId)}${key ? `&key=${encodeURIComponent(key)}` : ''}`,
     ),
-  craftStatus: (entityId: string) =>
+  craftStatus: (entityId: string, key?: string) =>
     request<CraftStatusType>(
-      `/api/mechanics/craft/status?entityId=${encodeURIComponent(entityId)}`,
+      `/api/mechanics/craft/status?entityId=${encodeURIComponent(entityId)}${key ? `&key=${encodeURIComponent(key)}` : ''}`,
     ),
   executeMechanic: (
     mechanicKey: string,

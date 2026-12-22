@@ -55,6 +55,7 @@ export function ConstructionTab({ entityId }: { entityId: string }) {
   const [extraPercent, setExtraPercent] = useState(0);
   const [loading, setLoading] = useState(false);
   const [planError, setPlanError] = useState('');
+  const [confirming, setConfirming] = useState(false);
   const [, setTick] = useState(0);
 
   useEffect(() => {
@@ -88,6 +89,7 @@ export function ConstructionTab({ entityId }: { entityId: string }) {
   }, [entityId, mechanicVersion]);
 
   useEffect(() => {
+    setConfirming(false);
     if (!blueprintId) { setPlan(null); return; }
     let cancelled = false;
     const loadPlan = async () => {
@@ -142,8 +144,8 @@ export function ConstructionTab({ entityId }: { entityId: string }) {
     return (parseBigInt(item.minMass) * BigInt(extraPercent)) / 100n;
   }, [plan, extraLedger, extraPercent]);
 
-  const submit = async () => {
-    if (!plan || !blueprintId) return;
+  const submit = async (): Promise<boolean> => {
+    if (!plan || !blueprintId) return false;
     const ok = await buildOrder(entityId, blueprintId, components);
     if (ok) {
       try {
@@ -154,7 +156,17 @@ export function ConstructionTab({ entityId }: { entityId: string }) {
         // ignore
       }
     }
+    return ok;
   };
+
+  const confirmSubmit = async () => {
+    if (await submit()) setConfirming(false);
+  };
+
+  const totalMass = parseBigInt(plan?.totalMinMass ?? '0') + extraMass;
+  const confirmSeconds = plan
+    ? constructionRemainingSeconds(totalMass, plan.rate, plan.tickUnit)
+    : null;
 
   return (
     <div className="construction-tab">
@@ -162,7 +174,7 @@ export function ConstructionTab({ entityId }: { entityId: string }) {
         <label className="field-label">ЧЕРТЁЖ ДЛЯ СТРОЙКИ</label>
         <div className="select-icon-row">
           <img className="inline-icon pixelated" src={entityIconUrl(entityId)} width={22} height={22} alt="" />
-          <select value={blueprintId} onChange={(event) => setBlueprintId(event.target.value)}>
+          <select value={blueprintId} onChange={(event) => { setBlueprintId(event.target.value); setConfirming(false); }}>
             <option value="">— выберите чертёж —</option>
             {blueprints.map((bp) => (
               <option key={bp.blueprintId} value={bp.blueprintId}>
@@ -229,7 +241,7 @@ export function ConstructionTab({ entityId }: { entityId: string }) {
               <div className="extra-row">
                 <select
                   value={extraLedger ?? ''}
-                  onChange={(event) => { setExtraLedger(Number(event.target.value)); setExtraPercent(0); }}
+                  onChange={(event) => { setExtraLedger(Number(event.target.value)); setExtraPercent(0); setConfirming(false); }}
                 >
                   {(plan.required ?? []).map((item) => (
                     <option key={item.ledgerId} value={item.ledgerId}>{item.name}</option>
@@ -237,7 +249,7 @@ export function ConstructionTab({ entityId }: { entityId: string }) {
                 </select>
                 <input
                   type="range" min={0} max={MAX_CELLS} value={extraPercent}
-                  onChange={(event) => setExtraPercent(Number(event.target.value))}
+                  onChange={(event) => { setExtraPercent(Number(event.target.value)); setConfirming(false); }}
                 />
                 <span className="mono">+{extraPercent}%</span>
               </div>
@@ -253,13 +265,51 @@ export function ConstructionTab({ entityId }: { entityId: string }) {
               </div>
             </div>
 
-            <button
-              className="btn primary full"
-              disabled={!plan.canBuild || Object.keys(components).length === 0}
-              onClick={() => void submit()}
-            >
-              ПОСТРОИТЬ · {formatUInt128(plan.totalMinMass + extraMass)} квант
-            </button>
+            {!confirming ? (
+              <button
+                className="btn primary full"
+                disabled={!plan.canBuild || Object.keys(components).length === 0}
+                onClick={() => setConfirming(true)}
+              >
+                ПОСТРОИТЬ · {formatUInt128(plan.totalMinMass + extraMass)} квант
+              </button>
+            ) : (
+              <div className="confirm-box construction-confirm" role="region" aria-label="Подтверждение строительства">
+                <div className="confirm-head">Подтверждение строительства: {plan.blueprintName}</div>
+                <div className="confirm-summary">
+                  Объект: {plan.blueprintName} · {plan.category} · домен {plan.domain}
+                </div>
+                <div className="confirm-list">
+                  {plan.required.map((item) => (
+                    <div className="confirm-row" key={item.ledgerId}>
+                      <img className="inline-icon pixelated" src={substanceIconUrl(item.ledgerId)} width={18} height={18} alt="" />
+                      <span className="confirm-label"><SubstanceName ledgerId={item.ledgerId} fallbackName={item.name} showId /></span>
+                      <b className="mono">× {formatUInt128(item.minMass)}</b>
+                    </div>
+                  ))}
+                  {extraPercent > 0 && extraLedger != null && (
+                    <div className="confirm-row confirm-extra-row">
+                      <span className="mini-tag amber">ЛИШНЯЯ МАССА</span>
+                      <span className="confirm-label"><SubstanceName ledgerId={extraLedger} fallbackName={extraItem?.name} showId /></span>
+                      <b className="mono">+{formatUInt128(extraMass)}</b>
+                    </div>
+                  )}
+                </div>
+                <div className="confirm-meta">Время строительства: ~{formatCompactDuration(confirmSeconds)}</div>
+                <div className="confirm-actions">
+                  <button
+                    className="btn primary"
+                    disabled={loading || !plan.canBuild}
+                    onClick={() => void confirmSubmit()}
+                  >ПОДТВЕРДИТЬ СТРОИТЕЛЬСТВО</button>
+                  <button
+                    className="btn ghost"
+                    disabled={loading}
+                    onClick={() => setConfirming(false)}
+                  >ОТМЕНА</button>
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="workshop-card">

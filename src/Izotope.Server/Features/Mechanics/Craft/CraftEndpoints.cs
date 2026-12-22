@@ -42,6 +42,7 @@ public static class CraftEndpoints
             HttpContext http,
             string? entityId,
             string? blueprintId,
+            string? key,
             WorldRepository world,
             PropertyFileStore properties,
             BlueprintCatalogProvider blueprintCatalog,
@@ -53,13 +54,13 @@ public static class CraftEndpoints
             if (string.IsNullOrWhiteSpace(blueprintId))
                 return Results.BadRequest(new { error = "blueprintId обязателен." });
 
-            var resolved = await ResolveStationAsync(entityId, player, world, properties, ct);
+            var resolved = await ResolveStationAsync(entityId, player, world, properties, ct, key);
             if (resolved.Error != null)
                 return resolved.Error;
 
             var entity = resolved.Entity;
             var property = resolved.Property;
-            var key = resolved.Key;
+            var resolvedKey = resolved.Key;
             var tier = resolved.Tier;
             var stationId = resolved.StationId;
 
@@ -71,7 +72,7 @@ public static class CraftEndpoints
             var settings = CraftSettings.From(
                 tier, property.Parameters, Randomizer.Default, (ulong)stationId);
             var state = CraftStateJson.Parse(
-                MechanicContextBuilder.ReadState(entity.State, key));
+                MechanicContextBuilder.ReadState(entity.State, resolvedKey));
             IReadOnlyList<BlueprintCellRef> snapshotCells;
             if (blueprint.Nodes.Count > 0)
             {
@@ -153,7 +154,7 @@ public static class CraftEndpoints
 
             return Results.Ok(new
             {
-                mechanicKey = key,
+                mechanicKey = resolvedKey,
                 blueprintId = blueprint.Id,
                 blueprintName = blueprint.Name,
                 category = blueprint.Category,
@@ -180,6 +181,7 @@ public static class CraftEndpoints
         app.MapGet("/api/mechanics/craft/status", async (
             HttpContext http,
             string? entityId,
+            string? key,
             WorldRepository world,
             PropertyFileStore properties,
             IWorldView worldView,
@@ -188,21 +190,21 @@ public static class CraftEndpoints
             if (http.Items["Player"] is not AuthenticatedPlayer player)
                 return Results.Unauthorized();
 
-            var resolved = await ResolveStationAsync(entityId, player, world, properties, ct);
+            var resolved = await ResolveStationAsync(entityId, player, world, properties, ct, key);
             if (resolved.Error != null)
                 return resolved.Error;
 
             var entity = resolved.Entity;
             var property = resolved.Property;
-            var key = resolved.Key;
+            var resolvedKey = resolved.Key;
             var tier = resolved.Tier;
             var stationId = resolved.StationId;
 
             var state = CraftStateJson.Parse(
-                MechanicContextBuilder.ReadState(entity.State, key));
+                MechanicContextBuilder.ReadState(entity.State, resolvedKey));
             var order = state.Order;
             if (order == null)
-                return Results.Ok(new { mechanicKey = key, order = (object?)null });
+                return Results.Ok(new { mechanicKey = resolvedKey, order = (object?)null });
 
             var settings = CraftSettings.From(
                 tier, property.Parameters, Randomizer.Default, (ulong)stationId);
@@ -239,7 +241,7 @@ public static class CraftEndpoints
 
             return Results.Ok(new
             {
-                mechanicKey = key,
+                mechanicKey = resolvedKey,
                 order = new
                 {
                     blueprintId = order.BlueprintId,
@@ -267,7 +269,8 @@ public static class CraftEndpoints
         AuthenticatedPlayer player,
         WorldRepository world,
         PropertyFileStore properties,
-        CancellationToken ct)
+        CancellationToken ct,
+        string? requestedKey = null)
     {
         var stationId = player.ShipEntityId;
         if (!string.IsNullOrWhiteSpace(entityId))
@@ -298,6 +301,23 @@ public static class CraftEndpoints
             .Where(candidate => candidate != null)
             .Select(candidate => candidate!)
             .ToList();
+
+        if (!string.IsNullOrWhiteSpace(requestedKey))
+        {
+            var normalizedRequested = PropertyRules.NormalizeKey(requestedKey);
+            foreach (var candidate in attached)
+            {
+                if (!TryTierOf(candidate.Reader, out var tier, out var key))
+                    continue;
+                if (!string.Equals(key, normalizedRequested, StringComparison.Ordinal))
+                    continue;
+                return new StationResolution(
+                    stationId, entity, candidate, tier, key, catalog, attached);
+            }
+
+            return new StationResolution(
+                Results.BadRequest(new { error = $"У станка нет свойства механики {requestedKey}." }));
+        }
 
         foreach (var candidate in attached)
         {

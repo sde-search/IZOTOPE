@@ -1,6 +1,7 @@
 import type { AiStatus, ConstructionStatus, CraftStatus, MiningStatus } from '../api/types';
 import { useAppStore } from '../store';
 import { parseBigInt } from '../realtime/bigint';
+import { craftRemainingSeconds, formatCompactDuration } from '../utils/craftTimeMath';
 import { formatShortDuration } from '../radar/shipStatusMath';
 import { SubstanceName } from './SubstanceName';
 
@@ -55,6 +56,15 @@ export function ShipProcessesSection({
   const constructionOrder = construction?.orders[0] ?? null;
   const aiProgram = Boolean(ai?.program);
   const aiRunning = Boolean(aiProgram && ai?.enabled && ai?.status !== 'paused');
+
+  const craftLeft = craftOrder && fetchedAt > 0
+    ? (() => {
+        const total = craftRemainingSeconds(craftOrder.remainingMass, craftOrder.effectiveRate);
+        if (total == null) return null;
+        const elapsed = BigInt(Math.max(0, Math.floor((now - fetchedAt) / 1000)));
+        return total > elapsed ? total - elapsed : 0n;
+      })()
+    : null;
 
   const constructionLeft = constructionOrder
     && constructionOrder.remainingTicks.trim() !== ''
@@ -117,7 +127,7 @@ export function ShipProcessesSection({
             </div>
             <div className="ship-kv">
               <span>Осталось</span>
-              <b>{craftOrder.remainingHours} ч{craftOrder.blocked ? ' · СТОП' : ''}</b>
+              <b>{formatCompactDuration(craftLeft)}{craftOrder.blocked ? ' · СТОП' : ''}</b>
             </div>
           </>
         ) : <div className="hint">Станок не производит.</div>}

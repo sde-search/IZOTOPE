@@ -959,6 +959,58 @@ input[type='range'] {
 .craft-fuel-row b { color: var(--sonar); font-family: var(--font-mono); }
 
 /* Mining & Craft */
+.craft-topbar {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--gap-sm);
+  flex-wrap: wrap; padding-bottom: var(--gap-xs); border-bottom: 1px solid var(--border-dim);
+  line-height: var(--lh-tight);
+}
+.craft-station-switch { display: flex; flex-wrap: wrap; gap: 4px; }
+.craft-station-switch .chip { font-size: var(--fs-8-5); padding: 3px 7px; line-height: var(--lh-tight); }
+.craft-status-pill {
+  font-family: var(--font-mono); font-size: var(--fs-9); letter-spacing: 0.1em; padding: 4px 8px;
+  border: 1px solid var(--border-dim); color: var(--text-muted); background: rgba(18, 25, 34, 0.7);
+  white-space: nowrap;
+}
+.craft-status-pill.running { color: var(--violet); border-color: var(--violet); background: rgba(179, 166, 245, 0.16); box-shadow: 0 0 10px var(--violet-glow); }
+.craft-status-pill.paused { color: var(--danger); border-color: rgba(238, 107, 92, 0.8); background: rgba(238, 107, 92, 0.16); }
+.craft-status-pill.ready { color: var(--text-muted); border-color: var(--border-dim); background: rgba(18, 25, 34, 0.5); }
+.craft-plan-card { width: 100%; }
+.craft-fuel-row-table td { background: rgba(240, 180, 91, 0.05); border-top: 1px solid rgba(240, 180, 91, 0.35); }
+.craft-fuel-row-table .mini-tag { margin-right: 4px; }
+.craft-active-card {
+  display: flex; flex-direction: column; gap: var(--gap-sm); border: 1px solid var(--border-active);
+  background: rgba(7, 9, 12, 0.55); padding: var(--gap-md); line-height: var(--lh-body);
+}
+.craft-active-card.blocked { border-color: rgba(238, 107, 92, 0.6); }
+.craft-active-head { display: flex; align-items: center; gap: var(--gap-sm); min-width: 0; }
+.craft-product-icon { width: 52px; height: 52px; flex: 0 0 auto; border: 1px solid var(--border-active); background: #07090c; object-fit: cover; }
+.craft-active-title { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
+.craft-product-name { font-size: var(--fs-14); color: var(--text-main); line-height: var(--lh-tight); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.craft-blueprint-code { font-size: var(--fs-9); color: var(--text-muted); line-height: var(--lh-tight); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.craft-active-bar { height: 8px; }
+.craft-active-card .progress-fill { background: var(--violet); box-shadow: 0 0 8px var(--violet-glow); }
+.craft-active-meta { display: flex; gap: 5px; align-items: baseline; flex-wrap: wrap; font-size: var(--fs-10); color: var(--text-muted); line-height: var(--lh-tight); }
+.craft-active-meta span:first-child { color: var(--violet); }
+.craft-active-timer { font-size: var(--fs-12); color: var(--text-main); display: flex; flex-wrap: wrap; gap: 5px; align-items: baseline; line-height: var(--lh-body); }
+.craft-active-timer b { color: var(--amber); font-family: var(--font-mono); }
+.craft-active-fuel { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: var(--fs-10); color: var(--text-muted); line-height: var(--lh-body); }
+.craft-active-fuel b { color: var(--sonar); font-family: var(--font-mono); }
+.confirm-box {
+  border: 1px solid var(--amber); background: rgba(240, 180, 91, 0.06); padding: var(--gap-sm);
+  display: flex; flex-direction: column; gap: var(--gap-xs); line-height: var(--lh-body);
+}
+.confirm-head { font-family: var(--font-mono); font-size: var(--fs-10); color: var(--amber); letter-spacing: 0.04em; line-height: var(--lh-tight); }
+.confirm-summary { font-size: var(--fs-9-5); color: var(--text-muted); line-height: var(--lh-body); }
+.confirm-list { display: flex; flex-direction: column; gap: 3px; border-top: 1px solid var(--border-dim); border-bottom: 1px solid var(--border-dim); padding: var(--gap-xs) 0; }
+.confirm-row { display: flex; align-items: center; gap: var(--gap-xs); font-size: var(--fs-10); color: var(--text-main); line-height: var(--lh-body); min-width: 0; }
+.confirm-row .inline-icon { margin-right: 0; }
+.confirm-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.confirm-row b { color: var(--amber); white-space: nowrap; }
+.confirm-fuel-row { border-top: 1px dashed rgba(240, 180, 91, 0.35); padding-top: var(--gap-xs); }
+.confirm-extra-row { border-top: 1px dashed rgba(240, 180, 91, 0.35); padding-top: var(--gap-xs); }
+.confirm-meta { font-family: var(--font-mono); font-size: var(--fs-9-5); color: var(--sonar); line-height: var(--lh-body); }
+.confirm-actions { display: flex; gap: var(--gap-xs); flex-wrap: wrap; }
+.confirm-actions .btn { flex: 1 1 140px; }
 .sub-tabs { display: flex; gap: var(--gap-xs); }
 .mining-list { display: flex; flex-direction: column; gap: var(--gap-sm); }
 .mining-card {
