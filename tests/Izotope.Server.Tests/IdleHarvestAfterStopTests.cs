@@ -68,21 +68,22 @@ public class IdleHarvestAfterStopTests
             var result = await stop.StopAsync(10, 1001, "idem-harvest", CancellationToken.None);
 
             Assert.Equal(200, result.StatusCode);
-            Assert.Equal(new UInt128(0, 100), result.FuelBurned);
-            Assert.Equal(new UInt128(0, 100), result.SlagProduced);
+            Assert.Equal(new UInt128(0, 50), result.FuelBurned);
+            Assert.Equal(new UInt128(0, 50), result.SlagProduced);
             Assert.Equal(UInt128.Zero, result.CargoProtiumAfter);
+            Assert.Equal(new UInt128(0, 50), result.FillAfter);
             Assert.Equal("idle", (await nav.GetFullStatusAsync(10, CancellationToken.None))!.Mode);
             Assert.False(tracker.Has(10, ActiveFlags.InTransit));
             Assert.True(tracker.Has(10, ActiveFlags.IdleHarvest));
             Assert.Equal(
-                new QuantumMass(UInt128.Zero),
+                new QuantumMass((UInt128)50),
                 await ledger.GetBalanceAsync(AccountId.From(shipEid, SubstanceLedgers.Protium)));
             Assert.Equal(
-                new QuantumMass((UInt128)100),
+                new QuantumMass((UInt128)50),
                 await ledger.GetBalanceAsync(AccountId.From(shipEid, SubstanceLedgers.Slag)));
             var stopped = await world.GetEntityWithSlotsAsync(10);
             Assert.True(FuelTankFill.TryReadState(stopped!.State, out var stoppedFill, out var stoppedVersion));
-            Assert.Equal(UInt128.Zero, stoppedFill);
+            Assert.Equal(new UInt128(0, 50), stoppedFill);
             Assert.Equal(FuelTankFill.CurrentVersion, stoppedVersion);
             Assert.Contains(
                 RealtimeEventTypes.FuelUpdated,
@@ -113,10 +114,10 @@ public class IdleHarvestAfterStopTests
             Assert.Equal(1200, accumulators.Get(10).HarvestRemainder);
             var afterHarvest = await world.GetEntityWithSlotsAsync(10);
             Assert.True(FuelTankFill.TryReadState(afterHarvest!.State, out var fill, out var version));
-            Assert.Equal(new UInt128(0, 2), fill);
+            Assert.Equal(new UInt128(0, 52), fill);
             Assert.Equal(FuelTankFill.CurrentVersion, version);
             Assert.Equal(
-                new QuantumMass((UInt128)2),
+                new QuantumMass((UInt128)52),
                 await ledger.GetBalanceAsync(AccountId.From(shipEid, SubstanceLedgers.Protium)));
             Assert.Equal(
                 new QuantumMass((UInt128)998),
@@ -126,7 +127,7 @@ public class IdleHarvestAfterStopTests
             Assert.Equal(2, harvestEvents.Count);
             Assert.All(harvestEvents, item => Assert.Equal(RealtimeEventTypes.FuelUpdated, item.Type));
             var lastFuel = Assert.IsType<FuelUpdatedPayload>(harvestEvents[^1].Payload);
-            Assert.Equal("2", lastFuel.Fill);
+            Assert.Equal("52", lastFuel.Fill);
             Assert.Equal("840", lastFuel.HarvestPerHour);
             Assert.Equal("0", lastFuel.BurnPerHour);
             Assert.False(lastFuel.InTransit);
@@ -151,7 +152,7 @@ public class IdleHarvestAfterStopTests
 
             Assert.Equal(remainderBefore, accumulators.Get(10).HarvestRemainder);
             Assert.Equal(
-                new QuantumMass((UInt128)2),
+                new QuantumMass((UInt128)52),
                 await ledger.GetBalanceAsync(AccountId.From(shipEid, SubstanceLedgers.Protium)));
             Assert.Equal(
                 new QuantumMass((UInt128)998),
@@ -159,7 +160,7 @@ public class IdleHarvestAfterStopTests
             Assert.Empty(realtime.Drain());
             var still = await world.GetEntityWithSlotsAsync(10);
             Assert.True(FuelTankFill.TryReadState(still!.State, out var stillFill, out _));
-            Assert.Equal(new UInt128(0, 2), stillFill);
+            Assert.Equal(new UInt128(0, 52), stillFill);
         }
         finally
         {

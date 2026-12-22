@@ -96,7 +96,7 @@ public static class NavigationStopEndpoint
             mode = "idle",
             fuelBurned = result.FuelBurned.ToString(CultureInfo.InvariantCulture),
             slagProduced = result.SlagProduced.ToString(CultureInfo.InvariantCulture),
-            fillAfter = "0",
+            fillAfter = result.FillAfter.ToString(CultureInfo.InvariantCulture),
             cargoProtiumAfter = result.CargoProtiumAfter.ToString(CultureInfo.InvariantCulture),
         });
     }

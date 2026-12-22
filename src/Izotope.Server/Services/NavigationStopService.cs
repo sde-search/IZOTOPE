@@ -12,8 +12,8 @@ using Izotope.Server.Realtime;
 namespace Izotope.Server.Services;
 
 /// <summary>
-/// Экстренная остановка корабля (issue #103): весь топливный бак (fill) сжигается
-/// в шлак 216, state бака фиксируется пустым (v2), курс снимается, накопители
+/// Экстренная остановка корабля (issue #103, RT-17): в шлак 216 сжигается 50% бака
+/// (fill / 2), остаток остаётся в state["fuel.tank"] (v2), курс снимается, накопители
 /// дистанции/расхода обнуляются (сбор сохраняется), Active Set переводит корабль
 /// в IdleHarvest. Установленная ячейка 101 в слотах и трюмный протий не трогаются.
 /// </summary>
@@ -73,7 +73,8 @@ public sealed class NavigationStopService
         long EntityId = 0,
         UInt128 FuelBurned = default,
         UInt128 SlagProduced = default,
-        UInt128 CargoProtiumAfter = default);
+        UInt128 CargoProtiumAfter = default,
+        UInt128 FillAfter = default);
 
     public static string ConvertIdempotencyKey(long playerId, long shipId, string idempotencyKey) =>
         $"nav:stop:{playerId}:{shipId}:{idempotencyKey.Trim()}";
@@ -123,21 +124,23 @@ public sealed class NavigationStopService
         var balance101 = (await _ledger.GetBalanceAsync(
             AccountId.From(shipEid, SubstanceLedgers.Protium))).Value;
         var fill = FuelTankFill.Resolve(entity.State, balance101, installedProtium, tankCapacity);
+        var burned = fill / 2;
+        var fillAfter = fill - burned;
         var cargoProtiumAfter = FuelTankFill.CargoProtium(balance101, fill);
 
-        if (fill > UInt128.Zero)
+        if (burned > UInt128.Zero)
         {
             await _ledger.ConvertSubstanceAsync(
                 debitEntity: shipEid,
                 debitLedger: SubstanceLedgers.Protium,
                 creditEntity: shipEid,
                 creditLedger: SubstanceLedgers.Slag,
-                amount: new QuantumMass(fill),
+                amount: new QuantumMass(burned),
                 idempotencyKey: ConvertIdempotencyKey(playerId, shipId, idempotencyKey));
         }
 
         await _world.UpdateMechanicStateAsync(
-            shipId, FuelTankFill.StateKey, new FuelTankFill(UInt128.Zero).ToJson(), ct);
+            shipId, FuelTankFill.StateKey, new FuelTankFill(fillAfter).ToJson(), ct);
         await _navRepo.ClearCourseAsync(shipId, ct);
 
         if (_accumulators != null)
@@ -162,7 +165,7 @@ public sealed class NavigationStopService
         if (_events != null)
         {
             var text = fill > UInt128.Zero
-                ? $"Экстренная остановка: сожжено {fill.ToString(CultureInfo.InvariantCulture)} Protium 101 → Slag 216, курс снят"
+                ? $"Экстренная остановка: сожжено 50% бака — {burned.ToString(CultureInfo.InvariantCulture)} Protium 101 → Slag 216, осталось {fillAfter.ToString(CultureInfo.InvariantCulture)}, курс снят"
                 : "Экстренная остановка: бак пуст, курс снят";
             await _events.AppendAsync(playerId, turn, "stop", text, ct);
         }
@@ -186,7 +189,7 @@ public sealed class NavigationStopService
             if (fuelPayload != null)
                 _realtime.Enqueue(stream, turn, RealtimeEventTypes.FuelUpdated, fuelPayload);
 
-            if (fill > UInt128.Zero)
+            if (burned > UInt128.Zero)
             {
                 var cargoPayload = await RealtimeCargoPayloadBuilder.BuildAsync(
                     shipId,
@@ -195,7 +198,7 @@ public sealed class NavigationStopService
                     _ledger,
                     _shipStats,
                     [new ConvertSubstanceEffect(
-                        shipEid, SubstanceLedgers.Protium, SubstanceLedgers.Slag, fill)],
+                        shipEid, SubstanceLedgers.Protium, SubstanceLedgers.Slag, burned)],
                     "stop",
                     ct);
                 if (cargoPayload != null)
@@ -206,9 +209,10 @@ public sealed class NavigationStopService
         return new StopResult(
             200,
             EntityId: shipId,
-            FuelBurned: fill,
-            SlagProduced: fill,
-            CargoProtiumAfter: cargoProtiumAfter);
+            FuelBurned: burned,
+            SlagProduced: burned,
+            CargoProtiumAfter: cargoProtiumAfter,
+            FillAfter: fillAfter);
     }
 
     private IReadOnlyList<GameProperty> Attached(WorldEntityRecord entity)

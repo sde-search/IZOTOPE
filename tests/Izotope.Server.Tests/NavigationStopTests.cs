@@ -111,14 +111,15 @@ public class NavigationStopTests
 
             Assert.Equal(200, result.StatusCode);
             Assert.Equal(10, result.EntityId);
-            Assert.Equal(new UInt128(0, 150), result.FuelBurned);
-            Assert.Equal(new UInt128(0, 150), result.SlagProduced);
+            Assert.Equal(new UInt128(0, 75), result.FuelBurned);
+            Assert.Equal(new UInt128(0, 75), result.SlagProduced);
             Assert.Equal(new UInt128(0, 350), result.CargoProtiumAfter);
+            Assert.Equal(new UInt128(0, 75), result.FillAfter);
 
             var protAcc = AccountId.From(shipEid, SubstanceLedgers.Protium);
             var slagAcc = AccountId.From(shipEid, SubstanceLedgers.Slag);
-            Assert.Equal(new QuantumMass((UInt128)350), await ledger.GetBalanceAsync(protAcc));
-            Assert.Equal(new QuantumMass((UInt128)160), await ledger.GetBalanceAsync(slagAcc));
+            Assert.Equal(new QuantumMass((UInt128)425), await ledger.GetBalanceAsync(protAcc));
+            Assert.Equal(new QuantumMass((UInt128)85), await ledger.GetBalanceAsync(slagAcc));
 
             var sums = await test.QueryLedgerSumsAsync();
             foreach (var (_, (debits, credits)) in sums)
@@ -127,9 +128,9 @@ public class NavigationStopTests
             var afterEntity = await world.GetEntityWithSlotsAsync(10);
             Assert.NotNull(afterEntity);
             Assert.True(FuelTankFill.TryReadState(afterEntity!.State, out var fillAfter, out var version));
-            Assert.Equal(UInt128.Zero, fillAfter);
+            Assert.Equal(new UInt128(0, 75), fillAfter);
             Assert.Equal(FuelTankFill.CurrentVersion, version);
-            Assert.Contains("\"fill\": \"0\"", afterEntity.State);
+            Assert.Contains("\"fill\": \"75\"", afterEntity.State);
             var afterNode = BlueprintSerializer.Deserialize(afterEntity.SlotsJson);
             var installedAfter = BlueprintValidator.FlattenTotalMaterials(afterNode!);
             Assert.Equal(new UInt128(0, 100), installedAfter.GetValueOrDefault(SubstanceLedgers.Protium));
@@ -150,8 +151,10 @@ public class NavigationStopTests
 
             var stopEvent = Assert.Single(await events.GetForPlayerAsync(1001), item => item.Kind == "stop");
             Assert.Equal(1, stopEvent.Turn);
-            Assert.Contains("150", stopEvent.Message);
+            Assert.Contains("50%", stopEvent.Message);
+            Assert.Contains("75", stopEvent.Message);
             Assert.Contains("Slag 216", stopEvent.Message);
+            Assert.Contains("осталось 75", stopEvent.Message);
             Assert.Contains("курс снят", stopEvent.Message);
 
             var drained = realtime.Drain();
@@ -211,19 +214,20 @@ public class NavigationStopTests
             var result = await service.StopAsync(33720, 1001, "below-installed", CancellationToken.None);
 
             Assert.Equal(200, result.StatusCode);
-            Assert.Equal(new UInt128(0, 15628), result.FuelBurned);
-            Assert.Equal(new UInt128(0, 15628), result.SlagProduced);
+            Assert.Equal(new UInt128(0, 7814), result.FuelBurned);
+            Assert.Equal(new UInt128(0, 7814), result.SlagProduced);
             Assert.Equal(UInt128.Zero, result.CargoProtiumAfter);
+            Assert.Equal(new UInt128(0, 7814), result.FillAfter);
             Assert.Equal(
-                new QuantumMass(UInt128.Zero),
+                new QuantumMass((UInt128)7814),
                 await ledger.GetBalanceAsync(AccountId.From(shipEid, SubstanceLedgers.Protium)));
             Assert.Equal(
-                new QuantumMass((UInt128)15628),
+                new QuantumMass((UInt128)7814),
                 await ledger.GetBalanceAsync(AccountId.From(shipEid, SubstanceLedgers.Slag)));
 
             var afterEntity = await world.GetEntityWithSlotsAsync(33720);
             Assert.True(FuelTankFill.TryReadState(afterEntity!.State, out var fill, out var version));
-            Assert.Equal(UInt128.Zero, fill);
+            Assert.Equal(new UInt128(0, 7814), fill);
             Assert.Equal(FuelTankFill.CurrentVersion, version);
             var installedAfter = BlueprintValidator.FlattenTotalMaterials(
                 BlueprintSerializer.Deserialize(afterEntity.SlotsJson)!);
@@ -481,14 +485,14 @@ public class NavigationStopTests
             var json = ValueJson(ok);
             Assert.Equal("10", json.GetProperty("entityId").GetString());
             Assert.Equal("idle", json.GetProperty("mode").GetString());
-            Assert.Equal("150", json.GetProperty("fuelBurned").GetString());
-            Assert.Equal("150", json.GetProperty("slagProduced").GetString());
-            Assert.Equal("0", json.GetProperty("fillAfter").GetString());
+            Assert.Equal("75", json.GetProperty("fuelBurned").GetString());
+            Assert.Equal("75", json.GetProperty("slagProduced").GetString());
+            Assert.Equal("75", json.GetProperty("fillAfter").GetString());
             Assert.Equal("350", json.GetProperty("cargoProtiumAfter").GetString());
             AssertNoRawCoordinates(json);
             Assert.Equal("idle", (await nav.GetFullStatusAsync(10))!.Mode);
             Assert.Equal(
-                new QuantumMass((UInt128)350),
+                new QuantumMass((UInt128)425),
                 await ledger.GetBalanceAsync(AccountId.From(shipEid, SubstanceLedgers.Protium)));
         }
         finally
