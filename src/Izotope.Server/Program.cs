@@ -105,6 +105,19 @@ builder.Services.AddScoped(sp => new ModuleMountService(
     sp.GetService<IRealtimeBuffer>(),
     sp.GetService<SpatialGrid>(),
     sp.GetService<TurnStateRepository>()));
+builder.Services.AddScoped(sp => new ModuleContainerService(
+    sp.GetService<WorldRepository>(),
+    sp.GetService<EntityCommandGate>(),
+    sp.GetService<ILedgerService>(),
+    sp.GetService<PropertyFileStore>(),
+    sp.GetService<ShipStatsProvider>(),
+    sp.GetService<PlayerDiscoveryRepository>(),
+    sp.GetService<PlayerEventRepository>(),
+    sp.GetService<IRealtimeBuffer>(),
+    sp.GetService<SpatialGrid>(),
+    sp.GetService<TurnStateRepository>(),
+    sp.GetService<NavigationRepository>(),
+    sp.GetService<GlyphCodec>()));
 
 // Auth
 if (!string.IsNullOrWhiteSpace(pgConnectionString))

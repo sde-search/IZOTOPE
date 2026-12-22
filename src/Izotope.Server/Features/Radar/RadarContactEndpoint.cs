@@ -1,5 +1,6 @@
 using System.Globalization;
 using Izotope.Core.Constants;
+using Izotope.Core.Mechanics;
 using Izotope.Core.Storage;
 using Izotope.Infrastructure.Glyphs;
 using Izotope.Infrastructure.Postgres;
@@ -63,8 +64,14 @@ public static class RadarContactEndpoint
         var oy = status?.Y ?? observer.Y;
         var (bearing, distance) = PolarProjection.Compute(ox, oy, target.X, target.Y);
 
+        var isPublicContainer = ContainerAccessRules.IsPublicContainer(target.TemplateName, target.State);
+        var withinContainerRange = isPublicContainer
+            && ModuleMountMath.IsWithinMountRange(
+                ox, oy, target.X, target.Y, ContainerAccessRules.DefaultInteractionRadius);
         var (source, discoveredAt, discovery) = await ResolveSourceAsync(
             target, observer, player, discoveryRepo, options, distance, ct);
+        if (source == null && isPublicContainer && withinContainerRange)
+            source = "passive";
         if (source == null)
         {
             return Results.Json(
@@ -105,6 +112,21 @@ public static class RadarContactEndpoint
             mountedOnName = own.MountedOnName;
             mountedModules = own.MountedModules;
         }
+        else if (isPublicContainer && withinContainerRange
+            && shipStats != null && ledger != null && propertyStore != null)
+        {
+            var containerBlocks = await RadarContactOwnBlocksBuilder.BuildAsync(
+                target, navRepo, codec, shipStats, fuelProfile, ledger, propertyStore, antennaRepo, ct, world);
+            cargo = containerBlocks.Cargo;
+        }
+        var containerDto = isPublicContainer
+            ? new RadarContactContainerDto
+            {
+                IsPublic = true,
+                CanInteract = withinContainerRange,
+                InteractRadius = ContainerAccessRules.DefaultInteractionRadius,
+            }
+            : null;
 
         return Results.Ok(new RadarContactDetailsDto
         {
@@ -129,6 +151,7 @@ public static class RadarContactEndpoint
             MountedOnEntityId = mountedOnEntityId,
             MountedOnName = mountedOnName,
             MountedModules = mountedModules,
+            Container = containerDto,
         });
     }
 

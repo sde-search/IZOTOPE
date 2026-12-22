@@ -79,6 +79,11 @@ public sealed record RadarContactDetailsDto
     [JsonPropertyName("mountedModules")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<RadarContactMountedModuleDto>? MountedModules { get; init; }
+
+    /// <summary>Публичный сброшенный контейнер: доступность и радиус взаимодействия.</summary>
+    [JsonPropertyName("container")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public RadarContactContainerDto? Container { get; init; }
 }
 
 /// <summary>Строка состава в карточке открытой цели.</summary>
