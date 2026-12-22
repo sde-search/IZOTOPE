@@ -360,8 +360,10 @@ if ! bash "$SRC_DIR/scripts/ci/healthcheck.sh" "$ENV_NAME" >/tmp/izotope-hc.log 
             if [[ -n "$DEPLOYED_OLD" ]]; then
                 printf '%s\n' "$DEPLOYED_OLD" > "$DEPLOYED_FILE"
             fi
-            restart_unit "$SERVER_UNIT"
-            restart_unit "$CTOR_UNIT"
+            if ! restart_and_wait "$SERVER_UNIT" "$P_SERVER_PORT" \
+                || ! restart_and_wait "$CTOR_UNIT" "$P_CTOR_PORT"; then
+                echo "[deploy] Ошибка отката: не удалось перезапустить сервисы." >&2
+            fi
             echo "[deploy] Откат завершён: current -> $PREV_TARGET"
         fi
     fi
