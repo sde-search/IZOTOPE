@@ -84,9 +84,9 @@ public static class RadarDiscoveriesEndpoint
             var ty = entity?.Y ?? record.TargetY;
             var (bearing, distance) = PolarProjection.Compute(ox, oy, tx, ty);
 
-            var glyph = string.IsNullOrWhiteSpace(record.TargetGlyph)
-                ? codec.EncodeStable(tx, ty)
-                : record.TargetGlyph;
+            // Стабильный объектный глиф: координаты планеты меняются раз в час,
+            // а идентификатор сущности остаётся тем же.
+            var glyph = codec.EncodeEntity(record.EntityId);
             var kind = string.IsNullOrWhiteSpace(record.EntityKind)
                 ? entity?.TemplateName ?? "unknown"
                 : record.EntityKind;

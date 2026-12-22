@@ -41,10 +41,14 @@ internal static partial class PolarRadarContacts
                 continue;
             var (bearing, distance) = PolarProjection.Compute(x, y, c.X, c.Y);
             var kind = RadarSweep.ContactKind(x, y, c.X, c.Y, c.TemplateName);
+            // Неизвестному контакту — координатный глиф точки; известному/своему — объектный.
+            var glyph = kind == "unknown"
+                ? codec.EncodeStable(c.X, c.Y)
+                : codec.EncodeEntity(c.Id);
             var contact = new PolarContactDto
             {
                 EntityId = c.Id.ToString(CultureInfo.InvariantCulture),
-                Glyph = codec.EncodeStable(c.X, c.Y),
+                Glyph = glyph,
                 BearingDeg = bearing,
                 Distance = distance,
                 Explored = true,

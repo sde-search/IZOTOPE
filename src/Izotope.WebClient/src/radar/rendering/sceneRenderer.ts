@@ -3,6 +3,7 @@ import type { PolarScanner, PolarSnapshot } from '../../api/types';
 import type { StarLayer } from '../deepSpace';
 import type { RadarDragState, RadarTarget } from '../radarTypes';
 import { beamRange } from '../radarMath';
+import { displayContactsAt } from '../contactMotion';
 import { sceneCenter } from '../panMath';
 import { drawStarField } from './starField';
 import { drawWaves } from './waveRenderer';
@@ -48,10 +49,12 @@ export function renderDeepSpaceScene(input: SceneRenderInput): {
     return { scale: 1, viewRange: 4000, cx, cy, zoom: input.zoom };
   }
 
+  const contacts = displayContactsAt(snapshot, input.now);
+  const renderSnapshot = contacts === snapshot.contacts ? snapshot : { ...snapshot, contacts };
   const baseRange360 = Math.max(1, scanner.baseRange360 || 1000);
   const maxBeam = Math.max(baseRange360, scanner.maxBeamRange || 36000);
   let maxDistance = 0;
-  for (const contact of snapshot.contacts) maxDistance = Math.max(maxDistance, contact.distance);
+  for (const contact of contacts) maxDistance = Math.max(maxDistance, contact.distance);
   for (const echo of snapshot.echoes) maxDistance = Math.max(maxDistance, echo.distance);
   const viewRange = Math.max(
     baseRange360 * 4,
@@ -66,13 +69,13 @@ export function renderDeepSpaceScene(input: SceneRenderInput): {
     input.highlightGlyph,
   );
   drawContacts(
-    g, snapshot.contacts, cx, cy, scale,
+    g, contacts, cx, cy, scale,
     input.target?.kind === 'contact' ? input.target.glyph : null,
     input.highlightGlyph,
     input.zoom,
   );
-  drawFlightVector(g, snapshot, cx, cy, scale, width, height);
-  drawContactVectors(g, snapshot, cx, cy, scale, width, height);
+  drawFlightVector(g, renderSnapshot, cx, cy, scale, width, height);
+  drawContactVectors(g, renderSnapshot, cx, cy, scale, width, height);
   if (input.showAimBeam) {
     drawAimBeam(g, cx, cy, scale, input.widthDeg, input.aimDeg, scanner, beamRange);
   }

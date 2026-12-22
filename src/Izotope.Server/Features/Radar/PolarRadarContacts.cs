@@ -30,6 +30,9 @@ internal static partial class PolarRadarContacts
         long y,
         bool listening,
         long turn,
+        long simSeconds,
+        DateTimeOffset motionValidUntilUtc,
+        (long VxMicroPerSec, long VyMicroPerSec) observerVelocity,
         CancellationToken ct)
     {
         var result = new List<PolarContactDto>();
@@ -39,6 +42,8 @@ internal static partial class PolarRadarContacts
         await AddChartedAsync(result, seen, world, discoveryRepo, player, codec, x, y, ct);
         if (listening)
             await AddPassiveAsync(result, seen, query, navRepo, exploredRepo, options, codec, player, shipId, x, y, turn, ct);
+        await AddMotionAsync(
+            result, world, x, y, simSeconds, motionValidUntilUtc, observerVelocity, ct);
 
         return result
             .OrderBy(c => c.Distance)
@@ -78,7 +83,7 @@ internal static partial class PolarRadarContacts
             result.Add(new PolarContactDto
             {
                 EntityId = entity.Id.ToString(CultureInfo.InvariantCulture),
-                Glyph = codec.EncodeStable(entity.X, entity.Y),
+                Glyph = codec.EncodeEntity(entity.Id),
                 BearingDeg = bearing,
                 Distance = distance,
                 Explored = true,
@@ -122,9 +127,7 @@ internal static partial class PolarRadarContacts
             if (!seen.Add(record.EntityId))
                 continue;
             var (bearing, distance) = PolarProjection.Compute(x, y, record.TargetX, record.TargetY);
-            var glyph = string.IsNullOrWhiteSpace(record.TargetGlyph)
-                ? codec.EncodeStable(record.TargetX, record.TargetY)
-                : record.TargetGlyph;
+            var glyph = codec.EncodeEntity(record.EntityId);
             var visual = VisualFor(record.EntityKind, record.EntityId);
             result.Add(new PolarContactDto
             {

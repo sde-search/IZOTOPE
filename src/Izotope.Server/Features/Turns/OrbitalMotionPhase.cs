@@ -117,7 +117,7 @@ public sealed class OrbitalMotionPhase : IServerTurnPhase
             foreach (var (id, x, y) in moves)
             {
                 if (discovered.Contains(id))
-                    discoveries.Add((id, x, y, _codec.EncodeStable(x, y)));
+                    discoveries.Add((id, x, y, _codec.EncodeEntity(id)));
             }
         }
 

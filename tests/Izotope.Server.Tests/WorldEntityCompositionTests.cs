@@ -45,7 +45,7 @@ public class WorldEntityCompositionTests
         Assert.Equal("Stuzet 7", dto.Name);
         Assert.Equal(EntityTemplates.Planet, dto.TemplateName);
         Assert.Equal("bp_lab_planet", dto.BlueprintId);
-        Assert.Equal(Codec.EncodeStable(100_400, 128_590), dto.Glyph);
+        Assert.Equal(Codec.EncodeEntity(33_761), dto.Glyph);
         Assert.Equal(new UInt128(0, 5_000), dto.TotalMass.Value);
         Assert.Equal(["prop_speed"], dto.Properties);
 
@@ -129,7 +129,7 @@ public class WorldEntityCompositionTests
         Assert.Equal("425000000000000000", line.GetProperty("amount").GetString());
         Assert.False(string.IsNullOrWhiteSpace(line.GetProperty("name").GetString()));
         Assert.Equal("bp_lab_planet", root.GetProperty("blueprintId").GetString());
-        Assert.Equal(Codec.EncodeStable(0, 0), root.GetProperty("glyph").GetString());
+        Assert.Equal(Codec.EncodeEntity(33_761), root.GetProperty("glyph").GetString());
         Assert.False(root.TryGetProperty("x", out _), "сырая координата x не отдаётся");
         Assert.False(root.TryGetProperty("y", out _), "сырая координата y не отдаётся");
     }

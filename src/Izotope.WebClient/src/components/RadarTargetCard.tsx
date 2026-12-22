@@ -20,6 +20,7 @@ import {
 import { useAppStore } from '../store';
 import { SubstanceName } from './SubstanceName';
 import { GlyphTag } from './GlyphTag';
+import { contactPositionAt } from '../radar/contactMotion';
 import { StopShipConfirm } from './StopShipConfirm';
 
 interface Props {
@@ -48,6 +49,7 @@ export function RadarTargetCard({ target, observer, fuel, busy = false, onCourse
   const [stopConfirm, setStopConfirm] = useState(false);
   const [stopSubmitting, setStopSubmitting] = useState(false);
   const timeOffsetMs = useAppStore((s) => s.timeOffsetMs);
+  const radarServerUtc = useAppStore((s) => s.radar?.serverUtc ?? null);
   const stopCourse = useAppStore((s) => s.stopCourse);
 
   useEffect(() => {
@@ -74,8 +76,38 @@ export function RadarTargetCard({ target, observer, fuel, busy = false, onCourse
     return () => clearInterval(timer);
   }, []);
 
-  const distance = details?.distance ?? target.distance;
-  const bearingDeg = details?.bearingDeg ?? target.bearingDeg;
+  const motionFields = {
+    bearingRateMicroDegPerSec: details?.bearingRateMicroDegPerSec ?? target.bearingRateMicroDegPerSec ?? null,
+    distanceRateMicroUnitsPerSec: details?.distanceRateMicroUnitsPerSec ?? target.distanceRateMicroUnitsPerSec ?? null,
+    motionValidUntilUtc: details?.motionValidUntilUtc ?? target.motionValidUntilUtc ?? null,
+  };
+  const motionBaseUtc = details?.observedAtUtc ?? target.motionBaseUtc ?? radarServerUtc;
+  const displayed = contactPositionAt(
+    {
+      bearingDeg: details?.bearingDeg ?? target.bearingDeg,
+      distance: details?.distance ?? target.distance,
+    },
+    motionFields,
+    motionBaseUtc,
+    now + timeOffsetMs,
+  );
+  const distance = displayed.distance;
+  const bearingDeg = displayed.bearingDeg;
+  const orbitRadius = details?.orbitRadius ?? target.orbitRadius ?? null;
+  const orbitPeriodSeconds = details?.orbitPeriodSeconds ?? target.orbitPeriodSeconds ?? null;
+  const motionLabel = useMemo(() => {
+    const bearingRate = motionFields.bearingRateMicroDegPerSec;
+    const distanceRate = motionFields.distanceRateMicroUnitsPerSec;
+    if ((bearingRate == null || !Number.isFinite(bearingRate))
+      && (distanceRate == null || !Number.isFinite(distanceRate))) return '';
+    const bearingPerHour = ((bearingRate ?? 0) * 3600) / 1_000_000;
+    const distancePerHour = ((distanceRate ?? 0) * 3600) / 1_000_000;
+    const fmt = (value: number) => `${value >= 0 ? '+' : ''}${value.toFixed(2)}`;
+    const orbit = orbitRadius != null && orbitPeriodSeconds != null
+      ? ` · орбита R=${orbitRadius}, T=${Math.round(orbitPeriodSeconds / 3600)} ч`
+      : '';
+    return `Дрейф: пеленг ${fmt(bearingPerHour)}°/ч · дистанция ${fmt(distancePerHour)} ед./ч${orbit}`;
+  }, [motionFields.bearingRateMicroDegPerSec, motionFields.distanceRateMicroUnitsPerSec, orbitRadius, orbitPeriodSeconds]);
   const etaSeconds = useMemo(() => {
     const rounded = BigInt(Math.max(0, Math.round(distance)));
     return computeEtaSeconds(rounded, observer?.maxSpeed ?? 0);
@@ -217,6 +249,7 @@ export function RadarTargetCard({ target, observer, fuel, busy = false, onCourse
           <div className="target-secondary">
             {formatBearingDistance(distance, bearingDeg, speedUnit)}
           </div>
+          {motionLabel && <div className="target-motion">{motionLabel}</div>}
         </div>
       )}
 

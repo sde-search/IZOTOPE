@@ -87,7 +87,7 @@ public sealed partial class AiMechanic : IMechanic, IStatefulMechanic, IAsyncTur
             var step = steps[state.StepIndex];
             var effects = step.Type switch
             {
-                "fly_to" => TryFlyTo(runtime, state, entity, step),
+                "fly_to" => await TryFlyToAsync(runtime, state, entity, step, ct),
                 "mine" => await TryMineAsync(runtime, state, entity, step, ct),
                 "wait" => TryWait(runtime, state, entity, step),
                 _ => UnknownStep(runtime, state, entity, step),

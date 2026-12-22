@@ -150,6 +150,7 @@ class IzotopeClient:
         return self.request("GET", "/api/scan")
 
     def set_course(self, glyph: str, idempotency_key: str | None = None) -> Any:
+        """POST /api/glyphs/course — курс к фиксированной точке по координатному или объектному глифу."""
         return self.request(
             "POST",
             "/api/glyphs/course",
@@ -264,7 +265,8 @@ class IzotopeClient:
         enabled: bool | None = None,
         idempotency_key: str | None = None,
     ) -> Any:
-        """PUT /api/mechanics/ai/program — сохранить (и при желании запустить) программу ИИ."""
+        """PUT /api/mechanics/ai/program — сохранить (и при желании запустить) программу ИИ.
+        fly_to по объектному глифу фиксирует точку на момент сохранения."""
         body: dict[str, Any] = {"program": program}
         if entity_id:
             body["entityId"] = str(entity_id)

@@ -60,6 +60,12 @@ public static partial class PolarRadarEndpoint
         var serverUtc = DateTimeOffset.UtcNow;
         var turn = await turnRepo.GetCurrentTurnAsync(ct);
         var nextTickUtc = await turnRepo.GetNextTickUtcAsync(ct);
+        var simSeconds = await turnRepo.GetSimSecondsAsync(ct);
+        var remainingSimSeconds = OrbitMath.SecondsPerGameHour
+            - (simSeconds % OrbitMath.SecondsPerGameHour);
+        if (remainingSimSeconds <= 0)
+            remainingSimSeconds = OrbitMath.SecondsPerGameHour;
+        var motionValidUntilUtc = serverUtc.AddSeconds(remainingSimSeconds);
         var status = await navRepo.GetFullStatusAsync(shipId, ct);
         var x = status?.X ?? entity.X;
         var y = status?.Y ?? entity.Y;
@@ -107,9 +113,11 @@ public static partial class PolarRadarEndpoint
             },
         };
 
+        var observerSpeed = inTransit ? (maxSpeed > 0 ? maxSpeed : status?.Speed ?? 0) : 0;
+        var observerVelocity = ResolveObserverVelocity(status, x, y, observerSpeed);
         var contacts = await PolarRadarContacts.BuildAsync(
             world, contactQuery, exploredRepo, discoveryRepo, navRepo, options, codec, player,
-            shipId, x, y, listening, turn, ct);
+            shipId, x, y, listening, turn, simSeconds, motionValidUntilUtc, observerVelocity, ct);
         var waves = PolarRadarPayloads.Waves(
             await waveRepo.GetActiveWavesAsync(ct), shipId, x, y, listening,
             codec, options, timing, serverUtc);

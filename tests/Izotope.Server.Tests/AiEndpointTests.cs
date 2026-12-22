@@ -110,6 +110,9 @@ public class AiEndpointTests
         var errors = AiEndpointRules.ValidateFlyToSteps(invalid, Codec).ToList();
         Assert.Equal(2, errors.Count);
         Assert.All(errors, error => Assert.Contains("Глиф не читается", error, StringComparison.Ordinal));
+
+        var entityGlyph = new AiStep[] { new() { Type = "fly_to", Glyph = Codec.EncodeEntity(40) } };
+        Assert.Empty(AiEndpointRules.ValidateFlyToSteps(entityGlyph, Codec));
     }
 
     [Fact]

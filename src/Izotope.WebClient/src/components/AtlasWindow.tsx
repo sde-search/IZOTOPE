@@ -229,7 +229,8 @@ export function AtlasWindow() {
                 const inTransit = Boolean(observer?.inTransit);
                 const maxSpeed = Number(observer?.maxSpeed ?? 0);
                 const hasEngine = observer != null && Number.isFinite(maxSpeed) && maxSpeed > 0;
-                const inCurrentSector = Boolean(observer?.currentGlyph && item.glyph === observer.currentGlyph);
+                const inCurrentSector = distance < 1
+                  || Boolean(observer?.currentGlyph && item.glyph === observer.currentGlyph);
                 const goDisabled = !selectedEntityId || inTransit || !hasEngine || inCurrentSector || busy;
                 const goTitle = !selectedEntityId
                   ? 'Объект не выбран'

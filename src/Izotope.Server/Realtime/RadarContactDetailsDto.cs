@@ -30,6 +30,30 @@ public sealed record RadarContactDetailsDto
     [JsonPropertyName("distance")]
     public double Distance { get; init; }
 
+    /// <summary>Время, на которое рассчитаны bearingDeg/distance и скорости движения.</summary>
+    [JsonPropertyName("observedAtUtc")]
+    public DateTimeOffset? ObservedAtUtc { get; init; }
+
+    [JsonPropertyName("bearingRateMicroDegPerSec")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? BearingRateMicroDegPerSec { get; init; }
+
+    [JsonPropertyName("distanceRateMicroUnitsPerSec")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? DistanceRateMicroUnitsPerSec { get; init; }
+
+    [JsonPropertyName("motionValidUntilUtc")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateTimeOffset? MotionValidUntilUtc { get; init; }
+
+    [JsonPropertyName("orbitRadius")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? OrbitRadius { get; init; }
+
+    [JsonPropertyName("orbitPeriodSeconds")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? OrbitPeriodSeconds { get; init; }
+
     [JsonPropertyName("totalMass")]
     public required string TotalMass { get; init; }
 

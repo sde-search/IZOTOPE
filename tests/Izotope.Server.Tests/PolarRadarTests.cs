@@ -311,6 +311,12 @@ public class PolarRadarTests
         Assert.Equal(2, listening.Contacts.Count);
         Assert.Contains(listening.Contacts, c => c.EntityId == "30" && c.Source == "own");
         Assert.Contains(listening.Contacts, c => c.EntityId == "20" && c.Source == "passive");
+        var unknownPassive = listening.Contacts.Single(c => c.EntityId == "20");
+        Assert.Null(unknownPassive.BearingRateMicroDegPerSec);
+        Assert.Null(unknownPassive.DistanceRateMicroUnitsPerSec);
+        Assert.Null(unknownPassive.MotionValidUntilUtc);
+        Assert.Null(unknownPassive.OrbitRadius);
+        Assert.Null(unknownPassive.OrbitPeriodSeconds);
         Assert.Equal(300, listening.Scanner.NearPassiveRadius);
         Assert.Equal(1000, listening.Scanner.BaseRange360);
         Assert.Equal(36000, listening.Scanner.MaxBeamRange);
@@ -435,7 +441,7 @@ public class PolarRadarTests
         Assert.Equal("40", planet.EntityId);
         Assert.Equal("charted", planet.Source);
         Assert.Equal(EntityTemplates.RockyPlanet, planet.Kind);
-        Assert.Equal(Codec.EncodeStable(5000, 0), planet.Glyph);
+        Assert.Equal(Codec.EncodeEntity(40), planet.Glyph);
         Assert.Equal(0, planet.BearingDeg, 3);
         Assert.Equal(5000, planet.Distance, 3);
         AssertNoRawCoordinates(JsonSerializer.SerializeToElement(after, Json));

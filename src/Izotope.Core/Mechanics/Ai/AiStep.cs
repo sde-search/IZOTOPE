@@ -7,6 +7,14 @@ public sealed record AiStep
 {
     public string Type { get; init; } = "";
     public string Glyph { get; init; } = "";
+
+    /// <summary>
+    /// Координатный глиф зафиксированной точки для fly_to по объектному глифу.
+    /// Заполняется один раз (на сохранении программы или первом тике), чтобы курс не следовал за целью.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ResolvedGlyph { get; init; }
+
     public int Hours { get; init; }
     public string Property { get; init; } = "";
 

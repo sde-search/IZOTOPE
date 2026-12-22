@@ -161,6 +161,19 @@ class AiToolsTests(unittest.TestCase):
         action_schema = by_name["izotope_ai_control"]["inputSchema"]["properties"]["action"]
         self.assertEqual(action_schema["enum"], ["pause", "resume", "restart"])
 
+    def test_object_glyph_contract_is_described_for_course_and_fly_to(self) -> None:
+        by_name = {tool["name"]: tool for tool in server.TOOLS}
+        course = by_name["izotope_set_course"]
+        self.assertIn("объектный", course["description"])
+        self.assertIn("фиксирует точку", course["description"])
+        self.assertIn("объектный", course["inputSchema"]["properties"]["glyph"]["description"])
+        program = by_name["izotope_ai_set_program"]
+        self.assertIn("объектный", program["description"])
+        self.assertIn("без автоследования", program["description"])
+        step_glyph = program["inputSchema"]["properties"]["steps"]["items"]["properties"]["glyph"]
+        self.assertIn("объектный", step_glyph["description"])
+        self.assertIn("фиксирует точку", step_glyph["description"])
+
     def test_ai_status_passes_entity(self) -> None:
         result = self.call("izotope_ai_status", {})
         self.assertFalse(result["isError"], self.text(result))

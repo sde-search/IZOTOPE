@@ -297,7 +297,7 @@ public sealed class MovementAndFuelPhase : IServerTurnPhase
                 continue;
             if (EntityTemplates.HasCapability(entity.TemplateName, EntityCapabilities.CanMove))
                 continue;
-            var glyph = _codec.EncodeStable(entity.X, entity.Y);
+            var glyph = _codec.EncodeEntity(entity.Id);
             var snapshotJson = RadarCompositionSnapshotBuilder.BuildSnapshotJson(entity);
             var displayName = string.IsNullOrWhiteSpace(entity.DisplayName) ? null : entity.DisplayName;
             await _discoveryRepo.RecordIfStaticAsync(

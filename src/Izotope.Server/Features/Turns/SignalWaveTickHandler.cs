@@ -307,8 +307,11 @@ public sealed class SignalWaveTickHandler : IServerTurnPhase
             var isNew = _exploredRepo != null
                 && await _exploredRepo.MarkExploredAsync(echo.TargetX, echo.TargetY, echo.SenderPlayerId, currentTurn, ct);
 
-            var glyph = _codec?.EncodeStable(echo.TargetX, echo.TargetY);
-            if (glyph != null)
+            var coordinateGlyph = _codec?.EncodeStable(echo.TargetX, echo.TargetY);
+            var entityGlyph = echo.TargetEntityId > 0
+                ? _codec?.EncodeEntity(echo.TargetEntityId)
+                : null;
+            if (coordinateGlyph != null)
             {
                 var charted = false;
                 var discoveryStatus = "transient";
@@ -326,11 +329,15 @@ public sealed class SignalWaveTickHandler : IServerTurnPhase
                         echo.SenderPlayerId, echo.TargetEntityId, ct) != null;
                     charted = await _discoveryRepo.RecordIfStaticAsync(
                         echo.SenderPlayerId, echo.TargetEntityId, echo.TargetTemplate,
-                        echo.TargetX, echo.TargetY, glyph,
+                        echo.TargetX, echo.TargetY, entityGlyph ?? coordinateGlyph,
                         displayName, snapshotJson, nowUtc, ct);
                     if (charted)
                         discoveryStatus = alreadyKnown ? "repeat" : "new";
                 }
+
+                // Стабильный объектный глиф — для закреплённой цели; для эха без закрепления
+                // остаётся координатный глиф точки обнаружения.
+                var glyph = charted && entityGlyph != null ? entityGlyph : coordinateGlyph;
 
                 var detected = DateTimeOffset.UtcNow;
                 var ttl = (_timing ?? new RadarTimingOptions()).EchoTtl();

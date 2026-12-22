@@ -441,6 +441,7 @@ input[type='range'] {
 .target-fuel-status.shortage { color: var(--danger); font-weight: 700; text-shadow: 0 0 8px var(--danger-glow); animation: blink 1.5s infinite; }
 .target-fuel-status.no_engine, .target-fuel-status.unknown { color: var(--text-muted); }
 .target-secondary { font-family: var(--font-mono); font-size: var(--fs-9-5); color: var(--text-main); border-top: 1px solid var(--border-dim); padding-top: var(--gap-xs); line-height: var(--lh-body); }
+.target-motion { font-family: var(--font-mono); font-size: var(--fs-8-5); color: var(--text-dim); line-height: var(--lh-tight); margin-top: 2px; }
 .target-meta { display: flex; flex-direction: column; gap: var(--gap-xs); }
 .target-tiers { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-xs); }
 .target-composition { display: flex; flex-direction: column; gap: var(--gap-xs); border-top: 1px solid var(--border-dim); padding-top: var(--gap-sm); }

@@ -100,7 +100,7 @@ public class ObjectsEndpointTests
         Assert.Equal("10", ship.Id);
         Assert.Equal(EntityTemplates.PlayerShip, ship.Name);
         Assert.Equal("bp_ship", ship.BlueprintId);
-        Assert.Equal(Codec.EncodeStable(100, 200), ship.Glyph);
+        Assert.Equal(Codec.EncodeEntity(10), ship.Glyph);
         Assert.True(ship.IsShip);
         Assert.False(ship.HasAi);
         Assert.False(ship.HasMining);
@@ -116,7 +116,7 @@ public class ObjectsEndpointTests
         Assert.Equal("Буровой автомат", station.DisplayName);
         Assert.Equal(EntityTemplates.Base, station.TemplateName);
         Assert.Null(station.BlueprintId);
-        Assert.Equal(Codec.EncodeStable(110, 210), station.Glyph);
+        Assert.Equal(Codec.EncodeEntity(20), station.Glyph);
         Assert.False(station.IsShip);
         Assert.True(station.HasAi);
         Assert.True(station.HasMining);

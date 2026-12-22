@@ -17,6 +17,12 @@ export interface RadarTarget {
   headingDeg?: number | null;
   targetGlyph?: string | null;
   speed?: number | null;
+  bearingRateMicroDegPerSec?: number | null;
+  distanceRateMicroUnitsPerSec?: number | null;
+  motionValidUntilUtc?: string | null;
+  motionBaseUtc?: string | null;
+  orbitRadius?: number | null;
+  orbitPeriodSeconds?: number | null;
 }
 
 export interface RadarHoverState {

@@ -83,6 +83,9 @@ public static class AiProgramRules
             {
                 Type = (step.Type ?? "").Trim().ToLowerInvariant(),
                 Glyph = glyph,
+                ResolvedGlyph = string.IsNullOrWhiteSpace(step.ResolvedGlyph)
+                    ? null
+                    : step.ResolvedGlyph.Trim(),
                 Hours = step.Hours,
                 Property = PropertyRules.NormalizeKey(step.Property),
             });

@@ -88,6 +88,42 @@ public class AiMechanicTests
     }
 
     [Fact]
+    public async Task Fly_to_by_object_glyph_freezes_point_and_does_not_follow_target()
+    {
+        var world = new FakeWorld(
+            Entity(10, EntityTemplates.PlayerShip, 0, 0),
+            Entity(40, EntityTemplates.Planet, 500, 0));
+        var objectGlyph = Codec.EncodeEntity(40);
+        var program = Program(new AiStep { Type = "fly_to", Glyph = objectGlyph });
+        var state = AiStateJson.Serialize(new AiState
+        {
+            Program = program,
+            Enabled = true,
+            Status = "idle",
+        });
+
+        var effects = await new AiMechanic(Codec).OnTickAsync(Runtime(state, world, turn: 1));
+        var course = Assert.Single(effects.OfType<SetCourseEffect>());
+        Assert.Equal(500, course.TargetX);
+        Assert.Equal(0, course.TargetY);
+
+        var nextJson = Assert.Single(effects.OfType<SetStateEffect>()).Json;
+        var next = AiStateJson.Parse(nextJson)!;
+        Assert.Equal(objectGlyph, next.Program!.Steps[0].Glyph);
+        Assert.Equal(Glyph(500, 0), next.Program.Steps[0].ResolvedGlyph);
+
+        // Планета сместилась: курс следующего тика остаётся к зафиксированной точке (500, 0).
+        var movedWorld = new FakeWorld(
+            Entity(10, EntityTemplates.PlayerShip, 0, 0),
+            Entity(40, EntityTemplates.Planet, 700, 100));
+        var second = await new AiMechanic(Codec).OnTickAsync(
+            Runtime(nextJson, movedWorld, turn: 2));
+        var secondCourse = Assert.Single(second.OfType<SetCourseEffect>());
+        Assert.Equal(500, secondCourse.TargetX);
+        Assert.Equal(0, secondCourse.TargetY);
+    }
+
+    [Fact]
     public async Task Fly_to_marks_blocked_when_ship_does_not_move_for_two_ticks()
     {
         var world = new FakeWorld(Entity(10, EntityTemplates.PlayerShip, 0, 0));

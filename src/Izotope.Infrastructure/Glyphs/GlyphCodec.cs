@@ -6,7 +6,7 @@ namespace Izotope.Infrastructure.Glyphs;
 /// <summary>
 /// Шифрует координаты в глиф. Ключ остаётся на сервере, клиент формулы не видит.
 /// </summary>
-public sealed class GlyphCodec
+public sealed partial class GlyphCodec
 {
     private const int NonceSize = 12;
     private const int TagSize = 16;
@@ -79,6 +79,8 @@ public sealed class GlyphCodec
                 packed.AsSpan(NonceSize, PlainSize),
                 packed.AsSpan(NonceSize + PlainSize, TagSize),
                 plain);
+            if (plain.AsSpan(8).SequenceEqual(EntityMagic))
+                return false;
             x = System.Buffers.Binary.BinaryPrimitives.ReadInt64LittleEndian(plain);
             y = System.Buffers.Binary.BinaryPrimitives.ReadInt64LittleEndian(plain.AsSpan(8));
             return true;

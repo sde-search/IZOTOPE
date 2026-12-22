@@ -221,13 +221,16 @@ WHERE e.id = n.id
 
 До решения по глифам нельзя обещать, что «планета движется, а всё остальное
 работает без правок» — это главный непроработанный стык.
+`[Изменено 2026-12-22]` Сделано в шаге 6 (issue #111): `GlyphCodec.EncodeEntity`,
+объектный глиф в API/UI, курс/AI фиксируют точку; см. §15.
 
 ## 9. Клиент: сглаживание движения
 
 Сервер отдаёт позицию раз в час, клиент рисует 60 FPS. Варианты:
 
 - **MVP:** планета визуально сдвигается раз в час. Просто, но выглядит как
-  рывок.
+  рывок. `[Изменено 2026-12-22]` Реализована экстраполяция по серверным
+  полярным скоростям (шаг 7, issue #112; см. §15).
 - **Рекомендуемо:** сервер в полярном снапшоте/событии отдаёт для планеты
   линейную скорость в полярных координатах от наблюдателя (или параметры
   орбиты и момент следующего шага). Клиент между обновлениями снимка
@@ -333,7 +336,7 @@ Server:
 
 ## 15. Статус реализации (2026-12-22, issue #82)
 
-**Реализовано (шаги 1–5).**
+**Реализовано (шаги 1–7).**
 
 - **Core:** `OrbitSpec` (`starId`, `radius`, `periodTurns` — период в игровых часах по 3600 с, `phasePermille` 0..999, `epochTurn`, `Validate()`; `radius ≤ 10_000_000`), `OrbitMath` (CORDIC `SinCos` в масштабе `1e9`, `FullTurn = 1<<30`, `AngleUnits`, `Position(starX, starY, orbit, simSeconds)`; чистая функция времени, `Int128`, без `float/double/decimal`), `OrbitStateJson` (`state["orbit"]`, `TryRead`/`WithOrbit`), `AnchorSpec`/`AnchorStateJson` (`state["anchor"] = {entityId, dx, dy}`). Тесты `OrbitMathTests`.
 - **Genesis:** `PlanetGeneration.OrbitPeriodTurnsMin=720`, `OrbitPeriodTurnsMax=2160`; `GenesisSpawner` для `spawn placement=planet` задаёт `state["orbit"]` и `parent_entity_id=starId`. Радиусы планет одной звезды упорядочены детерминированно с зазором `MinDistanceBetweenPlanets`, период/фаза — от seed/звезды/слота. Миры/легаси-путь без `state["orbit"]` статичны; backfill старых планет не делался.
@@ -345,7 +348,17 @@ Server:
 - **Разведка:** `player_discovered_entities` обновляется в той же транзакции, что и движение; `explored_sectors` орбитальным шагом не пополняется.
 - **Проверки:** `dotnet build` — 0 ошибок; `dotnet test` — 926/926 (Core 314 + Server 612; включая `OrbitalMotionPhaseTests`: атомарность планета+якорь+discovery, идемпотентность часа, часы симуляции и сброс, неизменность сумм леджера, автоякорь постройки, курс на движущуюся цель; `PlanetaryOrbitGenesisTests`; архитектурные тесты).
 
-**Не сделано (следующие шаги issue #82).**
+**Шаг 6 (issue #111) — стабильный глиф-идентификатор сущности.**
 
-- Шаг 6: стабильный глиф-идентификатор сущности отдельно от координатного глифа (сейчас глиф планеты меняется раз в час вместе с координатой; charted-записи обновляются, но AI `fly_to` и старые сохранённые глифы на движущуюся планету не наводятся).
-- Шаг 7: плавная клиентская интерполяция положения контактов между часовыми обновлениями; сервер пока отдаёт позиции из БД (контакт «прыгает» раз в час при обновлении снимка).
+- `GlyphCodec.EncodeEntity(long entityId)` / `TryDecodeEntity` (`GlyphCodec.Entity.cs`): детерминированный объектный глиф `⟨⟐...⟩` в отдельном namespace (маркер `⟐` вне алфавита координат), `TryDecode` координат его не принимает. Координатные глифы, `explored_sectors`, `EncodeStable(x,y)` не менялись.
+- Объектный глиф отдают `GET /api/world/entity/{id}`, `GET /api/mechanics/objects`, `GET /api/radar/contact/{id}`, `GET /api/radar/discoveries`, `GET /api/radar/polar` (`own`, `charted`, известный `passive`; неизвестный `passive` — координатный). `player_discovered_entities.target_glyph` для charted-цели становится/остаётся объектным (обновляется орбитальной фазой и `SignalWaveTickHandler`/`MovementAndFuelPhase`); `target_x/target_y` продолжают обновляться.
+- `POST /api/glyphs/course` принимает координатный или объектный глиф: объектный резолвится в сущность с проверкой тумана войны (своя или открытая, иначе `404` без раскрытия) и пишет в `ship_navigation` фиксированную точку на момент команды; автоследования нет. `GlyphEndpoint.ResolveCourseGoalAsync`.
+- AI `fly_to`: `AiEndpointRules.ResolveFlyToStepsAsync` при сохранении программы резолвит объектный глиф в `AiStep.ResolvedGlyph` (координатная фиксированная точка, туман войны: скрытая цель → `400`); `AiMechanic.TryFlyToAsync` использует `ResolvedGlyph`, а для старой программы без него фиксирует точку один раз и сохраняет в состоянии. Исходный `glyph` остаётся в программе.
+- Тесты: `GlyphCodecTests` (детерминизм/namespace/обратимость/подделка), `EntityGlyphTests` (курс по объектному глифу и фиксированная точка, туман 404, AI `fly_to` фиксация, charted-планета сохраняет глиф после часового шага), `AiMechanicTests.Fly_to_by_object_glyph_freezes_point_and_does_not_follow_target`, `AiEndpointTests`.
+
+**Шаг 7 (issue #112) — полярная кинематика/прогноз и плавная интерполяция WebClient.**
+
+- Core `PolarMotionMath` (целочисленно, `Int128`, без `float/double/decimal`): `OrbitVelocity` (касательная скорость по `OrbitSpec`/`OrbitMath.SinCos`), `HeadingVelocity`, `VectorVelocity`, `RelativeRates` — микро-градусы/с и микро-единицы/с.
+- `PolarContactDto` и `RadarContactDetailsDto` аддитивно получили `bearingRateMicroDegPerSec`, `distanceRateMicroUnitsPerSec`, `motionValidUntilUtc`, `orbitRadius`, `orbitPeriodSeconds`; карточка — `observedAtUtc`. `motionValidUntilUtc` — конец текущего игрового часа по `world_state.sim_seconds`; учитывается относительная скорость наблюдателя в полёте (курс/азимут). Сырые `x/y` не отдаются; неизвестный `passive`-контакт поля движения не получает.
+- WebClient: `radar/contactMotion.ts` (`contactPositionAt`/`contactPosition`/`displayContactsAt`) экстраполирует контакты 60 FPS между снапшотами, нормализует угол `0..360`, обрезает по `motionValidUntilUtc`, сбрасывается на новом `serverUtc`; `sceneRenderer` передаёт отображаемые позиции, `useRadarInteraction` использует их для hit-test/hover/цели, `RadarTargetCard` пересчитывает дистанцию/пеленг по `observedAtUtc`/`motionBaseUtc` и показывает строку «Дрейф» + орбиту (справочно). Курс остаётся по фиксированной точке; визуальный прогноз её не меняет.
+- Тесты: `PolarMotionMathTests`, `PolarRadarMotionTests` (орбитальная планета: знаки скоростей, орбита/валидность, глиф, карточка, без `x/y`; движущийся наблюдатель), `contactMotion.test.ts` (60 FPS, нормализация, граница часа, сброс снапшота).

@@ -10,18 +10,53 @@ namespace Izotope.Server.Features.Mechanics.Ai;
 /// <summary>Шаги программы ИИ: fly_to, mine, wait. Возврат null — перейти к следующему шагу.</summary>
 public sealed partial class AiMechanic
 {
-    private IReadOnlyList<MechanicEffect>? TryFlyTo(
+    private async Task<IReadOnlyList<MechanicEffect>?> TryFlyToAsync(
         MechanicRuntimeContext runtime,
         AiState state,
         WorldEntityRecord entity,
-        AiStep step)
+        AiStep step,
+        CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(step.Glyph)
-            || !_codec.TryDecode(step.Glyph, out var targetX, out var targetY))
+        var targetGlyph = string.IsNullOrWhiteSpace(step.ResolvedGlyph)
+            ? step.Glyph
+            : step.ResolvedGlyph;
+        if (string.IsNullOrWhiteSpace(targetGlyph)
+            || !_codec.TryDecode(targetGlyph, out var targetX, out var targetY))
         {
-            state.Status = "blocked";
-            state.Message = "Глиф цели не читается.";
-            return [Save(runtime, state, entity)];
+            // Программа, сохранённая до появления объектных глифов: фиксируем точку один раз.
+            if (string.IsNullOrWhiteSpace(step.Glyph)
+                || !_codec.TryDecodeEntity(step.Glyph, out var entityId))
+            {
+                state.Status = "blocked";
+                state.Message = "Глиф цели не читается.";
+                return [Save(runtime, state, entity)];
+            }
+
+            var target = await runtime.World.GetEntityAsync(entityId, ct);
+            if (target == null)
+            {
+                state.Status = "blocked";
+                state.Message = "Глиф цели не читается.";
+                return [Save(runtime, state, entity)];
+            }
+
+            targetX = target.X;
+            targetY = target.Y;
+            if (state.Program != null && state.StepIndex >= 0 && state.StepIndex < state.Program.Steps.Count)
+            {
+                var frozen = state.Program.Steps.ToList();
+                frozen[state.StepIndex] = frozen[state.StepIndex] with
+                {
+                    ResolvedGlyph = _codec.EncodeStable(targetX, targetY),
+                };
+                state.Program = new AiProgram
+                {
+                    Name = state.Program.Name,
+                    Repeat = state.Program.Repeat,
+                    Steps = frozen,
+                };
+                step = state.Program.Steps[state.StepIndex];
+            }
         }
 
         if (entity.X == targetX && entity.Y == targetY)

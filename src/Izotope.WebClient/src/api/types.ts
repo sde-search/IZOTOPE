@@ -91,6 +91,11 @@ export interface PolarContact {
   headingDeg?: number | null;
   targetGlyph?: string | null;
   speed?: number | null;
+  bearingRateMicroDegPerSec?: number | null;
+  distanceRateMicroUnitsPerSec?: number | null;
+  motionValidUntilUtc?: string | null;
+  orbitRadius?: number | null;
+  orbitPeriodSeconds?: number | null;
 }
 
 export interface PolarScanner {
@@ -198,6 +203,12 @@ export interface RadarContactDetails {
   discoveredAtUtc?: string | null;
   bearingDeg: number;
   distance: number;
+  observedAtUtc?: string | null;
+  bearingRateMicroDegPerSec?: number | null;
+  distanceRateMicroUnitsPerSec?: number | null;
+  motionValidUntilUtc?: string | null;
+  orbitRadius?: number | null;
+  orbitPeriodSeconds?: number | null;
   totalMass: string;
   blueprintCode?: string | null;
   extractable: boolean;

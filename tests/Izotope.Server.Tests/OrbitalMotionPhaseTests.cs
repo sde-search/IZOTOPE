@@ -78,7 +78,7 @@ public sealed class OrbitalMotionPhaseTests
         Assert.NotNull(discovered);
         Assert.Equal(expected.X, discovered!.TargetX);
         Assert.Equal(expected.Y, discovered.TargetY);
-        Assert.Equal(Codec.EncodeStable(expected.X, expected.Y), discovered.TargetGlyph);
+        Assert.Equal(Codec.EncodeEntity(101), discovered.TargetGlyph);
         Assert.Equal(1, await turns.GetOrbitLastHourAsync());
 
         var inGrid = grid.QueryBox(expected.X - 5, expected.X + 10, expected.Y - 5, expected.Y + 5);

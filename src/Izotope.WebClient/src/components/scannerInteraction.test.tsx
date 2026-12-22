@@ -132,7 +132,7 @@ function CourseProbe({
     wrapperRef, snapshotRef, viewportRef, pointerRef, aimRef, dragRef, panRef,
     onPan: (pan) => { panRef.current = pan; probePan = pan; },
     scannerOpen, busy, setTarget, setDrag, setHover, hoverRef,
-    onHeading, onAim,
+    onHeading, onAim, serverNow: () => 0,
   });
   return <div ref={wrapperRef} style={{ width: 200, height: 200 }}>{children}</div>;
 }

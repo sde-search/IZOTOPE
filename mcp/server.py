@@ -119,11 +119,11 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "izotope_set_course",
-        "description": "Проложить курс корабля к целевому глифу (например, из результата izotope_scan или от другого игрока). Кнопки «Стоп» нет.",
+        "description": "Проложить курс корабля к целевому глифу (координатному или объектному стабильному глифу ⟨...⟩ из izotope_scan/радара). объектный глиф фиксирует точку на момент команды — автоследования за планетой нет, перехват игрок рассчитывает сам. Кнопки «Стоп» нет.",
         "inputSchema": {
             "type": "object",
             "properties": {
-                "glyph": {"type": "string", "description": "Глиф целевого сектора целиком (⟨...⟩)."},
+                "glyph": {"type": "string", "description": "Координатный или объектный стабильный глиф целиком (⟨...⟩); объектный фиксирует точку на момент команды."},
                 "idempotency_key": {"type": "string", "description": "Опциональный ключ идемпотентности."},
             },
             "required": ["glyph"],
@@ -282,7 +282,7 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "izotope_ai_set_program",
-        "description": "Сохранить (и при желании запустить) программу ИИ на объекте со свойством ai. Шаги: fly_to {glyph}, mine {property}, wait {hours}. 1..20 шагов, name до 80 символов. У объекта должно быть свойство с ключом из списка автоматизируемых (automatable) для шага mine.",
+        "description": "Сохранить (и при желании запустить) программу ИИ на объекте со свойством ai. Шаги: fly_to {glyph}, mine {property}, wait {hours}. 1..20 шагов, name до 80 символов. fly_to принимает координатный или объектный стабильный глиф; объектный фиксирует точку на момент сохранения программы (без автоследования). У объекта должно быть свойство с ключом из списка автоматизируемых (automatable) для шага mine.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -298,7 +298,7 @@ TOOLS: list[dict[str, Any]] = [
                         "type": "object",
                         "properties": {
                             "type": {"type": "string", "enum": ["fly_to", "mine", "wait"]},
-                            "glyph": {"type": "string", "minLength": 1, "description": "Стабильный глиф целевого сектора целиком, ⟨...⟩ (для fly_to)."},
+                            "glyph": {"type": "string", "minLength": 1, "description": "Стабильный координатный или объектный глиф целиком, ⟨...⟩ (для fly_to); объектный фиксирует точку на момент команды."},
                             "hours": {"type": "integer", "minimum": 1, "maximum": 720, "description": "Часов ожидания (для wait)."},
                             "property": {"type": "string", "description": "Ключ свойства добычи, например mining.t1 (для mine)."},
                         },

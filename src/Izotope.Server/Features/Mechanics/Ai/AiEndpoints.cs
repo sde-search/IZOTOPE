@@ -42,6 +42,7 @@ public static class AiEndpoints
             HttpContext http,
             WorldRepository? world,
             PropertyFileStore? properties,
+            PlayerDiscoveryRepository? discoveryRepo,
             EntityCommandGate gate,
             MechanicRegistry mechanics,
             GlyphCodec codec,
@@ -52,7 +53,7 @@ public static class AiEndpoints
         {
             if (!AiEndpointRules.TryGetPlayer(http, out var player))
                 return Results.Unauthorized();
-            if (world == null || properties == null)
+            if (world == null || properties == null || discoveryRepo == null)
                 return AiEndpointRules.ServicesUnavailable();
             if (!AiEndpointRules.HasIdempotencyKey(http))
                 return Results.BadRequest(new { error = "Нужен заголовок Idempotency-Key" });
@@ -84,6 +85,15 @@ public static class AiEndpoints
             }
             if (errors.Count > 0)
                 return Results.BadRequest(new { error = errors[0], errors });
+
+            if (normalized != null)
+            {
+                var (resolvedProgram, resolveError) = await AiEndpointRules.ResolveFlyToStepsAsync(
+                    normalized, player, world, discoveryRepo, codec, ct);
+                if (resolveError != null)
+                    return Results.BadRequest(new { error = resolveError, errors = new[] { resolveError } });
+                normalized = resolvedProgram;
+            }
 
             var state = AiEndpointRules.LoadState(entity!, codec);
             state.Program = normalized;

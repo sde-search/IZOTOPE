@@ -79,6 +79,21 @@ public static partial class PolarRadarEndpoint
         return 0;
     }
 
+    internal static (long VxMicroPerSec, long VyMicroPerSec) ResolveObserverVelocity(
+        ActiveCourseRecord? status,
+        long x,
+        long y,
+        long speed)
+    {
+        if (status == null || status.Mode == "idle" || speed <= 0)
+            return (0, 0);
+        if (status.Mode == "heading" && status.HeadingDeg.HasValue)
+            return PolarMotionMath.HeadingVelocity(status.HeadingDeg.Value, speed);
+        if (status.Mode == "target")
+            return PolarMotionMath.VectorVelocity(status.TargetX - x, status.TargetY - y, speed);
+        return (0, 0);
+    }
+
     private static bool Hears(string mode) =>
         mode is "receive" or "radar-passive" or "radar-active";
 

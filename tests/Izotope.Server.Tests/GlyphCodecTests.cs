@@ -69,6 +69,40 @@ public sealed class GlyphCodecTests
     }
 
     [Fact]
+    public void Entity_glyph_is_deterministic_separate_namespace_and_roundtrips()
+    {
+        var codec = new GlyphCodec("izotope-dev-glyph-secret");
+        var glyph = codec.EncodeEntity(33_720);
+
+        Assert.StartsWith("⟨⟐", glyph, StringComparison.Ordinal);
+        Assert.EndsWith("⟩", glyph, StringComparison.Ordinal);
+        Assert.Equal(glyph, codec.EncodeEntity(33_720));
+        Assert.NotEqual(glyph, codec.EncodeEntity(33_721));
+        Assert.NotEqual(glyph, codec.EncodeStable(33_720, 0));
+        Assert.True(codec.TryDecodeEntity(glyph, out var entityId));
+        Assert.Equal(33_720, entityId);
+        // Координатный декодер не принимает объектный глиф и наоборот.
+        Assert.False(codec.TryDecode(glyph, out _, out _));
+        var coordinate = codec.EncodeStable(10, 20);
+        Assert.False(codec.TryDecodeEntity(coordinate, out _));
+        Assert.False(codec.TryDecodeEntity("не глиф", out _));
+        Assert.Throws<ArgumentOutOfRangeException>(() => codec.EncodeEntity(0));
+    }
+
+    [Fact]
+    public void Tampered_entity_glyph_is_rejected_and_other_secret_cannot_read()
+    {
+        var codec = new GlyphCodec("izotope-dev-glyph-secret");
+        var glyph = codec.EncodeEntity(42);
+        var chars = glyph.ToCharArray();
+        var index = Array.LastIndexOf(chars, ' ');
+        var target = index > 0 ? index - 1 : 3;
+        chars[target] = chars[target] == 'А' ? 'Б' : 'А';
+        Assert.False(codec.TryDecodeEntity(new string(chars), out _));
+        Assert.False(new GlyphCodec("other-secret").TryDecodeEntity(glyph, out _));
+    }
+
+    [Fact]
     public void Other_secret_cannot_read_the_glyph()
     {
         var glyph = new GlyphCodec("one").Encode(3, 4);

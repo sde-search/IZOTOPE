@@ -101,7 +101,7 @@ public static class ObjectsEndpoint
                 DisplayName = entity.DisplayName,
                 TemplateName = entity.TemplateName,
                 BlueprintId = entity.BlueprintId,
-                Glyph = codec.EncodeStable(entity.X, entity.Y),
+                Glyph = codec.EncodeEntity(entity.Id),
                 IsShip = entity.Id == shipId,
                 HasAi = mechanics.Contains("ai", StringComparer.Ordinal),
                 HasMining = mechanics.Any(key =>

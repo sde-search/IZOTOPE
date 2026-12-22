@@ -207,7 +207,7 @@ public class RadarDiscoveriesTests
         Assert.Equal(EntityTemplates.Star, star.Kind);
         Assert.Equal("1", star.SystemEntityId);
         Assert.Equal("Звезда-1", star.SystemName);
-        Assert.Equal(Codec.EncodeStable(1000, 0), star.Glyph);
+        Assert.Equal(Codec.EncodeEntity(1), star.Glyph);
         Assert.Equal(1000, star.Distance, 3);
         Assert.Equal(0, star.BearingDeg, 3);
         Assert.Equal("currentFallback", star.CompositionSource);
@@ -230,7 +230,7 @@ public class RadarDiscoveriesTests
         Assert.Equal(EntityTemplates.RockyPlanet, fallback.Kind);
         Assert.Equal("1", fallback.SystemEntityId);
         Assert.Equal("Звезда-1", fallback.SystemName);
-        Assert.Equal(Codec.EncodeStable(2100, 0), fallback.Glyph);
+        Assert.Equal(Codec.EncodeEntity(101), fallback.Glyph);
         Assert.Equal(2100, fallback.Distance, 3);
         Assert.Equal(0, fallback.BearingDeg, 3);
         Assert.Null(fallback.LastScannedAtUtc);

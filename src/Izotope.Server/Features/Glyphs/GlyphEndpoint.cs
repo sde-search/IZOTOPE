@@ -105,6 +105,7 @@ public static class GlyphEndpoint
             ShipStatsProvider shipStats,
             EntityCommandGate gate,
             WorldRepository world,
+            PlayerDiscoveryRepository discoveryRepo,
             PropertyFileStore properties,
             MechanicRegistry mechanics,
             INotificationService notifications,
@@ -136,8 +137,11 @@ public static class GlyphEndpoint
             if (statusRow.Mode != "idle")
                 return Remember(memory, idem, 409, new { error = "Корабль уже в пути, смена курса невозможна" });
 
-            if (!codec.TryDecode(req.Glyph, out var goalX, out var goalY))
-                return Remember(memory, idem, 400, new { error = "Глиф не читается" });
+            var goal = await ResolveCourseGoalAsync(req.Glyph, player, world, discoveryRepo, codec, ct);
+            if (!goal.Ok)
+                return Remember(memory, idem, goal.Status, new { error = goal.Error });
+            var goalX = goal.X;
+            var goalY = goal.Y;
 
             if (goalX == statusRow.X && goalY == statusRow.Y)
                 return Remember(memory, idem, 400, new { error = "Цель совпадает с текущей позицией" });
@@ -267,6 +271,32 @@ public static class GlyphEndpoint
         });
 
         return app;
+    }
+
+    public static async Task<(bool Ok, long X, long Y, int Status, string? Error)> ResolveCourseGoalAsync(
+        string glyph,
+        AuthenticatedPlayer player,
+        WorldRepository world,
+        PlayerDiscoveryRepository discoveryRepo,
+        GlyphCodec codec,
+        CancellationToken ct)
+    {
+        if (codec.TryDecode(glyph, out var x, out var y))
+            return (true, x, y, 200, null);
+        if (!codec.TryDecodeEntity(glyph, out var targetEntityId))
+            return (false, 0, 0, 400, "Глиф не читается");
+
+        var targetEntity = await world.GetEntityWithSlotsAsync(targetEntityId, ct);
+        if (targetEntity == null)
+            return (false, 0, 0, 404, "Цель не найдена");
+        // Туман войны: по объектному глифу доступны только свои и открытые сущности.
+        var visible = targetEntity.Id == player.ShipEntityId
+            || targetEntity.ControllerPlayerId == player.PlayerId
+            || await discoveryRepo.GetAsync(player.PlayerId, targetEntity.Id, ct) != null;
+        if (!visible)
+            return (false, 0, 0, 404, "Цель не найдена");
+        // Курс — фиксированная точка на момент команды; автоследования за сущностью нет.
+        return (true, targetEntity.X, targetEntity.Y, 200, null);
     }
 
     private static async Task<(WorldEntityRecord? Entity, int Status, object? Error)> ResolveControllableAsync(

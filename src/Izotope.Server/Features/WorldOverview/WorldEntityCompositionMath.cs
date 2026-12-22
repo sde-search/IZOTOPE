@@ -56,7 +56,7 @@ public static class WorldEntityCompositionMath
             TemplateName = record.TemplateName,
             BlueprintId = record.BlueprintId,
             ParentEntityId = record.ParentEntityId is { } parent ? new EntityId((ulong)parent) : null,
-            Glyph = codec.EncodeStable(record.X, record.Y),
+            Glyph = codec.EncodeEntity(record.Id),
             TotalMass = new QuantumMass(total),
             Composition = composition,
             Properties = record.Properties,

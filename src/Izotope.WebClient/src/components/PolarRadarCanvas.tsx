@@ -171,7 +171,7 @@ export function PolarRadarCanvas({
   const { onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onPointerLeave, panning } = useRadarInteraction({
     wrapperRef, snapshotRef, viewportRef, pointerRef, aimRef, dragRef, panRef, onPan: updatePan,
     scannerOpen: scannerWindowOpen, busy, setTarget: setActiveTarget, setDrag, setHover, hoverRef, onHeading,
-    onAim: setScannerAimDeg,
+    onAim: setScannerAimDeg, serverNow: () => serverNowRef.current(),
   });
 
   useEffect(() => {
@@ -189,6 +189,12 @@ export function PolarRadarCanvas({
         label: match.kind,
         source: match.source ?? prev.source,
         entityId: match.entityId ?? prev.entityId,
+        bearingRateMicroDegPerSec: match.bearingRateMicroDegPerSec ?? null,
+        distanceRateMicroUnitsPerSec: match.distanceRateMicroUnitsPerSec ?? null,
+        motionValidUntilUtc: match.motionValidUntilUtc ?? null,
+        motionBaseUtc: snapshot.serverUtc,
+        orbitRadius: match.orbitRadius ?? null,
+        orbitPeriodSeconds: match.orbitPeriodSeconds ?? null,
       });
       return;
     }

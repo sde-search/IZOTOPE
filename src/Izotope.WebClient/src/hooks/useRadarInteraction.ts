@@ -11,6 +11,7 @@ import {
   worldToScreen,
 } from '../radar/radarMath';
 import { panByDrag, type PanOffset } from '../radar/panMath';
+import { contactPosition } from '../radar/contactMotion';
 
 interface Options {
   wrapperRef: MutableRefObject<HTMLDivElement | null>;
@@ -31,13 +32,14 @@ interface Options {
   hoverRef: MutableRefObject<RadarHoverState | null>;
   onHeading: (deg: number, hours: number) => void;
   onAim?: (deg: number) => void;
+  serverNow: () => number;
 }
 
 /** Pointer-события глубокого космоса: курс (Shift+drag), прицел (при открытом сканере), выбор цели, hover-подпись. */
 export function useRadarInteraction(options: Options) {
   const {
     wrapperRef, snapshotRef, viewportRef, pointerRef, aimRef, dragRef, panRef, onPan,
-    scannerOpen, busy, setTarget, setDrag, setHover, hoverRef, onHeading, onAim,
+    scannerOpen, busy, setTarget, setDrag, setHover, hoverRef, onHeading, onAim, serverNow,
   } = options;
   const [panning, setPanning] = useState(false);
   const panDragRef = useRef<{ startX: number; startY: number; startPan: PanOffset } | null>(null);
@@ -52,6 +54,7 @@ export function useRadarInteraction(options: Options) {
     if (!snap) return null;
     const { cx, cy, scale, zoom: viewportZoom } = viewportRef.current;
     const markerZoom = viewportZoom ?? 1;
+    const now = serverNow();
     let best: { target: RadarTarget; dist: number } | null = null;
     for (const echo of snap.echoes) {
       const pos = worldToScreen(cx, cy, scale, echo.bearingDeg, echo.distance);
@@ -69,7 +72,8 @@ export function useRadarInteraction(options: Options) {
       }
     }
     for (const contact of snap.contacts) {
-      const pos = worldToScreen(cx, cy, scale, contact.bearingDeg, contact.distance);
+      const position = contactPosition(contact, snap.serverUtc, now);
+      const pos = worldToScreen(cx, cy, scale, position.bearingDeg, position.distance);
       const d = Math.hypot(pos.x - x, pos.y - y);
       const radius = Math.max(14, contactMarkerHitRadius(contact, markerZoom));
       if (d <= radius && (!best || d < best.dist)) {
@@ -77,7 +81,7 @@ export function useRadarInteraction(options: Options) {
           dist: d,
           target: {
             kind: 'contact', entityId: contact.entityId, glyph: contact.glyph,
-            bearingDeg: contact.bearingDeg, distance: contact.distance, label: contact.kind,
+            bearingDeg: position.bearingDeg, distance: position.distance, label: contact.kind,
             source: contact.source,
             name: contact.name ?? null,
             primaryColor: contact.primaryColor ?? null,
@@ -88,6 +92,12 @@ export function useRadarInteraction(options: Options) {
             headingDeg: contact.headingDeg ?? null,
             targetGlyph: contact.targetGlyph ?? null,
             speed: contact.speed ?? null,
+            bearingRateMicroDegPerSec: contact.bearingRateMicroDegPerSec ?? null,
+            distanceRateMicroUnitsPerSec: contact.distanceRateMicroUnitsPerSec ?? null,
+            motionValidUntilUtc: contact.motionValidUntilUtc ?? null,
+            motionBaseUtc: new Date(now).toISOString(),
+            orbitRadius: contact.orbitRadius ?? null,
+            orbitPeriodSeconds: contact.orbitPeriodSeconds ?? null,
           },
         };
       }

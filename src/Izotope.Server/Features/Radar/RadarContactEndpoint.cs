@@ -1,5 +1,6 @@
 using System.Globalization;
 using Izotope.Core.Constants;
+using Izotope.Core.Simulation;
 using Izotope.Core.Storage;
 using Izotope.Infrastructure.Glyphs;
 using Izotope.Infrastructure.Postgres;
@@ -40,6 +41,7 @@ public static class RadarContactEndpoint
         ILedgerService? ledger = null,
         PropertyFileStore? propertyStore = null,
         AntennaRepository? antennaRepo = null,
+        TurnStateRepository? turnRepo = null,
         CancellationToken ct = default)
     {
         if (http.Items["Player"] is not AuthenticatedPlayer player)
@@ -72,6 +74,44 @@ public static class RadarContactEndpoint
                 statusCode: StatusCodes.Status403Forbidden);
         }
 
+        var observedAtUtc = DateTimeOffset.UtcNow;
+        var simSeconds = turnRepo != null ? await turnRepo.GetSimSecondsAsync(ct) : 0;
+        var remainingSimSeconds = OrbitMath.SecondsPerGameHour
+            - (simSeconds % OrbitMath.SecondsPerGameHour);
+        if (remainingSimSeconds <= 0)
+            remainingSimSeconds = OrbitMath.SecondsPerGameHour;
+        var observerSpeed = status != null && status.Mode != "idle"
+            ? (shipStats != null ? (await shipStats.GetShipStatsAsync(observer.Id, ct)).MaxSpeed : status.Speed)
+            : 0;
+        var observerVelocity = PolarRadarEndpoint.ResolveObserverVelocity(status, ox, oy, observerSpeed);
+        var targetVelocity = (VxMicroPerSec: 0L, VyMicroPerSec: 0L);
+        long? orbitRadius = null;
+        long? orbitPeriodSeconds = null;
+        if (OrbitStateJson.TryRead(target.State, out var targetOrbit) && targetOrbit != null)
+        {
+            targetVelocity = PolarMotionMath.OrbitVelocity(targetOrbit, simSeconds);
+            orbitRadius = targetOrbit.Radius;
+            orbitPeriodSeconds = (long)targetOrbit.PeriodTurns * OrbitMath.SecondsPerGameHour;
+        }
+        var moving = targetVelocity.VxMicroPerSec != 0
+            || targetVelocity.VyMicroPerSec != 0
+            || observerVelocity.VxMicroPerSec != 0
+            || observerVelocity.VyMicroPerSec != 0;
+        long? bearingRate = null;
+        long? distanceRate = null;
+        DateTimeOffset? motionValidUntilUtc = null;
+        if (moving)
+        {
+            var (b, d) = PolarMotionMath.RelativeRates(
+                target.X - ox,
+                target.Y - oy,
+                targetVelocity.VxMicroPerSec - observerVelocity.VxMicroPerSec,
+                targetVelocity.VyMicroPerSec - observerVelocity.VyMicroPerSec);
+            bearingRate = b;
+            distanceRate = d;
+            motionValidUntilUtc = observedAtUtc.AddSeconds(remainingSimSeconds);
+        }
+
         var (totalMass, composition, tiers) = RadarContactCompositionMath.Build(target);
         RadarContactNavigationDto? navigation = null;
         RadarContactFuelDto? fuel = null;
@@ -88,13 +128,19 @@ public static class RadarContactEndpoint
         return Results.Ok(new RadarContactDetailsDto
         {
             EntityId = target.Id.ToString(CultureInfo.InvariantCulture),
-            Glyph = codec.EncodeStable(target.X, target.Y),
+            Glyph = codec.EncodeEntity(target.Id),
             Kind = target.TemplateName,
             Name = target.DisplayName,
             Source = source.Source,
             DiscoveredAtUtc = source.DiscoveredAtUtc,
             BearingDeg = bearing,
             Distance = distance,
+            ObservedAtUtc = observedAtUtc,
+            BearingRateMicroDegPerSec = bearingRate,
+            DistanceRateMicroUnitsPerSec = distanceRate,
+            MotionValidUntilUtc = motionValidUntilUtc,
+            OrbitRadius = orbitRadius,
+            OrbitPeriodSeconds = orbitPeriodSeconds,
             TotalMass = totalMass,
             BlueprintCode = target.BlueprintId,
             Extractable = EntityTemplates.HasCapability(target.TemplateName, EntityCapabilities.IsExtractable),
@@ -107,7 +153,7 @@ public static class RadarContactEndpoint
         });
     }
 
-    private static async Task<(string? Source, DateTimeOffset? DiscoveredAtUtc)> ResolveSourceAsync(
+    internal static async Task<(string? Source, DateTimeOffset? DiscoveredAtUtc)> ResolveSourceAsync(
         WorldEntityRecord target,
         WorldEntityRecord observer,
         AuthenticatedPlayer player,

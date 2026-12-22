@@ -167,6 +167,31 @@ public sealed record PolarContactDto
     [JsonPropertyName("speed")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public long? Speed { get; init; }
+
+    /// <summary>Скорость изменения пеленга цели относительно наблюдателя (микро-градусы/с).</summary>
+    [JsonPropertyName("bearingRateMicroDegPerSec")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? BearingRateMicroDegPerSec { get; init; }
+
+    /// <summary>Скорость изменения дистанции цели относительно наблюдателя (микро-единицы/с).</summary>
+    [JsonPropertyName("distanceRateMicroUnitsPerSec")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? DistanceRateMicroUnitsPerSec { get; init; }
+
+    /// <summary>До какого момента действителен линейный прогноз (граница игрового часа).</summary>
+    [JsonPropertyName("motionValidUntilUtc")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateTimeOffset? MotionValidUntilUtc { get; init; }
+
+    /// <summary>Радиус орбиты цели (справочно для ручного расчёта перехвата).</summary>
+    [JsonPropertyName("orbitRadius")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? OrbitRadius { get; init; }
+
+    /// <summary>Период орбиты цели в секундах симуляции (справочно).</summary>
+    [JsonPropertyName("orbitPeriodSeconds")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? OrbitPeriodSeconds { get; init; }
 }
 
 public sealed record PolarWaveDto
