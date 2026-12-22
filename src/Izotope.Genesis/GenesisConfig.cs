@@ -209,6 +209,9 @@ public sealed partial class GenesisConfig
         public long MinOrbitRadius { get; init; } = 1_000;
         public long MaxOrbitRadius { get; init; } = 10_000;
         public long MinDistanceBetweenPlanets { get; init; } = 500;
+        /// <summary>Период оборота планеты вокруг звезды в игровых часах (1 час = 3600 с симуляции).</summary>
+        public long OrbitPeriodTurnsMin { get; init; } = 720;
+        public long OrbitPeriodTurnsMax { get; init; } = 2_160;
     }
 
     public sealed class PlayerShipConfig
