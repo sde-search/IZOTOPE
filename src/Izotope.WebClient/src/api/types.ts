@@ -77,6 +77,43 @@ export interface UnmountModuleResponse {
   mounted: boolean;
 }
 
+export interface PublicContainerInfo {
+  isPublic: boolean;
+  canInteract: boolean;
+  interactRadius: number;
+}
+
+export interface ContainerTransferredItem {
+  ledgerId: string;
+  name: string;
+  amount: string;
+}
+
+export interface ContainerJettisonResponse {
+  shipEntityId: string;
+  containerEntityId: string;
+  containerName: string;
+  glyph: string;
+  transferredItems: ContainerTransferredItem[];
+  containerUsed: string;
+  containerCapacity: string;
+  shipUsed: string;
+  shipOverCapacity: boolean;
+}
+
+export interface ContainerTransferResponse {
+  shipEntityId: string;
+  containerEntityId: string;
+  action: 'take' | 'put';
+  ledgerId: string;
+  amount: string;
+  containerUsed: string;
+  containerCapacity: string;
+  shipUsed: string;
+  shipCapacity: string;
+  shipOverCapacity: boolean;
+}
+
 export interface RadarContactMountedModule {
   id: string;
   name: string;
@@ -264,6 +301,7 @@ export interface RadarContactDetails {
   mountedOnEntityId?: string | null;
   mountedOnName?: string | null;
   mountedModules?: RadarContactMountedModule[] | null;
+  container?: PublicContainerInfo | null;
 }
 
 export interface PolarWave {

@@ -1,6 +1,6 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CargoState } from '../api/types';
 import { useAppStore } from '../store';
 import { CargoPanel } from './CargoPanel';
@@ -70,5 +70,122 @@ describe('CargoPanel delta flash', () => {
     expect(minus.textContent).toBe('-2');
     expect(minus.classList.contains('minus')).toBe(true);
     expect(minus.parentElement?.classList.contains('cargo-amount-group')).toBe(true);
+  });
+});
+
+describe('CargoPanel jettison into public container', () => {
+  it('shows container/substance selectors, presets, inline confirmation and calls jettisonContainer', async () => {
+    const jettison = vi.fn().mockResolvedValue(true);
+    useAppStore.setState({
+      substancesById: {},
+      cargo: {
+        capacity: '50000',
+        capacitySource: 'property',
+        used: '61309',
+        overCapacity: true,
+        lines: [
+          { ledgerId: 216, name: 'T2_Slag', amount: '49990' },
+          { ledgerId: 315, name: 'T3_Chondrite', amount: '11319' },
+        ],
+      },
+      objects: [{
+        id: '30', name: 'Контейнер', displayName: 'Контейнер', templateName: 'ShipModule',
+        blueprintId: null, glyph: 'g', isShip: false, hasAi: false, hasMining: false,
+        hasCargo: true, hasSpeed: false, mechanics: ['cargo'],
+      }],
+      pending: [],
+      selectedEntityId: '33720',
+      jettisonContainer: jettison,
+    });
+    await act(async () => { root!.render(<CargoPanel />); });
+    await act(async () => { await Promise.resolve(); });
+
+    const section = container!.querySelector('.cargo-jettison')!;
+    expect(section.textContent).toContain('СБРОС В КОНТЕЙНЕР');
+    const containerSelect = section.querySelector<HTMLSelectElement>('.cargo-jettison-container')!;
+    expect(Array.from(containerSelect.options).map((option) => option.textContent)).toContain('Контейнер');
+    const substanceSelect = section.querySelector<HTMLSelectElement>('.cargo-jettison-substance')!;
+    expect(Array.from(substanceSelect.options).length).toBe(2);
+    const amountInput = section.querySelector<HTMLInputElement>('.cargo-jettison-amount')!;
+    const preset = (label: string) => Array.from(
+      section.querySelectorAll<HTMLButtonElement>('.cargo-jettison-presets button'),
+    ).find((button) => button.textContent === label)!;
+
+    await act(async () => { preset('Весь шлак').click(); });
+    expect(substanceSelect.value).toBe('216');
+    expect(amountInput.value).toBe('49990');
+
+    await act(async () => { preset('Снять перегруз').click(); });
+    expect(amountInput.value).toBe('11309');
+
+    await act(async () => { preset('Макс').click(); });
+    expect(amountInput.value).toBe('49990');
+
+    await act(async () => {
+      section.querySelector<HTMLButtonElement>('.cargo-jettison-submit')!.click();
+    });
+    expect(jettison).not.toHaveBeenCalled();
+    const confirm = section.querySelector('.cargo-jettison-confirm')!;
+    expect(confirm.textContent).toContain('Сбросить 49990 T2_Slag');
+    expect(confirm.textContent).toContain('«Контейнер»');
+    expect(confirm.textContent).toContain('радиусе 5000');
+
+    const buttons = Array.from(confirm.querySelectorAll<HTMLButtonElement>('button'));
+    await act(async () => {
+      buttons.find((button) => button.textContent === 'ОТМЕНА')!.click();
+    });
+    expect(section.querySelector('.cargo-jettison-confirm')).toBeNull();
+    expect(jettison).not.toHaveBeenCalled();
+
+    await act(async () => {
+      section.querySelector<HTMLButtonElement>('.cargo-jettison-submit')!.click();
+    });
+    await act(async () => {
+      const confirmAgain = section.querySelector('.cargo-jettison-confirm')!;
+      const submit = Array.from(confirmAgain.querySelectorAll<HTMLButtonElement>('button'))
+        .find((button) => button.textContent === 'ПОДТВЕРДИТЬ СБРОС')!;
+      submit.click();
+    });
+    await act(async () => { await Promise.resolve(); });
+    expect(jettison).toHaveBeenCalledWith('30', [{ ledgerId: '216', amount: '49990' }]);
+  });
+
+  it('validates amount and shows hints when container or cargo is missing', async () => {
+    useAppStore.setState({
+      substancesById: {},
+      cargo: {
+        capacity: '1000', capacitySource: 'property', used: '100', overCapacity: false,
+        lines: [{ ledgerId: 216, name: 'T2_Slag', amount: '100' }],
+      },
+      objects: [{
+        id: '30', name: 'Контейнер', displayName: 'Контейнер', templateName: 'ShipModule',
+        blueprintId: null, glyph: 'g', isShip: false, hasAi: false, hasMining: false,
+        hasCargo: true, hasSpeed: false, mechanics: ['cargo'],
+      }],
+      pending: [], selectedEntityId: '33720',
+      jettisonContainer: vi.fn().mockResolvedValue(true),
+    });
+    await act(async () => { root!.render(<CargoPanel />); });
+    await act(async () => { await Promise.resolve(); });
+    const presetExcess = Array.from(
+      container!.querySelectorAll<HTMLButtonElement>('.cargo-jettison-presets button'),
+    ).find((button) => button.textContent === 'Снять перегруз')!;
+    expect(presetExcess.disabled).toBe(true);
+
+    const amountInput = container!.querySelector<HTMLInputElement>('.cargo-jettison-amount')!;
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+      setter.call(amountInput, '101');
+      amountInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('.cargo-jettison-submit')!.click();
+    });
+    expect(container!.querySelector('.overlay-error')?.textContent).toContain('больше свободного остатка');
+
+    await act(async () => {
+      useAppStore.setState({ objects: [] });
+    });
+    expect(container!.textContent).toContain('Нет своих контейнеров');
   });
 });

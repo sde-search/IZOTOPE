@@ -261,6 +261,18 @@ export interface AppState {
   stopCourse: (entityId?: string) => Promise<StopNavigationResponse | null>;
   mountModule: (shipEntityId: string, moduleEntityId: string) => Promise<boolean>;
   unmountModule: (moduleEntityId: string) => Promise<boolean>;
+  jettisonContainer: (
+    containerEntityId: string,
+    items: Array<{ ledgerId: string; amount: string }>,
+    shipEntityId?: string,
+  ) => Promise<boolean>;
+  transferContainer: (
+    containerEntityId: string,
+    action: 'take' | 'put',
+    ledgerId: string,
+    amount: string,
+    observerEntityId?: string,
+  ) => Promise<boolean>;
   sendPulse: (angleStart: number, angleEnd: number, entityId?: string) => Promise<PulseResponse | null>;
   sendChat: (message: string, angleStart: number, angleEnd: number, entityId?: string) => Promise<void>;
   saveMiningSettings: (
@@ -983,6 +995,51 @@ export const useAppStore = create<AppState>()((set, get) => {
         void get().refreshFuel();
         void get().refreshCargo();
         void get().refreshEntityDetails();
+        return true;
+      }
+      return false;
+    },
+
+    jettisonContainer: async (containerEntityId, items, shipEntityId) => {
+      const shipId = shipEntityId ?? get().selectedEntityId;
+      if (!shipId) return false;
+      const result = await runCommand('Сброс в контейнер', (key) =>
+        api.jettisonContainer(containerEntityId, items, key, shipId),
+      );
+      if (result) {
+        pushLive(
+          'container_jettison',
+          `Груз сброшен в контейнер «${result.containerName}» · ${result.containerUsed}/${result.containerCapacity}`,
+        );
+        triggerOsc('ui');
+        set((s) => ({ mechanicVersion: s.mechanicVersion + 1 }));
+        void get().refreshCargo();
+        void get().refreshObjects();
+        void get().refreshRadar();
+        return true;
+      }
+      return false;
+    },
+
+    transferContainer: async (containerEntityId, action, ledgerId, amount, observerEntityId) => {
+      const observerId = observerEntityId ?? get().selectedEntityId;
+      if (!observerId) return false;
+      const result = await runCommand(
+        action === 'take' ? 'Забрать из контейнера' : 'Положить в контейнер',
+        (key) => api.transferContainer(containerEntityId, action, ledgerId, amount, key, observerId),
+      );
+      if (result) {
+        pushLive(
+          'container_transfer',
+          action === 'take'
+            ? `Из контейнера получено ${result.amount} (трюм ${result.shipUsed}/${result.shipCapacity})`
+            : `В контейнер положено ${result.amount} (${result.containerUsed}/${result.containerCapacity})`,
+        );
+        triggerOsc('ui');
+        set((s) => ({ mechanicVersion: s.mechanicVersion + 1 }));
+        void get().refreshCargo();
+        void get().refreshObjects();
+        void get().refreshRadar();
         return true;
       }
       return false;

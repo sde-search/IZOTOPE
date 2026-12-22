@@ -7,6 +7,7 @@ import type {
   PropertyCatalogItem, PulseResponse, RadarContactDetails, RadarDiscoveriesResponse,
   ShipBlueprintNode, SubstanceRow, TurnClock, WorldOverview,
   StopNavigationResponse, MountModuleResponse, UnmountModuleResponse,
+  ContainerJettisonResponse, ContainerTransferResponse,
 } from './types';
 
 export const api = {
@@ -135,6 +136,30 @@ export const api = {
       method: 'POST',
       idempotencyKey,
       body: { moduleEntityId },
+    }),
+  jettisonContainer: (
+    containerEntityId: string,
+    items: Array<{ ledgerId: string; amount: string }>,
+    idempotencyKey: string,
+    shipEntityId?: string,
+  ) =>
+    request<ContainerJettisonResponse>('/api/containers/jettison', {
+      method: 'POST',
+      idempotencyKey,
+      body: { shipEntityId, containerEntityId, items },
+    }),
+  transferContainer: (
+    containerEntityId: string,
+    action: 'take' | 'put',
+    ledgerId: string,
+    amount: string,
+    idempotencyKey: string,
+    observerEntityId?: string,
+  ) =>
+    request<ContainerTransferResponse>('/api/containers/transfer', {
+      method: 'POST',
+      idempotencyKey,
+      body: { observerEntityId, containerEntityId, action, ledgerId, amount },
     }),
   pulse: (
     entityId: string,

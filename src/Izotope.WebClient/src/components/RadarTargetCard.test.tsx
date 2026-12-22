@@ -68,12 +68,12 @@ afterEach(async () => {
   useAppStore.setState(prev);
 });
 
-async function renderCard(details: RadarContactDetails) {
+async function renderCard(details: RadarContactDetails, cardTarget: RadarTarget = target) {
   radarContactMock.mockResolvedValue(details);
   await act(async () => {
     root!.render(
       <RadarTargetCard
-        target={target} observer={observer} fuel={null}
+        target={cardTarget} observer={observer} fuel={null}
         onCourse={() => undefined} onClose={() => undefined}
       />,
     );
@@ -326,6 +326,86 @@ describe('RadarTargetCard ShipModule mounting', () => {
       .find((item) => item.textContent === 'СНЯТЬ')!;
     await act(async () => { button.click(); });
     expect(unmount).toHaveBeenCalledWith('34099');
+    await act(async () => { useAppStore.setState(before); });
+  });
+});
+
+describe('RadarTargetCard public container', () => {
+  const containerTarget: RadarTarget = {
+    kind: 'contact', entityId: '33600', glyph: FULL, bearingDeg: 45, distance: 1000,
+    label: 'ShipModule', source: 'charted',
+  };
+  const publicContainerDetails: RadarContactDetails = {
+    entityId: '33600', glyph: FULL, kind: 'ShipModule', name: 'Контейнер', source: 'charted',
+    bearingDeg: 45, distance: 1000, totalMass: '316', blueprintCode: 'bp_lab_n_651cac66',
+    extractable: false, tiers: [], properties: ['prop_cargo'],
+    composition: [{ substanceId: '315', name: 'T3_Chondrite', tier: 3, amount: '1', sharePermille: 1000 }],
+    navigation: null, fuel: null,
+    cargo: {
+      used: '49990', capacity: '50000', overCapacity: false,
+      items: [{ ledgerId: '216', name: 'T2_Slag', tier: 2, amount: '49990' }],
+    },
+    container: { isPublic: true, canInteract: true, interactRadius: 5000 },
+  };
+
+  it('shows public container block, takes and puts cargo, and marks hull composition', async () => {
+    const before = useAppStore.getState();
+    const transfer = vi.fn().mockResolvedValue(true);
+    useAppStore.setState({
+      cargo: {
+        capacity: '50000', capacitySource: 'property', used: '1000', overCapacity: false,
+        lines: [{ ledgerId: 315, name: 'T3_Chondrite', amount: '1000' }],
+      },
+      transferContainer: transfer,
+      pending: [],
+    });
+    await renderCard(publicContainerDetails, containerTarget);
+
+    const block = container!.querySelector('.target-container-block')!;
+    expect(block.textContent).toContain('ПУБЛИЧНЫЙ КОНТЕЙНЕР');
+    expect(block.textContent).toContain('В ЗОНЕ · 5000');
+    expect(block.textContent).toContain('49990 / 50000');
+    expect(block.textContent).toContain('T2_Slag');
+    const take = Array.from(block.querySelectorAll<HTMLButtonElement>('button'))
+      .find((button) => button.textContent === 'ЗАБРАТЬ')!;
+    expect(take).toBeTruthy();
+    expect(container!.querySelector('.target-module-block')).toBeNull();
+    expect(container!.querySelectorAll('.target-spoiler')).toHaveLength(1);
+    const compositionHead = container!.querySelector<HTMLButtonElement>('.target-spoiler-head')!;
+    expect(compositionHead.textContent).toContain('СОСТАВ ОБОЛОЧКИ');
+    expect(compositionHead.textContent).toContain('оболочка · не груз контейнера');
+    expect(container!.textContent).not.toContain('ТРЮМ');
+
+    await act(async () => { take.click(); });
+    await act(async () => { await Promise.resolve(); });
+    expect(transfer).toHaveBeenCalledWith('33600', 'take', '216', '49990');
+
+    await act(async () => {
+      const put = Array.from(block.querySelectorAll<HTMLButtonElement>('button'))
+        .find((button) => button.textContent === 'ПОЛОЖИТЬ')!;
+      put.click();
+    });
+    await act(async () => { await Promise.resolve(); });
+    expect(transfer).toHaveBeenCalledWith('33600', 'put', '315', '1000');
+
+    await act(async () => { compositionHead.click(); });
+    expect(container!.querySelector('.target-composition')?.textContent).toContain('T3_Chondrite');
+    await act(async () => { useAppStore.setState(before); });
+  });
+
+  it('hides cargo and disables transfer when public container is outside radius', async () => {
+    const before = useAppStore.getState();
+    useAppStore.setState({ cargo: null, pending: [] });
+    await renderCard({
+      ...publicContainerDetails,
+      cargo: null,
+      container: { isPublic: true, canInteract: false, interactRadius: 5000 },
+    }, containerTarget);
+    const block = container!.querySelector('.target-container-block')!;
+    expect(block.textContent).toContain('ВНЕ ЗОНЫ · 5000');
+    expect(block.textContent).toContain('радиуса 5000');
+    expect(block.querySelectorAll('button')).toHaveLength(0);
+    expect(block.textContent).not.toContain('T2_Slag');
     await act(async () => { useAppStore.setState(before); });
   });
 });

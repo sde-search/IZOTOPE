@@ -78,6 +78,144 @@ export function CargoPanel() {
   const percent = capacity > 0n ? Number((used * 1000n) / capacity) / 10 : 0;
   const now = Date.now();
 
+  const objects = useAppStore((s) => s.objects);
+  const pending = useAppStore((s) => s.pending);
+  const jettisonContainer = useAppStore((s) => s.jettisonContainer);
+  const containers = useMemo(
+    () => objects.filter((item) => item.templateName === 'ShipModule' && item.hasCargo),
+    [objects],
+  );
+  const lines = useMemo(() => cargo?.lines ?? [], [cargo]);
+  const [containerId, setContainerId] = useState('');
+  const [jettisonLedgerId, setJettisonLedgerId] = useState<number | null>(null);
+  const [jettisonAmount, setJettisonAmount] = useState('');
+  const [jettisonError, setJettisonError] = useState('');
+  const [jettisonConfirm, setJettisonConfirm] = useState(false);
+  const [jettisonSubmitting, setJettisonSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (containers.length > 0 && !containers.some((item) => item.id === containerId)) {
+      setContainerId(containers[0].id);
+    } else if (containers.length === 0 && containerId) {
+      setContainerId('');
+    }
+  }, [containers, containerId]);
+
+  useEffect(() => {
+    if (lines.length > 0
+      && (jettisonLedgerId == null || !lines.some((line) => line.ledgerId === jettisonLedgerId))) {
+      setJettisonLedgerId(lines[0].ledgerId);
+    } else if (lines.length === 0 && jettisonLedgerId != null) {
+      setJettisonLedgerId(null);
+    }
+  }, [lines, jettisonLedgerId]);
+
+  const selectedLine = lines.find((line) => line.ledgerId === jettisonLedgerId) ?? null;
+  const slagLine = lines.find((line) => line.ledgerId === 216) ?? null;
+  const excess = used > capacity ? used - capacity : 0n;
+  const busy = jettisonSubmitting || pending.some((item) => item.label === 'Сброс в контейнер');
+  const selectedContainer = containers.find((item) => item.id === containerId) ?? null;
+
+  const pickContainer = (value: string) => {
+    setContainerId(value);
+    setJettisonConfirm(false);
+    setJettisonError('');
+  };
+  const pickSubstance = (value: string) => {
+    setJettisonLedgerId(Number(value));
+    setJettisonAmount('');
+    setJettisonConfirm(false);
+    setJettisonError('');
+  };
+  const pickAmount = (value: string) => {
+    setJettisonAmount(value.replace(/[^\d]/g, ''));
+    setJettisonConfirm(false);
+    setJettisonError('');
+  };
+  const applyAllSlag = () => {
+    if (!slagLine) {
+      setJettisonError('В трюме нет шлака.');
+      return;
+    }
+    setJettisonLedgerId(216);
+    setJettisonAmount(slagLine.amount);
+    setJettisonConfirm(false);
+    setJettisonError('');
+  };
+  const applyExcess = () => {
+    if (excess <= 0n) {
+      setJettisonError('Перегруза нет.');
+      return;
+    }
+    const line = selectedLine ?? slagLine ?? lines[0] ?? null;
+    if (!line) {
+      setJettisonError('Трюм пуст.');
+      return;
+    }
+    const available = parseBigInt(line.amount);
+    const amount = available < excess ? available : excess;
+    setJettisonLedgerId(line.ledgerId);
+    setJettisonAmount(amount.toString());
+    setJettisonConfirm(false);
+    setJettisonError('');
+  };
+  const applyMax = () => {
+    if (!selectedLine) {
+      setJettisonError('Выбери вещество.');
+      return;
+    }
+    setJettisonAmount(selectedLine.amount);
+    setJettisonConfirm(false);
+    setJettisonError('');
+  };
+  const askJettison = () => {
+    if (!selectedContainer) {
+      setJettisonError('Выбери контейнер.');
+      return;
+    }
+    if (!selectedLine) {
+      setJettisonError('Выбери свободное вещество.');
+      return;
+    }
+    const raw = jettisonAmount.trim();
+    if (!/^\d+$/.test(raw) || BigInt(raw) <= 0n) {
+      setJettisonError('Количество: целое число больше нуля.');
+      return;
+    }
+    if (BigInt(raw) > parseBigInt(selectedLine.amount)) {
+      setJettisonError('Количество больше свободного остатка вещества.');
+      return;
+    }
+    setJettisonError('');
+    setJettisonConfirm(true);
+  };
+  const confirmJettison = async () => {
+    if (!selectedContainer || !selectedLine || busy) return;
+    const raw = jettisonAmount.trim();
+    if (!/^\d+$/.test(raw) || BigInt(raw) <= 0n) {
+      setJettisonConfirm(false);
+      setJettisonError('Некорректное количество.');
+      return;
+    }
+    setJettisonSubmitting(true);
+    try {
+      const ok = await jettisonContainer(
+        selectedContainer.id,
+        [{ ledgerId: String(selectedLine.ledgerId), amount: raw }],
+      );
+      if (ok) {
+        setJettisonAmount('');
+        setJettisonConfirm(false);
+        setJettisonError('');
+      } else {
+        setJettisonConfirm(false);
+        setJettisonError('Не удалось сбросить груз.');
+      }
+    } finally {
+      setJettisonSubmitting(false);
+    }
+  };
+
   return (
     <section className="dock-panel cargo-panel">
       <div className="panel-head">
@@ -132,6 +270,80 @@ export function CargoPanel() {
             </div>
           );
         })}
+      </div>
+      <div className="cargo-jettison">
+        <div className="cargo-jettison-head">СБРОС В КОНТЕЙНЕР</div>
+        {containers.length === 0 ? (
+          <div className="hint">Нет своих контейнеров (ShipModule с трюмом).</div>
+        ) : lines.length === 0 ? (
+          <div className="hint">Трюм пуст — нечего сбрасывать.</div>
+        ) : (
+          <>
+            <label className="cargo-jettison-field">
+              <span>Контейнер</span>
+              <select
+                className="text-input cargo-jettison-container"
+                value={containerId}
+                onChange={(event) => pickContainer(event.target.value)}
+              >
+                {containers.map((container) => (
+                  <option key={container.id} value={container.id}>{container.name || container.id}</option>
+                ))}
+              </select>
+            </label>
+            <label className="cargo-jettison-field">
+              <span>Свободное вещество</span>
+              <select
+                className="text-input cargo-jettison-substance"
+                value={jettisonLedgerId ?? ''}
+                onChange={(event) => pickSubstance(event.target.value)}
+              >
+                {lines.map((line) => (
+                  <option key={line.ledgerId} value={line.ledgerId}>
+                    {line.name || `#${line.ledgerId}`} · {formatUInt128(parseBigInt(line.amount))}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="cargo-jettison-presets">
+              <button type="button" className="btn small" disabled={busy || !slagLine} onClick={applyAllSlag}>Весь шлак</button>
+              <button type="button" className="btn small" disabled={busy || excess <= 0n} onClick={applyExcess}>Снять перегруз</button>
+              <button type="button" className="btn small" disabled={busy || !selectedLine} onClick={applyMax}>Макс</button>
+            </div>
+            <div className="cargo-jettison-amount-row">
+              <input
+                className="text-input cargo-jettison-amount"
+                inputMode="numeric"
+                placeholder="количество"
+                value={jettisonAmount}
+                onChange={(event) => pickAmount(event.target.value)}
+              />
+              <span className="cargo-jettison-available">
+                доступно {selectedLine ? formatUInt128(parseBigInt(selectedLine.amount)) : '0'}
+              </span>
+            </div>
+            {jettisonError && <div className="overlay-error">{jettisonError}</div>}
+            {jettisonConfirm && selectedLine ? (
+              <div className="cargo-jettison-confirm">
+                <div className="confirm-label">
+                  Сбросить {formatUInt128(parseBigInt(jettisonAmount || '0'))} {selectedLine.name || `#${selectedLine.ledgerId}`} в контейнер «{selectedContainer?.name ?? containerId}»?
+                </div>
+                <div className="hint">Контейнер станет публичным и будет доступен другим игрокам в радиусе 5000.</div>
+                <div className="confirm-actions">
+                  <button type="button" className="btn small primary" disabled={busy} onClick={() => void confirmJettison()}>ПОДТВЕРДИТЬ СБРОС</button>
+                  <button type="button" className="btn small" disabled={busy} onClick={() => setJettisonConfirm(false)}>ОТМЕНА</button>
+                </div>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="btn small primary cargo-jettison-submit"
+                disabled={busy || !selectedLine}
+                onClick={askJettison}
+              >СБРОСИТЬ В КОНТЕЙНЕР</button>
+            )}
+          </>
+        )}
       </div>
     </section>
   );

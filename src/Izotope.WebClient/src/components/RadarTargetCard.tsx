@@ -3,7 +3,7 @@ import { api } from '../api/endpoints';
 import type { FuelState, PolarObserver, RadarContactDetails } from '../api/types';
 import { MAX_MOUNTED_MODULES } from '../api/types';
 import type { RadarTarget } from '../radar/radarTypes';
-import { formatExact, formatUInt128 } from '../realtime/bigint';
+import { formatExact, formatUInt128, parseBigInt } from '../realtime/bigint';
 import { entityIconUrl, substanceIconUrl } from '../api/icons';
 import {
   computeEtaSeconds,
@@ -48,18 +48,31 @@ export function RadarTargetCard({ target, observer, fuel, busy = false, onCourse
   const [now, setNow] = useState(() => Date.now());
   const [stopConfirm, setStopConfirm] = useState(false);
   const [stopSubmitting, setStopSubmitting] = useState(false);
+  const [putLedgerId, setPutLedgerId] = useState<number | null>(null);
+  const [putAmount, setPutAmount] = useState('');
+  const [transferError, setTransferError] = useState('');
+  const [transferBusy, setTransferBusy] = useState(false);
+  const [reloadTick, setReloadTick] = useState(0);
   const timeOffsetMs = useAppStore((s) => s.timeOffsetMs);
   const stopCourse = useAppStore((s) => s.stopCourse);
   const objects = useAppStore((s) => s.objects);
   const mountModule = useAppStore((s) => s.mountModule);
   const unmountModule = useAppStore((s) => s.unmountModule);
   const pending = useAppStore((s) => s.pending);
+  const cargo = useAppStore((s) => s.cargo);
+  const transferContainer = useAppStore((s) => s.transferContainer);
 
   useEffect(() => {
     setDetails(null);
     setError('');
     setOpen({ fuel: false, cargo: false, composition: false });
     setStopConfirm(false);
+    setPutLedgerId(null);
+    setPutAmount('');
+    setTransferError('');
+  }, [target.entityId, observer?.entityId]);
+
+  useEffect(() => {
     if (!target.entityId || !observer?.entityId) return;
     let cancelled = false;
     const entityId = target.entityId;
@@ -72,7 +85,17 @@ export function RadarTargetCard({ target, observer, fuel, busy = false, onCourse
     void load();
     const timer = setInterval(load, 5000);
     return () => { cancelled = true; clearInterval(timer); };
-  }, [target.entityId, observer?.entityId]);
+  }, [target.entityId, observer?.entityId, reloadTick]);
+
+  const putLines = useMemo(() => cargo?.lines ?? [], [cargo]);
+  useEffect(() => {
+    if (putLines.length > 0
+      && (putLedgerId == null || !putLines.some((line) => line.ledgerId === putLedgerId))) {
+      setPutLedgerId(putLines[0].ledgerId);
+    } else if (putLines.length === 0 && putLedgerId != null) {
+      setPutLedgerId(null);
+    }
+  }, [putLines, putLedgerId]);
 
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -113,6 +136,13 @@ export function RadarTargetCard({ target, observer, fuel, busy = false, onCourse
         }
       : null;
   const mountedModules = details?.mountedModules ?? [];
+  const containerBlock = details?.container ?? null;
+  const isPublicContainer = Boolean(containerBlock?.isPublic);
+  const containerInteract = Boolean(containerBlock?.isPublic && containerBlock.canInteract);
+  const transferPending = transferBusy || pending.some(
+    (item) => item.label === 'Забрать из контейнера' || item.label === 'Положить в контейнер',
+  );
+  const putLine = putLines.find((line) => line.ledgerId === putLedgerId) ?? putLines[0] ?? null;
 
   const targetEtaSeconds = useMemo(() => {
     if (!navigation?.inTransit || !navigation.estimatedArrivalUtc) return null;
@@ -143,6 +173,38 @@ export function RadarTargetCard({ target, observer, fuel, busy = false, onCourse
       setStopSubmitting(false);
       setStopConfirm(false);
     }
+  };
+  const doContainerTransfer = async (action: 'take' | 'put', ledgerId: string, amount: string) => {
+    if (!target.entityId || transferPending) return;
+    setTransferBusy(true);
+    setTransferError('');
+    try {
+      const ok = await transferContainer(target.entityId, action, ledgerId, amount);
+      if (ok) {
+        if (action === 'put') setPutAmount('');
+        setReloadTick((value) => value + 1);
+      } else {
+        setTransferError('Передача не выполнена (см. журнал).');
+      }
+    } finally {
+      setTransferBusy(false);
+    }
+  };
+  const submitPut = () => {
+    if (!putLine) {
+      setTransferError('Трюм корабля пуст.');
+      return;
+    }
+    const raw = putAmount.trim() || putLine.amount;
+    if (!/^\d+$/.test(raw) || BigInt(raw) <= 0n) {
+      setTransferError('Некорректное количество.');
+      return;
+    }
+    if (BigInt(raw) > parseBigInt(putLine.amount)) {
+      setTransferError('Больше свободного остатка в трюме.');
+      return;
+    }
+    void doContainerTransfer('put', String(putLine.ledgerId), raw);
   };
 
   const navStatus = navigation?.isDrifting
@@ -177,7 +239,7 @@ export function RadarTargetCard({ target, observer, fuel, busy = false, onCourse
         </div>
       </div>
 
-      {details && isModule && (
+      {details && isModule && !isPublicContainer && (
         <div className="target-module-block">
           <div className="ship-kv">
             <span>Статус модуля</span>
@@ -198,6 +260,93 @@ export function RadarTargetCard({ target, observer, fuel, busy = false, onCourse
               onClick={() => void mountModule(flagship.id, details.entityId)}
             >УСТАНОВИТЬ НА {flagship.name}</button>
           ) : null}
+        </div>
+      )}
+
+      {containerBlock?.isPublic && (
+        <div className="target-container-block">
+          <div className="target-container-head">
+            <span>ПУБЛИЧНЫЙ КОНТЕЙНЕР</span>
+            <span className={`mini-tag ${containerBlock.canInteract ? 'sonar' : 'dim'}`}>
+              {containerBlock.canInteract
+                ? `В ЗОНЕ · ${containerBlock.interactRadius}`
+                : `ВНЕ ЗОНЫ · ${containerBlock.interactRadius}`}
+            </span>
+          </div>
+          {containerInteract ? (
+            <>
+              {details?.cargo ? (
+                <>
+                  <div className="ship-kv">
+                    <span>Трюм контейнера</span>
+                    <b>
+                      {formatUInt128(parseBigInt(details.cargo.used))} / {formatUInt128(parseBigInt(details.cargo.capacity))}
+                    </b>
+                  </div>
+                  {details.cargo.items.length === 0 && <div className="hint">Трюм контейнера пуст.</div>}
+                  {details.cargo.items.map((item) => (
+                    <div className="container-item-row" key={item.ledgerId} title={formatExact(item.amount)}>
+                      <img className="inline-icon pixelated" src={substanceIconUrl(item.ledgerId)} width={18} height={18} alt="" />
+                      <span className="mini-tag dim">T{item.tier}</span>
+                      <SubstanceName ledgerId={item.ledgerId} fallbackName={item.name} className="container-item-name" />
+                      <b className="mono">{formatUInt128(parseBigInt(item.amount))}</b>
+                      <button
+                        type="button"
+                        className="btn small"
+                        disabled={transferPending}
+                        onClick={() => void doContainerTransfer('take', item.ledgerId, item.amount)}
+                      >ЗАБРАТЬ</button>
+                    </div>
+                  ))}
+                </>
+              ) : (
+                <div className="hint">Нет данных о грузе контейнера.</div>
+              )}
+              <div className="container-put-block">
+                <div className="ship-kv">
+                  <span>Положить из трюма</span>
+                  <b>{putLines.length} поз.</b>
+                </div>
+                {putLines.length === 0 ? (
+                  <div className="hint">Трюм корабля пуст.</div>
+                ) : (
+                  <>
+                    <select
+                      className="text-input container-put-select"
+                      value={putLedgerId ?? ''}
+                      onChange={(event) => { setPutLedgerId(Number(event.target.value)); setTransferError(''); }}
+                    >
+                      {putLines.map((line) => (
+                        <option key={line.ledgerId} value={line.ledgerId}>
+                          {line.name || `#${line.ledgerId}`} · {formatUInt128(parseBigInt(line.amount))}
+                        </option>
+                      ))}
+                    </select>
+                    <div className="container-put-row">
+                      <input
+                        className="text-input container-put-amount"
+                        inputMode="numeric"
+                        placeholder="кол-во (пусто = всё)"
+                        value={putAmount}
+                        onChange={(event) => { setPutAmount(event.target.value.replace(/[^\d]/g, '')); setTransferError(''); }}
+                      />
+                      <button
+                        type="button"
+                        className="btn small primary"
+                        disabled={transferPending}
+                        onClick={submitPut}
+                      >ПОЛОЖИТЬ</button>
+                    </div>
+                  </>
+                )}
+              </div>
+            </>
+          ) : (
+            <div className="hint">
+              Подойди к контейнеру ближе радиуса {containerBlock.interactRadius}, чтобы видеть и перемещать груз.
+            </div>
+          )}
+          {transferError && <div className="overlay-error">{transferError}</div>}
         </div>
       )}
 
@@ -368,7 +517,7 @@ export function RadarTargetCard({ target, observer, fuel, busy = false, onCourse
         </section>
       )}
 
-      {cargoBlock && (
+      {cargoBlock && !isPublicContainer && (
         <section className="target-spoiler">
           <button
             type="button"
@@ -406,7 +555,10 @@ export function RadarTargetCard({ target, observer, fuel, busy = false, onCourse
             aria-expanded={open.composition}
             onClick={() => toggle('composition')}
           >
-            <span>{open.composition ? '▾' : '▸'} СОСТАВ</span>
+            <span>{open.composition ? '▾' : '▸'} {isPublicContainer ? 'СОСТАВ ОБОЛОЧКИ' : 'СОСТАВ'}</span>
+            {isPublicContainer && (
+              <span className="target-spoiler-summary">оболочка · не груз контейнера</span>
+            )}
             {unscannedComposition && (
               <span className="target-spoiler-summary">
                 {kindLabel === 'Star' ? 'Звезда' : kindLabel} · не разведан
