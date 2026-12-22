@@ -13,6 +13,9 @@ public sealed class WorldGenerationResult
     public long PlayerShipId { get; init; }
     public long PlayerShipX { get; init; }
     public long PlayerShipY { get; init; }
+    public int TotalCivilizations { get; init; }
+    public int SpaceCivilizations { get; init; }
+    public int PlanetCivilizations { get; init; }
 
     /// <summary>Сырой API-ключ стартового игрока (выводится один раз).</summary>
     public string? PlayerApiKey { get; init; }

@@ -73,6 +73,8 @@ internal static class MiningTargetCleanup
     {
         if (target.Properties.Count > 0)
             return false;
+        if (MiningMath.IsCivilization(target.TemplateName))
+            return false;
         if (!MiningMath.IsStar(target.TemplateName)
             && !MiningMath.IsPlanet(target.TemplateName)
             && target.ControllerPlayerId != null)

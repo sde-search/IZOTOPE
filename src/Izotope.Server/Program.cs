@@ -99,6 +99,7 @@ if (!string.IsNullOrWhiteSpace(pgConnectionString))
     builder.Services.AddSingleton(new AntennaRepository(pgConnectionString));
     builder.Services.AddSingleton(new RadarContactQuery(pgConnectionString));
     builder.Services.AddSingleton(new PlayerDiscoveryRepository(pgConnectionString));
+    builder.Services.AddSingleton(new CivilizationProfileRepository(pgConnectionString));
     builder.Services.AddSingleton(new ExploredSectorRepository(pgConnectionString));
     builder.Services.AddSingleton(new PlayerEventRepository(pgConnectionString));
     builder.Services.AddSingleton(new WorldEventRepository(pgConnectionString));

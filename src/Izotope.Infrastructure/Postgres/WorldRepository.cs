@@ -29,36 +29,49 @@ public sealed partial class WorldRepository : IWorldRepository, IMechanicEntityS
         await using var conn = new NpgsqlConnection(_connectionString);
         await conn.OpenAsync(ct);
 
-        await using var writer = conn.BeginBinaryImport(
+        await using (var writer = conn.BeginBinaryImport(
             "COPY world_entities (id, template_name, display_name, x, y, slots, blueprint_id, properties, state, parent_entity_id, controller_player_id) " +
-            "FROM STDIN (FORMAT BINARY)");
-
-        foreach (var record in records)
+            "FROM STDIN (FORMAT BINARY)"))
         {
-            writer.StartRow();
-            writer.Write(record.Id, NpgsqlTypes.NpgsqlDbType.Bigint);
-            writer.Write(record.TemplateName, NpgsqlTypes.NpgsqlDbType.Text);
-            writer.Write(record.DisplayName, NpgsqlTypes.NpgsqlDbType.Text);
-            writer.Write(record.X, NpgsqlTypes.NpgsqlDbType.Bigint);
-            writer.Write(record.Y, NpgsqlTypes.NpgsqlDbType.Bigint);
-            writer.Write(record.SlotsJson, NpgsqlTypes.NpgsqlDbType.Jsonb);
-            if (record.BlueprintId == null)
-                writer.WriteNull();
-            else
-                writer.Write(record.BlueprintId, NpgsqlTypes.NpgsqlDbType.Text);
-            writer.Write(SerializeProperties(record.Properties), NpgsqlTypes.NpgsqlDbType.Jsonb);
-            writer.Write(record.State, NpgsqlTypes.NpgsqlDbType.Jsonb);
-            if (record.ParentEntityId == null)
-                writer.WriteNull();
-            else
-                writer.Write(record.ParentEntityId.Value, NpgsqlTypes.NpgsqlDbType.Bigint);
-            if (record.ControllerPlayerId == null)
-                writer.WriteNull();
-            else
-                writer.Write(record.ControllerPlayerId.Value, NpgsqlTypes.NpgsqlDbType.Bigint);
+            foreach (var record in records)
+            {
+                writer.StartRow();
+                writer.Write(record.Id, NpgsqlTypes.NpgsqlDbType.Bigint);
+                writer.Write(record.TemplateName, NpgsqlTypes.NpgsqlDbType.Text);
+                writer.Write(record.DisplayName, NpgsqlTypes.NpgsqlDbType.Text);
+                writer.Write(record.X, NpgsqlTypes.NpgsqlDbType.Bigint);
+                writer.Write(record.Y, NpgsqlTypes.NpgsqlDbType.Bigint);
+                writer.Write(record.SlotsJson, NpgsqlTypes.NpgsqlDbType.Jsonb);
+                if (record.BlueprintId == null)
+                    writer.WriteNull();
+                else
+                    writer.Write(record.BlueprintId, NpgsqlTypes.NpgsqlDbType.Text);
+                writer.Write(SerializeProperties(record.Properties), NpgsqlTypes.NpgsqlDbType.Jsonb);
+                writer.Write(record.State, NpgsqlTypes.NpgsqlDbType.Jsonb);
+                if (record.ParentEntityId == null)
+                    writer.WriteNull();
+                else
+                    writer.Write(record.ParentEntityId.Value, NpgsqlTypes.NpgsqlDbType.Bigint);
+                if (record.ControllerPlayerId == null)
+                    writer.WriteNull();
+                else
+                    writer.Write(record.ControllerPlayerId.Value, NpgsqlTypes.NpgsqlDbType.Bigint);
+            }
+
+            await writer.CompleteAsync(ct);
         }
 
-        await writer.CompleteAsync(ct);
+        // Issue #83: после Genesis (BulkInsert) next_entity_id должен быть выше max(id),
+        // иначе AllocateEntityIdAsync выдаст занятый id (например, для NPC-цивилизаций).
+        await using var stateCmd = new NpgsqlCommand(
+            """
+            UPDATE world_state
+            SET next_entity_id = GREATEST(
+                next_entity_id,
+                (SELECT COALESCE(MAX(id), 999) + 1 FROM world_entities))
+            WHERE id = 1
+            """, conn);
+        await stateCmd.ExecuteNonQueryAsync(ct);
     }
 
     /// <summary>
@@ -677,7 +690,7 @@ public sealed partial class WorldRepository : IWorldRepository, IMechanicEntityS
             SELECT id, template_name, display_name, x, y, slots::text, blueprint_id, properties::text, state::text, controller_player_id
             FROM world_entities
             WHERE id <> @minerId
-              AND template_name NOT IN ('PlayerShip', 'Ship')
+              AND template_name NOT IN ('PlayerShip', 'Ship', 'Civilization')
               {targetSql}
               AND (
                 template_name IN ('Star', 'Planet', 'RockyPlanet', 'GasPlanet')
