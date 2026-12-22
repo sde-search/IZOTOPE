@@ -101,9 +101,9 @@ describe('DisintegrationWindow preparation', () => {
     expect(rootEl.textContent).toContain('РАСЩЕПЛЕНИЕ');
     expect(rootEl.textContent).toContain('МОДУЛЬ НА БОРТУ');
     expect(rootEl.textContent).toContain('Расщепитель T3');
-    expect(rootEl.textContent).toContain('доступно 49990');
+    expect(rootEl.textContent).toContain('доступно 49.9K');
     expect(rootEl.textContent).toContain('800‰');
-    expect(rootEl.textContent).toContain('1200 квант/ч');
+    expect(rootEl.textContent).toContain('1.2K квант/ч');
     expect(rootEl.textContent).toContain('SHP-26XR');
     expect(rootEl.textContent).toContain('В РАДИУСЕ');
     const nearby = rootEl.querySelector('.disintegration-nearby')!;
@@ -114,9 +114,9 @@ describe('DisintegrationWindow preparation', () => {
     const amount = rootEl.querySelector<HTMLInputElement>('.disintegration-amount')!;
     expect(amount.value).toBe('49990');
     const preview = rootEl.querySelector('.disintegration-preview')!;
-    expect(preview.textContent).toContain('39992');
-    expect(preview.textContent).toContain('9998');
-    expect(preview.textContent).toContain('41 ч 39 мин 30 с');
+    expect(preview.textContent).toContain('39.9K');
+    expect(preview.textContent).toContain('9.9K');
+    expect(preview.textContent).toContain('1 д 17 ч 39 мин');
 
     await act(async () => {
       rootEl.querySelector<HTMLButtonElement>('.disintegration-open-cargo')!.click();
@@ -132,8 +132,8 @@ describe('DisintegrationWindow preparation', () => {
       rootEl.querySelector<HTMLButtonElement>('.disintegration-start')!.click();
     });
     const confirm = rootEl.querySelector('.disintegration-confirm')!;
-    expect(confirm.textContent).toContain('Запустить расщепление 49990 T2_Slag → 39992 T1_Protium?');
-    expect(confirm.textContent).toContain('Потери: 9998');
+    expect(confirm.textContent).toContain('Запустить расщепление 49.9K T2_Slag → 39.9K T1_Protium?');
+    expect(confirm.textContent).toContain('Потери: 9.9K');
     expect(confirm.textContent).toContain('источник: SHP-26XR');
     expect(start).not.toHaveBeenCalled();
 
@@ -199,7 +199,7 @@ describe('DisintegrationWindow active order', () => {
     const active = rootEl.querySelector('.disintegration-active')!;
     expect(active.textContent).toContain('АКТИВНЫЙ ЗАКАЗ');
     expect(active.textContent).toContain('В РАБОТЕ');
-    expect(active.textContent).toContain('3800 / 49990');
+    expect(active.textContent).toContain('3.8K / 49.9K');
     expect(active.textContent).toContain('3 ч 10 мин 0 с');
     expect(active.textContent).toContain('SHP-26XR');
 

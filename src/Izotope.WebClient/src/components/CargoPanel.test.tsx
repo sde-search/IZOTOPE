@@ -126,7 +126,7 @@ describe('CargoPanel jettison into public container', () => {
     });
     expect(jettison).not.toHaveBeenCalled();
     const confirm = section.querySelector('.cargo-jettison-confirm')!;
-    expect(confirm.textContent).toContain('Сбросить 49990 T2_Slag');
+    expect(confirm.textContent).toContain('Сбросить 49.9K T2_Slag');
     expect(confirm.textContent).toContain('«Контейнер»');
     expect(confirm.textContent).toContain('радиусе 5000');
 

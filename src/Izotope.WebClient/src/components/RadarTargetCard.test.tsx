@@ -364,7 +364,7 @@ describe('RadarTargetCard public container', () => {
     const block = container!.querySelector('.target-container-block')!;
     expect(block.textContent).toContain('ПУБЛИЧНЫЙ КОНТЕЙНЕР');
     expect(block.textContent).toContain('В ЗОНЕ · 5000');
-    expect(block.textContent).toContain('49990 / 50000');
+    expect(block.textContent).toContain('49.9K / 50K');
     expect(block.textContent).toContain('T2_Slag');
     const take = Array.from(block.querySelectorAll<HTMLButtonElement>('button'))
       .find((button) => button.textContent === 'ЗАБРАТЬ')!;
