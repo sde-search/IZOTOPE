@@ -50,7 +50,9 @@ describe('PolarRadarCanvas toolbar', () => {
     expect(labels).not.toContain('СКАНЕР');
     expect(labels).not.toContain('ОСМОТР');
     expect(labels).toContain('К КОРАБЛЮ');
+    expect(labels).toContain('БЛИЖНИЙ');
     expect(labels).toContain('ПОКАЗАТЬ ОТКРЫТЫЕ');
+    expect(container!.querySelector('.radar-scale-bar')).not.toBeNull();
     const viewport = container!.querySelector('.radar-viewport');
     expect(viewport?.className).not.toContain('mode-');
   });

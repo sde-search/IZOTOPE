@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { PolarScanner, PolarSnapshot } from '../api/types';
 import { useAppStore } from '../store';
 import { computeSceneViewRange, sceneSnapshotDistances } from './radarMath';
+import { computeTacticalZoom } from './panMath';
 import {
   MAX_CONTACT_MARKER_SCALE,
   contactMarkerScale,
@@ -108,6 +109,33 @@ describe('СИСТЕМА ↔ ГАЛАКТИКА marker scale cycle', () => {
     // Даже при максимальном зуме (если он когда-то остался) масштаб маркеров ограничен.
     expect(contactMarkerScale(64)).toBe(MAX_CONTACT_MARKER_SCALE);
     expect(22 * contactMarkerScale(64)).toBeLessThanOrEqual(22 * MAX_CONTACT_MARKER_SCALE);
+  });
+
+  it('БЛИЖНИЙ → ГАЛАКТИКА → СИСТЕМА resets camera and keeps container 1 unit separable at ~50 px/unit', () => {
+    useAppStore.setState({
+      selectedEntityId: null, mapScope: 'system', scannerBand: 'system',
+      mapZoom: 1, mapPan: { x: 0, y: 0 },
+    });
+    const width = 682;
+    const height = 386;
+    const viewRange = 4000;
+    const tactical = computeTacticalZoom(width, height, viewRange, 50);
+    useAppStore.getState().setMapZoom(tactical);
+    const scale = (Math.min(width, height) * 0.44 / viewRange) * useAppStore.getState().mapZoom;
+    expect(scale).toBeCloseTo(50, 6);
+    expect(1 * scale).toBeGreaterThanOrEqual(45);
+
+    useAppStore.getState().setMapScope('galaxy');
+    expect(useAppStore.getState().mapScope).toBe('galaxy');
+    expect(useAppStore.getState().mapZoom).toBe(1);
+    expect(useAppStore.getState().mapPan).toEqual({ x: 0, y: 0 });
+
+    useAppStore.getState().setMapScope('system');
+    expect(useAppStore.getState().mapScope).toBe('system');
+    expect(useAppStore.getState().mapZoom).toBe(1);
+    expect(useAppStore.getState().mapPan).toEqual({ x: 0, y: 0 });
+    expect(contactMarkerScale(useAppStore.getState().mapZoom)).toBe(1);
+    expect(contactMarkerScale(2048)).toBeLessThanOrEqual(MAX_CONTACT_MARKER_SCALE);
   });
 
   it('resets zoom/pan on СИСТЕМНЫЙ ↔ МЕЖЗВЁЗДНЫЙ even for repeated switch', () => {

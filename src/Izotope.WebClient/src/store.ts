@@ -168,6 +168,10 @@ export interface AppState {
   objects: OwnedObject[];
   selectedEntityId: string | null;
   radar: PolarSnapshot | null;
+  /** UTC-момент серверного снимка радара (мс) для 60 FPS интерполяции; null до первого снимка. */
+  snapshotServerUtcMs: number | null;
+  /** Локальный момент получения снимка (мс) для перепривязки интерполяции. */
+  snapshotReceivedAtMs: number | null;
   fuel: FuelState | null;
   cargo: CargoState | null;
   disintegration: DisintegrationStatus | null;
@@ -392,6 +396,8 @@ export const useAppStore = create<AppState>()((set, get) => {
     objects: [],
     selectedEntityId: null,
     radar: null,
+    snapshotServerUtcMs: null,
+    snapshotReceivedAtMs: null,
     fuel: null,
     cargo: null,
     disintegration: null,
@@ -470,7 +476,8 @@ export const useAppStore = create<AppState>()((set, get) => {
         requiresKey: true,
         sessionError: 'Введите API-ключ игрока.',
         connectionStatus: 'offline',
-        radar: null, fuel: null, cargo: null, disintegration: null, antenna: null, objects: [], events: [], liveLines: [],
+        radar: null, snapshotServerUtcMs: null, snapshotReceivedAtMs: null,
+        fuel: null, cargo: null, disintegration: null, antenna: null, objects: [], events: [], liveLines: [],
         scanSession: null, discoveries: [], discoveriesLoading: false, discoveriesError: null,
       });
     },
@@ -546,7 +553,12 @@ export const useAppStore = create<AppState>()((set, get) => {
       try {
         const radar = await api.radar(id, get().mapScope);
         if (get().selectedEntityId !== id || seq !== radarRequestSeq) return;
-        set({ radar });
+        const serverMs = Date.parse(radar.serverUtc);
+        set({
+          radar,
+          snapshotServerUtcMs: Number.isFinite(serverMs) ? serverMs : Date.now() + get().timeOffsetMs,
+          snapshotReceivedAtMs: Date.now(),
+        });
         const currentSession = get().scanSession;
         let session = currentSession && currentSession.entityId === id ? { ...currentSession } : null;
         const active = radar.activeScan;
@@ -732,7 +744,8 @@ export const useAppStore = create<AppState>()((set, get) => {
       discoveriesRequestSeq += 1;
       set({
         selectedEntityId: id,
-        radar: null, fuel: null, cargo: null, disintegration: null, antenna: null, entityDetails: null,
+        radar: null, snapshotServerUtcMs: null, snapshotReceivedAtMs: null,
+        fuel: null, cargo: null, disintegration: null, antenna: null, entityDetails: null,
         highlightGlyph: null,
         activeTarget: null,
         scanSession: null,
@@ -1315,6 +1328,7 @@ export const useAppStore = create<AppState>()((set, get) => {
           if (forSelected) {
             const wasInTransit = get().radar?.observer.inTransit ?? false;
             const nowInTransit = Boolean(payload.inTransit);
+            set({ snapshotReceivedAtMs: Date.now() });
             void get().refreshRadar();
             // 1 Гц обновления координат идут молча; в ЭФИР пишем только прибытие/остановку.
             if (wasInTransit && !nowInTransit) {

@@ -65,10 +65,13 @@ export function PolarRadarCanvas({
   const scannerBand = useAppStore((s) => s.scannerBand);
   const mapScope = useAppStore((s) => s.mapScope);
   const setMapScope = useAppStore((s) => s.setMapScope);
+  const snapshotServerUtcMs = useAppStore((s) => s.snapshotServerUtcMs);
   const viewportRef = useRef({
     cx: 0, cy: 0, scale: 1, pixelsPerUnit: 1, width: 0, height: 0, viewRange: 4000, zoom: 1,
+    shiftScreenX: 0, shiftScreenY: 0,
   });
   const snapshotRef = useRef<PolarSnapshot | null>(snapshot);
+  const snapshotServerUtcRef = useRef<number | null>(snapshotServerUtcMs);
   const highlightRef = useRef<string | null | undefined>(highlightGlyph);
   const zoomRef = useRef(mapZoom);
   const maxZoomRef = useRef(MAX_ZOOM);
@@ -125,6 +128,7 @@ export function PolarRadarCanvas({
   const effectiveWidth = Math.max(minSectorDeg, Math.min(360, sectorWidthDeg));
 
   snapshotRef.current = snapshot;
+  snapshotServerUtcRef.current = snapshotServerUtcMs;
   highlightRef.current = highlightGlyph;
   targetRef.current = activeTarget;
   serverNowRef.current = serverNow;
@@ -181,10 +185,14 @@ export function PolarRadarCanvas({
       showAimBeam: scannerWindowOpen,
       scannerBand,
       scope: mapScope,
+      snapshotServerUtcMs: snapshotServerUtcRef.current,
     });
+    const shiftScreenX = result.motionShift.dx * result.scale;
+    const shiftScreenY = result.motionShift.dy * result.scale;
     viewportRef.current = {
       cx: result.cx, cy: result.cy, scale: result.scale, pixelsPerUnit: result.pixelsPerUnit,
       width, height, viewRange: result.viewRange, zoom: result.zoom,
+      shiftScreenX, shiftScreenY,
     };
     const maxZoom = computeMaxZoomForScope(width, height, result.viewRange);
     maxZoomRef.current = maxZoom;
@@ -217,6 +225,10 @@ export function PolarRadarCanvas({
         for (const contact of snap.contacts) {
           if (contact.entityId && contact.entityId === snap.observer.entityId) continue;
           const pos = worldToScreen(result.cx, result.cy, result.scale, contact.bearingDeg, contact.distance);
+          if (!(contact.entityId && contact.entityId === snap.observer.entityId)) {
+            pos.x -= shiftScreenX;
+            pos.y -= shiftScreenY;
+          }
           if (pos.x < -40 || pos.y < -40 || pos.x > width + 40 || pos.y > height + 40) continue;
           const key = contact.entityId || contact.glyph || `c-${count}`;
           seen.add(key);
@@ -255,6 +267,8 @@ export function PolarRadarCanvas({
       }
       if (active) {
         const pos = worldToScreen(result.cx, result.cy, result.scale, active.bearingDeg, active.distance);
+        pos.x -= shiftScreenX;
+        pos.y -= shiftScreenY;
         label.style.display = 'block';
         label.style.left = `${Math.round(pos.x + 14)}px`;
         label.style.top = `${Math.round(pos.y - 24)}px`;

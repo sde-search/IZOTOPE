@@ -9,6 +9,7 @@ import {
   sceneSnapshotDistances,
 } from '../radarMath';
 import { sceneCenter } from '../panMath';
+import { computeObserverSubUnitShift } from '../motionInterpolation';
 import { drawStarField } from './starField';
 import { drawWaves } from './waveRenderer';
 import { drawContacts, drawContactVectors, drawEchoes, drawFlightVector, drawShip } from './worldObjects';
@@ -34,6 +35,7 @@ export interface SceneRenderInput {
   showAimBeam?: boolean;
   scannerBand?: 'system' | 'interstellar';
   scope?: 'system' | 'galaxy';
+  snapshotServerUtcMs?: number | null;
 }
 
 /** Один кадр глубокого космоса; возвращает масштаб для hit-test/оверлеев. */
@@ -44,6 +46,7 @@ export function renderDeepSpaceScene(input: SceneRenderInput): {
   cx: number;
   cy: number;
   zoom: number;
+  motionShift: { dx: number; dy: number; totalSubUnits: number };
 } {
   const { g, width, height, snapshot, scanner } = input;
   const baseCx = width / 2;
@@ -53,7 +56,10 @@ export function renderDeepSpaceScene(input: SceneRenderInput): {
   drawStarField(g, input.starLayers, width, height, baseCx, baseCy, input.zoom, input.pointer, snapshot?.observer.currentGlyph ?? '', input.panX ?? 0, input.panY ?? 0);
   if (!snapshot) {
     g.circle(cx, cy, 2.8).fill({ color: 0xd89a3c, alpha: 0.95 });
-    return { scale: 1, pixelsPerUnit: 1, viewRange: 4000, cx, cy, zoom: input.zoom };
+    return {
+      scale: 1, pixelsPerUnit: 1, viewRange: 4000, cx, cy, zoom: input.zoom,
+      motionShift: { dx: 0, dy: 0, totalSubUnits: 0 },
+    };
   }
 
   const distances = sceneSnapshotDistances(snapshot, input.now);
@@ -67,6 +73,13 @@ export function renderDeepSpaceScene(input: SceneRenderInput): {
     hasInterstellarWave: distances.hasInterstellarWave,
   });
   const scale = (Math.min(width, height) * 0.44 / viewRange) * input.zoom;
+  const serverSnapshotMs = input.snapshotServerUtcMs
+    ?? (snapshot.serverUtc ? Date.parse(snapshot.serverUtc) : Number.NaN);
+  const motionShift = computeObserverSubUnitShift(
+    snapshot.observer,
+    Number.isFinite(serverSnapshotMs) ? serverSnapshotMs : input.now,
+    input.now,
+  );
   const interstellar = input.scannerBand === 'interstellar';
   const ringColor = interstellar ? COLOR_INTERSTELLAR : 0xd89a3c;
 
@@ -77,7 +90,7 @@ export function renderDeepSpaceScene(input: SceneRenderInput): {
     input.target?.kind === 'echo' ? input.target.echoId ?? null : null,
     input.highlightGlyph,
     ringColor,
-    { width, height },
+    { width, height, shiftX: motionShift.dx, shiftY: motionShift.dy },
   );
   drawContacts(
     g, snapshot.contacts, cx, cy, scale,
@@ -85,7 +98,12 @@ export function renderDeepSpaceScene(input: SceneRenderInput): {
     input.highlightGlyph,
     input.zoom,
     ringColor,
-    { width, height, observerId: snapshot.observer.entityId },
+    {
+      width, height,
+      shiftX: motionShift.dx,
+      shiftY: motionShift.dy,
+      observerId: snapshot.observer.entityId,
+    },
   );
   drawFlightVector(g, snapshot, cx, cy, scale, width, height);
   drawContactVectors(g, snapshot, cx, cy, scale, width, height);
@@ -94,5 +112,8 @@ export function renderDeepSpaceScene(input: SceneRenderInput): {
   }
   drawCourseDrag(g, input.drag, cx, cy, scale, snapshot.observer);
   drawShip(g, snapshot.observer, cx, cy);
-  return { scale, pixelsPerUnit: scale, viewRange, cx, cy, zoom: input.zoom };
+  return {
+    scale, pixelsPerUnit: scale, viewRange, cx, cy, zoom: input.zoom,
+    motionShift,
+  };
 }

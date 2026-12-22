@@ -16,7 +16,9 @@ interface Options {
   wrapperRef: MutableRefObject<HTMLDivElement | null>;
   snapshotRef: MutableRefObject<PolarSnapshot | null>;
   viewportRef: MutableRefObject<{
-    cx: number; cy: number; scale: number; width: number; height: number; viewRange: number; zoom?: number;
+    cx: number; cy: number; scale: number; width: number; height: number;
+    viewRange: number; zoom?: number; pixelsPerUnit?: number;
+    shiftScreenX?: number; shiftScreenY?: number;
   }>;
   pointerRef: MutableRefObject<{ nx: number; ny: number }>;
   aimRef: MutableRefObject<number>;
@@ -50,11 +52,16 @@ export function useRadarInteraction(options: Options) {
   const hitTest = (x: number, y: number): RadarTarget | null => {
     const snap = snapshotRef.current;
     if (!snap) return null;
-    const { cx, cy, scale, zoom: viewportZoom } = viewportRef.current;
+    const {
+      cx, cy, scale, zoom: viewportZoom,
+      shiftScreenX = 0, shiftScreenY = 0,
+    } = viewportRef.current;
     const markerZoom = viewportZoom ?? 1;
     const candidates: Array<{ target: RadarTarget; dist: number; isContact: boolean }> = [];
     for (const echo of snap.echoes) {
       const pos = worldToScreen(cx, cy, scale, echo.bearingDeg, echo.distance);
+      pos.x -= shiftScreenX;
+      pos.y -= shiftScreenY;
       const d = Math.hypot(pos.x - x, pos.y - y);
       if (d <= 16) {
         candidates.push({
@@ -71,6 +78,10 @@ export function useRadarInteraction(options: Options) {
     }
     for (const contact of snap.contacts) {
       const pos = worldToScreen(cx, cy, scale, contact.bearingDeg, contact.distance);
+      if (!(contact.entityId && contact.entityId === snap.observer.entityId)) {
+        pos.x -= shiftScreenX;
+        pos.y -= shiftScreenY;
+      }
       const d = Math.hypot(pos.x - x, pos.y - y);
       const radius = Math.max(14, contactMarkerHitRadius(contact, markerZoom));
       if (d <= radius) {
