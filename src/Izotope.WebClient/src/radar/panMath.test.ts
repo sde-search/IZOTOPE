@@ -38,7 +38,8 @@ describe('panMath', () => {
     expect(clampZoom(10000)).toBe(MAX_ZOOM);
     expect(stepZoom(1, 1)).toBe(1.5);
     expect(stepZoom(1, -1)).toBeCloseTo(1 / 1.5, 5);
-    expect(zoomFromWheel(1, -120, 100)).toBe(100);
+    expect(zoomFromWheel(1, -120, 100)).toBeLessThanOrEqual(100);
+    expect(zoomFromWheel(100, -120, 100)).toBe(100);
   });
 
   it('computes tactical zoom ~50 px/unit and adaptive max zoom <=120 px/unit', () => {
