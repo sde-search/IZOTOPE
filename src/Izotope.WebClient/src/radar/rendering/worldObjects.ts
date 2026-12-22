@@ -17,11 +17,17 @@ export function drawEchoes(
   selectedEchoId: number | null,
   highlightGlyph: string | null,
   ringColor = COLOR_AMBER,
+  view?: { width: number; height: number; shiftX?: number; shiftY?: number },
 ): void {
   for (const echo of echoes) {
     const alpha = echoAlpha(echo, now);
     if (alpha <= 0.01) continue;
     const pos = worldToScreen(cx, cy, scale, echo.bearingDeg, echo.distance);
+    if (view) {
+      pos.x -= (view.shiftX ?? 0) * scale;
+      pos.y -= (view.shiftY ?? 0) * scale;
+      if (pos.x < -140 || pos.y < -140 || pos.x > view.width + 140 || pos.y > view.height + 140) continue;
+    }
     const selected = selectedEchoId != null && selectedEchoId === echo.echoId;
     const highlighted = highlightGlyph === echo.glyph;
     const detectedMs = Date.parse(echo.detectedAtUtc);
@@ -62,9 +68,20 @@ export function drawContacts(
   highlightGlyph: string | null,
   zoom = 1,
   ringColor = COLOR_AMBER,
+  view?: {
+    width: number; height: number; shiftX?: number; shiftY?: number; observerId?: string;
+  },
 ): void {
   for (const contact of contacts) {
     const pos = worldToScreen(cx, cy, scale, contact.bearingDeg, contact.distance);
+    if (view) {
+      const self = Boolean(contact.entityId && contact.entityId === view.observerId);
+      if (!self) {
+        pos.x -= (view.shiftX ?? 0) * scale;
+        pos.y -= (view.shiftY ?? 0) * scale;
+      }
+      if (pos.x < -140 || pos.y < -140 || pos.x > view.width + 140 || pos.y > view.height + 140) continue;
+    }
     const selected = selectedGlyph != null && selectedGlyph === contact.glyph;
     const highlighted = highlightGlyph != null && highlightGlyph === contact.glyph;
     drawContactMarker(g, contact, pos.x, pos.y, zoom);

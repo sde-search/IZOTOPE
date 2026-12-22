@@ -12,7 +12,7 @@ import { sceneCenter } from '../panMath';
 import { drawStarField } from './starField';
 import { drawWaves } from './waveRenderer';
 import { drawContacts, drawContactVectors, drawEchoes, drawFlightVector, drawShip } from './worldObjects';
-import { drawAimBeam, drawCourseDrag } from './overlays';
+import { drawAimBeam, drawCourseDrag, drawTacticalRings } from './overlays';
 
 export interface SceneRenderInput {
   g: Graphics;
@@ -39,6 +39,7 @@ export interface SceneRenderInput {
 /** Один кадр глубокого космоса; возвращает масштаб для hit-test/оверлеев. */
 export function renderDeepSpaceScene(input: SceneRenderInput): {
   scale: number;
+  pixelsPerUnit: number;
   viewRange: number;
   cx: number;
   cy: number;
@@ -52,7 +53,7 @@ export function renderDeepSpaceScene(input: SceneRenderInput): {
   drawStarField(g, input.starLayers, width, height, baseCx, baseCy, input.zoom, input.pointer, snapshot?.observer.currentGlyph ?? '', input.panX ?? 0, input.panY ?? 0);
   if (!snapshot) {
     g.circle(cx, cy, 2.8).fill({ color: 0xd89a3c, alpha: 0.95 });
-    return { scale: 1, viewRange: 4000, cx, cy, zoom: input.zoom };
+    return { scale: 1, pixelsPerUnit: 1, viewRange: 4000, cx, cy, zoom: input.zoom };
   }
 
   const distances = sceneSnapshotDistances(snapshot, input.now);
@@ -70,11 +71,13 @@ export function renderDeepSpaceScene(input: SceneRenderInput): {
   const ringColor = interstellar ? COLOR_INTERSTELLAR : 0xd89a3c;
 
   drawWaves(g, snapshot.waves, cx, cy, scale, width, height, input.now);
+  drawTacticalRings(g, cx, cy, scale, width, height);
   drawEchoes(
     g, snapshot.echoes, cx, cy, scale, input.now,
     input.target?.kind === 'echo' ? input.target.echoId ?? null : null,
     input.highlightGlyph,
     ringColor,
+    { width, height },
   );
   drawContacts(
     g, snapshot.contacts, cx, cy, scale,
@@ -82,13 +85,14 @@ export function renderDeepSpaceScene(input: SceneRenderInput): {
     input.highlightGlyph,
     input.zoom,
     ringColor,
+    { width, height, observerId: snapshot.observer.entityId },
   );
   drawFlightVector(g, snapshot, cx, cy, scale, width, height);
   drawContactVectors(g, snapshot, cx, cy, scale, width, height);
   if (input.showAimBeam) {
-    drawAimBeam(g, cx, cy, scale, input.widthDeg, input.aimDeg, scanner, beamRange, interstellar);
+    drawAimBeam(g, cx, cy, scale, input.widthDeg, input.aimDeg, scanner, beamRange, interstellar, { width, height });
   }
   drawCourseDrag(g, input.drag, cx, cy, scale, snapshot.observer);
   drawShip(g, snapshot.observer, cx, cy);
-  return { scale, viewRange, cx, cy, zoom: input.zoom };
+  return { scale, pixelsPerUnit: scale, viewRange, cx, cy, zoom: input.zoom };
 }

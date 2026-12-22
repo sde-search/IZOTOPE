@@ -13,7 +13,10 @@ import {
   worldToScreen,
 } from '../radar/radarMath';
 import { FIXATION_MS } from '../radar/rendering/worldObjects';
-import { ZERO_PAN, type PanOffset } from '../radar/panMath';
+import {
+  MAX_ZOOM, ZERO_PAN, computeMaxZoomForScope, computeTacticalZoom, type PanOffset,
+} from '../radar/panMath';
+import { computeScaleBar } from '../radar/scaleBar';
 import { signatureKindLabel } from '../radar/echoAlertMath';
 import { observerSpeedView } from '../radar/shipStatusMath';
 import { renderDeepSpaceScene } from '../radar/rendering/sceneRenderer';
@@ -62,10 +65,13 @@ export function PolarRadarCanvas({
   const scannerBand = useAppStore((s) => s.scannerBand);
   const mapScope = useAppStore((s) => s.mapScope);
   const setMapScope = useAppStore((s) => s.setMapScope);
-  const viewportRef = useRef({ cx: 0, cy: 0, scale: 1, width: 0, height: 0, viewRange: 4000, zoom: 1 });
+  const viewportRef = useRef({
+    cx: 0, cy: 0, scale: 1, pixelsPerUnit: 1, width: 0, height: 0, viewRange: 4000, zoom: 1,
+  });
   const snapshotRef = useRef<PolarSnapshot | null>(snapshot);
   const highlightRef = useRef<string | null | undefined>(highlightGlyph);
   const zoomRef = useRef(mapZoom);
+  const maxZoomRef = useRef(MAX_ZOOM);
   const dragRef = useRef<RadarDragState | null>(null);
   const targetRef = useRef<RadarTarget | null>(null);
   const serverNowRef = useRef(serverNow);
@@ -77,6 +83,11 @@ export function PolarRadarCanvas({
   const starsRef = useRef<ReturnType<typeof createStarLayers> | null>(null);
   const fixationLabelRef = useRef<HTMLDivElement | null>(null);
   const vectorLabelRef = useRef<HTMLDivElement | null>(null);
+  const scaleBarRef = useRef<HTMLDivElement | null>(null);
+  const scaleBarLineRef = useRef<HTMLSpanElement | null>(null);
+  const scaleBarLabelRef = useRef<HTMLSpanElement | null>(null);
+  const closeLabelsRef = useRef<HTMLDivElement | null>(null);
+  const closeLabelElsRef = useRef<Map<string, HTMLDivElement>>(new Map());
   const prevWidthRef = useRef<number | null>(null);
   const prevBandRef = useRef<'system' | 'interstellar' | null>(null);
   if (!starsRef.current) starsRef.current = createStarLayers();
@@ -87,9 +98,16 @@ export function PolarRadarCanvas({
   panRef.current = mapPan;
   const [drag, setDrag] = useState<RadarDragState | null>(null);
   const [hover, setHover] = useState<RadarHoverState | null>(null);
+  const updatePan = (next: PanOffset) => {
+    panRef.current = next;
+    setMapPan(next);
+  };
   const { wrapperRef, canvasRef, graphicsRef } = useRadarScene({
     drawRef,
     zoomRef,
+    maxZoomRef,
+    panRef,
+    onPan: updatePan,
     onZoomChange: (zoom) => {
       zoomRef.current = zoom;
       setMapZoom(zoom);
@@ -165,9 +183,62 @@ export function PolarRadarCanvas({
       scope: mapScope,
     });
     viewportRef.current = {
-      cx: result.cx, cy: result.cy, scale: result.scale, width, height,
-      viewRange: result.viewRange, zoom: result.zoom,
+      cx: result.cx, cy: result.cy, scale: result.scale, pixelsPerUnit: result.pixelsPerUnit,
+      width, height, viewRange: result.viewRange, zoom: result.zoom,
     };
+    const maxZoom = computeMaxZoomForScope(width, height, result.viewRange);
+    maxZoomRef.current = maxZoom;
+    if (zoomRef.current > maxZoom + 1e-6) {
+      zoomRef.current = maxZoom;
+      setMapZoom(maxZoom);
+    }
+    const scaleBar = computeScaleBar(result.pixelsPerUnit);
+    if (scaleBarLineRef.current) scaleBarLineRef.current.style.width = `${Math.round(scaleBar.pixelWidth)}px`;
+    if (scaleBarLabelRef.current) scaleBarLabelRef.current.textContent = scaleBar.label;
+    if (scaleBarRef.current) scaleBarRef.current.style.display = 'flex';
+    const closeLayer = closeLabelsRef.current;
+    const closeMap = closeLabelElsRef.current;
+    if (closeLayer) {
+      const snap = snapshotRef.current;
+      if (result.pixelsPerUnit < 15 || !snap) {
+        for (const el of closeMap.values()) el.style.display = 'none';
+      } else {
+        const seen = new Set<string>();
+        const labelKind = (kind: string) => {
+          const k = (kind || '').toLowerCase();
+          if (k.includes('module') || k.includes('container')) return 'Контейнер';
+          if (k.includes('base') || k.includes('station')) return 'База';
+          if (k.includes('ship')) return 'Корабль';
+          if (k.includes('star')) return 'Звезда';
+          if (k.includes('planet') || k.includes('gas')) return 'Планета';
+          return kind || 'Объект';
+        };
+        let count = 0;
+        for (const contact of snap.contacts) {
+          if (contact.entityId && contact.entityId === snap.observer.entityId) continue;
+          const pos = worldToScreen(result.cx, result.cy, result.scale, contact.bearingDeg, contact.distance);
+          if (pos.x < -40 || pos.y < -40 || pos.x > width + 40 || pos.y > height + 40) continue;
+          const key = contact.entityId || contact.glyph || `c-${count}`;
+          seen.add(key);
+          let el = closeMap.get(key);
+          if (!el) {
+            el = document.createElement('div');
+            el.className = 'radar-close-label';
+            closeLayer.appendChild(el);
+            closeMap.set(key, el);
+          }
+          const label = contact.name?.trim() || labelKind(contact.kind);
+          if (el.textContent !== label) el.textContent = label;
+          el.style.transform = `translate(${Math.round(pos.x + 10)}px, ${Math.round(pos.y - 8)}px)`;
+          el.style.display = 'block';
+          count += 1;
+          if (count >= 24) break;
+        }
+        for (const [key, el] of closeMap) {
+          if (!seen.has(key)) el.style.display = 'none';
+        }
+      }
+    }
     const label = fixationLabelRef.current;
     if (label) {
       const now = serverNowRef.current();
@@ -216,10 +287,6 @@ export function PolarRadarCanvas({
     }
   };
 
-  const updatePan = (next: PanOffset) => {
-    panRef.current = next;
-    setMapPan(next);
-  };
   const { onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onPointerLeave, panning } = useRadarInteraction({
     wrapperRef, snapshotRef, viewportRef, pointerRef, aimRef, dragRef, panRef, onPan: updatePan,
     scannerOpen: scannerWindowOpen, busy, setTarget: setActiveTarget, setDrag, setHover, hoverRef, onHeading,
@@ -259,6 +326,35 @@ export function PolarRadarCanvas({
   const observer = snapshot?.observer;
   const speedView = observerSpeedView(observer);
 
+  const applyTacticalZoom = () => {
+    const wrapper = wrapperRef.current;
+    const width = Math.max(1, wrapper?.clientWidth ?? 682);
+    const height = Math.max(1, wrapper?.clientHeight ?? 386);
+    const scan = snapshotRef.current?.scanner ?? scannerRef.current;
+    const distances = sceneSnapshotDistances(snapshotRef.current, serverNowRef.current());
+    const viewRange = computeSceneViewRange({
+      scanner: scan,
+      scope: 'system',
+      scannerBand: 'system',
+      widthDeg: widthRef.current,
+      maxDistance: distances.maxDistance,
+      maxWaveRadius: distances.maxWaveRadius,
+      hasInterstellarWave: distances.hasInterstellarWave,
+    });
+    const zoom = computeTacticalZoom(width, height, viewRange, 50);
+    const store = useAppStore.getState();
+    store.setScannerBand('system');
+    store.setMapScope('system');
+    store.setMapPan(ZERO_PAN);
+    store.setMapZoom(zoom);
+    zoomRef.current = zoom;
+    panRef.current = ZERO_PAN;
+  };
+
+  useEffect(() => () => {
+    closeLabelElsRef.current.clear();
+  }, []);
+
   return (
     <div className="radar-shell deep-space">
       <div className="radar-toolbar">
@@ -267,6 +363,11 @@ export function PolarRadarCanvas({
           title="Вернуть камеру к кораблю (panX=0, panY=0)"
           onClick={() => updatePan(ZERO_PAN)}
         >К КОРАБЛЮ</button>
+        <button
+          className="chip"
+          title="Тактический ближний зум: ~50 px на 1 ед. (видно контейнер в 1 ед. от корабля)"
+          onClick={applyTacticalZoom}
+        >БЛИЖНИЙ</button>
         <button
           className="chip"
           title="Сбросить зум (×1) и смещение камеры — показать все открытые объекты и волны"
@@ -304,6 +405,11 @@ export function PolarRadarCanvas({
         onContextMenu={(event) => event.preventDefault()}
       >
         <canvas ref={canvasRef} className="radar-canvas" />
+        <div className="radar-close-labels" ref={closeLabelsRef} aria-hidden="true" />
+        <div className="radar-scale-bar" ref={scaleBarRef} aria-hidden="true">
+          <span className="radar-scale-bar-line" ref={scaleBarLineRef} />
+          <span className="radar-scale-bar-label mono" ref={scaleBarLabelRef} />
+        </div>
         {!snapshot && <div className="radar-empty">ТИШИНА · НЕТ ДАННЫХ</div>}
         <RadarObserverHud observer={observer ?? null} />
         {drag?.mode === 'course' && snapshot && (

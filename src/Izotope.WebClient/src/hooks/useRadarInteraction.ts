@@ -52,12 +52,13 @@ export function useRadarInteraction(options: Options) {
     if (!snap) return null;
     const { cx, cy, scale, zoom: viewportZoom } = viewportRef.current;
     const markerZoom = viewportZoom ?? 1;
-    let best: { target: RadarTarget; dist: number } | null = null;
+    const candidates: Array<{ target: RadarTarget; dist: number; isContact: boolean }> = [];
     for (const echo of snap.echoes) {
       const pos = worldToScreen(cx, cy, scale, echo.bearingDeg, echo.distance);
       const d = Math.hypot(pos.x - x, pos.y - y);
-      if (d <= 16 && (!best || d < best.dist)) {
-        best = {
+      if (d <= 16) {
+        candidates.push({
+          isContact: false,
           dist: d,
           target: {
             kind: 'echo', echoId: echo.echoId, entityId: echo.entityId, glyph: echo.glyph,
@@ -65,15 +66,16 @@ export function useRadarInteraction(options: Options) {
             signalStrength: echo.signalStrength, source: echo.charted ? 'charted' : 'echo',
             headingDeg: echo.headingDeg ?? null,
           },
-        };
+        });
       }
     }
     for (const contact of snap.contacts) {
       const pos = worldToScreen(cx, cy, scale, contact.bearingDeg, contact.distance);
       const d = Math.hypot(pos.x - x, pos.y - y);
       const radius = Math.max(14, contactMarkerHitRadius(contact, markerZoom));
-      if (d <= radius && (!best || d < best.dist)) {
-        best = {
+      if (d <= radius) {
+        candidates.push({
+          isContact: true,
           dist: d,
           target: {
             kind: 'contact', entityId: contact.entityId, glyph: contact.glyph,
@@ -89,10 +91,17 @@ export function useRadarInteraction(options: Options) {
             targetGlyph: contact.targetGlyph ?? null,
             speed: contact.speed ?? null,
           },
-        };
+        });
       }
     }
-    return best?.target ?? null;
+    if (candidates.length === 0) return null;
+    // Строго ближайший к курсору; при равной дистанции — контакт (контейнер/модуль) важнее эха.
+    candidates.sort((a, b) => {
+      if (a.dist !== b.dist) return a.dist - b.dist;
+      if (a.isContact !== b.isContact) return a.isContact ? -1 : 1;
+      return 0;
+    });
+    return candidates[0].target;
   };
 
   const updatePointer = (point: { x: number; y: number }) => {

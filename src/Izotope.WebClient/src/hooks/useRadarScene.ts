@@ -1,21 +1,28 @@
 import { useEffect, useRef } from 'react';
 import type { MutableRefObject } from 'react';
 import { Application, Container, Graphics } from 'pixi.js';
-import { zoomFromWheel } from '../radar/panMath';
+import { MAX_ZOOM, zoomFromWheel, type PanOffset } from '../radar/panMath';
 
 interface Options {
   drawRef: MutableRefObject<() => void>;
   zoomRef: MutableRefObject<number>;
+  maxZoomRef?: MutableRefObject<number>;
+  panRef?: MutableRefObject<PanOffset>;
+  onPan?: (pan: PanOffset) => void;
   onZoomChange: (zoom: number) => void;
 }
 
 /** PixiJS-сцена глубокого космоса: init, resize, ticker и зум колесом. */
-export function useRadarScene({ drawRef, zoomRef, onZoomChange }: Options) {
+export function useRadarScene({
+  drawRef, zoomRef, maxZoomRef, panRef, onPan, onZoomChange,
+}: Options) {
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const graphicsRef = useRef<Graphics | null>(null);
   const onZoomRef = useRef(onZoomChange);
   onZoomRef.current = onZoomChange;
+  const onPanRef = useRef(onPan);
+  onPanRef.current = onPan;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -78,13 +85,32 @@ export function useRadarScene({ drawRef, zoomRef, onZoomChange }: Options) {
         return;
       }
       event.preventDefault();
-      const next = zoomFromWheel(zoomRef.current, event.deltaY);
+      const current = zoomRef.current;
+      const maxZoom = maxZoomRef?.current ?? MAX_ZOOM;
+      const next = zoomFromWheel(current, event.deltaY, maxZoom);
+      if (next === current) return;
+      // Зум колесом к позиции курсора: мировая точка под курсором остаётся на месте.
+      if (panRef && onPanRef.current && current > 0) {
+        const rect = wrapper.getBoundingClientRect();
+        const mx = event.clientX - rect.left;
+        const my = event.clientY - rect.top;
+        const baseCx = Math.max(0, rect.width) / 2;
+        const baseCy = Math.max(0, rect.height) / 2;
+        const factor = next / current;
+        const pan = panRef.current;
+        const nextPan = {
+          x: pan.x * factor + (mx - baseCx) * (1 - factor),
+          y: pan.y * factor + (my - baseCy) * (1 - factor),
+        };
+        panRef.current = nextPan;
+        onPanRef.current(nextPan);
+      }
       zoomRef.current = next;
       onZoomRef.current(next);
     };
     wrapper.addEventListener('wheel', onWheel, { passive: false });
     return () => wrapper.removeEventListener('wheel', onWheel);
-  }, [zoomRef]);
+  }, [zoomRef, maxZoomRef, panRef]);
 
   return { wrapperRef, canvasRef, graphicsRef };
 }

@@ -1,6 +1,7 @@
 import type { Graphics } from 'pixi.js';
 import type { PolarObserver, PolarScanner } from '../../api/types';
 import type { RadarDragState } from '../radarTypes';
+import { computeTacticalRings } from '../scaleBar';
 import {
   COLOR_INTERSTELLAR,
   COLOR_INTERSTELLAR_ACCENT,
@@ -11,6 +12,7 @@ import {
 } from '../radarMath';
 
 const COLOR_AMBER = 0xd89a3c;
+const COLOR_SONAR = 0x4fa8a0;
 
 /** Тонкий силуэт луча при открытом окне сканера (без постоянной сетки). */
 export function drawAimBeam(
@@ -23,6 +25,7 @@ export function drawAimBeam(
   scanner: PolarScanner,
   computeRange: (base: number, width: number, power: number, cap: number) => number,
   interstellar = false,
+  bounds?: { width: number; height: number },
 ): void {
   const safeWidth = Math.max(1, Math.min(360, widthDeg));
   const rangeWorld = interstellar
@@ -37,7 +40,12 @@ export function drawAimBeam(
         scanner.scannerPowerPercent,
         scanner.maxBeamRange || 0,
       );
-  const r = Math.max(6, rangeWorld * scale);
+  const rRaw = Math.max(6, rangeWorld * scale);
+  const maxDim = bounds ? Math.max(bounds.width, bounds.height) : 0;
+  const fullLimit = maxDim * 2.5;
+  const sectorLimit = maxDim * 1.5;
+  if (safeWidth >= 359 && bounds && rRaw > fullLimit) return;
+  const r = bounds && safeWidth < 359 ? Math.min(rRaw, sectorLimit) : rRaw;
   const aim = normalizeDeg(aimDeg);
   const color = interstellar ? COLOR_INTERSTELLAR : COLOR_AMBER;
   const accent = interstellar ? COLOR_INTERSTELLAR_ACCENT : COLOR_AMBER;
@@ -86,4 +94,25 @@ export function drawCourseDrag(
   g.moveTo(cx, cy).lineTo(display.x, display.y).stroke({ width: 1.8, color: COLOR_AMBER, alpha: 0.9 });
   g.circle(display.x, display.y, 7).fill({ color: COLOR_AMBER, alpha: 0.22 });
   g.circle(display.x, display.y, 7).stroke({ width: 1.8, color: COLOR_AMBER, alpha: 0.95 });
+}
+
+
+/** Тонкие концентрические тактические кольца вокруг корабля на близком зуме (>= 2 px/ед.). */
+export function drawTacticalRings(
+  g: Graphics,
+  cx: number,
+  cy: number,
+  pixelsPerUnit: number,
+  width: number,
+  height: number,
+): void {
+  if (!(pixelsPerUnit >= 2) || width <= 0 || height <= 0) return;
+  const maxRadiusPx = Math.max(width, height) * 0.46;
+  const { radii } = computeTacticalRings(pixelsPerUnit, maxRadiusPx, 3);
+  if (radii.length === 0) return;
+  for (const units of radii) {
+    const r = units * pixelsPerUnit;
+    if (!Number.isFinite(r) || r < 8 || r > maxRadiusPx) continue;
+    g.circle(cx, cy, r).stroke({ width: 1, color: COLOR_SONAR, alpha: 0.1 });
+  }
 }

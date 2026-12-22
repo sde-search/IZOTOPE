@@ -23,7 +23,7 @@ export function drawWaves(
   height: number,
   now: number,
 ): void {
-  const maxScreen = Math.hypot(width, height) * 1.8;
+  const maxScreen = Math.max(width, height) * 2.5;
   for (const wave of waves) {
     const radiusWorld = computeWaveRadius(wave, now);
     if (radiusWorld <= 0) continue;

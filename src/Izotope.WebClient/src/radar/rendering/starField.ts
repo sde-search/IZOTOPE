@@ -4,6 +4,12 @@ import { glyphParallaxShift } from '../deepSpace';
 
 export const SPACE_BACKGROUND = 0x04060a;
 
+/** Параллакс фоновых звёзд ограничен: при тактическом зуме 500–4096 фон не разлетается. */
+export function starFieldParallaxFactor(layerParallax: number, zoom: number): number {
+  const z = Number.isFinite(zoom) ? Math.max(0, Math.min(zoom, 4)) : 1;
+  return layerParallax * (0.65 + z * 0.35);
+}
+
 /** Фон глубокого космоса + декоративные звёзды с параллаксом (без сетки/колец). */
 export function drawStarField(
   g: Graphics,
@@ -22,7 +28,7 @@ export function drawStarField(
   if (layers.length === 0) return;
   const shift = glyphParallaxShift(glyph);
   for (const layer of layers) {
-    const factor = layer.parallax * (0.65 + zoom * 0.35);
+    const factor = starFieldParallaxFactor(layer.parallax, zoom);
     const ox = (-pointer.nx * 34 - shift.x * 10) * factor;
     const oy = (-pointer.ny * 34 - shift.y * 10) * factor;
     for (const star of layer.stars) {
