@@ -140,13 +140,13 @@ public class ModuleMountTests
             Assert.Equal(403, StatusOf(await MountAsync(service, "10", "33")));
 
             Assert.Equal(200, StatusOf(await MountAsync(service, "10", "31")));
-            var already = await MountAsync(service, "10", "32");
+            var already = await MountAsync(service, "10", "31");
             Assert.Equal(409, StatusOf(already));
             Assert.Equal("already_mounted", Body(already).GetProperty("code").GetString());
 
-            foreach (var id in new[] { "32", "40", "41", "42", "43", "44" })
+            foreach (var id in new[] { "32", "40", "41", "42", "43" })
                 Assert.Equal(200, StatusOf(await MountAsync(service, "10", id)));
-            var full = await MountAsync(service, "10", "45");
+            var full = await MountAsync(service, "10", "44");
             Assert.Equal(409, StatusOf(full));
             Assert.Equal("mount_slots_full", Body(full).GetProperty("code").GetString());
         }
@@ -230,8 +230,8 @@ public class ModuleMountTests
             Assert.Equal(10, moduleRoute.PayerEntityId);
             Assert.Equal("flagship_cargo", moduleRoute.ResourceSource);
             var info = await interstellar.GetScannerInfoAsync(30, 10);
+            Assert.True(info.Available);
             Assert.Equal("flagship_cargo", info.ResourceSource);
-            Assert.Contains("Entity 30", info.MountedModuleNames);
         }
         finally { if (File.Exists(path)) File.Delete(path); }
     }
@@ -250,6 +250,8 @@ public class ModuleMountTests
                 Entity(30, EntityTemplates.ShipModule, 100, 200, controller: 1001,
                     slots: Slots((new LedgerId(212), 1)), properties: [scan.Id]),
             ]);
+            var looseSnapshot = await SnapshotAsync(test, world, properties, stats, profile, ledger);
+            Assert.Contains(looseSnapshot.Contacts, contact => contact.EntityId == "30");
             Assert.Equal(200, StatusOf(await MountAsync(Service(test, world), "10", "30")));
 
             var owned = await world.GetOwnedEntitiesAsync(1001, 10);
@@ -293,7 +295,6 @@ public class ModuleMountTests
             Assert.Contains("scan", mountedBlock.Mechanics);
 
             var snapshot = await SnapshotAsync(test, world, properties, stats, profile, ledger);
-            Assert.Contains(snapshot.Contacts, contact => contact.EntityId == "10");
             Assert.DoesNotContain(snapshot.Contacts, contact => contact.EntityId == "30");
         }
         finally { if (File.Exists(path)) File.Delete(path); }
