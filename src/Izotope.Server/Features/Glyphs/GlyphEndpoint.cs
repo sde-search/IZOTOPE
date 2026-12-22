@@ -105,7 +105,6 @@ public static class GlyphEndpoint
             ShipStatsProvider shipStats,
             EntityCommandGate gate,
             WorldRepository world,
-            PlayerDiscoveryRepository discoveryRepo,
             PropertyFileStore properties,
             MechanicRegistry mechanics,
             INotificationService notifications,
@@ -137,46 +136,15 @@ public static class GlyphEndpoint
             if (statusRow.Mode != "idle")
                 return Remember(memory, idem, 409, new { error = "Корабль уже в пути, смена курса невозможна" });
 
-            long goalX;
-            long goalY;
-            long? goalEntityId = null;
-            var targetText = req.TargetEntityId?.Trim();
-            if (!string.IsNullOrEmpty(targetText))
-            {
-                if (!long.TryParse(
-                        targetText,
-                        System.Globalization.NumberStyles.Integer,
-                        System.Globalization.CultureInfo.InvariantCulture,
-                        out var parsedTargetId)
-                    || parsedTargetId <= 0)
-                    return Remember(memory, idem, 400, new { error = "targetEntityId должен быть положительным целым" });
-                if (parsedTargetId == shipId)
-                    return Remember(memory, idem, 400, new { error = "Цель совпадает с кораблём" });
-                var goalEntity = await world.GetEntityWithSlotsAsync(parsedTargetId, ct);
-                if (goalEntity == null)
-                    return Remember(memory, idem, 404, new { error = "Цель не найдена" });
-                // Туман войны: цель курса доступна только своя или открытая игроком.
-                var visible = goalEntity.Id == player.ShipEntityId
-                    || goalEntity.ControllerPlayerId == player.PlayerId
-                    || await discoveryRepo.GetAsync(player.PlayerId, goalEntity.Id, ct) != null;
-                if (!visible)
-                    return Remember(memory, idem, 404, new { error = "Цель не найдена" });
-                goalX = goalEntity.X;
-                goalY = goalEntity.Y;
-                goalEntityId = goalEntity.Id;
-            }
-            else
-            {
-                if (!codec.TryDecode(req.Glyph, out goalX, out goalY))
-                    return Remember(memory, idem, 400, new { error = "Глиф не читается" });
-            }
+            if (!codec.TryDecode(req.Glyph, out var goalX, out var goalY))
+                return Remember(memory, idem, 400, new { error = "Глиф не читается" });
 
             if (goalX == statusRow.X && goalY == statusRow.Y)
                 return Remember(memory, idem, 400, new { error = "Цель совпадает с текущей позицией" });
 
             var courseStats = await shipStats.GetShipStatsAsync(shipId, ct);
             var speed = Math.Max(1L, courseStats.MaxSpeed);
-            await navRepo.SetCourseAsync(shipId, goalX, goalY, speed, goalEntityId);
+            await navRepo.SetCourseAsync(shipId, goalX, goalY, speed);
             tracker?.Add(shipId, ActiveFlags.InTransit);
 
             var turn = await turnRepo.GetCurrentTurnAsync();
@@ -206,13 +174,7 @@ public static class GlyphEndpoint
                         shipId, "receive", turn + 1, turn));
             }
 
-            return Remember(memory, idem, 200, new
-            {
-                message = "Курс проложен",
-                glyph = toGlyph,
-                speed,
-                targetEntityId = goalEntityId?.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            });
+            return Remember(memory, idem, 200, new { message = "Курс проложен", glyph = toGlyph, speed });
         });
 
         app.MapPost("/api/glyphs/heading", async (

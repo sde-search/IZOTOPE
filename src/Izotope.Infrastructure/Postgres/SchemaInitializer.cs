@@ -86,7 +86,6 @@ public sealed class SchemaInitializer
                 speed           BIGINT NOT NULL DEFAULT 42
             );
 
-            ALTER TABLE ship_navigation ADD COLUMN IF NOT EXISTS target_entity_id BIGINT NULL;
 
             CREATE TABLE IF NOT EXISTS ship_antenna (
                 ship_entity_id      BIGINT PRIMARY KEY,

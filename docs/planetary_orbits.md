@@ -209,9 +209,11 @@ WHERE e.id = n.id
    (`target_x/target_y/target_glyph`) для затронутых планет; не писать планеты
    в `explored_sectors` из фазы орбит; курс по точке остаётся как есть (игрок
    прокладывает курс на текущую позицию, которая актуальна до следующего часа).
-2. **Следующий шаг:** добавить `target_entity_id` в `ship_navigation` и
-   пересчитывать точку прибытия каждый час (или каждый тик). Прибытие — по
-   расстоянию (орбита/радиус добычи/порог), а не только по точному `(x,y)`.
+2. **Отменено требованием оператора (2026-12-22):** курс всегда идёт в
+   фиксированную точку `ship_navigation.target_x/target_y`; автоследование
+   `target_entity_id` не используется. Если планета сдвинулась, корабль
+   прибывает в заданную точку; перехват игрок/AI рассчитывает сам (для этого
+   сервер отдаёт скорость/прогноз движения — см. шаг 7, issue #112).
 3. **Стабильный глиф сущности:** отделить глиф-идентификатор (детерминированно
    от `entityId`, namespace отдельно от координатных глифов) от глифа сектора.
    Для курс/AI/тумана использовать id сущности; координатный глиф остаётся
@@ -305,8 +307,9 @@ Server:
 4. **Якоря:** `state["anchor"]` для станций/баз/кораблей; обновление в том же
    батче; учесть `parent_entity_id`, `HasChildrenAsync`,
    `CraftPlacementResolver`, старт кораблей.
-5. **Наведение и курс:** `target_entity_id` в `ship_navigation`, прибытие по
-   расстоянию, обновление `player_discovered_entities` на шаге орбиты.
+5. **Наведение и курс:** курс только по фиксированной точке `ship_navigation.target_x/target_y`
+   (без автоследования); обновление `player_discovered_entities` на шаге орбиты
+   для отображения charted-контактов; перехват — ручной/клиентский расчёт.
 6. **Глифы:** стабильный идентификатор сущности (или явная политика обновления
    charted-контактов), правки `PolarRadarContacts`, `RadarContactEndpoint`,
    AI `fly_to`, WebClient `GlyphTag`.
@@ -336,7 +339,7 @@ Server:
 - **Genesis:** `PlanetGeneration.OrbitPeriodTurnsMin=720`, `OrbitPeriodTurnsMax=2160`; `GenesisSpawner` для `spawn placement=planet` задаёт `state["orbit"]` и `parent_entity_id=starId`. Радиусы планет одной звезды упорядочены детерминированно с зазором `MinDistanceBetweenPlanets`, период/фаза — от seed/звезды/слота. Миры/легаси-путь без `state["orbit"]` статичны; backfill старых планет не делался.
 - **Часы и фаза:** `world_state.sim_seconds`, `orbit_last_hour` и `tick_open` (`SchemaInitializer`; `TurnStateRepository.BeginTickAsync(dtSeconds)`/`CompleteTickAsync`, `GetSimSecondsAsync`, `GetOrbitLastHourAsync`, сброс в `ResetTurnAsync`/`GenesisReset`). `BeginTickAsync` при `tick_open=false` инкрементирует `current_turn`/`sim_seconds` и открывает тик, при `tick_open=true` (рестарт до завершения фаз) возвращает те же ход/секунды; `CompleteTickAsync` закрывает тик после фаз. `TurnTickContext.SimSeconds` заполняет `TurnProcessor`. `OrbitalMotionPhase` (`IServerTurnPhase`, `Order = 50`): при переходе на новый игровой час (`sim_seconds / 3600 > orbit_last_hour`) пересчитывает позиции планет и якорей и пишет одним вызовом `WorldRepository.ApplyOrbitMovesAsync` (одна транзакция: батч `UPDATE world_entities`, обновление `target_x/target_y/target_glyph` у `player_discovered_entities`, `orbit_last_hour = GREATEST(...)`; строки с неизменившимися координатами не пишутся). После коммита обновляется `SpatialGrid`. Повтор того же часа — no-op; позиция при рестарте/догоняющем тике совпадает с формулой. После миграции существующей БД `sim_seconds=0` и `orbit_last_hour=0` при старом `current_turn`; миры без `state["orbit"]` статичны, а новые орбиты начинают двигаться после первых 3600 с симуляции (первый сдвиг сразу в `Position(sim_seconds)`).
 - **Якоря:** `AnchorResolver` в `BuildEntityEffectHandler`: немобильная постройка (`Base`/`Base`-производные) с родителем-планетой, с родителем, уже имеющим `anchor`, или стоящая в точке планеты получает `state["anchor"]` (смещение от планеты); подвижные (`CanMove`, корабли) — без якоря. `ConstructionTick` берёт актуальные координаты планеты-родителя, а не точку на момент заказа. `HasChildrenAsync` теперь также учитывает `state->'anchor'->>'entityId'`, поэтому планета с привязанными объектами не удаляется как пустая цель добычи.
-- **Курс на движущуюся цель:** `ship_navigation.target_entity_id` (`SchemaInitializer`). `POST /api/glyphs/course` принимает `targetEntityId` (строка, приоритетнее `glyph`; цель только своя или открытая через `player_discovered_entities`, скрытая/несуществующая → `404`, совпадение с позицией корабля → `400`; ответ содержит `targetEntityId`). `NavigationRepository.GetStatusAsync`, `GetFullStatusAsync`, `GetActiveCourseDetailsAsync`, `GetActiveCoursesAsync`, `GetDetailsByShipIdsAsync` читают текущие координаты цели через `LEFT JOIN world_entities t ON t.id = n.target_entity_id` (`COALESCE(t.x, n.target_x)`), поэтому шаг `MovementAndFuelPhase` и статусы/радар видят актуальную точку без переписывания `ship_navigation`. Если цель удалена, `MovementAndFuelPhase` закрывает курс и переводит корабль в `idle`. Старые курсы без `target_entity_id` работают как раньше.
+- **Курс — фиксированная точка (требование оператора 2026-12-22):** `ship_navigation` хранит только `target_x/target_y`; `POST /api/glyphs/course` принимает `glyph` и НЕ следует за планетой. `target_entity_id`/JOIN живых координат цели/`targetEntityId` в API удалены. Если планета ушла по орбите, корабль прибывает в заданную точку; перехват игрок/AI рассчитывает сам, используя данные о движении цели (шаг 7, issue #112). `GetStatusAsync`/`GetFullStatusAsync`/`GetActiveCourseDetailsAsync`/`GetActiveCoursesAsync`/`GetDetailsByShipIdsAsync` читают сохранённые `n.target_x/n.target_y`. `player_discovered_entities.target_x/target_y/target_glyph` по-прежнему обновляются орбитальной фазой в той же транзакции для отображения charted-контактов, но на курс не влияют.
 - **Надёжность тика:** `world_state.tick_open` + `TurnStateRepository.BeginTickAsync`/`CompleteTickAsync`: новый тик инкрементирует `current_turn` и `sim_seconds` только при `tick_open = false`; после падения/рестарта до завершения фаз повторный `BeginTickAsync` возвращает тот же ход/секунды (не сдвигает часы дважды), а уже завершённые фазы пропускаются по `turn_phase_log`. `ResetTurnAsync`/`GenesisReset` сбрасывают `tick_open`, `sim_seconds`, `orbit_last_hour`.
 - **Якоря и крайние случаи:** `AnchorResolver` проверяет `AnchorSpec.IsValid` (при невалидном смещении якорь не пишется) и ищет планету в точке/малом радиусе 64 ед.; `OrbitalMotionPhase` разрешает вложенные якоря несколькими проходами (до 16) и пишет один `move` на сущность (планета с `anchor` не задваивается); `GetOrbitRowsAsync` читает только строки с `orbit`/`anchor` и звёзды.
 - **Разведка:** `player_discovered_entities` обновляется в той же транзакции, что и движение; `explored_sectors` орбитальным шагом не пополняется.

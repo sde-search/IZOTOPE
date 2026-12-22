@@ -19,27 +19,14 @@ public sealed partial class NavigationRepository : INavigationRepository
     /// Задаёт курс кораблю. Если курс уже есть — выбрасывает InvalidOperationException.
     /// </summary>
     public async Task SetCourseAsync(
-        long shipEntityId, long targetX, long targetY, long speed, CancellationToken ct = default) =>
-        await SetCourseAsync(shipEntityId, targetX, targetY, speed, null, ct);
-
-    /// <summary>
-    /// Задаёт курс кораблю; targetEntityId — движущаяся цель (планета), координаты
-    /// которой подставляются при чтении статуса/шаге. При наличии курса — исключение.
-    /// </summary>
-    public async Task SetCourseAsync(
-        long shipEntityId,
-        long targetX,
-        long targetY,
-        long speed,
-        long? targetEntityId,
-        CancellationToken ct = default)
+        long shipEntityId, long targetX, long targetY, long speed, CancellationToken ct = default)
     {
         await using var conn = new NpgsqlConnection(_connectionString);
         await conn.OpenAsync(ct);
 
         const string sql = """
-            INSERT INTO ship_navigation (ship_entity_id, target_x, target_y, speed, mode, heading_deg, remaining_hours, target_entity_id)
-            VALUES (@id, @tx, @ty, @sp, 'target', NULL, NULL, @targetEntity)
+            INSERT INTO ship_navigation (ship_entity_id, target_x, target_y, speed, mode, heading_deg, remaining_hours)
+            VALUES (@id, @tx, @ty, @sp, 'target', NULL, NULL)
             ON CONFLICT (ship_entity_id) DO NOTHING
             """;
 
@@ -48,7 +35,6 @@ public sealed partial class NavigationRepository : INavigationRepository
         cmd.Parameters.AddWithValue("tx", targetX);
         cmd.Parameters.AddWithValue("ty", targetY);
         cmd.Parameters.AddWithValue("sp", speed);
-        cmd.Parameters.AddWithValue("targetEntity", targetEntityId.HasValue ? targetEntityId.Value : DBNull.Value);
 
         var rows = await cmd.ExecuteNonQueryAsync(ct);
         if (rows == 0)
@@ -65,10 +51,9 @@ public sealed partial class NavigationRepository : INavigationRepository
         await conn.OpenAsync(ct);
 
         const string sql = """
-            SELECT e.x, e.y, COALESCE(t.x, n.target_x), COALESCE(t.y, n.target_y), n.speed
+            SELECT e.x, e.y, n.target_x, n.target_y, n.speed
             FROM world_entities e
             LEFT JOIN ship_navigation n ON n.ship_entity_id = e.id
-            LEFT JOIN world_entities t ON t.id = n.target_entity_id
             WHERE e.id = @id
             """;
 
@@ -98,10 +83,9 @@ public sealed partial class NavigationRepository : INavigationRepository
         await conn.OpenAsync(ct);
 
         const string sql = """
-            SELECT e.id, e.x, e.y, COALESCE(t.x, n.target_x), COALESCE(t.y, n.target_y), n.speed
+            SELECT e.id, e.x, e.y, n.target_x, n.target_y, n.speed
             FROM ship_navigation n
             JOIN world_entities e ON e.id = n.ship_entity_id
-            LEFT JOIN world_entities t ON t.id = n.target_entity_id
             """;
 
         await using var cmd = new NpgsqlCommand(sql, conn);
@@ -207,13 +191,9 @@ public sealed partial class NavigationRepository : INavigationRepository
         await conn.OpenAsync(ct);
 
         const string sql = """
-            SELECT e.id, e.x, e.y,
-                   COALESCE(t.x, n.target_x), COALESCE(t.y, n.target_y),
-                   n.speed, n.mode, n.heading_deg, n.remaining_hours, n.remaining_seconds,
-                   n.target_entity_id
+            SELECT e.id, e.x, e.y, n.target_x, n.target_y, n.speed, n.mode, n.heading_deg, n.remaining_hours, n.remaining_seconds
             FROM world_entities e
             LEFT JOIN ship_navigation n ON n.ship_entity_id = e.id
-            LEFT JOIN world_entities t ON t.id = n.target_entity_id
             WHERE e.id = @id
             """;
 
@@ -237,7 +217,6 @@ public sealed partial class NavigationRepository : INavigationRepository
             HeadingDeg = reader.IsDBNull(7) ? null : reader.GetInt32(7),
             RemainingHours = reader.IsDBNull(8) ? null : reader.GetInt64(8),
             RemainingSeconds = reader.IsDBNull(9) ? null : reader.GetInt64(9),
-            TargetEntityId = reader.IsDBNull(10) ? null : reader.GetInt64(10),
         };
     }
 
@@ -250,13 +229,9 @@ public sealed partial class NavigationRepository : INavigationRepository
         await conn.OpenAsync(ct);
 
         const string sql = """
-            SELECT e.id, e.x, e.y,
-                   COALESCE(t.x, n.target_x), COALESCE(t.y, n.target_y),
-                   n.speed, n.mode, n.heading_deg, n.remaining_hours, n.remaining_seconds,
-                   n.target_entity_id
+            SELECT e.id, e.x, e.y, n.target_x, n.target_y, n.speed, n.mode, n.heading_deg, n.remaining_hours, n.remaining_seconds
             FROM ship_navigation n
             JOIN world_entities e ON e.id = n.ship_entity_id
-            LEFT JOIN world_entities t ON t.id = n.target_entity_id
             """;
 
         await using var cmd = new NpgsqlCommand(sql, conn);
@@ -277,7 +252,6 @@ public sealed partial class NavigationRepository : INavigationRepository
                 HeadingDeg = reader.IsDBNull(7) ? null : reader.GetInt32(7),
                 RemainingHours = reader.IsDBNull(8) ? null : reader.GetInt64(8),
                 RemainingSeconds = reader.IsDBNull(9) ? null : reader.GetInt64(9),
-                TargetEntityId = reader.IsDBNull(10) ? null : reader.GetInt64(10),
             });
         }
 

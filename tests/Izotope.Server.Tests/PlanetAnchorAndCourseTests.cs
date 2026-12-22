@@ -69,7 +69,7 @@ public sealed class PlanetAnchorAndCourseTests
     }
 
     [Fact]
-    public async Task Course_to_moving_planet_reads_current_coordinates()
+    public async Task Course_to_planet_stays_fixed_point_when_planet_moves()
     {
         await using var test = await PostgresLedgerTestContext.TryCreateAsync();
         if (test is null) return;
@@ -81,31 +81,36 @@ public sealed class PlanetAnchorAndCourseTests
             Row(10, EntityTemplates.Ship, 0, 0),
             Row(20, EntityTemplates.Planet, 100, 0),
         ]);
-        await nav.SetCourseAsync(10, 100, 0, 5, 20);
+        await nav.SetCourseAsync(10, 100, 0, 5);
+
+        // Планета ушла по орбите, но курс игрока остаётся в заданную им точку (100, 0):
+        // никакого автоследования за планетой нет, перехват игрок считает сам.
+        await ExecAsync(test.ConnectionString,
+            "UPDATE world_entities SET x = 140, y = 30 WHERE id = 20");
 
         var status = await nav.GetFullStatusAsync(10);
         Assert.NotNull(status);
         Assert.Equal("target", status!.Mode);
-        Assert.Equal(20, status.TargetEntityId);
         Assert.Equal(100, status.TargetX);
         Assert.Equal(0, status.TargetY);
-
-        await ExecAsync(test.ConnectionString,
-            "UPDATE world_entities SET x = 140, y = 30 WHERE id = 20");
         var moved = await nav.GetFullStatusAsync(10);
-        Assert.Equal(140, moved!.TargetX);
-        Assert.Equal(30, moved.TargetY);
+        Assert.Equal(100, moved!.TargetX);
+        Assert.Equal(0, moved.TargetY);
         var movedBasic = await nav.GetStatusAsync(10);
-        Assert.Equal(140, movedBasic!.Value.TargetX);
-        Assert.Equal(30, movedBasic.Value.TargetY);
+        Assert.NotNull(movedBasic);
+        Assert.Equal(100, movedBasic.Value.TargetX ?? -1);
+        Assert.Equal(0, movedBasic.Value.TargetY ?? -1);
         var active = await nav.GetActiveCourseDetailsAsync();
         var course = Assert.Single(active);
-        Assert.Equal(140, course.TargetX);
-        Assert.Equal(30, course.TargetY);
+        Assert.Equal(100, course.TargetX);
+        Assert.Equal(0, course.TargetY);
         var snapshot = await nav.GetActiveCoursesAsync();
         var snap = Assert.Single(snapshot);
-        Assert.Equal(140, snap.TargetX);
-        Assert.Equal(30, snap.TargetY);
+        Assert.Equal(100, snap.TargetX);
+        Assert.Equal(0, snap.TargetY);
+        var details = await nav.GetDetailsByShipIdsAsync([10]);
+        Assert.Equal(100, details[10].TargetX);
+        Assert.Equal(0, details[10].TargetY);
     }
 
     private static WorldEntityRecord Row(
