@@ -25,7 +25,9 @@ public static class PolarProjection
         if (degrees < 0)
             degrees += 360.0;
 
-        var rounded = Math.Round(degrees, 1, MidpointRounding.AwayFromZero);
+        // 0.001°: на тактическом зуме 50–100 px/ед. прежнее округление 0.1° давало
+        // тангенциальный скачок в сотни пикселей; distance остаётся точным double.
+        var rounded = Math.Round(degrees, 3, MidpointRounding.AwayFromZero);
         if (rounded >= 360.0 || rounded < 0.0)
             rounded = 0.0;
         var distance = Math.Sqrt(dx * dx + dy * dy);

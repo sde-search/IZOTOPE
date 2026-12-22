@@ -46,7 +46,8 @@ public static partial class PolarRadarEndpoint
         ScannerCargoFuelService? scannerFuel = null,
         CancellationToken ct = default,
         string? scope = null,
-        InterstellarScanService? interstellarScan = null)
+        InterstellarScanService? interstellarScan = null,
+        SimulationAccumulatorStore? accumulators = null)
     {
         if (http.Items["Player"] is not AuthenticatedPlayer player)
             return Results.Unauthorized();
@@ -81,6 +82,13 @@ public static partial class PolarRadarEndpoint
             ?? new ScannerCargoFuelService(world, propertyStore, ledger, shipStats, fuelProfile);
         var fuelQuote = await fuelService.GetQuoteAsync(shipId, ct);
         var isDrifting = inTransit && maxSpeed > 0 && IsTankEmpty(fuelQuote);
+        var subUnitPermille = inTransit && accumulators != null
+            ? (int)Math.Clamp(
+                accumulators.Get(shipId).DistRemainder * 1000L
+                    / IntegerRateAccumulator.SecondsPerHour,
+                0L,
+                999L)
+            : 0;
         var observer = new PolarObserverDto
         {
             EntityId = shipId.ToString(CultureInfo.InvariantCulture),
@@ -95,6 +103,7 @@ public static partial class PolarRadarEndpoint
             Speed = inTransit ? maxSpeed : 0,
             MaxSpeed = maxSpeed,
             SpeedUnit = "ед./ч",
+            SubUnitPermille = subUnitPermille,
             RemainingDistance = remaining.ToString(CultureInfo.InvariantCulture),
             EstimatedArrivalUtc = remainingSeconds > 0
                 ? serverUtc.AddSeconds(remainingSeconds)

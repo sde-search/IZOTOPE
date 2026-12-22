@@ -28,6 +28,7 @@ public static class GenesisReset
                 ship_antenna,
                 ship_navigation,
                 player_events,
+                player_discovered_entities,
                 world_entities,
                 players
             RESTART IDENTITY;

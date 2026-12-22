@@ -45,7 +45,7 @@ public class PolarRadarTests
     [InlineData(0, 100, 90, 100)]
     [InlineData(-100, 0, 180, 100)]
     [InlineData(0, -100, 270, 100)]
-    [InlineData(3, 4, 53.1, 5)]
+    [InlineData(3, 4, 53.13, 5)]
     public void PolarProjection_cardinal_angles_and_distance(
         int targetX,
         int targetY,
@@ -53,7 +53,7 @@ public class PolarRadarTests
         double distance)
     {
         var (actualBearing, actualDistance) = PolarProjection.Compute(0, 0, targetX, targetY);
-        Assert.Equal(bearing, actualBearing, 1);
+        Assert.Equal(bearing, actualBearing, 3);
         Assert.Equal(distance, actualDistance, 3);
     }
 
@@ -63,6 +63,17 @@ public class PolarRadarTests
         var (bearing, distance) = PolarProjection.Compute(10, 20, 10, 20);
         Assert.Equal(0.0, bearing);
         Assert.Equal(0.0, distance);
+    }
+
+    [Fact]
+    public void PolarProjection_bearing_keeps_three_decimal_precision()
+    {
+        var (bearing, distance) = PolarProjection.Compute(0, 0, 1000, 1);
+        Assert.Equal(0.057, bearing);
+        Assert.InRange(distance, Math.Sqrt(1000.0 * 1000.0 + 1.0) - 1e-9,
+            Math.Sqrt(1000.0 * 1000.0 + 1.0) + 1e-9);
+        var (exact, _) = PolarProjection.Compute(0, 0, 300, 400);
+        Assert.Equal(53.13, exact);
     }
 
     [Fact]
@@ -475,6 +486,53 @@ public class PolarRadarTests
             http, "999", null, world, discovery, nav, options, Codec)));
         Assert.Equal(400, StatusOf(await RadarContactEndpoint.HandleAsync(
             http, "abc", null, world, discovery, nav, options, Codec)));
+    }
+
+    [Fact]
+    public async Task PolarRadar_observer_subUnitPermille_reflects_accumulator_and_is_zero_idle()
+    {
+        await using var test = await PostgresLedgerTestContext.TryCreateAsync();
+        if (test is null) return;
+
+        var world = new WorldRepository(test.ConnectionString);
+        await world.BulkInsertAsync([Entity(10, EntityTemplates.PlayerShip, 0, 0, controller: 1001)]);
+        var nav = new NavigationRepository(test.ConnectionString);
+        var antenna = new AntennaRepository(test.ConnectionString);
+        await antenna.SetWithUtcAsync(10, "silence", 0, null);
+        var waves = new SignalWaveRepository(test.ConnectionString);
+        var echoes = new RadarEchoRepository(test.ConnectionString);
+        var query = new RadarContactQuery(test.ConnectionString);
+        var turnRepo = new TurnStateRepository(test.ConnectionString);
+        var options = new RadarOptions();
+        var timing = new RadarTimingOptions { TickIntervalSeconds = 1 };
+        var stats = new ShipStatsProvider(world);
+        var http = new DefaultHttpContext();
+        http.Items["Player"] = Player;
+        var accumulators = new SimulationAccumulatorStore();
+        accumulators.Update(10, state => state.DistRemainder = 1800);
+
+        await nav.SetCourseAsync(10, 300, 400, 5, CancellationToken.None);
+        var moving = Snapshot(await PolarRadarEndpoint.HandleAsync(
+            http, null, world, query, nav, antenna, waves, echoes, null, turnRepo,
+            options, timing, Codec, stats, accumulators: accumulators));
+        Assert.True(moving.Observer.InTransit);
+        Assert.Equal(500, moving.Observer.SubUnitPermille);
+        var json = JsonSerializer.SerializeToElement(moving, Json);
+        AssertNoRawCoordinates(json);
+        Assert.Equal(500, json.GetProperty("observer").GetProperty("subUnitPermille").GetInt32());
+
+        accumulators.Update(10, state => state.DistRemainder = 999_999);
+        var capped = Snapshot(await PolarRadarEndpoint.HandleAsync(
+            http, null, world, query, nav, antenna, waves, echoes, null, turnRepo,
+            options, timing, Codec, stats, accumulators: accumulators));
+        Assert.Equal(999, capped.Observer.SubUnitPermille);
+
+        await nav.UpdateShipPositionAsync(10, 0, 0, arrived: true, CancellationToken.None);
+        var idle = Snapshot(await PolarRadarEndpoint.HandleAsync(
+            http, null, world, query, nav, antenna, waves, echoes, null, turnRepo,
+            options, timing, Codec, stats, accumulators: accumulators));
+        Assert.False(idle.Observer.InTransit);
+        Assert.Equal(0, idle.Observer.SubUnitPermille);
     }
 
     [Fact]

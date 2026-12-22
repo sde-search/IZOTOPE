@@ -81,6 +81,10 @@ public sealed record PolarObserverDto
     [JsonPropertyName("speedUnit")]
     public string SpeedUnit { get; init; } = "ед./ч";
 
+    /// <summary>Дробный остаток шага (0..999 ‰ единицы) для 60 FPS интерполяции; без сырых x/y.</summary>
+    [JsonPropertyName("subUnitPermille")]
+    public int SubUnitPermille { get; init; }
+
     [JsonPropertyName("remainingDistance")]
     public required string RemainingDistance { get; init; }
 
