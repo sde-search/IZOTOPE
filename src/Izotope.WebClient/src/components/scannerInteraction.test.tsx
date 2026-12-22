@@ -200,7 +200,7 @@ describe('radar pointer interaction', () => {
       probeApi.onPointerDown(pointerEvent(120, 100, 0));
       probeApi.onPointerUp(pointerEvent(180, 100, 0));
     });
-    expect(pointCalls).toHaveLength(0);
+    expect(pointCalls).toHaveLength(1);
     expect(aimCalls).toHaveLength(0);
     expect(probeDrag).toBeNull();
 

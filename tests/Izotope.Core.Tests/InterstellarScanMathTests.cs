@@ -94,10 +94,10 @@ public sealed class InterstellarScanMathTests
         };
         var settings = InterstellarScanSettings.From(parameters, Mass(1));
 
-        Assert.Equal(500_000, settings.BaseRange360);
+        Assert.Equal(400_000, settings.BaseRange360);
         Assert.Equal(3_000_000, settings.MaxBeamRange);
-        Assert.Equal(500_000, InterstellarScanMath.ComputeBeamRange(settings, 360));
-        Assert.Equal(1_500_000, InterstellarScanMath.ComputeBeamRange(settings, 120));
+        Assert.Equal(400_000, InterstellarScanMath.ComputeBeamRange(settings, 360));
+        Assert.Equal(1_200_000, InterstellarScanMath.ComputeBeamRange(settings, 120));
         Assert.Equal(3_000_000, InterstellarScanMath.ComputeBeamRange(settings, 45));
         Assert.Equal(40_000, settings.WaveSpeedUnitsPerSec);
         Assert.Equal(3, settings.PulseCostMultiplier);

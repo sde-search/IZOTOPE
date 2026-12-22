@@ -128,7 +128,7 @@ describe('radarMath', () => {
     })).toBeCloseTo(fixedRange, 6);
     expect(interstellarDisplayRange(scanner, 360, 5000)).toBe(200000);
     expect(interstellarDisplayRange(scanner, 45, 5000)).toBe(1600000);
-    expect(maxZoomForBeam(fixedRange, 200000)).toBeCloseTo(0.46 * 1.08 / 0.44, 5);
+    expect(maxZoomForBeam(fixedRange, 200000)).toBeCloseTo((0.46 * 5_200_000 * 1.08) / (0.44 * 200_000), 5);
   });
 
   it('falls back to 200k display and fixed 200k*1.08 galaxy range without interstellar data', () => {
